@@ -46,6 +46,39 @@ object Genres {
         "ecchi" to "Ecchi", "mahou shoujo" to "Magical Girl", "magical girl" to "Magical Girl", "isekai" to "Isekai",
     )
 
+    /**
+     * The same genre in French (French sources and ComicInfo files: Sushi-Scan, Mihon…), and a
+     * few spellings, -> its name in the list above. Keys: lower case, without accents.
+     */
+    private val SAME: Map<String, String> = mapOf(
+        "drame" to "Drama", "comedie" to "Comedy", "humour" to "Comedy",
+        "fantastique" to "Fantasy", "fantasie" to "Fantasy", "fantaisie" to "Fantasy", "magie" to "Fantasy",
+        "surnaturel" to "Supernatural", "paranormal" to "Supernatural",
+        "historique" to "Historical", "histoire" to "Historical",
+        "psychologique" to "Psychological", "aventure" to "Adventure", "aventures" to "Adventure",
+        "mystere" to "Mystery", "enquete" to "Mystery", "policier" to "Crime", "polar" to "Crime",
+        "horreur" to "Horror", "epouvante" to "Horror",
+        "science-fiction" to "Science Fiction", "sf" to "Science Fiction",
+        "tranche de vie" to "Slice of Life",
+        "sport" to "Sports", "guerre" to "War", "militaire" to "War",
+        "musique" to "Music", "philosophie" to "Philosophy", "voyage" to "Travel",
+        "vie scolaire" to "School Life", "ecole" to "School Life", "school life" to "School Life",
+        "arts martiaux" to "Martial Arts", "martial arts" to "Martial Arts",
+        "super-heros" to "Superhero", "super heros" to "Superhero",
+        "jeunesse" to "Children's", "biographie" to "Biography",
+        "shojo" to "Shoujo", "shoujo" to "Shoujo", "shonen" to "Shounen", "shounen" to "Shounen",
+        "romantique" to "Romance", "amour" to "Romance",
+    )
+
+    private fun plain(s: String): String =
+        java.text.Normalizer.normalize(s.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+
+    /** One name per genre: "Drame" -> "Drama", "Fantastique" -> "Fantasy"; others unchanged. */
+    fun canonical(g: String): String = SAME[plain(g)] ?: g.trim()
+
+    /** A book's stored genres, one name each ("Drama; Drame" -> [Drama]). */
+    fun of(stored: String?): List<String> = split(stored).map { canonical(it) }.distinct()
+
     /** Already-clean genre names a curated source (AniList) may send as they are. */
     private val CANONICAL: Set<String> = RULES.map { it.second }.toSet()
 
@@ -66,6 +99,8 @@ object Genres {
     /** Canonical genres found in one raw subject ("Fiction / Fantasy / General" -> [Fantasy]). */
     fun map(raw: String): List<String> {
         if (isDescription(raw)) return emptyList()
+        // A French name for a genre of the list ("Drame", "Fantastique").
+        SAME[plain(raw)]?.let { return listOf(it) }
         val out = LinkedHashSet<String>()
         for (part in raw.split('/', ',', ';', '>', '|').map { it.replace("--", " ").trim().lowercase() }) {
             if (part.isEmpty()) continue
@@ -91,7 +126,7 @@ object Genres {
         for (r in raw) {
             val mapped = map(r)
             if (mapped.isNotEmpty()) out += mapped
-            else if (trusted && isTag(r)) out += r.trim().split(Regex("\\s+")).joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            else if (trusted && isTag(r)) out += canonical(r.trim().split(Regex("\\s+")).joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } })
         }
         return out.toList()
     }

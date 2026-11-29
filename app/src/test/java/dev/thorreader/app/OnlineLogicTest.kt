@@ -80,6 +80,13 @@ class OnlineLogicTest {
     }
 
     @Test
+    fun findsSuwayomisCategories() {
+        val root = feed(nav("All Series", "http://h/library/series"), nav("Sources", "http://h/library/sources"), nav("Categories", "http://h/library/categories?lang=en"))
+        assertEquals("http://h/library/categories?lang=en", OnlineLogic.categoriesFeed(root))
+        assertNull(OnlineLogic.categoriesFeed(feed(nav("By newest", "https://c/n"))))
+    }
+
+    @Test
     fun knowsWhatIsInTheLibrary() {
         val books = listOf(
             book("Volume 1", series = "Card Captor Sakura – Édition Nakayoshi 60th Anniversary"),
