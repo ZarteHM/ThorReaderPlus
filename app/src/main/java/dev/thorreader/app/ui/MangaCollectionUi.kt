@@ -142,7 +142,7 @@ private fun volumesText(v: IntRange?) = v?.let { if (it.first == it.last) "Vol. 
 
 /** The title and the line under it for a row. */
 private fun texts(r: MangaCollection.Row, status: MangaSeriesMap.Status?): Pair<String, String> = when (r) {
-    is VolumeRow -> "Vol. ${r.volume}" to (r.chapters?.takeIf { it.isNotEmpty() }?.let { rangeText(it.first(), it.last()) } ?: "Chapters not listed yet")
+    is VolumeRow -> "Vol. ${MangaUnits.fmt(r.volume)}" to (r.chapters?.takeIf { it.isNotEmpty() }?.let { rangeText(it.first(), it.last()) } ?: "Chapters not listed yet")
     is ChapterRow -> "Ch. ${MangaUnits.fmt(r.chapter)}" to (r.volume?.let { "in Vol. $it" } ?: "Single chapter")
     is GapRow -> {
         val head = listOfNotNull(volumesText(r.volumes), if (r.from == null) "Earlier chapters" else rangeText(r.from, r.to)).joinToString(" · ")

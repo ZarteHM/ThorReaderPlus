@@ -48,7 +48,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     private var clearJob: Job? = null
 
     /** [format] is set for a folder of pictures (it has no file extension). */
-    private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null)
+    /** [folder]: the folder it is in (a series folder of chapter files names the series). */
+    private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null, val folder: String? = null)
 
     fun importFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -68,10 +69,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 guarded {
                     postStatus("Scanning folder…")
                     val found = ArrayList<Candidate>()
-                    val rootId = DocumentsContract.getTreeDocumentId(tree)
-                    val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
-                        ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
-                    runCatching { scan(tree, rootId, rootName, found, 0) }
+                    runCatching { scanTree(tree, found) }
                         .onFailure { Log.e(TAG, "Folder scan failed", it) }
                     Log.i(TAG, "Folder scan found ${found.size} supported files")
                     run(found)
@@ -80,11 +78,128 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         }
     }
 
+    /** Every book below the root of [tree] into [out]. Throws if a folder can't be read. */
+    private fun scanTree(tree: Uri, out: MutableList<Candidate>) {
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
+            ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
+        scan(tree, rootId, rootName, out, 0, null)
+    }
+
+    /** Uptime of the last automatic refresh (they are at most one a minute). */
+    @Volatile
+    private var lastRefreshAt = 0L
+
+    /**
+     * Scan the watched folders again: new files are added, books whose file is gone leave the
+     * library, and books whose file changed size are read again (reading position kept).
+     * [manual] = the "Refresh now" button: always says what happened. Automatic refreshes stay
+     * silent when nothing changed, and skip their turn while an import is running.
+     */
+    fun refreshWatched(reason: String, manual: Boolean = false) {
+        val app = ThorApp.instance
+        val folders = app.settings.watchedFolders
+        if (folders.isEmpty()) {
+            if (manual) finalStatus("No watched folders yet: use Add folder")
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!manual && now - lastRefreshAt < MIN_REFRESH_GAP_MS) return
+        lastRefreshAt = now
+        scope.launch(dev.thorreader.app.Background.dispatcher) {
+            if (!manual && mutex.isLocked) return@launch
+            mutex.withLock {
+                guarded {
+                    Log.i(TAG, "Refreshing ${folders.size} watched folder(s): $reason")
+                    if (manual) postStatus("Refreshing folders…")
+                    val granted = context.contentResolver.persistedUriPermissions
+                        .filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
+                    val books = dao.all()
+                    val known = books.map { it.uri }.toHashSet()
+                    val fresh = ArrayList<Candidate>()
+                    var removed = 0
+                    var updated = 0
+                    var unreachable = 0
+                    for (f in folders) {
+                        dev.thorreader.app.Background.awaitAllowed()
+                        if (f !in granted) {
+                            Log.w(TAG, "Watched folder no longer readable (permission gone)")
+                            unreachable++
+                            continue
+                        }
+                        val here = ArrayList<Candidate>()
+                        val ok = runCatching { scanTree(Uri.parse(f), here) }
+                            .onFailure { Log.w(TAG, "Watched folder scan failed: ${it.message}") }
+                            .isSuccess
+                        fresh += here.filter { it.uri.toString() !in known }
+                        // Half a scan (card removed, folder renamed...) must never empty the library.
+                        if (!ok) {
+                            unreachable++
+                            continue
+                        }
+                        val prefix = "$f/document/"
+                        val mine = books.filter { it.uri.startsWith(prefix) }
+                        if (here.isEmpty() && mine.isNotEmpty()) {
+                            Log.w(TAG, "Watched folder looks empty: keeping its ${mine.size} book(s) (storage not mounted?)")
+                            continue
+                        }
+                        val onDisk = here.associateBy { it.uri.toString() }
+                        for (b in mine) {
+                            val c = onDisk[b.uri]
+                            if (c == null) {
+                                Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
+                                withContext(Dispatchers.Main) { app.removeBook(b) }
+                                removed++
+                            } else if (c.size >= 0 && b.sizeBytes >= 0 && c.size != b.sizeBytes) {
+                                dev.thorreader.app.Background.awaitAllowed()
+                                if (refreshFile(b, c)) updated++
+                            }
+                        }
+                    }
+                    val drm = intArrayOf(0)
+                    val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm)
+                    val parts = buildList {
+                        if (added > 0) add("$added new")
+                        if (updated > 0) add("$updated updated")
+                        if (removed > 0) add("$removed removed")
+                        if (drm[0] > 0) add("${drm[0]} DRM-protected")
+                        if (unreachable > 0) add("$unreachable folder(s) unreachable")
+                    }
+                    Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated removed=$removed unreachable=$unreachable")
+                    when {
+                        parts.isNotEmpty() -> finalStatus("Folders refreshed: " + parts.joinToString(", "))
+                        manual -> finalStatus("Folders refreshed: nothing new")
+                        else -> postStatus(null)
+                    }
+                }
+            }
+        }
+    }
+
+    /** A watched book's file changed: read its page count and cover again (position kept). */
+    private suspend fun refreshFile(b: Book, c: Candidate): Boolean {
+        if (ThorApp.instance.session?.book?.id == b.id) return false // open right now: next refresh
+        val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull() ?: return false
+        val meta = try {
+            extract(c.uri, c.name, c.size, format)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Changed file '${c.name}' unreadable: ${t.message}")
+            return false
+        }
+        val cover = saveCover(meta)
+        if (cover != null) b.coverPath?.let { File(it).delete() }
+        dao.setFileInfo(b.id, c.size, meta.pageCount, cover ?: b.coverPath)
+        // The converted copy (MOBI, DOCX...) is keyed by size: the old one is stale now.
+        runCatching { BookSource.convertedFile(context, b.uri, b.sizeBytes).delete() }
+        Log.i(TAG, "Re-read changed file '${b.title}' (${b.sizeBytes} -> ${c.size} bytes, ${meta.pageCount} pages)")
+        return true
+    }
+
     /**
      * Book files anywhere below [docId]. A folder that holds pictures but no books becomes one
      * comic (pictures next to books, like covers, are ignored).
      */
-    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int) {
+    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int, parentName: String?) {
         if (depth > 12) return
         var images = 0
         var imageBytes = 0L
@@ -96,7 +211,9 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_SIZE,
         )
-        context.contentResolver.query(children, cols, null, null, null)?.use { c ->
+        val cursor = context.contentResolver.query(children, cols, null, null, null)
+            ?: throw java.io.IOException("Folder can't be read")
+        cursor.use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0) ?: continue
                 val name = c.getString(1) ?: continue
@@ -104,7 +221,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 val size = if (c.isNull(3)) -1 else c.getLong(3)
                 val format = BookFormat.fromFileName(name)
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1)
+                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1, dirName)
                 } else if (format == BookFormat.IMAGE) {
                     if (!name.startsWith(".")) {
                         images++
@@ -112,17 +229,18 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     }
                 } else if (format != null) {
                     books++
-                    out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size)
+                    out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, folder = dirName)
                     if (out.size % 25 == 0) postStatus("Scanning folder… ${out.size} books found")
                 }
             }
         }
         if (images > 0 && books == 0) {
-            out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, docId), dirName, imageBytes, BookFormat.IMAGES)
+            out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, docId), dirName, imageBytes, BookFormat.IMAGES, folder = parentName)
         }
     }
 
-    private suspend fun run(cands: List<Candidate>) {
+    /** Imports [cands]; returns how many were added. [report] = false: no final status. */
+    private suspend fun run(cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null): Int {
         val existing = dao.allUris().toHashSet()
         var added = 0
         var skipped = 0
@@ -148,7 +266,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 ExtractedMeta()
             }
             // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
-            val book = withFileMeta(
+            val named = withFileMeta(
                 Book(
                     uri = c.uri.toString(),
                     fileName = c.name,
@@ -164,6 +282,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 meta,
             )
             // A direction chosen earlier for this series applies to new volumes too.
+            val book = withFolder(named, c.folder)
             val seriesRtl = seriesKey(book.series)?.let { dao.seriesRtl(it) }
             val newId = dao.insert(book.copy(rtlOverride = seriesRtl))
             if (newId > 0) {
@@ -176,15 +295,35 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         // Online info for the new books (in the background, one at a time).
         ThorApp.instance.lookup.enqueue(newIds, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
+        drmOut?.set(0, drm)
+        if (!report) return added
         if (drm > 0 && added == 0 && skipped == 0) {
             finalStatus(if (drm == 1) "This book is DRM-protected, so it can't be added" else "These $drm books are DRM-protected, so they can't be added")
-            return
+            return added
         }
         finalStatus(
             "Added $added book(s)" +
                 (if (drm > 0) ", $drm not added: DRM-protected" else "") +
                 (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
         )
+        return added
+    }
+
+    /** One-time pass: books imported before numbers were read everywhere get theirs (no file is opened). */
+    suspend fun fillMissingNumbers() {
+        val prefs = context.getSharedPreferences("thor_reader", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("numbers_filled_v1", false)) return
+        var filled = 0
+        for (b in dao.all()) {
+            if (b.seriesNumber != null || b.edited("number")) continue
+            val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull() ?: continue
+            if (!format.comic && !b.isManga) continue
+            val n = numberFromNames(b.fileName, format, b.title) ?: continue
+            dao.setSeriesNumber(b.id, n)
+            filled++
+        }
+        prefs.edit().putBoolean("numbers_filled_v1", true).apply()
+        if (filled > 0) Log.i(TAG, "Filled in the missing number of $filled book(s) from their file names")
     }
 
     /** Re-read one book's metadata from its file with the current rules (one-time re-scan). */
@@ -326,6 +465,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         return out.absolutePath
     }
 
+    private companion object {
+        const val MIN_REFRESH_GAP_MS = 60_000L
+    }
+
     /** In-progress status. Cancels any pending auto-clear from an earlier import. */
     private fun postStatus(s: String?) {
         scope.launch(Dispatchers.Main) {
@@ -357,9 +500,16 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
         // Manga chapter / volume names the general parser misses ("Blue Period - c047"): the
         // manga recogniser fills in the series (so the series' reading direction applies too).
         series = keep("series", b.series, meta.series ?: if (seriesFromName) (parsed.series ?: mangaUnit(b.fileName)?.series) else null),
+        // The number, wherever there is one: ComicInfo's Number / Volume, else the file name
+        // ("Ch. 47", "Chapitre 47", "Tome 11"), else ComicInfo's title. A ComicInfo that names
+        // the series but has no number no longer leaves it empty.
         seriesNumber = keep(
             "number", b.seriesNumber,
-            if (meta.series != null) meta.seriesNumber else if (seriesFromName) (parsed.number ?: mangaUnit(b.fileName)?.let { it.chapter ?: it.volume?.toFloat() }) else null,
+            when {
+                meta.series != null -> meta.seriesNumber ?: numberFromNames(b.fileName, format, meta.title)
+                seriesFromName || meta.isManga -> numberFromNames(b.fileName, format, meta.title)
+                else -> null
+            },
         ),
         genres = keep("genres", b.genres, dev.thorreader.app.metadata.Genres.join(genres)),
         description = keep("description", b.description, description),
@@ -369,4 +519,30 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
         year = keep("year", b.year, meta.year ?: parsed.year ?: b.year),
         isbn = meta.isbn ?: b.isbn,
     )
+}
+
+/**
+ * A volume / chapter number from the file name (the file name parser, then the manga one), else
+ * from [title] (ComicInfo's "Ch. 47 - A Dog"). Null when none has one.
+ */
+fun numberFromNames(fileName: String, format: BookFormat?, title: String?): Float? {
+    val name = if (format == BookFormat.IMAGES) "$fileName.dir" else fileName
+    fun unit(n: String) = dev.thorreader.app.engine.MangaUnits.fromFileName(n)?.let { it.chapter ?: it.volume }
+    return FilenameParser.parse(name, comic = true).number
+        ?: unit(name)
+        ?: title?.let { unit("$it.x") }
+}
+
+/**
+ * A book with no series of its own, inside a folder ("Witch Hat Atelier/Chapitre 47.cbz"):
+ * the folder is the series. Only when the file name gives a number (a chapter / volume file),
+ * so a folder like "Comics" never becomes a series.
+ */
+fun withFolder(b: Book, folder: String?): Book {
+    if (folder.isNullOrBlank() || !b.series.isNullOrBlank() || b.edited("series")) return b
+    val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
+    if (format?.comic != true && !b.isManga) return b
+    val number = b.seriesNumber ?: numberFromNames(b.fileName, format, null) ?: return b
+    val series = folder.replace(Regex("""\s*[\(\[\{][^)\]\}]*[\)\]\}]"""), "").replace('_', ' ').trim().ifEmpty { return b }
+    return b.copy(series = series, seriesNumber = if (b.edited("number")) b.seriesNumber else number)
 }

@@ -43,6 +43,8 @@ class Http(private val cacheDir: File) {
                 when {
                     name.contains("anilist") -> 2500L // AniList allows ~30-90 requests a minute
                     name.contains("comicvine") -> 1500L // ComicVine asks for about 1 a second
+                    name.contains("metron") -> 3100L // Metron: 20 requests a minute
+                    name.contains("mangaupdates") -> 1500L // MangaUpdates asks for reasonable spacing
                     else -> 1000L
                 },
             )
@@ -54,7 +56,14 @@ class Http(private val cacheDir: File) {
      * request without any secret. Throws [RetryLaterException], [OfflineException] or
      * [BadKeyException].
      */
-    suspend fun request(rawUrl: String, cacheKey: String, body: String? = null, useCache: Boolean = true): String {
+    suspend fun request(
+        rawUrl: String,
+        cacheKey: String,
+        body: String? = null,
+        useCache: Boolean = true,
+        /** Extra request headers (Metron's "Authorization: Bearer"); never logged or cached. */
+        headers: Map<String, String> = emptyMap(),
+    ): String {
         val url = requireHttps(rawUrl)
         val file = File(cacheDir, sha1(cacheKey + (body ?: "")) + ".json")
         if (useCache && file.exists() && System.currentTimeMillis() - file.lastModified() < CACHE_MS) return file.readText()
@@ -71,6 +80,7 @@ class Http(private val cacheDir: File) {
                     readTimeout = 20_000
                     setRequestProperty("User-Agent", USER_AGENT)
                     setRequestProperty("Accept", "application/json")
+                    headers.forEach { (k, v) -> setRequestProperty(k, v) }
                     if (body != null) {
                         requestMethod = "POST"
                         doOutput = true

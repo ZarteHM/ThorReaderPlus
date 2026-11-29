@@ -22,7 +22,8 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.thorreader.app"
+        // Own id: installs next to the original Thor Reader (separate library and settings).
+        applicationId = "dev.thorreader.app.plus"
         minSdk = 33
         targetSdk = 34
         versionCode = 4

@@ -21,9 +21,17 @@ object MetaApply {
     fun queryFor(b: Book): Query {
         val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
         val parsed = FilenameParser.parse(if (format == BookFormat.IMAGES) "${b.fileName}.dir" else b.fileName, format?.comic == true)
+        // Manga named "Series 03" / "Series 1.5" (no "Vol."): a volume, not issue #3.
+        val mangaVolume = if (parsed.volume == null && (b.isManga || b.rtl || b.typeOverride == "Manga")) {
+            dev.thorreader.app.engine.MangaUnits.fromFileName(b.fileName)
+                ?.takeIf { it.kind == dev.thorreader.app.engine.MangaUnits.Kind.VOLUME }?.volume
+        } else {
+            null
+        }
+        val volume = parsed.volume ?: mangaVolume
         return Query(
-            title = b.title, series = b.series ?: parsed.series, volume = parsed.volume,
-            issue = parsed.issue ?: if (parsed.volume == null) b.seriesNumber else null,
+            title = b.title, series = b.series ?: parsed.series, volume = volume,
+            issue = if (mangaVolume != null) null else parsed.issue ?: if (parsed.volume == null) b.seriesNumber else null,
             year = b.year ?: parsed.year, author = b.author, publisher = b.publisher, isbn = b.isbn,
         )
     }
@@ -48,12 +56,19 @@ object MetaApply {
         fun can(field: String) = !b.edited(field)
 
         val series = if (can("series") && c.series != null && (comic || b.series == null)) c.series else b.series
-        val number = if (can("number") && b.seriesNumber == null) c.number ?: b.seriesNumber else b.seriesNumber
+        val number = when {
+            !can("number") -> b.seriesNumber
+            // The volume found for this book: also fixes a number read wrongly from the file name.
+            c.volumeNumber != null -> c.volumeNumber
+            b.seriesNumber == null -> c.number
+            else -> b.seriesNumber
+        }
         val title = when {
             !can("title") -> b.title
             comic && fromName && series != null -> series + when {
-                q.volume != null && q.issue != null -> " v${q.volume} #${formatNumber(q.issue)}"
-                q.volume != null -> ", Vol. ${q.volume}"
+                c.volumeNumber != null -> ", Vol. ${formatNumber(c.volumeNumber)}" + (c.volumeTitle?.let { ": $it" } ?: "")
+                q.volume != null && q.issue != null -> " v${formatNumber(q.volume)} #${formatNumber(q.issue)}"
+                q.volume != null -> ", Vol. ${formatNumber(q.volume)}"
                 number != null -> " #${formatNumber(number)}"
                 else -> ""
             }
@@ -62,7 +77,13 @@ object MetaApply {
         }
         val authors = if (can("authors") && c.authors.isNotEmpty() && (comic || b.author == null)) c.authors.joinToString(", ") else b.author
         val genres = if (can("genres")) Genres.join(Genres.split(b.genres) + c.genres) else b.genres
-        val description = if (can("description") && b.description.isNullOrBlank()) c.description else b.description
+        // This volume's own story beats the series' one (which an earlier lookup may have put there).
+        val description = when {
+            !can("description") -> b.description
+            c.volumeDescription != null -> c.volumeDescription
+            b.description.isNullOrBlank() -> c.description
+            else -> b.description
+        }
         val manga = b.isManga || c.isManga == true
         return b.copy(
             title = title, series = series, seriesNumber = number, author = authors, genres = genres,
@@ -75,6 +96,7 @@ object MetaApply {
             // an edition date. A year typed in Edit info stays.
             year = if (!b.edited("year") && c.year != null) c.year else b.year,
             storyArc = c.storyArc ?: b.storyArc,
+            isbn = b.isbn ?: c.isbn,
         )
     }
 }
@@ -102,6 +124,11 @@ class SecretStore(context: Context) {
     var comicVineKey: String?
         get() = read("cv")
         set(value) = write("cv", value?.trim())
+
+    /** Metron API token (metron.cloud account). */
+    var metronToken: String?
+        get() = read("metron")
+        set(value) = write("metron", value?.trim())
 
     /** A secret stored under [name] (decrypted), or null. Also used for the sync sign-in key. */
     fun read(name: String): String? = runCatching {

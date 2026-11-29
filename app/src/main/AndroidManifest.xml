@@ -45,7 +45,7 @@
         <activity
             android:name=".BottomActivity"
             android:exported="false"
-            android:taskAffinity="dev.thorreader.app.bottom"
+            android:taskAffinity="${applicationId}.bottom"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:resizeableActivity="true"
             android:autoRemoveFromRecents="true"

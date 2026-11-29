@@ -1,5 +1,26 @@
 # Thor Reader
 
+> **Thor Reader+** is a modified fork of [Thor Reader](https://github.com/dylosama/ThorReader)
+> by dylosama, changed in November 2026 (first changes 2026-11-29). It installs next to the
+> original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
+> own library and settings. Same license: GNU AGPL v3. Changes from the original:
+>
+> - **Watched folders**: folders added with "Add folder" are re-scanned when the app comes back
+>   and every 15 minutes: new books are added, deleted files leave the library, changed files are
+>   read again (Settings → Library → Watched folders).
+> - **In-between volumes** such as "Ghost in the Shell 1.5" are volumes, not chapters.
+> - **More info sources**, chosen per type in Settings → Library → Book info: MangaUpdates (manga,
+>   no account) and Metron (comics, your own API token), next to AniList and ComicVine, or
+>   "Best match" from all of them.
+> - **Per-volume info for manga**: after the series, the volume itself is looked up on Open Library
+>   (under the series' other names too) for its own year, ISBN, subtitle, story and cover.
+> - **Volume / chapter numbers filled on import** from ComicInfo, the file name ("Ch. 47",
+>   "Chapitre 47", "Tome 11", "T.11") or the ComicInfo title; a chapter file named only
+>   "Chapitre 47" takes its folder's name as the series.
+> - **"Choose the right match"**: after "Look up all books again" (or "Refresh info"), a window
+>   lists the top results for each unsure book, to pick one, search under another name, skip it
+>   or dismiss it.
+
 A reading app designed for the AYN Thor to read books, comics, and manga in whatever
 orientation you want.
 

@@ -42,6 +42,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri ?: return@registerForActivityResult
         persist(uri)
+        app.settings.addWatchedFolder(uri.toString()) // kept up to date from now on
         app.importer.importFolder(uri)
     }
 
