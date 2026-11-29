@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 const val COMICVINE_KEY_URL = "https://comicvine.gamespot.com/api"
+const val METRON_URL = "https://metron.cloud"
 
 /** A full-screen overlay panel in the house style (library only). */
 @Composable
@@ -311,10 +312,18 @@ private fun BookInfoSection() {
         if (on) scope.launch(Dispatchers.IO) { app.lookup.enqueue(app.db.books().all().filter { it.lookupState == "off" }.map { it.id }, "turned on") }
     }
     Text(
-        "Only book details (title, authors, series, genres, description, cover) are looked up: manga on AniList, " +
-            "books on Open Library, comics on ComicVine. Your books themselves never leave the device.",
+        "Only book details (title, authors, series, genres, description, cover) are looked up: manga on AniList / MangaUpdates, " +
+            "books on Open Library, comics on Metron / ComicVine. Your books themselves never leave the device.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
+    ChoiceRow("Manga info from", dev.thorreader.app.MangaSource.entries, settings.mangaSource, { it.label }) { settings.updateMangaSource(it) }
+    ChoiceRow("Comic info from", dev.thorreader.app.ComicSource.entries, settings.comicSource, { it.label }) { settings.updateComicSource(it) }
+    Text(
+        "Best match asks every source (comics: the ones with a key or token below) and keeps the closest match. " +
+            "Manga data from MangaUpdates (mangaupdates.com) and AniList; comic data from Metron (metron.cloud, CC BY-SA) and ComicVine.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    MetronTokenBlock()
     Text("ComicVine key (for comic info)", color = Color.White, fontSize = 14.sp)
     Field("API key", key, { key = it.trim(); message = null }, hidden = !show, hint = "Paste your ComicVine API key")
     fun test(k: String, then: (Boolean) -> Unit) {
@@ -362,13 +371,55 @@ private fun BookInfoSection() {
             "The key is stored encrypted on this device only.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    Chip("Look up all books again") {
-        scope.launch(Dispatchers.IO) {
-            val all = app.db.books().all()
-            all.forEach { app.db.books().setLookupState(it.id, "pending", it.needsReview, it.lookupAt) }
-            app.lookup.enqueue(all.map { it.id }, "look up all again")
+    Chip("Look up all books again") { app.lookup.lookUpAllAgain() }
+    Text(
+        "When it's done, a window asks you to choose the right match for the books it wasn't sure about.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+}
+
+/** The Metron API token: paste, show / hide, save (encrypted), test. */
+@Composable
+private fun MetronTokenBlock() {
+    val app = ThorApp.instance
+    val scope = rememberCoroutineScope()
+    var token by remember { mutableStateOf(app.lookup.secrets.metronToken ?: "") }
+    var show by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Text("Metron token (for comic info)", color = Color.White, fontSize = 14.sp)
+    Field("API token", token, { token = it.trim(); message = null }, hidden = !show, hint = "Paste your Metron API token")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Chip(if (show) "Hide" else "Show") { show = !show }
+        Chip("Save token", true) {
+            app.lookup.secrets.metronToken = token
+            message = if (token.isEmpty()) "Token removed." else "Token saved. Comics without info will be looked up."
+            if (token.isNotEmpty()) scope.launch(Dispatchers.IO) {
+                val ids = app.db.books().all().filter {
+                    it.lookupState in setOf("nokey", "badkey", "review", "nomatch", "done (ComicInfo / file name)") &&
+                        runCatching { BookFormat.valueOf(it.format).comic }.getOrDefault(false)
+                }.map { it.id }
+                app.lookup.enqueue(ids, "Metron token saved")
+            }
+        }
+        Chip(if (testing) "Testing…" else "Test token") {
+            if (testing) return@Chip
+            if (token.isEmpty()) {
+                message = "Paste a token first."
+                return@Chip
+            }
+            testing = true
+            scope.launch {
+                message = app.lookup.testMetronToken(token) ?: "Token works"
+                testing = false
+            }
         }
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Chip("Get a free account") { app.openWebPage(METRON_URL) }
+        Text("Free account on metron.cloud, then create an API token in your profile.", color = HouseStyle.Subtle, fontSize = 13.sp)
+    }
+    message?.let { HouseBadge(it, color = if (it == "Token works" || it.startsWith("Token saved") || it == "Token removed.") Color.White else HouseStyle.Warning) }
 }
 
 @Composable
@@ -391,7 +442,7 @@ fun ComicVineHint() {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "Comic info (writer, artist, genre) needs a free ComicVine key.",
+            "Comic info (writer, artist, genre) needs a free Metron token or ComicVine key.",
             color = HouseStyle.TextColor, fontSize = HouseStyle.ItemTextSize, modifier = Modifier.weight(1f),
         )
         Chip("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
@@ -567,6 +618,117 @@ private fun CatalogsSection() {
     message?.let { Text(it, color = if (it == "Catalog added.") HouseStyle.Subtle else HouseStyle.Warning, fontSize = 13.sp) }
 }
 
+// ---- Choose the right match ----------------------------------------------------------------------
+
+/**
+ * The books the online lookup wasn't sure about, one after the other: pick the right result
+ * (top 5 from the book's sources), search again under another name, skip, or "None of these".
+ */
+@Composable
+fun ReviewPanel(ids: List<Long>) {
+    val app = ThorApp.instance
+    val scope = rememberCoroutineScope()
+    var index by remember(ids) { mutableStateOf(0) }
+    var book by remember { mutableStateOf<Book?>(null) }
+    var candidates by remember { mutableStateOf<List<Candidate>?>(null) }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf(0) }
+
+    fun close() { app.lookup.reviewing = null }
+    fun next() { index++ }
+    fun search(b: Book, typed: String?) {
+        candidates = null
+        error = null
+        scope.launch {
+            candidates = withContext(Dispatchers.IO) {
+                runCatching { app.lookup.candidatesFor(b, typed) }
+                    .onFailure { error = "Search failed: ${it.message ?: "no connection?"}" }
+                    .getOrDefault(emptyList())
+            }
+        }
+    }
+
+    val id = ids.getOrNull(index)
+    androidx.compose.runtime.LaunchedEffect(id) {
+        if (id == null) {
+            close()
+            return@LaunchedEffect
+        }
+        val b = withContext(Dispatchers.IO) { app.db.books().get(id) }
+        // Removed, or sorted out meanwhile (Edit info): on to the next one.
+        if (b == null || !b.needsReview) {
+            next()
+            return@LaunchedEffect
+        }
+        book = b
+        name = dev.thorreader.app.metadata.MetaApply.queryFor(b).name
+        search(b, null)
+    }
+
+    OverlayPanel("Choose the right match", onClose = ::close) {
+        val b = book
+        if (b == null || id == null) {
+            Text("Loading…", color = HouseStyle.Subtle, fontSize = 14.sp)
+            return@OverlayPanel
+        }
+        Text(
+            "Book ${index + 1} of ${ids.size}" + (if (chosen > 0) " · $chosen chosen" else ""),
+            color = HouseStyle.Subtle, fontSize = 13.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            BookCover(b, Modifier.size(72.dp, 104.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(b.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(b.fileName, color = HouseStyle.Subtle, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Not sure which one this is: pick it below.", color = HouseStyle.Warning, fontSize = 13.sp)
+            }
+        }
+        Field("Search for", name, { name = it }, hint = "Series or title")
+        Chip("Search again") { if (!busy) search(b, name) }
+        when (val list = candidates) {
+            null -> Text(error ?: "Searching…", color = if (error != null) HouseStyle.Warning else HouseStyle.Subtle, fontSize = 13.sp)
+            else -> if (list.isEmpty()) {
+                Text(error ?: "Nothing found. Try another name above.", color = HouseStyle.Subtle, fontSize = 13.sp)
+            } else {
+                list.forEach { c ->
+                    CandidateRow(c, selected = false) {
+                        if (busy) return@CandidateRow
+                        busy = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { runCatching { app.lookup.applyChoice(b, c) }.isSuccess }
+                            busy = false
+                            if (ok) {
+                                chosen++
+                                next()
+                            } else {
+                                error = "Couldn't save that match. Try again."
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (busy) Text("Saving…", color = HouseStyle.Subtle, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("Skip") { if (!busy) next() }
+            Chip("None of these") {
+                if (busy) return@Chip
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { app.lookup.dismissMatch(b) } }
+                    next()
+                }
+            }
+            Chip("Close") { close() }
+        }
+        Text(
+            "Skip keeps it in \"Needs review\" for later. None of these keeps the book's own info and stops asking.",
+            color = HouseStyle.Subtle, fontSize = 12.sp,
+        )
+    }
+}
+
 // ---- Edit info ---------------------------------------------------------------------------------
 
 /** Edit a book's info by hand; edited fields are never changed by the online lookup. */
@@ -597,8 +759,8 @@ fun EditInfoPanel(book: Book) {
                 val source = when (book.lookupState) {
                     "done" -> "Info found online"
                     "review", "nomatch" -> "Needs review: no confident match online"
-                    "nokey" -> "Comic: add a ComicVine key in Settings for online info"
-                    "badkey" -> "The ComicVine key was rejected"
+                    "nokey" -> "Comic: add a Metron token or ComicVine key in Settings for online info"
+                    "badkey" -> "The ComicVine key or Metron token was rejected"
                     "retry" -> "Online lookup will be retried"
                     "pending" -> "Waiting for online lookup"
                     "off" -> "Online lookup is off"
@@ -647,7 +809,7 @@ fun EditInfoPanel(book: Book) {
                     } catch (e: Exception) {
                         searchError = when (e) {
                             is dev.thorreader.app.metadata.OfflineException -> "No connection. Check the Wi-Fi."
-                            is dev.thorreader.app.metadata.BadKeyException -> "The ComicVine key was rejected (Settings)."
+                            is dev.thorreader.app.metadata.BadKeyException -> "The ComicVine key or Metron token was rejected (Settings)."
                             else -> "Search failed: ${e.message}"
                         }
                     } finally {
@@ -661,16 +823,23 @@ fun EditInfoPanel(book: Book) {
         candidates?.forEach { c ->
             CandidateRow(c, selected = picked == c) {
                 scope.launch {
-                    val full = withContext(Dispatchers.IO) { runCatching { app.lookup.complete(c) }.getOrDefault(c) }
+                    val full = withContext(Dispatchers.IO) {
+                        runCatching { app.lookup.withVolume(book, app.lookup.complete(c)) }.getOrDefault(c)
+                    }
                     picked = c
                     val comic = runCatching { BookFormat.valueOf(book.format).comic }.getOrDefault(false)
-                    title = if (comic && full.series != null) full.series + (full.number?.let { " #" + formatNumber(it) } ?: "") else full.title
+                    title = when {
+                        comic && full.series != null && full.volumeNumber != null ->
+                            full.series + ", Vol. " + formatNumber(full.volumeNumber) + (full.volumeTitle?.let { ": $it" } ?: "")
+                        comic && full.series != null -> full.series + (full.number?.let { " #" + formatNumber(it) } ?: "")
+                        else -> full.title
+                    }
                     if (full.authors.isNotEmpty()) authors = full.authors.joinToString(", ")
                     full.series?.let { series = it }
                     full.number?.let { number = formatNumber(it) }
                     full.year?.let { published = it.toString() }
                     if (full.genres.isNotEmpty()) genres = (Genres.split(genres.replace(',', ';')) + full.genres).distinct().joinToString(", ")
-                    full.description?.let { description = it }
+                    (full.volumeDescription ?: full.description)?.let { description = it }
                     if (full.isManga == true) type = LibraryLogic.MANGA
                 }
             }

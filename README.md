@@ -139,7 +139,9 @@ only:
 | Service | When | What is sent |
 |---|---|---|
 | graphql.anilist.co | manga and unlabelled comics | the series name |
-| openlibrary.org, covers.openlibrary.org | books | the title and author, or the ISBN; cover download |
+| openlibrary.org, covers.openlibrary.org | books; manga volumes | the title and author, or the ISBN; for a manga volume, the series name (or one of its other names) and the volume number; cover download |
+| api.mangaupdates.com | manga, with the manga source on "Best match" or MangaUpdates | the series name |
+| metron.cloud | comics, only if you entered a Metron token | the series name and issue number, your token |
 | comicvine.gamespot.com | comics, only if you entered a key | the series name and issue number, your key |
 | en.wikipedia.org | manga series collections | the series name |
 | www.wikidata.org, query.wikidata.org | book series collections | the series name, or a book's title (for a book with no series) |
@@ -202,8 +204,10 @@ Thor Reader is free software, licensed under the **GNU Affero General Public Lic
   CBZ and CB7 comics. Apache License 2.0.
 - **[XZ for Java](https://tukaani.org/xz/java.html)** — LZMA/7z decompression. Zero-Clause BSD
   (0BSD) licence.
-- Online book info: [AniList](https://anilist.co) (manga), [Open Library](https://openlibrary.org)
-  (books) and [ComicVine](https://comicvine.gamespot.com) (comics, with your own key). Metadata only.
+- Online book info: [AniList](https://anilist.co) and [MangaUpdates](https://www.mangaupdates.com)
+  (manga), [Open Library](https://openlibrary.org) (books, manga volumes),
+  [Metron](https://metron.cloud) and [ComicVine](https://comicvine.gamespot.com) (comics, with your
+  own token / key). Metadata only.
 - **[commonmark-java](https://github.com/commonmark/commonmark-java)** — Markdown to HTML (used
   when MuPDF can't open a .md file itself). BSD 2-Clause licence.
 - Apache Commons Compress also reads CBT (tar) comics.
