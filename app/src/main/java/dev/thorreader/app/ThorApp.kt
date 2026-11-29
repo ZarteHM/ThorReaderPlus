@@ -200,6 +200,8 @@ class ThorApp : Application() {
                 if (settings.autoRefreshFolders && startedActivities > 0) importer.refreshWatched("every ${Settings.WATCH_INTERVAL_MIN} min")
             }
         }
+        // Books imported before numbers were read everywhere get theirs, once.
+        scope.launch(Background.dispatcher) { runCatching { importer.fillMissingNumbers() } }
         lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)

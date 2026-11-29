@@ -73,13 +73,13 @@ class MetadataTest {
     @Test
     fun filenamePatterns() {
         FilenameParser.parse("Blue Period v01 (2020) (Digital) (1r0n).cbz", comic = true).let {
-            assertEquals("Blue Period", it.series); assertEquals(1, it.volume); assertNull(it.issue); assertEquals(2020, it.year); assertEquals(1f, it.number)
+            assertEquals("Blue Period", it.series); assertEquals(1f, it.volume); assertNull(it.issue); assertEquals(2020, it.year); assertEquals(1f, it.number)
         }
         FilenameParser.parse("Spectacular Spider-Man v1 001.cbr", comic = true).let {
-            assertEquals("Spectacular Spider-Man", it.series); assertEquals(1, it.volume); assertEquals(1f, it.issue)
+            assertEquals("Spectacular Spider-Man", it.series); assertEquals(1f, it.volume); assertEquals(1f, it.issue)
         }
         FilenameParser.parse("Saga 054.cbr", comic = true).let { assertEquals("Saga", it.series); assertEquals(54f, it.issue) }
-        FilenameParser.parse("Berserk Vol. 3.cbz", comic = true).let { assertEquals("Berserk", it.series); assertEquals(3, it.volume) }
+        FilenameParser.parse("Berserk Vol. 3.cbz", comic = true).let { assertEquals("Berserk", it.series); assertEquals(3f, it.volume) }
         FilenameParser.parse("Invincible #12 [Image].cbz", comic = true).let { assertEquals("Invincible", it.series); assertEquals(12f, it.issue) }
         FilenameParser.parse("Batman (2016) 001 (Digital).cbz", comic = true).let { assertEquals("Batman", it.series); assertEquals(1f, it.issue); assertEquals(2016, it.year) }
         assertEquals("9780747532699", isbnOf("urn:isbn:978-0-7475-3269-9"))
