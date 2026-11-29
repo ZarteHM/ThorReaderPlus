@@ -135,6 +135,10 @@ interface BookDao {
     @Query("UPDATE books SET completedAt = :at WHERE id = :id")
     suspend fun setCompleted(id: Long, at: Long?)
 
+    /** Marked finished / unread by hand: back to the first page (the next read starts from the top). */
+    @Query("UPDATE books SET completedAt = :at, posChapter = 0, posFraction = 0, progress = 0, lastPage = 0 WHERE id = :id")
+    suspend fun setCompletedFromStart(id: Long, at: Long?)
+
     @Query("UPDATE books SET bookmarkChapter = :chapter, bookmarkFraction = :fraction WHERE id = :id")
     suspend fun setBookmark(id: Long, chapter: Int?, fraction: Float?)
 
