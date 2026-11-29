@@ -48,7 +48,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     private var clearJob: Job? = null
 
     /** [format] is set for a folder of pictures (it has no file extension). */
-    private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null)
+    /** [folder]: the folder it is in (a series folder of chapter files names the series). */
+    private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null, val folder: String? = null)
 
     fun importFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -71,7 +72,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     val rootId = DocumentsContract.getTreeDocumentId(tree)
                     val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
                         ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
-                    runCatching { scan(tree, rootId, rootName, found, 0) }
+                    runCatching { scan(tree, rootId, rootName, found, 0, null) }
                         .onFailure { Log.e(TAG, "Folder scan failed", it) }
                     Log.i(TAG, "Folder scan found ${found.size} supported files")
                     run(found)
@@ -84,7 +85,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
      * Book files anywhere below [docId]. A folder that holds pictures but no books becomes one
      * comic (pictures next to books, like covers, are ignored).
      */
-    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int) {
+    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int, parentName: String?) {
         if (depth > 12) return
         var images = 0
         var imageBytes = 0L
@@ -104,7 +105,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 val size = if (c.isNull(3)) -1 else c.getLong(3)
                 val format = BookFormat.fromFileName(name)
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1)
+                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1, dirName)
                 } else if (format == BookFormat.IMAGE) {
                     if (!name.startsWith(".")) {
                         images++
@@ -112,13 +113,13 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     }
                 } else if (format != null) {
                     books++
-                    out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size)
+                    out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, folder = dirName)
                     if (out.size % 25 == 0) postStatus("Scanning folder… ${out.size} books found")
                 }
             }
         }
         if (images > 0 && books == 0) {
-            out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, docId), dirName, imageBytes, BookFormat.IMAGES)
+            out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, docId), dirName, imageBytes, BookFormat.IMAGES, folder = parentName)
         }
     }
 
@@ -161,7 +162,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     null
                 }
                 // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
-                val book = withFileMeta(
+                val named = withFileMeta(
                     Book(
                         uri = c.uri.toString(),
                         fileName = c.name,
@@ -177,6 +178,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     meta,
                 )
                 // A direction chosen earlier for this series applies to new volumes too.
+                val book = withFolder(named, c.folder)
                 val seriesRtl = seriesKey(book.series)?.let { dao.seriesRtl(it) }
                 val newId = dao.insert(book.copy(rtlOverride = seriesRtl))
                 if (newId > 0) {
@@ -210,6 +212,23 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 (if (failed > 0) ", $failed couldn't be added" else "") +
                 (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
         )
+    }
+
+    /** One-time pass: books imported before numbers were read everywhere get theirs (no file is opened). */
+    suspend fun fillMissingNumbers() {
+        val prefs = context.getSharedPreferences("thor_reader", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("numbers_filled_v1", false)) return
+        var filled = 0
+        for (b in dao.all()) {
+            if (b.seriesNumber != null || b.edited("number")) continue
+            val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull() ?: continue
+            if (!format.comic && !b.isManga) continue
+            val n = numberFromNames(b.fileName, format, b.title) ?: continue
+            dao.setSeriesNumber(b.id, n)
+            filled++
+        }
+        prefs.edit().putBoolean("numbers_filled_v1", true).apply()
+        if (filled > 0) Log.i(TAG, "Filled in the missing number of $filled book(s) from their file names")
     }
 
     /** Re-read one book's metadata from its file with the current rules (one-time re-scan). */
@@ -424,9 +443,16 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
         // Manga chapter / volume names the general parser misses ("Blue Period - c047"): the
         // manga recogniser fills in the series (so the series' reading direction applies too).
         series = keep("series", b.series, meta.series ?: if (seriesFromName) (parsed.series ?: mangaUnit(b.fileName)?.series) else null),
+        // The number, wherever there is one: ComicInfo's Number / Volume, else the file name
+        // ("Ch. 47", "Chapitre 47", "Tome 11"), else ComicInfo's title. A ComicInfo that names
+        // the series but has no number no longer leaves it empty.
         seriesNumber = keep(
             "number", b.seriesNumber,
-            if (meta.series != null) meta.seriesNumber else if (seriesFromName) (parsed.number ?: mangaUnit(b.fileName)?.let { it.chapter ?: it.volume?.toFloat() }) else null,
+            when {
+                meta.series != null -> meta.seriesNumber ?: numberFromNames(b.fileName, format, meta.title)
+                seriesFromName || meta.isManga -> numberFromNames(b.fileName, format, meta.title)
+                else -> null
+            },
         ),
         genres = keep("genres", b.genres, dev.thorreader.app.metadata.Genres.join(genres)),
         description = keep("description", b.description, description),
@@ -436,4 +462,30 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
         year = keep("year", b.year, meta.year ?: parsed.year ?: b.year),
         isbn = meta.isbn ?: b.isbn,
     )
+}
+
+/**
+ * A volume / chapter number from the file name (the file name parser, then the manga one), else
+ * from [title] (ComicInfo's "Ch. 47 - A Dog"). Null when none has one.
+ */
+fun numberFromNames(fileName: String, format: BookFormat?, title: String?): Float? {
+    val name = if (format == BookFormat.IMAGES) "$fileName.dir" else fileName
+    fun unit(n: String) = dev.thorreader.app.engine.MangaUnits.fromFileName(n)?.let { it.chapter ?: it.volume }
+    return FilenameParser.parse(name, comic = true).number
+        ?: unit(name)
+        ?: title?.let { unit("$it.x") }
+}
+
+/**
+ * A book with no series of its own, inside a folder ("Witch Hat Atelier/Chapitre 47.cbz"):
+ * the folder is the series. Only when the file name gives a number (a chapter / volume file),
+ * so a folder like "Comics" never becomes a series.
+ */
+fun withFolder(b: Book, folder: String?): Book {
+    if (folder.isNullOrBlank() || !b.series.isNullOrBlank() || b.edited("series")) return b
+    val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
+    if (format?.comic != true && !b.isManga) return b
+    val number = b.seriesNumber ?: numberFromNames(b.fileName, format, null) ?: return b
+    val series = folder.replace(Regex("""\s*[\(\[\{][^)\]\}]*[\)\]\}]"""), "").replace('_', ' ').trim().ifEmpty { return b }
+    return b.copy(series = series, seriesNumber = if (b.edited("number")) b.seriesNumber else number)
 }

@@ -11,8 +11,8 @@ object MangaCollection {
 
     sealed interface Row
 
-    /** A volume the user has; [chapters] = what it holds, if known. */
-    data class VolumeRow(val volume: Int, val chapters: List<Float>?, val bookId: Long) : Row
+    /** A volume the user has (1.5 = one between volumes); [chapters] = what it holds, if known. */
+    data class VolumeRow(val volume: Float, val chapters: List<Float>?, val bookId: Long) : Row
 
     /** A single chapter the user has. */
     data class ChapterRow(val chapter: Float, val volume: Int?, val bookId: Long) : Row
@@ -55,21 +55,24 @@ object MangaCollection {
         return Collection(rows, vols.size, chs.size, map?.lastChapter ?: chs.keys.maxOrNull(), map?.status)
     }
 
-    private fun withMap(vols: Map<Int, Owned>, chs: Map<Float, Owned>, map: MangaSeriesMap): List<Row> {
-        val coveredBy = HashMap<Float, Int>()
-        vols.keys.forEach { v -> map.volumes[v]?.forEach { coveredBy[it] = v } }
+    /** The map's volumes are whole numbers: an in-between one (1.5) is never on it. */
+    private fun whole(v: Float): Int? = v.toInt().takeIf { it.toFloat() == v }
+
+    private fun withMap(vols: Map<Float, Owned>, chs: Map<Float, Owned>, map: MangaSeriesMap): List<Row> {
+        val coveredBy = HashMap<Float, Float>()
+        vols.keys.forEach { v -> whole(v)?.let { map.volumes[it] }?.forEach { coveredBy[it] = v } }
         val total = map.totalChapters?.takeIf { map.status == MangaSeriesMap.Status.COMPLETED }
         val universe = (map.chapters + chs.keys + (total?.let { t -> (1..t).map { it.toFloat() } } ?: emptyList()))
             .filter { it > 0f }.distinct().sorted()
         // Rows keyed by reading position; volumes whose chapters aren't listed go after the previous volume.
         val keyed = ArrayList<Pair<Float, Row>>()
-        val emitted = HashSet<Int>()
+        val emitted = HashSet<Float>()
         val missing = ArrayList<Float>()
         fun flushGap(tail: Boolean) {
             if (missing.isEmpty()) return
             val inGap = missing.toHashSet()
-            val whole = map.volumes.filter { (v, c) -> c.isNotEmpty() && v !in vols && c.all { it in inGap } }.keys.sorted()
-            keyed += missing.first() to GapRow(missing.first(), missing.last(), missing.size, whole.takeIf { it.isNotEmpty() }?.let { it.first()..it.last() }, tail)
+            val gone = map.volumes.filter { (v, c) -> c.isNotEmpty() && v.toFloat() !in vols && c.all { it in inGap } }.keys.sorted()
+            keyed += missing.first() to GapRow(missing.first(), missing.last(), missing.size, gone.takeIf { it.isNotEmpty() }?.let { it.first()..it.last() }, tail)
             missing.clear()
         }
         for (ch in universe) {
@@ -77,7 +80,7 @@ object MangaCollection {
             when {
                 v != null -> {
                     flushGap(false)
-                    if (emitted.add(v)) keyed += ch to VolumeRow(v, map.volumes[v], vols.getValue(v).bookId)
+                    if (emitted.add(v)) keyed += ch to VolumeRow(v, whole(v)?.let { map.volumes[it] }, vols.getValue(v).bookId)
                 }
                 ch in chs -> {
                     flushGap(false)
@@ -87,7 +90,8 @@ object MangaCollection {
             }
         }
         flushGap(true)
-        // Volumes the user has whose chapters aren't on the list (e.g. just released).
+        // Volumes the user has whose chapters aren't on the list (just released, or in-between
+        // like 1.5): right after the volume before them.
         vols.keys.filter { it !in emitted }.sorted().forEach { v ->
             val before = map.volumes.filterKeys { it < v }.values.flatten().maxOrNull() ?: 0f
             keyed += (before + 0.001f * v) to VolumeRow(v, null, vols.getValue(v).bookId)
@@ -101,7 +105,7 @@ object MangaCollection {
         return rows
     }
 
-    private fun withoutMap(vols: Map<Int, Owned>, chs: Map<Float, Owned>, map: MangaSeriesMap?): List<Row> {
+    private fun withoutMap(vols: Map<Float, Owned>, chs: Map<Float, Owned>, map: MangaSeriesMap?): List<Row> {
         val rows = ArrayList<Row>()
         vols.keys.sorted().forEach { rows += VolumeRow(it, null, vols.getValue(it).bookId) }
         val sorted = chs.keys.sorted()
