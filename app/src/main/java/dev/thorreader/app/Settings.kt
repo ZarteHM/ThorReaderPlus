@@ -60,7 +60,8 @@ enum class PageTheme(val label: String, val paper: Color, val ink: Color) {
 }
 
 /** Library top-left switch. */
-enum class Shelf(val label: String) { LIBRARY("Library"), COMPLETED("Completed") }
+/** ONLINE: what the saved catalogs hold (Suwayomi, Calibre…); shown only when there are catalogs. */
+enum class Shelf(val label: String) { LIBRARY("Library"), COMPLETED("Completed"), ONLINE("Online") }
 
 /** How the library list is built: the flat list (ALL) or one of the groupings. */
 enum class LibraryView(val label: String) { ALL("All"), AUTHORS("Author"), SERIES("Series"), TYPE("Type"), GENRE("Genre") }

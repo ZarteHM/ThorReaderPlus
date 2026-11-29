@@ -62,6 +62,15 @@ class ThorApp : Application() {
     /** The catalog being browsed (over the library), or null. */
     var browsing by mutableStateOf<dev.thorreader.app.opds.Catalog?>(null)
 
+    /** Where the catalog window opens instead of the catalog's root (a series from the Online shelf): address to title. */
+    var browsingStart by mutableStateOf<Pair<String, String>?>(null)
+
+    /** The Series info window of an online series: its catalog and its name there. */
+    var seriesInfo by mutableStateOf<Pair<dev.thorreader.app.opds.Catalog, String>?>(null)
+
+    /** Everything the catalogs hold, for the library's Online shelf. */
+    lateinit var online: dev.thorreader.app.opds.OnlineIndex
+
     /** Manga series chapter maps (Wikipedia + AniList), for the collection views. */
     lateinit var mangaSeries: dev.thorreader.app.manga.MangaSeries
     lateinit var bookSeries: dev.thorreader.app.manga.BookSeries
@@ -204,6 +213,7 @@ class ThorApp : Application() {
         lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
+        online = dev.thorreader.app.opds.OnlineIndex(this)
         mangaSeries = dev.thorreader.app.manga.MangaSeries(this)
         bookSeries = dev.thorreader.app.manga.BookSeries(this)
         settings.onTextChanged = ::saveBookText

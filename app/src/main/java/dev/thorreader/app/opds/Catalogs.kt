@@ -100,6 +100,7 @@ class Catalogs(private val app: ThorApp) {
     fun remove(c: Catalog) {
         list.removeAll { it.id == c.id }
         save()
+        app.online.forget(c.id)
         // Its remembered downloads go too (the books stay in the library).
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
@@ -150,7 +151,12 @@ class Catalogs(private val app: ThorApp) {
      * Download [link] of [entry] into Download/Thor Reader and add it to the library. [progress]
      * gets 0..1 (or -1 when the size is unknown). Returns null when done, else an error message.
      */
-    suspend fun download(c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null, progress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+    suspend fun download(
+        c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
+        after: (suspend () -> Unit)? = null, source: String? = null, progress: (Float) -> Unit,
+    ): String? = withContext(Dispatchers.IO) {
+        // Never twice: still in the library from an earlier download.
+        if (inLibrary(c, entry)) return@withContext ALREADY
         val name = Opds.fileName(entry, link, series)
         val resolver = app.contentResolver
         var target: Uri? = null
@@ -158,8 +164,9 @@ class Catalogs(private val app: ThorApp) {
             if (link.rel == Opds.PSE_STREAM) {
                 val saved = streamToCbz(c, link, name, progress)
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
-                app.importer.importFiles(listOf(saved))
-                prefs.edit().putString("file_${c.id}_${entry.id}", saved.toString()).apply()
+                prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
+                source?.let { recordSource(c, saved.toString(), it) }
+                app.importer.importFiles(listOf(saved), after)
                 return@withContext null
             }
             var href = link.href
@@ -209,8 +216,9 @@ class Catalogs(private val app: ThorApp) {
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
-            app.importer.importFiles(listOf(target!!))
-            prefs.edit().putString("file_${c.id}_${entry.id}", target.toString()).apply()
+            prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
+            source?.let { recordSource(c, target.toString(), it) }
+            app.importer.importFiles(listOf(target!!), after)
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
@@ -296,9 +304,26 @@ class Catalogs(private val app: ThorApp) {
         throw last ?: IOException(NOT_A_BOOK)
     }
 
+    /** The file [entry] was downloaded to from [c], if it was (whether still in the library or not). */
+    fun downloadedUri(c: Catalog, entry: Opds.Entry): String? =
+        listOf(entry.baseId, entry.id, entry.baseId + ":metadata").firstNotNullOfOrNull { prefs.getString("file_${c.id}_$it", null) }
+
+    /**
+     * Remember that the file [uri] is a chapter of the online series [onlineTitle] of [c]: it
+     * stays part of it whatever the library later calls its series.
+     */
+    fun recordSource(c: Catalog, uri: String, onlineTitle: String) {
+        val v = c.id + "|" + dev.thorreader.app.engine.OnlineLogic.compact(Opds.cleanTitle(onlineTitle))
+        if (prefs.getString("src_$uri", null) != v) prefs.edit().putString("src_$uri", v).apply()
+    }
+
+    /** The online series a library file came from: "catalog id|series", or null. */
+    fun sourceOf(uri: String): String? = prefs.getString("src_$uri", null)
+
     /** Is [entry] (downloaded from [c] before) still in the library? */
     suspend fun inLibrary(c: Catalog, entry: Opds.Entry): Boolean {
-        val uri = prefs.getString("file_${c.id}_${entry.id}", null) ?: return false
+        // A Suwayomi chapter is the same in its list and on its details page (":metadata").
+        val uri = downloadedUri(c, entry) ?: return false
         return withContext(Dispatchers.IO) { app.db.books().countWithUri(uri) > 0 }
     }
 
@@ -407,6 +432,7 @@ class Catalogs(private val app: ThorApp) {
             "Internet Archive" to "https://archive.org/services/opds",
         )
 
+        const val ALREADY = "Already in your library."
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20

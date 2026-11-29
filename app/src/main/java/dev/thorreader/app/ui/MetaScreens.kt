@@ -60,7 +60,7 @@ const val METRON_URL = "https://metron.cloud"
 
 /** A full-screen overlay panel in the house style (library only). */
 @Composable
-private fun OverlayPanel(
+internal fun OverlayPanel(
     title: String,
     onClose: () -> Unit,
     /** Stays put above the scrolling content (e.g. Settings' tabs). */
@@ -138,7 +138,7 @@ enum class SettingsTab(val label: String) { GENERAL("General"), ANIMATIONS("Anim
 
 /** One labelled text field. */
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,

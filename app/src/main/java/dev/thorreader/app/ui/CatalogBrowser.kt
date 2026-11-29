@@ -44,7 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import androidx.compose.runtime.collectAsState
 import dev.thorreader.app.opds.Catalog
 import kotlinx.coroutines.launch
 
@@ -59,7 +61,8 @@ fun CatalogBrowser(c: Catalog) {
     val app = ThorApp.instance
     val scope = rememberCoroutineScope()
     data class Page(val url: String, val title: String)
-    val stack = remember(c.id) { mutableStateListOf(Page(c.url, c.name)) }
+    // Opened from the Online shelf: straight at that series (Back then closes).
+    val stack = remember(c.id) { mutableStateListOf(app.browsingStart?.let { (u, t) -> Page(u, t) } ?: Page(c.url, c.name)) }
     var entries by remember { mutableStateOf<List<Opds.Entry>>(emptyList()) }
     var next by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -70,9 +73,12 @@ fun CatalogBrowser(c: Catalog) {
     val progress = remember { mutableStateMapOf<String, Float>() }
     val failed = remember { mutableStateMapOf<String, String>() }
     val listState = rememberLazyListState()
+    val booksFlow = remember { app.db.books().observeAll() }
+    val books by booksFlow.collectAsState(initial = emptyList())
 
     fun close() {
         app.browsing = null
+        app.browsingStart = null
     }
 
     // Back / B: up one folder, then close.
@@ -88,6 +94,11 @@ fun CatalogBrowser(c: Catalog) {
     }
 
     val page = stack.last()
+    // Inside an online series (Suwayomi's chapter list or a chapter's page): its name there, and
+    // the one its chapters get in the library (Series info).
+    val seriesTitle = stack.lastOrNull { "/series/" in it.url && "/chapters" in it.url }?.title
+    val target = seriesTitle?.let { app.online.targetSeries(c, it) }
+    fun owned(e: Opds.Entry): Boolean = e.isSuwayomiChapter && seriesTitle != null && app.online.chapterOwned(c, seriesTitle, e, books)
     var retry by remember { mutableStateOf(0) }
     LaunchedEffect(page, stack.size, retry) {
         loading = true
@@ -132,6 +143,7 @@ fun CatalogBrowser(c: Catalog) {
                     Text(page.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(c.name + " · " + c.host, color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                seriesTitle?.let { t -> Chip("Series info") { app.seriesInfo = c to t } }
                 Chip("✕ Close") { close() }
             }
             template?.let { t ->
@@ -163,16 +175,18 @@ fun CatalogBrowser(c: Catalog) {
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f, fill = false)) {
                 items(entries, key = { it.id + it.title + (it.navigation?.href ?: "") }) { e ->
                     if (e.isBook) {
-                        BookEntryRow(c, e, progress[e.id], failed[e.id]) {
+                        BookEntryRow(c, e, progress[e.id], failed[e.id], owned(e)) {
                             val link = e.best ?: e.stream ?: return@BookEntryRow
                             failed.remove(e.id)
                             progress[e.id] = 0f
-                            // A Suwayomi chapter names only itself: the series is the folder it was opened from.
-                            val series = if (e.isSuwayomiChapter) stack.lastOrNull { "/series/" in it.url && "/chapters" in it.url }?.title else null
+                            // A Suwayomi chapter names only itself: the series is the folder it was opened
+                            // from (or the name given in Series info), and its info is applied once in.
+                            val series = if (e.isSuwayomiChapter) target else null
+                            val after: (suspend () -> Unit)? = seriesTitle?.let { t -> { app.online.applyLink(c, t) } }
                             // The app's scope: closing the catalog doesn't stop a download (a chapter
                             // of a few hundred pages takes a while).
                             app.scope.launch {
-                                val err = app.catalogs.download(c, e, link, series) { p -> progress[e.id] = p }
+                                val err = app.catalogs.download(c, e, link, series, after, source = seriesTitle) { p -> progress[e.id] = p }
                                 if (err == null) progress[e.id] = DONE else {
                                     progress.remove(e.id)
                                     failed[e.id] = err
@@ -181,7 +195,11 @@ fun CatalogBrowser(c: Catalog) {
                         }
                     } else {
                         val nav = e.navigation
-                        if (nav != null) FolderRow(e) { stack += Page(nav.href, e.title) }
+                        if (nav != null) {
+                            // Downloaded from here before (whatever its series is called now), or the same volume.
+                            val fromHere by produceState(false, e.id, books.size) { value = e.isSuwayomiChapter && app.catalogs.inLibrary(c, e) }
+                            FolderRow(e, owned(e) || fromHere) { stack += Page(nav.href, e.title) }
+                        }
                         else if (e.isSuwayomiChapter) UnavailableRow(e)
                     }
                 }
@@ -213,8 +231,9 @@ fun CatalogBrowser(c: Catalog) {
 
 private const val DONE = 2f
 
+/** [owned]: a chapter already in the library - a green ✓ in place of Suwayomi's red ⭕. */
 @Composable
-private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
+private fun FolderRow(e: Opds.Entry, owned: Boolean = false, onOpen: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -226,7 +245,11 @@ private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(e.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (owned) {
+                Text("✓ " + Opds.cleanTitle(e.title) + "  ·  in library", color = CompletedGreen, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(e.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             e.summary?.let { Text(it, color = SubtleText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Text("›", color = SubtleText, fontSize = 22.sp)
@@ -249,7 +272,7 @@ private fun UnavailableRow(e: Opds.Entry) {
 }
 
 @Composable
-private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: String?, onDownload: () -> Unit) {
+private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: String?, owned: Boolean, onDownload: () -> Unit) {
     val app = ThorApp.instance
     val widthPx = with(LocalDensity.current) { 52.dp.roundToPx() }
     val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
@@ -257,7 +280,8 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
     }
     // Downloaded before and still in the library (removing it brings the Download button back).
     val inLibrary by produceState(false, e.id, progress) { value = app.catalogs.inLibrary(c, e) }
-    val got = progress == DONE || (progress == null && inLibrary)
+    // In the library already (downloaded from here, or the same volume / chapter): no second copy.
+    val got = progress == DONE || (progress == null && (inLibrary || owned))
     Row(
         Modifier
             .fillMaxWidth()
@@ -271,7 +295,11 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
             thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (got) {
+                Text("✓ " + Opds.cleanTitle(e.title), color = CompletedGreen, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             if (e.best == null) e.stream?.pseCount?.let { Text("$it pages, fetched one by one", color = SubtleText, fontSize = 12.sp) }
             if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             e.summary?.let { Text(it, color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
