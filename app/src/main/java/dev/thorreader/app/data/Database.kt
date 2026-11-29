@@ -150,6 +150,9 @@ interface BookDao {
     @Query("SELECT * FROM books")
     suspend fun all(): List<Book>
 
+    @Query("UPDATE books SET seriesNumber = :number WHERE id = :id")
+    suspend fun setSeriesNumber(id: Long, number: Float)
+
     /** A series found for a book that had none (never over one the book or the user gave it). */
     @Query("UPDATE books SET series = :series, seriesNumber = :number WHERE id = :id AND (series IS NULL OR series = '')")
     suspend fun setSeriesIfBlank(id: Long, series: String, number: Float?)
