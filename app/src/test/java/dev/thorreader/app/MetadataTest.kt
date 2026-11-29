@@ -73,13 +73,13 @@ class MetadataTest {
     @Test
     fun filenamePatterns() {
         FilenameParser.parse("Blue Period v01 (2020) (Digital) (1r0n).cbz", comic = true).let {
-            assertEquals("Blue Period", it.series); assertEquals(1, it.volume); assertNull(it.issue); assertEquals(2020, it.year); assertEquals(1f, it.number)
+            assertEquals("Blue Period", it.series); assertEquals(1f, it.volume); assertNull(it.issue); assertEquals(2020, it.year); assertEquals(1f, it.number)
         }
         FilenameParser.parse("Spectacular Spider-Man v1 001.cbr", comic = true).let {
-            assertEquals("Spectacular Spider-Man", it.series); assertEquals(1, it.volume); assertEquals(1f, it.issue)
+            assertEquals("Spectacular Spider-Man", it.series); assertEquals(1f, it.volume); assertEquals(1f, it.issue)
         }
         FilenameParser.parse("Saga 054.cbr", comic = true).let { assertEquals("Saga", it.series); assertEquals(54f, it.issue) }
-        FilenameParser.parse("Berserk Vol. 3.cbz", comic = true).let { assertEquals("Berserk", it.series); assertEquals(3, it.volume) }
+        FilenameParser.parse("Berserk Vol. 3.cbz", comic = true).let { assertEquals("Berserk", it.series); assertEquals(3f, it.volume) }
         FilenameParser.parse("Invincible #12 [Image].cbz", comic = true).let { assertEquals("Invincible", it.series); assertEquals(12f, it.issue) }
         FilenameParser.parse("Batman (2016) 001 (Digital).cbz", comic = true).let { assertEquals("Batman", it.series); assertEquals(1f, it.issue); assertEquals(2016, it.year) }
         assertEquals("9780747532699", isbnOf("urn:isbn:978-0-7475-3269-9"))
@@ -109,7 +109,7 @@ class MetadataTest {
 
     @Test
     fun aniListAnswer() {
-        val q = Query("Blue Period v01", "Blue Period", 1, null, 2020, null, null, null)
+        val q = Query("Blue Period v01", "Blue Period", 1f, null, 2020, null, null, null)
         val c = AniList.parse(ANILIST, q)
         assertEquals("Blue Period", c[0].series)
         assertTrue(c[0].score >= Match.THRESHOLD)
@@ -133,7 +133,7 @@ class MetadataTest {
 
     @Test
     fun comicVineAnswers() {
-        val q = Query("Spectacular Spider-Man v1 001", "Spectacular Spider-Man", 1, 1f, null, null, null, null)
+        val q = Query("Spectacular Spider-Man v1 001", "Spectacular Spider-Man", 1f, 1f, null, null, null, null)
         val vols = ComicVine.parseVolumes(
             """{"status_code":1,"results":[
               {"id":2788,"name":"The Spectacular Spider-Man","start_year":"1976","count_of_issues":263,"publisher":{"name":"Marvel"},"image":{"small_url":"https://x/s.jpg"}},

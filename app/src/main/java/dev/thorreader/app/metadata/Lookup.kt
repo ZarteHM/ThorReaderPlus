@@ -41,6 +41,18 @@ class MetadataLookup(private val app: ThorApp) {
     var status by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Books to choose a match for, one after the other (the "Choose the right match" window);
+     * null = closed. Opened when "Look up all books again" ends with unsure matches, or from
+     * the library's "Choose matches".
+     */
+    var reviewing by mutableStateOf<List<Long>?>(null)
+
+    /** During "Look up all books again": the books whose match was unsure. */
+    private val unsure = LinkedHashSet<Long>()
+    @Volatile
+    private var collecting = false
+
     /** One-time hint: a comic was imported but there is no ComicVine key. */
     var showKeyHint by mutableStateOf(false)
 
@@ -64,6 +76,15 @@ class MetadataLookup(private val app: ThorApp) {
                     Log.w(TAG, "Lookup for book $id failed: ${t.message}")
                 }
                 showProgress()
+                // "Look up all books again" is done: ask about the unsure ones.
+                if (collecting && synchronized(waiting) { waiting.isEmpty() }) {
+                    collecting = false
+                    val ids = synchronized(unsure) { unsure.toList().also { unsure.clear() } }
+                    if (ids.isNotEmpty()) {
+                        Log.i(TAG, "Look up all again: ${ids.size} unsure match(es) to choose")
+                        withContext(Dispatchers.Main) { if (app.session == null) reviewing = ids }
+                    }
+                }
             }
         }
         // Back online: retry what failed.
@@ -89,16 +110,50 @@ class MetadataLookup(private val app: ThorApp) {
             app.db.books().setLookupState(book.id, "pending", book.needsReview, book.lookupAt)
             try {
                 process(book.id, force = true)
+                // Unsure: let the reader choose right away.
+                if (app.db.books().get(book.id)?.needsReview == true) {
+                    withContext(Dispatchers.Main) { if (app.session == null) reviewing = listOf(book.id) }
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Refresh info for '${book.title}' failed: ${t.message}")
             }
         }
     }
 
+    /** "Look up all books again": every book, then a window for the unsure matches. */
+    fun lookUpAllAgain() {
+        app.scope.launch(dev.thorreader.app.Background.dispatcher) {
+            val all = app.db.books().all()
+            synchronized(unsure) { unsure.clear() }
+            collecting = true
+            all.forEach { app.db.books().setLookupState(it.id, "pending", it.needsReview, it.lookupAt) }
+            enqueue(all.map { it.id }, "look up all again")
+        }
+    }
+
+    /** The reader picked [c] for [book] in the "Choose the right match" window. */
+    suspend fun applyChoice(book: Book, c: Candidate) = applyMatch(book, c, useCache = true)
+
+    /** "None of these": stop asking about [book] (its own info stays). */
+    suspend fun dismissMatch(book: Book) {
+        app.db.books().saveMeta(book.copy(lookupState = "nomatch", needsReview = false, lookupAt = System.currentTimeMillis()))
+    }
+
+    /** Fill [book] from [c] (details, its volume, cover) and save it. */
+    private suspend fun applyMatch(book: Book, c: Candidate, useCache: Boolean) {
+        val dao = app.db.books()
+        val full = withVolume(book, complete(c, useCache = useCache), useCache = useCache)
+        var updated = MetaApply.apply(book, full).copy(lookupState = "done", needsReview = false, lookupAt = System.currentTimeMillis())
+        if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
+        dao.saveMeta(updated)
+        // Japanese manga: the rest of the series reads right-to-left too (unless set by hand).
+        if (updated.mangaRtl && !book.mangaRtl) seriesKey(updated.series)?.let { dao.setSeriesAutoRtl(it) }
+    }
+
     /** Called by the importer: comics were added. Shows the ComicVine hint once if there's no key. */
     fun comicsImported() {
         val prefs = app.getSharedPreferences("thor_reader", android.content.Context.MODE_PRIVATE)
-        if (secrets.comicVineKey == null && !prefs.getBoolean("cv_hint_shown", false)) {
+        if (secrets.comicVineKey == null && secrets.metronToken == null && !prefs.getBoolean("cv_hint_shown", false)) {
             prefs.edit().putBoolean("cv_hint_shown", true).apply()
             app.scope.launch(Dispatchers.Main) { showKeyHint = true }
         }
@@ -162,19 +217,15 @@ class MetadataLookup(private val app: ThorApp) {
             )
             when {
                 result.source == "none" -> dao.saveMeta(book.copy(lookupState = result.note, needsReview = false, lookupAt = now))
-                confident -> {
-                    val full = complete(best!!, useCache = !force)
-                    var updated = MetaApply.apply(book, full).copy(lookupState = "done", needsReview = false, lookupAt = now)
-                    if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
-                    dao.saveMeta(updated)
-                    // Japanese manga: the rest of the series reads right-to-left too (unless set by hand).
-                    if (updated.mangaRtl && !book.mangaRtl) seriesKey(updated.series)?.let { dao.setSeriesAutoRtl(it) }
+                confident -> applyMatch(book, best!!, useCache = !force)
+                else -> {
+                    dao.saveMeta(book.copy(lookupState = if (best == null) "nomatch" else "review", needsReview = true, lookupAt = now))
+                    if (collecting) synchronized(unsure) { unsure += id }
                 }
-                else -> dao.saveMeta(book.copy(lookupState = if (best == null) "nomatch" else "review", needsReview = true, lookupAt = now))
             }
             synchronized(backoff) { backoff.remove(id) }
         } catch (e: BadKeyException) {
-            Log.w(TAG, "Lookup '${book.title}': the ComicVine key was rejected")
+            Log.w(TAG, "Lookup '${book.title}': the ComicVine key / Metron token was rejected")
             dao.setLookupState(id, "badkey", book.needsReview, now)
         } catch (e: OfflineException) {
             Log.i(TAG, "Lookup '${book.title}': offline (${e.message}); will retry")
@@ -207,37 +258,90 @@ class MetadataLookup(private val app: ThorApp) {
     class Result(val source: String, val candidates: List<Candidate>, val threshold: Float, val note: String = "")
 
     /**
-     * Pick the source for [b] and return its candidates, best first.
-     * Manga -> AniList. Comics: ComicInfo (series + writer) is enough; otherwise AniList with a
-     * strict score (is it manga?), then ComicVine if there is a key. Books -> Open Library.
+     * Pick the source(s) for [b] and return their candidates, best first (Settings → Book info
+     * chooses them; "Best match" asks every one available and keeps the best).
+     * Manga -> AniList / MangaUpdates. Comics: a confident manga match first (is it manga?),
+     * else Metron / ComicVine with the user's own token / key. Books -> Open Library.
      */
     suspend fun search(b: Book, useCache: Boolean = true): Result {
         val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
         val q = MetaApply.queryFor(b)
         if (format?.comic != true) return Result("Open Library", openLibrary(q, useCache), Match.THRESHOLD)
         val manga = b.isManga || b.rtl || b.typeOverride == "Manga"
-        if (manga) return Result("AniList", aniList(q, useCache), Match.THRESHOLD)
-        val anilist = aniList(q, useCache)
-        if ((anilist.firstOrNull()?.score ?: 0f) >= Match.STRICT_THRESHOLD) return Result("AniList", anilist, Match.STRICT_THRESHOLD)
-        val key = secrets.comicVineKey
-        if (key == null) {
+        if (manga) return mangaSearch(q, useCache).let { Result(it.first, it.second, Match.THRESHOLD) }
+        val (mSource, mList) = mangaSearch(q, useCache)
+        if ((mList.firstOrNull()?.score ?: 0f) >= Match.STRICT_THRESHOLD) return Result(mSource, mList, Match.STRICT_THRESHOLD)
+        val sources = comicSources()
+        if (sources.isEmpty()) {
             if (b.author != null && b.series != null) return Result("none", emptyList(), 1f, "done (ComicInfo / file name)")
             return Result("none", emptyList(), 1f, "nokey")
         }
-        return Result("ComicVine", comicVine(key, q, useCache), Match.THRESHOLD)
+        val (cSource, cList) = gather(sources.map { src -> src to suspend { comicCandidates(src, q, useCache) } })
+        return Result(cSource, cList, Match.THRESHOLD)
+    }
+
+    /** The manga source(s) chosen in Settings, best candidates first; "A + B" when both answered. */
+    private suspend fun mangaSearch(q: Query, useCache: Boolean): Pair<String, List<Candidate>> {
+        val chosen = when (app.settings.mangaSource) {
+            dev.thorreader.app.MangaSource.BEST -> listOf("AniList", "MangaUpdates")
+            dev.thorreader.app.MangaSource.ANILIST -> listOf("AniList")
+            dev.thorreader.app.MangaSource.MANGAUPDATES -> listOf("MangaUpdates")
+        }
+        return gather(chosen.map { src -> src to suspend { if (src == "AniList") aniList(q, useCache) else mangaUpdates(q, useCache) } })
+    }
+
+    /** Comic sources chosen in Settings that are set up (have a key / token). */
+    private fun comicSources(): List<String> {
+        val have = buildList {
+            if (secrets.metronToken != null) add("Metron")
+            if (secrets.comicVineKey != null) add("ComicVine")
+        }
+        return when (app.settings.comicSource) {
+            dev.thorreader.app.ComicSource.BEST -> have
+            dev.thorreader.app.ComicSource.METRON -> have.filter { it == "Metron" }
+            dev.thorreader.app.ComicSource.COMICVINE -> have.filter { it == "ComicVine" }
+        }
+    }
+
+    private suspend fun comicCandidates(src: String, q: Query, useCache: Boolean): List<Candidate> = when (src) {
+        "Metron" -> secrets.metronToken?.let { metron(it, q, useCache) } ?: emptyList()
+        else -> secrets.comicVineKey?.let { comicVine(it, q, useCache) } ?: emptyList()
+    }
+
+    /**
+     * Ask each source in turn; one that fails is skipped as long as another answered (a bad key or
+     * no network everywhere is still reported, so the book is retried later).
+     */
+    private suspend fun gather(sources: List<Pair<String, suspend () -> List<Candidate>>>): Pair<String, List<Candidate>> {
+        val all = ArrayList<Candidate>()
+        val answered = ArrayList<String>()
+        var failure: Exception? = null
+        for ((name, fetch) in sources) {
+            try {
+                all += fetch()
+                answered += name
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Lookup: $name failed (${e.message}); trying the others")
+                if (failure == null || e is BadKeyException) failure = e
+            }
+        }
+        if (answered.isEmpty() && failure != null) throw failure
+        return answered.joinToString(" + ").ifEmpty { "none" } to all.sortedByDescending { it.score }
     }
 
     /** Candidates for "Search online" in Edit info: the top 5 from the book's source(s). */
-    suspend fun candidatesFor(b: Book): List<Candidate> {
+    suspend fun candidatesFor(b: Book, name: String? = null): List<Candidate> {
         // "Look up book info online" off: nothing is contacted (Edit info says so instead).
         if (!app.settings.lookupOnline) return emptyList()
         val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
-        val q = MetaApply.queryFor(b)
+        // [name]: the reader typed another name to search for.
+        val q = MetaApply.queryFor(b).let { q -> name?.trim()?.takeIf { it.isNotEmpty() }?.let { q.copy(series = it, title = it) } ?: q }
         val list = if (format?.comic != true) openLibrary(q, true) else {
-            val a = aniList(q, true)
-            val key = secrets.comicVineKey
-            val cv = if (key != null && !(b.isManga || b.rtl)) runCatching { comicVine(key, q, true) }.getOrDefault(emptyList()) else emptyList()
-            (a + cv).sortedByDescending { it.score }
+            val m = runCatching { mangaSearch(q, true).second }.getOrDefault(emptyList())
+            val c = if (!(b.isManga || b.rtl)) runCatching { gather(comicSources().map { src -> src to suspend { comicCandidates(src, q, true) } }).second }.getOrDefault(emptyList()) else emptyList()
+            (m + c).sortedByDescending { it.score }
         }
         return list.take(5)
     }
@@ -257,6 +361,23 @@ class MetadataLookup(private val app: ThorApp) {
             }
             r
         }
+        c.source == "Metron" -> {
+            val token = secrets.metronToken ?: return c
+            var r = c
+            val issueId = c.detailId ?: c.number?.let { n ->
+                val url = Metron.issueSearch(c.id, fmt(n))
+                Metron.firstIssueId(http.request(url, url, useCache = useCache, headers = Metron.auth(token)))
+            }
+            if (issueId != null) {
+                val url = Metron.issueDetails(issueId)
+                r = Metron.withDetails(r, http.request(url, url, useCache = useCache, headers = Metron.auth(token)))
+            }
+            r
+        }
+        c.source == "MangaUpdates" -> runCatching {
+            val url = MangaUpdates.seriesUrl(c.id)
+            MangaUpdates.withDetails(c, http.request(url, url, useCache = useCache))
+        }.getOrDefault(c)
         c.source == "Open Library" && c.workKey != null && c.description == null ->
             runCatching { c.copy(description = OpenLibrary.description(http.request(OpenLibrary.work(c.workKey), OpenLibrary.work(c.workKey), useCache = useCache, check = JSON_OK))) }.getOrDefault(c)
         else -> c
@@ -264,6 +385,57 @@ class MetadataLookup(private val app: ThorApp) {
 
     private suspend fun aniList(q: Query, useCache: Boolean): List<Candidate> =
         AniList.parse(http.request(AniList.URL, "anilist:" + q.name, AniList.body(q.name), useCache, check = AniList::check), q)
+
+    /**
+     * A manga volume ("Ghost in the Shell 1.5", "Blue Period v03"): the series sources only know
+     * the series, so look the volume itself up on Open Library for its own year, cover, ISBN,
+     * subtitle and story. Nothing found: the series' info is used as before.
+     */
+    suspend fun withVolume(b: Book, c: Candidate, useCache: Boolean = true): Candidate {
+        if (c.source != "AniList" && c.source != "MangaUpdates") return c
+        val q = MetaApply.queryFor(b)
+        val number = dev.thorreader.app.engine.MangaUnits.fromFileName(b.fileName)
+            ?.takeIf { it.kind == dev.thorreader.app.engine.MangaUnits.Kind.VOLUME }?.volume
+            ?: q.volume
+            ?: return c
+        // Its main names first, then the other names it goes by ("Atelier of Witch Hat",
+        // "L'Atelier des Sorciers"): Open Library often files a volume under one of those.
+        val main = listOfNotNull(c.series, q.series, q.name)
+        val names = (main + c.altNames).map { it.trim() }.filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        var hit: OpenLibraryVolumes.Hit? = null
+        for (n in names.take(MAX_VOLUME_SEARCHES)) {
+            val url = OpenLibraryVolumes.search(n, number)
+            hit = runCatching { OpenLibraryVolumes.pick(http.request(url, url, useCache = useCache), names, number) }
+                .onFailure { Log.w(TAG, "Volume lookup failed: ${it.message}") }.getOrNull()
+            if (hit != null) break
+        }
+        if (hit == null) {
+            Log.i(TAG, "Volume ${fmt(number)} of '${c.series}': not found on Open Library, series info only")
+            // The series' start year is not this volume's: keep the book's own year (if any).
+            return c.copy(volumeNumber = number, year = b.year)
+        }
+        val story = hit.workKey?.let { k ->
+            runCatching { OpenLibrary.description(http.request(OpenLibrary.work(k), OpenLibrary.work(k), useCache = useCache)) }.getOrNull()
+        }
+        Log.i(TAG, "Volume ${fmt(number)} of '${c.series}': '${hit.title}' (${hit.year ?: "?"}), story=${story != null}")
+        return c.copy(
+            volumeNumber = number,
+            volumeTitle = hit.subtitle,
+            volumeDescription = story,
+            year = hit.year ?: c.year,
+            coverUrl = hit.coverUrl ?: c.coverUrl,
+            isbn = hit.isbn,
+        )
+    }
+
+    private suspend fun mangaUpdates(q: Query, useCache: Boolean): List<Candidate> =
+        MangaUpdates.parse(http.request(MangaUpdates.SEARCH_URL, "mangaupdates:" + q.name, MangaUpdates.searchBody(q.name), useCache), q)
+
+    private suspend fun metron(token: String, q: Query, useCache: Boolean): List<Candidate> {
+        val url = Metron.seriesSearch(q.name)
+        return Metron.parseSeries(http.request(url, url, useCache = useCache, headers = Metron.auth(token)), q)
+    }
 
     private suspend fun comicVine(key: String, q: Query, useCache: Boolean): List<Candidate> {
         val (url, safe) = ComicVine.volumeSearch(key, q.name)
@@ -296,6 +468,25 @@ class MetadataLookup(private val app: ThorApp) {
             "No connection to ComicVine. Check the Wi-Fi."
         } catch (e: Exception) {
             "ComicVine error: ${e.message}"
+        }
+    }
+
+    /** "Test token" in Settings: one Metron search. Returns null if it worked, else the error. */
+    suspend fun testMetronToken(token: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val url = Metron.seriesSearch("Batman")
+            http.request(url, url, useCache = false, headers = Metron.auth(token))
+            Log.i(TAG, "Metron token test: works")
+            null
+        } catch (e: BadKeyException) {
+            Log.i(TAG, "Metron token test: rejected")
+            "Metron rejected this token. Check it was copied completely."
+        } catch (e: OfflineException) {
+            "No connection to Metron. Check the Wi-Fi."
+        } catch (e: RetryLaterException) {
+            "Metron is busy (too many requests). Try again in a minute."
+        } catch (e: Exception) {
+            "Metron error: ${e.message}"
         }
     }
 
@@ -359,5 +550,8 @@ class MetadataLookup(private val app: ThorApp) {
         /** Answer checks before caching (see [Http.request]): ComicVine's status, and JSON at all. */
         private val CV_OK: (String) -> Unit = { ComicVine.check(it) }
         private val JSON_OK: (String) -> Unit = { org.json.JSONObject(it) }
+
+        /** Open Library searches for one volume (one per name), at most. */
+        const val MAX_VOLUME_SEARCHES = 6
     }
 }
