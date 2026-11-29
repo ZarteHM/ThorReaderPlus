@@ -446,6 +446,50 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         return r
     }
 
+    /**
+     * Save the page(s) on screen as pictures in Pictures/Thor Reader (rendered sharper than on
+     * screen), named "Title - p12.jpg". Returns how many were saved, or an error message.
+     * Must be called on the main thread.
+     */
+    suspend fun savePagesShown(): Pair<Int, String?> {
+        val p = pagination ?: return 0 to "The pages aren't ready yet."
+        val view = p.views.getOrNull(viewIndex) ?: return 0 to "The pages aren't ready yet."
+        var saved = 0
+        for ((i, u) in view.units.withIndex()) {
+            if (u is BlankUnit) continue
+            val r = render(p, u, p.slotFor(view, i), 2f) ?: continue
+            val num = when (u) {
+                is FixedUnit -> "p${u.page + 1}" + when (u.part) { Part.LEFT -> "a"; Part.RIGHT -> "b"; Part.WHOLE -> "" }
+                else -> p.pageNumber(u)?.let { "p$it" } ?: "page"
+            }
+            val name = (book.title.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ").replace(Regex("\\s+"), " ").trim().take(80) + " - $num.jpg")
+            val ok = withContext(Dispatchers.IO) { writePicture(r.bitmap, name) }
+            if (ok) saved++
+        }
+        Log.i(TAG, "Saved $saved page(s) of '${book.title}' to Pictures/Thor Reader")
+        return saved to if (saved == 0) "Couldn't save this page." else null
+    }
+
+    private fun writePicture(bmp: android.graphics.Bitmap, name: String): Boolean {
+        val resolver = app.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Thor Reader")
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = runCatching { resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
+        val ok = runCatching {
+            resolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) } == true
+        }.getOrDefault(false)
+        if (!ok) {
+            runCatching { resolver.delete(uri, null, null) }
+            return false
+        }
+        resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        return true
+    }
+
     /** The first view's pages are rendered, or failed to (the open animation may reveal them). */
     var firstViewShown by mutableStateOf(false)
         private set

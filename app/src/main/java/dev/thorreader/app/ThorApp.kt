@@ -1309,7 +1309,15 @@ class ThorApp : Application() {
             return libraryBackPending
         }
         // Select changes the mode only when turned on in the reader menu (off by default).
-        if (code == KeyEvent.KEYCODE_BUTTON_SELECT && !settings.selectCyclesMode) return false
+        // Select: the reader menu (like Start), unless it is set to change the mode.
+        if (code == KeyEvent.KEYCODE_BUTTON_SELECT && !settings.selectCyclesMode) {
+            if (s == null) return false
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                Log.i(TAG, "Select: reader menu")
+                toggleMenu(if (settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP)
+            }
+            return true
+        }
         // In the library only Select is ours; the d-pad keeps its normal focus behaviour.
         if (code != KeyEvent.KEYCODE_BUTTON_SELECT && (s == null || code !in handledKeys)) return false
         if (code !in handledKeys) return false
