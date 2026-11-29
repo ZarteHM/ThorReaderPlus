@@ -42,6 +42,9 @@
 > - **Filters (Y)**: in the library, Y opens a Filters pop-up - Library: type, reading state,
 >   genre, needs review; Online: catalog, Suwayomi (Mihon) category, series / books, in the
 >   library or not. French and English genre names are merged ("Drame" = "Drama").
+> - **Spines and back covers**: generated spines are made from the cover (its spine-side art,
+>   the volume number in a box, series and author down the spine); Edit info can set one back
+>   cover for a whole series.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
