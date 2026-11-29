@@ -234,71 +234,144 @@ internal fun customSpine(book: Book, w: Int, h: Int): Bitmap? {
 }
 
 /**
- * A spine like a real one: the strip of the cover's art next to the spine, stretched along it,
- * rounded by shading; on it, in a band of the cover's colour, the series (or title) and author
- * reading top to bottom, and the volume number in a box (at the top, as on manga spines).
- * Without a cover: the cover's colour only.
+ * A spine like a printed manga / comic one, on a solid colour taken from the cover:
+ * the volume number in a box at the top, the series (or title) in a tall condensed type running
+ * down the spine, the author under it, then the publisher and a small picture from the cover at
+ * the bottom; fine rules near both ends and a rounded shading. Without a cover: its colour only.
  */
 internal fun generatedSpine(book: Book, w: Int, h: Int, base: Int, dark: Int, front: Bitmap? = null): Bitmap {
     val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
-    val rtl = book.rtl || book.mangaRtl
-    if (front != null && !front.isRecycled && front.width > 8) {
-        // The edge of the art that meets the spine (left for left-to-right books).
-        val sw = (front.width * 0.07f).toInt().coerceAtLeast(2)
-        val sx = if (rtl) front.width - sw else 0
-        c.drawBitmap(front, android.graphics.Rect(sx, 0, sx + sw, front.height), android.graphics.Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
-    } else {
-        c.drawColor(base)
+    // A deeper, richer version of the cover's colour reads better as a spine than the raw average.
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(base, it) }
+    if (hsv[1] > 0.12f) hsv[1] = (hsv[1] * 1.25f).coerceAtMost(0.85f)
+    hsv[2] = hsv[2].coerceIn(0.22f, 0.86f)
+    val bg = android.graphics.Color.HSVToColor(hsv)
+    c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, h.toFloat(), shade(bg, 1.06f), shade(bg, 0.9f), Shader.TileMode.CLAMP) })
+    if (w < 24) return roundSpine(c, w, h, b)
+    val ink = textOn(bg)
+    val inkA = { a: Int -> android.graphics.Color.argb(a, android.graphics.Color.red(ink), android.graphics.Color.green(ink), android.graphics.Color.blue(ink)) }
+    val pad = w * 0.16f
+    // Fine rules near both ends, as printed spines often have.
+    val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkA(120); strokeWidth = (w * 0.025f).coerceAtLeast(1f) }
+    c.drawLine(pad * 0.6f, w * 0.18f, w - pad * 0.6f, w * 0.18f, rule)
+    c.drawLine(pad * 0.6f, h - w * 0.18f, w - pad * 0.6f, h - w * 0.18f, rule)
+
+    // Top: the volume number in a box.
+    var top = w * 0.34f
+    val number = book.seriesNumber?.let { n -> if (n % 1f == 0f) n.toInt().toString() else n.toString() }
+    if (number != null && !book.series.isNullOrBlank()) {
+        val box = android.graphics.RectF(pad, top, w - pad, top + (w - 2 * pad) * 1.05f)
+        c.drawRoundRect(box, w * 0.06f, w * 0.06f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+        val np = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = bg
+            typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            textSize = box.height() * 0.7f
+            while (measureText(number) > box.width() * 0.86f && textSize > 6f) textSize *= 0.92f
+        }
+        c.drawText(number, box.centerX(), box.centerY() - (np.ascent() + np.descent()) / 2f, np)
+        top = box.bottom + w * 0.32f
     }
-    // Rounded look: darker toward both edges.
+
+    // Bottom: a small picture from the cover (its upper middle, where faces usually are), then the publisher.
+    var bottom = h - w * 0.34f
+    if (front != null && !front.isRecycled && front.width > 16 && h > w * 8) {
+        val side = w - 2 * pad
+        val pic = android.graphics.RectF(pad, bottom - side * 1.25f, w - pad, bottom)
+        val sw = (front.width * 0.42f).toInt().coerceAtLeast(4)
+        val sh = (sw * pic.height() / pic.width()).toInt().coerceAtMost(front.height)
+        val sx = (front.width - sw) / 2
+        val sy = (front.height * 0.18f).toInt().coerceAtMost(front.height - sh)
+        c.save()
+        c.clipRect(pic)
+        c.drawBitmap(front, android.graphics.Rect(sx, sy, sx + sw, sy + sh), pic, Paint(Paint.FILTER_BITMAP_FLAG))
+        c.restore()
+        c.drawRect(pic, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = inkA(170); strokeWidth = (w * 0.03f).coerceAtLeast(1f) })
+        bottom = pic.top - w * 0.3f
+    }
+    book.publisher?.takeIf { it.isNotBlank() && h > w * 10 }?.let { pub ->
+        val pp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkA(200)
+            typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)
+            textSize = w * 0.34f
+        }
+        val text = android.text.TextUtils.ellipsize(pub.uppercase(), pp, h * 0.22f, android.text.TextUtils.TruncateAt.END).toString()
+        val len = pp.measureText(text)
+        c.save()
+        c.translate(w / 2f + pp.textSize * 0.35f, bottom - len)
+        c.rotate(90f)
+        c.drawText(text, 0f, 0f, pp)
+        c.restore()
+        bottom -= len + w * 0.4f
+    }
+
+    // Middle: the series (or title) as large as the spine allows, then the author.
+    val name = book.series?.takeIf { it.isNotBlank() } ?: book.title
+    val room = (bottom - top).coerceAtLeast(w.toFloat())
+    val author = book.author?.takeIf { it.isNotBlank() }?.substringBefore(',')?.trim()
+    val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+        textSize = (w - 2 * pad) * 0.92f
+        letterSpacing = 0.02f
+    }
+    val ap = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = inkA(215)
+        typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)
+        textSize = (w - 2 * pad) * 0.48f
+    }
+    val gap = if (author != null) w * 0.5f else 0f
+    val authorLen = author?.let { minOf(ap.measureText(it), room * 0.25f) } ?: 0f
+    val fit = room - gap - authorLen
+    val big = tp.textSize
+    val least = (w - 2 * pad) * 0.42f
+    // The whole name if it fits (shrinking down to a readable size), else without its subtitle
+    // ("Hell's Paradise: Jigokuraku" -> "Hell's Paradise"), else cut with "…".
+    val names = listOf(name, name.substringBefore(':').trim(), name.substringBefore(" - ").trim(), name.substringBefore(" – ").trim())
+        .filter { it.isNotEmpty() }.distinct()
+    var chosen: String? = null
+    for (n in names) {
+        tp.textSize = big
+        while (tp.measureText(n) > fit && tp.textSize > least) tp.textSize *= 0.95f
+        if (tp.measureText(n) <= fit) { chosen = n; break }
+    }
+    if (chosen == null) tp.textSize = least
+    val title = chosen ?: android.text.TextUtils.ellipsize(names.last(), tp, fit, android.text.TextUtils.TruncateAt.END).toString()
+    val titleLen = tp.measureText(title)
+    val authorText = author?.let { android.text.TextUtils.ellipsize(it, ap, room - titleLen - gap, android.text.TextUtils.TruncateAt.END).toString() }
+    val total = titleLen + (authorText?.let { gap + ap.measureText(it) } ?: 0f)
+    var y = top + ((room - total) / 2f).coerceAtLeast(0f)
+    // Reads top to bottom, as on most spines; the text's middle on the spine's middle.
+    c.save()
+    c.translate(w / 2f - (tp.ascent() + tp.descent()) / 2f, y)
+    c.rotate(90f)
+    c.drawText(title, 0f, 0f, tp)
+    c.restore()
+    y += titleLen + gap
+    authorText?.let {
+        c.save()
+        c.translate(w / 2f - (ap.ascent() + ap.descent()) / 2f, y)
+        c.rotate(90f)
+        c.drawText(it, 0f, 0f, ap)
+        c.restore()
+    }
+    return roundSpine(c, w, h, b)
+}
+
+/** The spine's rounded look: shading toward both long edges, a soft highlight off-centre. */
+private fun roundSpine(c: android.graphics.Canvas, w: Int, h: Int, b: Bitmap): Bitmap {
     c.drawPaint(Paint().apply {
         shader = LinearGradient(
             0f, 0f, w.toFloat(), 0f,
-            intArrayOf(android.graphics.Color.argb(150, 0, 0, 0), android.graphics.Color.argb(0, 0, 0, 0), android.graphics.Color.argb(0, 0, 0, 0), android.graphics.Color.argb(170, 0, 0, 0)),
-            floatArrayOf(0f, 0.22f, 0.78f, 1f), Shader.TileMode.CLAMP,
+            intArrayOf(
+                android.graphics.Color.argb(130, 0, 0, 0), android.graphics.Color.argb(0, 0, 0, 0),
+                android.graphics.Color.argb(28, 255, 255, 255), android.graphics.Color.argb(0, 0, 0, 0),
+                android.graphics.Color.argb(150, 0, 0, 0),
+            ),
+            floatArrayOf(0f, 0.18f, 0.38f, 0.75f, 1f), Shader.TileMode.CLAMP,
         )
     })
-    if (w < 28) return b
-    val ink = textOn(base)
-    val number = book.seriesNumber?.let { n -> if (n % 1f == 0f) n.toInt().toString() else n.toString() }
-    // The volume number, in a box at the top.
-    var top = w * 0.35f
-    if (number != null && !book.series.isNullOrBlank()) {
-        val box = android.graphics.RectF(w * 0.14f, top, w * 0.86f, top + w * 0.72f)
-        c.drawRoundRect(box, w * 0.1f, w * 0.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
-        val np = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = base
-            isFakeBoldText = true
-            textSize = min(box.height() * 0.62f, box.width() * (if (number.length > 2) 0.42f else 0.62f))
-            textAlign = Paint.Align.CENTER
-        }
-        c.drawText(number, box.centerX(), box.centerY() - (np.ascent() + np.descent()) / 2f, np)
-        top = box.bottom + w * 0.3f
-    }
-    // A band of the cover's colour so the text reads on any art.
-    val band = android.graphics.RectF(w * 0.1f, top, w * 0.9f, h - w * 0.35f)
-    c.drawRoundRect(band, w * 0.12f, w * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = base; alpha = 225 })
-    run {
-        val ink = textOn(base)
-        // The series names a volume on the shelf; a book alone shows its title.
-        val name = book.series?.takeIf { it.isNotBlank() } ?: book.title
-        val text = listOfNotNull(name, book.author).joinToString("   ·   ")
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink
-            textSize = min(w * 0.5f, 44f)
-            isFakeBoldText = true
-        }
-        val room = band.height() - w * 0.4f
-        val ell = android.text.TextUtils.ellipsize(text, tp, room, android.text.TextUtils.TruncateAt.END).toString()
-        c.save()
-        // Reads top to bottom, as on most spines; centred in its band.
-        val start = band.top + ((band.height() - tp.measureText(ell)) / 2f).coerceAtLeast(w * 0.2f)
-        c.translate(w / 2f + tp.textSize * 0.35f, start)
-        c.rotate(90f)
-        c.drawText(ell, 0f, 0f, tp)
-        c.restore()
-    }
     return b
 }
 

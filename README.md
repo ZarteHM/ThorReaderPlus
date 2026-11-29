@@ -42,9 +42,11 @@
 > - **Filters (Y)**: in the library, Y opens a Filters pop-up - Library: type, reading state,
 >   genre, needs review; Online: catalog, Suwayomi (Mihon) category, series / books, in the
 >   library or not. French and English genre names are merged ("Drame" = "Drama").
-> - **Spines and back covers**: generated spines are made from the cover (its spine-side art,
->   the volume number in a box, series and author down the spine); Edit info can set one back
->   cover for a whole series.
+> - **Spines and back covers**: generated spines look printed (the cover's colour, the volume
+>   number in a box, the series in tall condensed type, author, publisher, a small picture from
+>   the cover); Edit info can set one back cover for a whole series.
+> - **Save page**: Select opens the reading menu, whose "Save page" puts the page(s) on screen
+>   in Pictures/Thor Reader.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
