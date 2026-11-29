@@ -1,6 +1,15 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,11 +168,21 @@ private fun MissingRow(item: OnlineIndex.Item, e: Opds.Entry) {
     val index = ThorApp.instance.online
     val k = index.chapterKey(item.catalog, e)
     val p = index.progress[k]
+    // The volume's cover (Suwayomi: its first page).
+    val widthPx = with(LocalDensity.current) { 30.dp.roundToPx() }
+    val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
+        value = e.thumbnail?.let { ThorApp.instance.catalogs.thumbnail(item.catalog, it, widthPx)?.asImageBitmap() }
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E1E1E)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (e.thumbnail != null) {
+            Box(Modifier.size(30.dp, 44.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF333333))) {
+                thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+        }
         Column(Modifier.weight(1f)) {
             Text(Opds.cleanTitle(e.title), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             index.failed[k]?.let { Text(it, color = HouseStyle.Warning, fontSize = 11.sp, maxLines = 2) }

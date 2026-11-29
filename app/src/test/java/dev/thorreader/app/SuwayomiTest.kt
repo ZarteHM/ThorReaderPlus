@@ -101,6 +101,8 @@ class SuwayomiTest {
             </feed>""".toByteArray()
         val row = Opds.parse(list, "http://192.168.1.210:4567/api/opds/v1.2/series/1/chapters?lang=en").entries.single()
         assertFalse(row.isBook)
+        // No picture in the list: the volume's cover is its first page.
+        assertEquals("http://192.168.1.210:4567/api/v1/manga/1/chapter/6/page/0", row.thumbnail)
         assertEquals("http://192.168.1.210:4567/api/opds/v1.2/series/1/chapter/6/metadata?lang=en", row.navigation!!.href)
 
         val meta = """<?xml version='1.0' encoding='UTF-8' ?>
