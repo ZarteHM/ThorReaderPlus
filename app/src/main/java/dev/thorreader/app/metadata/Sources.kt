@@ -8,7 +8,8 @@ import java.net.URLEncoder
 data class Query(
     val title: String,
     val series: String?,
-    val volume: Int?,
+    /** Volume / tome number (can be in-between: 1.5). */
+    val volume: Float?,
     val issue: Float?,
     val year: Int?,
     val author: String?,
@@ -40,6 +41,13 @@ data class Candidate(
     val detailId: String? = null,
     /** Open Library: the work key, for its description. */
     val workKey: String? = null,
+    /** This one volume (manga): its number, subtitle, story and ISBN, when found. */
+    val volumeNumber: Float? = null,
+    val volumeTitle: String? = null,
+    val volumeDescription: String? = null,
+    val isbn: String? = null,
+    /** The series' other names (romaji, native, translations): to find its volumes. */
+    val altNames: List<String> = emptyList(),
 )
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -111,9 +119,10 @@ object AniList {
             if (q.volume != null && volumes != null && volumes > 0 && q.volume > volumes) score -= 0.2f
             Candidate(
                 source = "AniList", id = m.optInt("id").toString(), title = english ?: romaji ?: "?", series = english ?: romaji,
-                number = q.volume?.toFloat() ?: q.issue, authors = people.distinct(), genres = genres.distinct(),
+                number = q.volume ?: q.issue, authors = people.distinct(), genres = genres.distinct(),
                 description = cleanDescription(m.str("description")), year = m.optJSONObject("startDate")?.let { if (it.isNull("year")) null else it.optInt("year") },
                 coverUrl = m.optJSONObject("coverImage")?.str("large"), isManga = isManga, country = country, score = Match.clamp(score),
+                altNames = (titles.filterNotNull() + synonyms).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             )
         }.sortedByDescending { it.score }
     }
@@ -182,7 +191,7 @@ object ComicVine {
             )
         }.sortedWith(
             // "v1" in the file name: among equally good matches, the earliest series (volume 1).
-            compareByDescending<Candidate> { it.score }.thenBy { if (q.volume == 1) it.year ?: 9999 else 0 },
+            compareByDescending<Candidate> { it.score }.thenBy { if (q.volume == 1f) it.year ?: 9999 else 0 },
         ).let { noTies(it, q) }
     }
 
@@ -196,7 +205,7 @@ object ComicVine {
         val tied = sorted.filter { top.score - it.score < 0.01f }.distinctBy { it.id }
         if (tied.size < 2) return sorted
         val others = tied.drop(1).map { it.year ?: 9999 }
-        if (q.volume == 1 && top.year != null && others.all { it > top.year }) return sorted
+        if (q.volume == 1f && top.year != null && others.all { it > top.year }) return sorted
         return sorted.map { it.copy(score = minOf(it.score, Match.THRESHOLD - 0.01f)) }
     }
 

@@ -97,6 +97,12 @@ enum class LibraryChip(val label: String, val sort: SortOrder? = null, val view:
 /** First-run tutorial steps, shown once each, in this order. */
 enum class TutorialStep { ADD_BOOKS, OPEN_BOOK, OPEN_MENU, CHOOSE_MODE }
 
+/** Where manga info comes from. BEST asks every source and keeps the best match. */
+enum class MangaSource(val label: String) { BEST("Best match"), ANILIST("AniList"), MANGAUPDATES("MangaUpdates") }
+
+/** Where comic info comes from (each needs the user's own key / token). BEST: every one set up. */
+enum class ComicSource(val label: String) { BEST("Best match"), METRON("Metron"), COMICVINE("ComicVine") }
+
 /** Persistent user settings (SharedPreferences), observable by Compose. */
 class Settings(private val prefs: SharedPreferences) {
 
@@ -555,6 +561,22 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateLookupOnline(on: Boolean) {
         lookupOnline = on
         prefs.edit().putBoolean("lookup_online", on).apply()
+    }
+
+    var mangaSource by mutableStateOf(enumPref("manga_source", MangaSource.BEST))
+        private set
+
+    fun updateMangaSource(s: MangaSource) {
+        mangaSource = s
+        prefs.edit().putString("manga_source", s.name).apply()
+    }
+
+    var comicSource by mutableStateOf(enumPref("comic_source", ComicSource.BEST))
+        private set
+
+    fun updateComicSource(s: ComicSource) {
+        comicSource = s
+        prefs.edit().putString("comic_source", s.name).apply()
     }
 
     // ---- bookmark colour (one for all books) --------------------------------------------
