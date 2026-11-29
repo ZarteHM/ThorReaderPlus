@@ -81,7 +81,7 @@ object LibraryLogic {
         LibraryView.ALL -> emptyList()
         LibraryView.AUTHORS -> authorsOf(b.author).ifEmpty { listOf(UNKNOWN_AUTHOR) }
         LibraryView.SERIES -> listOfNotNull(b.series?.trim()?.takeIf { it.isNotEmpty() })
-        LibraryView.GENRE -> b.genres?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        LibraryView.GENRE -> dev.thorreader.app.metadata.Genres.of(b.genres) // French and English merged
         LibraryView.TYPE -> listOf(typeOf(b))
     }
 
