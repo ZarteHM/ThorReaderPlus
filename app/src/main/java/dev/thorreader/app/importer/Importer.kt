@@ -68,16 +68,130 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 guarded {
                     postStatus("Scanning folder…")
                     val found = ArrayList<Candidate>()
-                    val rootId = DocumentsContract.getTreeDocumentId(tree)
-                    val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
-                        ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
-                    runCatching { scan(tree, rootId, rootName, found, 0) }
+                    runCatching { scanTree(tree, found) }
                         .onFailure { Log.e(TAG, "Folder scan failed", it) }
                     Log.i(TAG, "Folder scan found ${found.size} supported files")
                     run(found)
                 }
             }
         }
+    }
+
+    /** Every book below the root of [tree] into [out]. Throws if a folder can't be read. */
+    private fun scanTree(tree: Uri, out: MutableList<Candidate>) {
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
+            ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
+        scan(tree, rootId, rootName, out, 0)
+    }
+
+    /** Uptime of the last automatic refresh (they are at most one a minute). */
+    @Volatile
+    private var lastRefreshAt = 0L
+
+    /**
+     * Scan the watched folders again: new files are added, books whose file is gone leave the
+     * library, and books whose file changed size are read again (reading position kept).
+     * [manual] = the "Refresh now" button: always says what happened. Automatic refreshes stay
+     * silent when nothing changed, and skip their turn while an import is running.
+     */
+    fun refreshWatched(reason: String, manual: Boolean = false) {
+        val app = ThorApp.instance
+        val folders = app.settings.watchedFolders
+        if (folders.isEmpty()) {
+            if (manual) finalStatus("No watched folders yet: use Add folder")
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!manual && now - lastRefreshAt < MIN_REFRESH_GAP_MS) return
+        lastRefreshAt = now
+        scope.launch(dev.thorreader.app.Background.dispatcher) {
+            if (!manual && mutex.isLocked) return@launch
+            mutex.withLock {
+                guarded {
+                    Log.i(TAG, "Refreshing ${folders.size} watched folder(s): $reason")
+                    if (manual) postStatus("Refreshing folders…")
+                    val granted = context.contentResolver.persistedUriPermissions
+                        .filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
+                    val books = dao.all()
+                    val known = books.map { it.uri }.toHashSet()
+                    val fresh = ArrayList<Candidate>()
+                    var removed = 0
+                    var updated = 0
+                    var unreachable = 0
+                    for (f in folders) {
+                        dev.thorreader.app.Background.awaitAllowed()
+                        if (f !in granted) {
+                            Log.w(TAG, "Watched folder no longer readable (permission gone)")
+                            unreachable++
+                            continue
+                        }
+                        val here = ArrayList<Candidate>()
+                        val ok = runCatching { scanTree(Uri.parse(f), here) }
+                            .onFailure { Log.w(TAG, "Watched folder scan failed: ${it.message}") }
+                            .isSuccess
+                        fresh += here.filter { it.uri.toString() !in known }
+                        // Half a scan (card removed, folder renamed...) must never empty the library.
+                        if (!ok) {
+                            unreachable++
+                            continue
+                        }
+                        val prefix = "$f/document/"
+                        val mine = books.filter { it.uri.startsWith(prefix) }
+                        if (here.isEmpty() && mine.isNotEmpty()) {
+                            Log.w(TAG, "Watched folder looks empty: keeping its ${mine.size} book(s) (storage not mounted?)")
+                            continue
+                        }
+                        val onDisk = here.associateBy { it.uri.toString() }
+                        for (b in mine) {
+                            val c = onDisk[b.uri]
+                            if (c == null) {
+                                Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
+                                withContext(Dispatchers.Main) { app.removeBook(b) }
+                                removed++
+                            } else if (c.size >= 0 && b.sizeBytes >= 0 && c.size != b.sizeBytes) {
+                                dev.thorreader.app.Background.awaitAllowed()
+                                if (refreshFile(b, c)) updated++
+                            }
+                        }
+                    }
+                    val drm = intArrayOf(0)
+                    val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm)
+                    val parts = buildList {
+                        if (added > 0) add("$added new")
+                        if (updated > 0) add("$updated updated")
+                        if (removed > 0) add("$removed removed")
+                        if (drm[0] > 0) add("${drm[0]} DRM-protected")
+                        if (unreachable > 0) add("$unreachable folder(s) unreachable")
+                    }
+                    Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated removed=$removed unreachable=$unreachable")
+                    when {
+                        parts.isNotEmpty() -> finalStatus("Folders refreshed: " + parts.joinToString(", "))
+                        manual -> finalStatus("Folders refreshed: nothing new")
+                        else -> postStatus(null)
+                    }
+                }
+            }
+        }
+    }
+
+    /** A watched book's file changed: read its page count and cover again (position kept). */
+    private suspend fun refreshFile(b: Book, c: Candidate): Boolean {
+        if (ThorApp.instance.session?.book?.id == b.id) return false // open right now: next refresh
+        val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull() ?: return false
+        val meta = try {
+            extract(c.uri, c.name, c.size, format)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Changed file '${c.name}' unreadable: ${t.message}")
+            return false
+        }
+        val cover = saveCover(meta)
+        if (cover != null) b.coverPath?.let { File(it).delete() }
+        dao.setFileInfo(b.id, c.size, meta.pageCount, cover ?: b.coverPath)
+        // The converted copy (MOBI, DOCX...) is keyed by size: the old one is stale now.
+        runCatching { BookSource.convertedFile(context, b.uri, b.sizeBytes).delete() }
+        Log.i(TAG, "Re-read changed file '${b.title}' (${b.sizeBytes} -> ${c.size} bytes, ${meta.pageCount} pages)")
+        return true
     }
 
     /**
@@ -96,7 +210,9 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_SIZE,
         )
-        context.contentResolver.query(children, cols, null, null, null)?.use { c ->
+        val cursor = context.contentResolver.query(children, cols, null, null, null)
+            ?: throw java.io.IOException("Folder can't be read")
+        cursor.use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0) ?: continue
                 val name = c.getString(1) ?: continue
@@ -122,7 +238,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         }
     }
 
-    private suspend fun run(cands: List<Candidate>) {
+    /** Imports [cands]; returns how many were added. [report] = false: no final status. */
+    private suspend fun run(cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null): Int {
         val existing = ImportIndex()
         dao.importKeys().forEach { k -> existing.add(k.uri, docKey(Uri.parse(k.uri)), k.fileName, k.sizeBytes) }
         var added = 0
@@ -200,9 +317,11 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         // Online info for the new books (in the background, one at a time).
         ThorApp.instance.lookup.enqueue(newIds, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
+        drmOut?.set(0, drm)
+        if (!report) return added
         if (drm > 0 && added == 0 && skipped == 0 && failed == 0) {
             finalStatus(if (drm == 1) "This book is DRM-protected, so it can't be added" else "These $drm books are DRM-protected, so they can't be added")
-            return
+            return added
         }
         finalStatus(
             "Added $added book(s)" +
@@ -210,6 +329,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 (if (failed > 0) ", $failed couldn't be added" else "") +
                 (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
         )
+        return added
     }
 
     /** Re-read one book's metadata from its file with the current rules (one-time re-scan). */
@@ -369,6 +489,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     private fun docKey(uri: Uri): String? = runCatching {
         uri.authority?.let { a -> DocumentsContract.getDocumentId(uri)?.let { "$a\u0000$it" } }
     }.getOrNull()
+
+    private companion object {
+        const val MIN_REFRESH_GAP_MS = 60_000L
+    }
 
     /** In-progress status. Cancels any pending auto-clear from an earlier import. */
     private fun postStatus(s: String?) {

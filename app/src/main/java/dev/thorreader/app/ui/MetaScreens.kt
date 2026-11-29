@@ -255,6 +255,9 @@ private fun AnimationsTab() {
 
 @Composable
 private fun LibraryTab() {
+    SectionLabel("Watched folders")
+    WatchedFoldersSection()
+
     SectionLabel("Grid")
     GridModeIconsRow()
 
@@ -472,6 +475,60 @@ private fun SyncSection() {
         )
     }
     message?.let { Text(it, color = if (sync.signedIn) HouseStyle.Subtle else HouseStyle.Warning, fontSize = 13.sp) }
+}
+
+// ---- Watched folders ---------------------------------------------------------------------------
+
+/**
+ * Folders added with "Add folder" are watched: scanned again when the app comes back and every
+ * few minutes, so new books appear, deleted ones leave and changed ones are read again.
+ */
+@Composable
+private fun WatchedFoldersSection() {
+    val app = ThorApp.instance
+    val settings = app.settings
+    val host = LocalHost.current
+    Text(
+        "Folders you add are kept up to date: new books appear, deleted files leave the library and changed files " +
+            "are read again (reading position kept). Checked when the app opens and every ${dev.thorreader.app.Settings.WATCH_INTERVAL_MIN} minutes.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    OnOffRow("Refresh automatically", settings.autoRefreshFolders) { settings.updateAutoRefreshFolders(it) }
+    settings.watchedFolders.sorted().forEach { f ->
+        val name by produceState(initialValue = folderLabel(f), f) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tree = android.net.Uri.parse(f)
+                    val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                        tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
+                    )
+                    dev.thorreader.app.io.queryFileInfo(app, doc)?.name
+                }.getOrNull() ?: folderLabel(f)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(folderLabel(f), color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // Its books stay in the library; they just stop following the folder.
+            Chip("Stop watching") { settings.removeWatchedFolder(f) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Chip("+ Add folder") { host?.pickFolder() }
+        if (settings.watchedFolders.isNotEmpty()) Chip("Refresh now", true) { app.importer.refreshWatched("Refresh now", manual = true) }
+    }
+    app.importer.status?.let { HouseBadge(it) }
+}
+
+/** "primary:Books/Manga" -> "Books/Manga" (internal storage), else the raw document path. */
+private fun folderLabel(treeUri: String): String {
+    val id = runCatching { android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(treeUri)) }.getOrNull()
+        ?: return treeUri
+    val (volume, path) = id.substringBefore(':') to id.substringAfter(':', "")
+    val where = if (volume == "primary") "Internal storage" else volume
+    return if (path.isEmpty()) where else "$where/$path"
 }
 
 // ---- Catalogs (OPDS) ---------------------------------------------------------------------------

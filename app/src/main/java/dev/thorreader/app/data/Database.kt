@@ -150,6 +150,10 @@ interface BookDao {
     @Query("SELECT * FROM books")
     suspend fun all(): List<Book>
 
+    /** A watched folder's file changed on disk: its new size, page count and cover. */
+    @Query("UPDATE books SET sizeBytes = :size, pageCount = :pages, coverPath = :coverPath, layoutPages = 0 WHERE id = :id")
+    suspend fun setFileInfo(id: Long, size: Long, pages: Int, coverPath: String?)
+
     /** A series found for a book that had none (never over one the book or the user gave it). */
     @Query("UPDATE books SET series = :series, seriesNumber = :number WHERE id = :id AND (series IS NULL OR series = '')")
     suspend fun setSeriesIfBlank(id: Long, series: String, number: Float?)
