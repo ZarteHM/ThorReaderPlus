@@ -30,6 +30,15 @@
 >   library. Volumes already downloaded show a green ✓ and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
 >   the catalog has and the library doesn't ("Download all").
+> - **Automatic downloads** (Settings → Online): keep 1–5 volumes / chapters downloaded ahead of
+>   where you are, from your catalog, whatever folder your volumes come from; remove finished ones
+>   (all, all but the last, all but the last 2) - catalog downloads only, or watched folders too
+>   when you allow it.
+> - **Downloads screen**: every download with its progress, size, speed, Cancel / Retry; a badge
+>   in the library and an Android notification while downloading.
+> - A series' missing volumes are listed in reading order, and those before your first volume are
+>   hidden until "Earlier". Calibre in other languages is recognised. "Mark as completed / unread"
+>   sends a book back to its first page.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

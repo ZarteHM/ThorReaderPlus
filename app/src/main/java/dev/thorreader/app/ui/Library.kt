@@ -184,7 +184,10 @@ fun LibraryScreen() {
         Box(Modifier.fillMaxWidth().height(48.dp)) {
             Column(Modifier.align(Alignment.CenterStart).widthIn(max = 230.dp)) {
                 app.importer.status?.let { HouseBadge(it) }
-                if (app.importer.status == null) app.lookup.status?.let { HouseProgressBadge(it) }
+                // Downloads first (tap: the Downloads screen), else the info lookup's progress.
+                if (app.importer.status == null) {
+                    if (app.downloads.active.isNotEmpty()) DownloadsBadge() else app.lookup.status?.let { HouseProgressBadge(it) }
+                }
             }
             AnimatedContent(
                 targetState = searchOpen,
@@ -291,6 +294,7 @@ fun LibraryScreen() {
     if (app.settingsOpen) SettingsPanel()
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
+    if (app.downloads.screenOpen) DownloadsPanel()
     app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
     app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
