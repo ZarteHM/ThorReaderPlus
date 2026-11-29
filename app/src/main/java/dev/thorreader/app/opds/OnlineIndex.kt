@@ -155,17 +155,31 @@ class OnlineIndex(private val app: ThorApp) {
         val todo = chapters.filter { e -> val k = chapterKey(c, e); progress[k] == null && queued[k] != true }
         todo.forEach { queued[chapterKey(c, it)] = true }
         app.scope.launch {
+            val waiting = todo.associateWith { e ->
+                app.downloads.queue(chapterKey(c, e), targetSeries(c, item.entry.title) + " - " + Opds.cleanTitle(e.title), c.name)
+            }
             for (e in todo) {
                 val k = chapterKey(c, e)
                 queued.remove(k)
+                val job = waiting[e]
+                if (job?.cancelled == true) continue // cancelled while waiting
                 failed.remove(k)
                 progress[k] = 0f
                 val err = try {
                     val (book, link) = resolve(c, e) ?: throw IOException("Not available yet: download it in Suwayomi first.")
-                    app.catalogs.download(c, book, link, targetSeries(c, item.entry.title), after = { applyLink(c, item.entry.title) }, source = item.entry.title) { p -> progress[k] = p }
+                    app.catalogs.download(
+                        c, book, link, targetSeries(c, item.entry.title),
+                        after = {
+                            applyLink(c, item.entry.title)
+                            withContext(Dispatchers.Main) { progress.remove(k) } // the library says it's there now
+                        },
+                        source = item.entry.title,
+                    ) { p -> progress[k] = p }
                 } catch (ex: IOException) {
-                    ex.message ?: "The download failed."
+                    (ex.message ?: "The download failed.").also { m -> job?.let { if (it.active) app.downloads.finish(it, m) } }
                 }
+                if (err == Catalogs.ALREADY) job?.let { if (it.active) app.downloads.finish(it, null) }
+                if (err == Catalogs.CANCELLED) { progress.remove(k); continue }
                 if (err == null || err == Catalogs.ALREADY) progress[k] = DONE else {
                     progress.remove(k)
                     failed[k] = err
@@ -258,6 +272,98 @@ class OnlineIndex(private val app: ThorApp) {
         }
     }
 
+    // ---- automatic downloads / clean-up ---------------------------------------------------------
+
+    private var autoRunning = false
+
+    /** A watched folder's file couldn't be deleted (the folder was added before write access was asked). */
+    var folderDeleteRefused by mutableStateOf(false)
+        private set
+    private var autoAgain = false
+
+    /**
+     * Settings → Online: for each series downloaded from a catalog, keep the chosen number of
+     * volumes / chapters ahead of the reader (downloading the next ones), and remove the finished
+     * ones but the last few. Runs after a book is finished, when the app starts and when a book
+     * closes. Only files downloaded from a catalog are ever removed (not a watched folder's).
+     */
+    fun autoManage(reason: String) {
+        val ahead = app.settings.downloadAhead
+        val keep = app.settings.removeFinished
+        if (ahead <= 0 && keep < 0) return
+        if (autoRunning) { autoAgain = true; return }
+        autoRunning = true
+        app.scope.launch {
+            try {
+                do {
+                    autoAgain = false
+                    runAuto(reason, app.settings.downloadAhead, app.settings.removeFinished)
+                } while (autoAgain)
+            } catch (e: Exception) {
+                Log.w(TAG, "Online: automatic downloads failed: ${e.message}")
+            } finally {
+                autoRunning = false
+            }
+        }
+    }
+
+    private suspend fun runAuto(reason: String, ahead: Int, keep: Int) {
+        if (!loadedFromDisk) {
+            withContext(Dispatchers.IO) { app.catalogs.list.toList().forEach { c -> readCache(c) } }
+            loadedFromDisk = true
+        }
+        val all = withContext(Dispatchers.IO) { app.db.books().all() }
+        val open = app.session?.book?.id
+        val folders = app.settings.removeFromFolders
+        var removed = 0
+        var asked = 0
+        var refused = 0
+        // Every series of the library (wherever its books come from: a catalog, a watched folder
+        // like Mihon's…): where the reader is counts whatever the origin of the volume.
+        for ((_, books) in all.groupBy { OnlineLogic.compact(it.series) }.filterKeys { it.isNotEmpty() }) {
+            val plan = OnlineLogic.plan(books, ahead, keep, open)
+            for (b in plan.remove) {
+                val fromCatalog = withContext(Dispatchers.IO) { app.catalogs.isDownload(b.uri) }
+                val inFolder = b.uri.startsWith("content://com.android.externalstorage.documents/tree/")
+                when {
+                    fromCatalog -> {
+                        app.removeBook(b)
+                        withContext(Dispatchers.IO) { runCatching { app.contentResolver.delete(android.net.Uri.parse(b.uri), null, null) } }
+                        removed++
+                    }
+                    // A watched folder's file (Mihon's…): only when allowed, and only once the file is
+                    // really gone - else the folder's next scan would bring the book back.
+                    inFolder && folders -> {
+                        val gone = withContext(Dispatchers.IO) {
+                            runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, android.net.Uri.parse(b.uri)) }
+                                .onFailure { Log.w(TAG, "Online: can't delete '${b.fileName}' in its folder: ${it.message}") }
+                                .getOrDefault(false)
+                        }
+                        if (gone) {
+                            app.removeBook(b)
+                            removed++
+                        } else {
+                            refused++
+                        }
+                    }
+                }
+            }
+            folderDeleteRefused = refused > 0
+            if (plan.download > 0 && plan.kind != null && plan.after != null) {
+                val item = seriesFor(books.first().series ?: continue, all) ?: continue
+                val chapters = try { chaptersOf(item) } catch (e: IOException) { continue }
+                val next = OnlineLogic.nextToDownload(chapters, plan.kind, plan.after, plan.download) { e ->
+                    chapterOwned(item.catalog, item.entry.title, e, all) || progress[chapterKey(item.catalog, e)] != null || queued[chapterKey(item.catalog, e)] == true
+                }
+                if (next.isNotEmpty()) {
+                    downloadChapters(item, next)
+                    asked += next.size
+                }
+            }
+        }
+        if (removed > 0 || asked > 0) Log.i(TAG, "Online: automatic ($reason): removed $removed finished, downloading $asked ahead")
+    }
+
     /** A catalog removed: its list goes too. */
     fun forget(id: String) {
         entries.remove(id)
@@ -273,7 +379,9 @@ class OnlineIndex(private val app: ThorApp) {
         failed.remove(key)
         progress[key] = 0f
         app.scope.launch {
-            val err = app.catalogs.download(item.catalog, item.entry, link) { p -> progress[key] = p }
+            // Once in the library, the library alone says it's there (removed later: Download again).
+            val settle: suspend () -> Unit = { withContext(Dispatchers.Main) { progress.remove(key) } }
+            val err = app.catalogs.download(item.catalog, item.entry, link, after = settle) { p -> progress[key] = p }
             if (err == null) progress[key] = DONE else {
                 progress.remove(key)
                 failed[key] = err

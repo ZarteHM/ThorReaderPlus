@@ -114,7 +114,14 @@ fun OnlineMissing(series: String, books: List<Book>) {
             error = e.message
         }
     }
-    val missing = chapters.orEmpty().filter { e -> !index.chapterOwned(item.catalog, item.entry.title, e, books) }
+    // In reading order (Suwayomi lists the newest first): volumes, then chapters, by number;
+    // "Download all" follows this order too.
+    val allMissing = OnlineLogic.inReadingOrder(chapters.orEmpty().filter { e -> !index.chapterOwned(item.catalog, item.entry.title, e, books) })
+    // The ones before the first volume in the library (read already, or not wanted) are hidden
+    // until "Earlier".
+    val earlier = OnlineLogic.beforeOwned(allMissing, index.fromSeries(item.catalog, item.entry.title, books))
+    var showEarlier by remember(item.entry.id) { mutableStateOf(false) }
+    val missing = if (showEarlier) allMissing else allMissing.filterNot { it in earlier }
     // Folded by default: the collection above keeps the room; one line until "Show".
     var open by remember(item.entry.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -123,6 +130,7 @@ fun OnlineMissing(series: String, books: List<Book>) {
                 when {
                     error != null -> "${item.catalog.name}: ${error}"
                     chapters == null -> "Looking on ${item.catalog.name}…"
+                    missing.isEmpty() && earlier.isNotEmpty() -> "Nothing after your volumes on ${item.catalog.name}."
                     missing.isEmpty() -> "You have everything ${item.catalog.name} has of this series."
                     else -> "${missing.size} more on ${item.catalog.name}"
                 },
@@ -131,6 +139,10 @@ fun OnlineMissing(series: String, books: List<Book>) {
                 modifier = Modifier.weight(1f),
             )
             val waiting = missing.filter { index.progress[index.chapterKey(item.catalog, it)] == null && index.queued[index.chapterKey(item.catalog, it)] != true }
+            if (earlier.isNotEmpty()) Chip(if (showEarlier) "Hide earlier" else "Earlier (${earlier.size})", showEarlier) {
+                showEarlier = !showEarlier
+                if (showEarlier) open = true
+            }
             if (missing.isNotEmpty()) Chip(if (open) "Hide" else "Show") { open = !open }
             if (waiting.size > 1) Chip("Download all (${waiting.size})", true) { index.downloadChapters(item, waiting) }
         }

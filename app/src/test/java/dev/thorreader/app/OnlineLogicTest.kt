@@ -27,6 +27,12 @@ class OnlineLogicTest {
         )
         // Calibre's content server
         assertEquals("https://c/opds/navcatalog/4e", OnlineLogic.allFeed("https://c/opds", feed(nav("Authors", "https://c/a"), nav("Title", "https://c/opds/navcatalog/4f"), nav("By newest", "https://c/opds/navcatalog/4e"))))
+        // Calibre's content server in French (its newest list, found by its address)
+        assertEquals(
+            "http://n:32014/opds/navcatalog/4f6e6577657374?library_id=Books",
+            OnlineLogic.allFeed("http://n:32014/opds", feed(nav("Par Titre", "http://n:32014/opds/navcatalog/4f7469746c65?library_id=Books"), nav("Par Le plus récent", "http://n:32014/opds/navcatalog/4f6e6577657374?library_id=Books"))),
+        )
+        assertEquals("https://f/opds/new", OnlineLogic.allFeed("https://f/opds", feed(nav("Livres récemment ajoutés", "https://f/opds/new"))))
         // Calibre-Web
         assertEquals("https://w/opds/new", OnlineLogic.allFeed("https://w/opds", feed(nav("Alphabetical Books", "https://w/opds/books"), nav("Hot Books", "https://w/opds/hot"), nav("Recently added Books", "https://w/opds/new"))))
         // Komga
