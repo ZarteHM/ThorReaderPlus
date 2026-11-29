@@ -421,8 +421,9 @@ fun CollectionScreen(series: String, all: List<Book>) {
     Box(
         Modifier
             .fillMaxSize()
+            .popupFocus()
             .background(Color(0xCC000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+            .tapOnly { close() },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -433,11 +434,12 @@ fun CollectionScreen(series: String, all: List<Book>) {
                 .clip(HouseStyle.PanelShape)
                 .background(HouseStyle.PanelBackground)
                 .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .tapOnly {}
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PopupFocusAnchor()
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(series, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     CollectionInfoLine(c, loading)
