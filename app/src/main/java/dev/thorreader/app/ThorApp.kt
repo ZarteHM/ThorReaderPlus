@@ -221,6 +221,10 @@ class ThorApp : Application() {
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
         online = dev.thorreader.app.opds.OnlineIndex(this)
+        scope.launch {
+            kotlinx.coroutines.delay(20_000) // after the start's own work
+            online.autoManage("app started")
+        }
         mangaSeries = dev.thorreader.app.manga.MangaSeries(this)
         bookSeries = dev.thorreader.app.manga.BookSeries(this)
         settings.onTextChanged = ::saveBookText
@@ -1115,7 +1119,10 @@ class ThorApp : Application() {
     fun setCompleted(book: Book, completed: Boolean) {
         val at = if (completed) System.currentTimeMillis() else null
         session?.let { if (it.book.id == book.id) it.applyCompleted(at) }
-        scope.launch(Dispatchers.IO) { db.books().setCompleted(book.id, at) }
+        scope.launch(Dispatchers.IO) {
+            db.books().setCompleted(book.id, at)
+            if (completed) launch(Dispatchers.Main) { online.autoManage("marked completed") }
+        }
         Log.i(TAG, "'${book.title}' marked ${if (completed) "completed" else "unread"}")
     }
 
@@ -1133,6 +1140,8 @@ class ThorApp : Application() {
         s.close()
         session = null
         settings.restoreDefaultText()
+        // A volume just finished can now be removed, the next ones downloaded.
+        online.autoManage("book closed")
         keepScreenOn = false // the library lets the screen time out normally
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)

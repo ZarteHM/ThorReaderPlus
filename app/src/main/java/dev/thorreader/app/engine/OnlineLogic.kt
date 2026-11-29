@@ -87,6 +87,11 @@ object OnlineLogic {
         }
     }
 
+    // ---- automatic downloads / clean-up (Settings → Online) ---------------------------------------
+
+    /** What to do for one series: books to remove, and how many to download after [after]. */
+    data class Plan(val remove: List<Book>, val kind: MangaUnits.Kind?, val after: Float?, val download: Int)
+
     /** A library book's volume / chapter (from its file name, else its title, else its number). */
     fun unitOfBook(b: Book): Pair<MangaUnits.Kind, Float>? {
         val u = MangaUnits.fromFileName(b.fileName) ?: MangaUnits.fromFileName(b.title + ".x")
@@ -96,6 +101,44 @@ object OnlineLogic {
             b.seriesNumber != null -> MangaUnits.Kind.VOLUME to b.seriesNumber
             else -> null
         }
+    }
+
+    /**
+     * One series (its books downloaded from a catalog): keep [ahead] unread volumes / chapters
+     * after where the reader is, and remove the finished ones except the [keep] last
+     * ([keep] < 0: never remove). A series not started (nothing finished or begun) is left alone.
+     * [open]: the book being read, never removed.
+     */
+    fun plan(books: List<Book>, ahead: Int, keep: Int, open: Long? = null): Plan {
+        val units = books.mapNotNull { b -> unitOfBook(b)?.let { b to it } }
+        // The series' kind: what most of its books are (volumes, or chapters).
+        val kind = units.groupingBy { it.second.first }.eachCount().maxByOrNull { it.value }?.key
+            ?: return Plan(emptyList(), null, null, 0)
+        val same = units.filter { it.second.first == kind }
+        val done = same.filter { it.first.completed }
+        val begun = same.filter { !it.first.completed && (it.first.progress > 0f || it.first.lastPage > 0) }
+        if (done.isEmpty() && begun.isEmpty()) return Plan(emptyList(), kind, null, 0)
+        // Where the reader is: the furthest one finished or begun.
+        val pos = (done + begun).maxOf { it.second.second }
+        val unreadAfter = same.count { !it.first.completed && it.second.second > pos }
+        val download = if (ahead > 0) (ahead - unreadAfter).coerceAtLeast(0) else 0
+        val remove = if (keep < 0) emptyList() else done.sortedByDescending { it.second.second }.drop(keep)
+            .map { it.first }.filter { it.id != open }
+        return Plan(remove, kind, pos, download)
+    }
+
+    /**
+     * The next [count] online chapters to download: same kind, numbered after [after], not
+     * in the library ([owned]), in order.
+     */
+    fun nextToDownload(chapters: List<Opds.Entry>, kind: MangaUnits.Kind, after: Float, count: Int, owned: (Opds.Entry) -> Boolean): List<Opds.Entry> {
+        if (count <= 0) return emptyList()
+        return chapters.mapNotNull { e -> unitOfTitle(e.title)?.takeIf { it.kind == kind }?.number()?.let { e to it } }
+            .filter { it.second > after }
+            .sortedBy { it.second }
+            .distinctBy { it.second }
+            .filterNot { owned(it.first) }
+            .take(count).map { it.first }
     }
 
     /**

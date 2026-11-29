@@ -191,6 +191,7 @@ fun SettingsPanel() {
             SettingsTab.ONLINE -> {
                 SyncSection()
                 CatalogsSection()
+                AutoDownloadSection()
             }
         }
     }
@@ -590,6 +591,76 @@ private fun folderLabel(treeUri: String): String {
  * OPDS catalogs: Calibre (content server or Calibre-Web), Kavita, Komga, or free ones. Open one
  * to browse and download books straight into the library.
  */
+/**
+ * Automatic downloads for series read from a catalog (Suwayomi…): volumes / chapters kept ahead
+ * of the reader, and finished ones removed but the last few.
+ */
+@Composable
+private fun AutoDownloadSection() {
+    val app = ThorApp.instance
+    val settings = app.settings
+    if (app.catalogs.list.isEmpty()) return
+    SectionLabel("Automatic downloads")
+    Text(
+        "For series your catalogs have (Suwayomi…), wherever your volumes come from (a catalog or a watched folder " +
+            "like Mihon's): when you finish a volume or chapter, the next ones are downloaded from the catalog, " +
+            "and finished ones can be removed.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    ChoiceRow("Download ahead", listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) "Off" else it.toString() }) {
+        settings.updateDownloadAhead(it)
+        app.online.autoManage("setting changed")
+    }
+    ChoiceRow(
+        "Remove finished", listOf(-1, 0, 1, 2), settings.removeFinished,
+        {
+            when (it) {
+                -1 -> "Never"
+                0 -> "All"
+                1 -> "All but the last"
+                else -> "All but the last 2"
+            }
+        },
+    ) {
+        settings.updateRemoveFinished(it)
+        app.online.autoManage("setting changed")
+    }
+    if (settings.removeFinished >= 0) {
+        ChoiceRow(
+            "Remove from", listOf(false, true), settings.removeFromFolders,
+            { if (it) "Catalog downloads and watched folders" else "Catalog downloads only" },
+        ) {
+            settings.updateRemoveFromFolders(it)
+            app.online.autoManage("setting changed")
+        }
+        if (settings.removeFromFolders) {
+            Text(
+                "Finished volumes in your watched folders (Mihon's downloads…) are deleted from the folder too.",
+                color = HouseStyle.Warning, fontSize = 12.sp,
+            )
+        }
+        if (app.online.folderDeleteRefused) {
+            Text(
+                "A watched folder doesn't allow deleting yet: add it again with Add folder (same folder) and allow access.",
+                color = HouseStyle.Warning, fontSize = 12.sp,
+            )
+        }
+    }
+    Chip("Open the Downloads screen") {
+        app.settingsOpen = false
+        app.downloads.screenOpen = true
+    }
+    Text(
+        when (settings.removeFinished) {
+            -1 -> "Finished volumes stay in the library."
+            0 -> "A volume or chapter is removed (file too) as soon as it is finished."
+            1 -> "The last finished one stays; older finished ones are removed (file too)."
+            else -> "The last two finished stay; older finished ones are removed (file too)."
+        },
+        color = HouseStyle.Subtle, fontSize = 12.sp,
+    )
+}
+
 @Composable
 private fun CatalogsSection() {
     val app = ThorApp.instance

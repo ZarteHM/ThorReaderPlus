@@ -42,6 +42,8 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri ?: return@registerForActivityResult
         persist(uri)
+        // Write access too: "Remove finished" may delete finished volumes there (when allowed).
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         app.settings.addWatchedFolder(uri.toString()) // kept up to date from now on
         app.importer.importFolder(uri)
     }

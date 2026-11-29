@@ -165,6 +165,36 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("auto_refresh_folders", on).apply()
     }
 
+    /** Volumes / chapters kept downloaded ahead of the reader, per catalog series (0: off). */
+    var downloadAhead by mutableStateOf(prefs.getInt("download_ahead", 0))
+        private set
+
+    fun updateDownloadAhead(n: Int) {
+        downloadAhead = n
+        prefs.edit().putInt("download_ahead", n).apply()
+    }
+
+    /**
+     * Finished volumes / chapters (downloaded from a catalog) removed automatically, except the
+     * N last finished: -1 off, 0 all of them, 1 all but the last, 2 all but the last two.
+     */
+    var removeFinished by mutableStateOf(prefs.getInt("remove_finished", -1))
+        private set
+
+    fun updateRemoveFinished(n: Int) {
+        removeFinished = n
+        prefs.edit().putInt("remove_finished", n).apply()
+    }
+
+    /** "Remove finished" also deletes the files of watched folders (Mihon's downloads…). Off: catalog downloads only. */
+    var removeFromFolders by mutableStateOf(prefs.getBoolean("remove_from_folders", false))
+        private set
+
+    fun updateRemoveFromFolders(on: Boolean) {
+        removeFromFolders = on
+        prefs.edit().putBoolean("remove_from_folders", on).apply()
+    }
+
     /** How long to press and hold a page to open the menu. */
     var menuHoldMs by mutableIntStateOf(prefs.getInt("menu_hold_ms", DEFAULT_HOLD_MS).coerceIn(MIN_HOLD_MS, MAX_HOLD_MS))
         private set

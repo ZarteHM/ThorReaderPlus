@@ -369,6 +369,10 @@ class Catalogs(private val app: ThorApp) {
         if (prefs.getString("src_$uri", null) != v) prefs.edit().putString("src_$uri", v).apply()
     }
 
+    /** Was the file [uri] downloaded from a catalog (so the app may remove it)? */
+    fun isDownload(uri: String): Boolean = prefs.getString("src_$uri", null) != null ||
+        prefs.all.any { (k, v) -> k.startsWith("file_") && v == uri }
+
     /** The online series a library file came from: "catalog id|series", or null. */
     fun sourceOf(uri: String): String? = prefs.getString("src_$uri", null)
 
