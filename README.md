@@ -24,6 +24,12 @@
 >   `192.168.1.20:4567`, the OPDS path is added for you). Chapters download as CBZ named
 >   "Series - Chapter", also those Suwayomi hasn't downloaded itself (fetched page by page, without
 >   touching its reading progress). Plain http is allowed for catalogs on your own network only.
+> - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
+>   what is already in the library; filters per catalog, Series / Books, "Not in library".
+>   **Series info** gives an online series the series name and author its chapters take in the
+>   library. Volumes already downloaded show a green ✓ and are never downloaded twice (tracked
+>   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
+>   the catalog has and the library doesn't ("Download all").
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
