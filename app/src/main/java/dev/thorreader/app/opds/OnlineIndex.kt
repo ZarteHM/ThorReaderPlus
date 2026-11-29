@@ -196,6 +196,12 @@ class OnlineIndex(private val app: ThorApp) {
         return inner to (inner.best ?: inner.stream ?: return null)
     }
 
+    /** A catalog's category (Suwayomi: the user's own shelves): its name and its series' ids. */
+    data class Category(val name: String, val ids: Set<String>)
+
+    /** Per catalog id: its categories, in the catalog's order. */
+    val categories = mutableStateMapOf<String, List<Category>>()
+
     /** Per catalog id: its items (state: the shelf updates as they come). */
     val entries = mutableStateMapOf<String, List<Opds.Entry>>()
     val loading = mutableStateMapOf<String, Boolean>()
@@ -261,9 +267,15 @@ class OnlineIndex(private val app: ThorApp) {
                 url = f.next?.takeIf { it != url }
                 pages++
             }
+            // Its categories too (a failure there doesn't lose the list).
+            OnlineLogic.categoriesFeed(root)?.let { href ->
+                runCatching { fetchCategories(c, href) }
+                    .onSuccess { categories[c.id] = it }
+                    .onFailure { Log.w(TAG, "Online: categories of '${c.host}' not read: ${it.message}") }
+            }
             fetchedAt[c.id] = System.currentTimeMillis()
             withContext(Dispatchers.IO) { writeCache(c, got) }
-            Log.i(TAG, "Online: '${c.host}': ${got.size} items in $pages page(s)")
+            Log.i(TAG, "Online: '${c.host}': ${got.size} items in $pages page(s), ${categories[c.id]?.size ?: 0} categories")
         } catch (e: IOException) {
             errors[c.id] = e.message ?: "Couldn't reach it"
             Log.w(TAG, "Online: '${c.host}' failed: ${e.message}")
@@ -271,6 +283,22 @@ class OnlineIndex(private val app: ThorApp) {
             loading[c.id] = false
         }
     }
+
+    /** Each category of [c] (from its list at [href]) with the ids of the series in it. */
+    private suspend fun fetchCategories(c: Catalog, href: String): List<Category> =
+        app.catalogs.feed(c, href).entries.mapNotNull { e ->
+            val nav = e.navigation ?: return@mapNotNull null
+            val ids = HashSet<String>()
+            var url: String? = nav.href
+            var pages = 0
+            while (url != null && pages < 20) {
+                val f = app.catalogs.feed(c, url)
+                f.entries.forEach { ids += it.id }
+                url = f.next?.takeIf { it != url }
+                pages++
+            }
+            Category(Opds.cleanTitle(e.title), ids)
+        }
 
     // ---- automatic downloads / clean-up ---------------------------------------------------------
 
@@ -367,6 +395,7 @@ class OnlineIndex(private val app: ThorApp) {
     /** A catalog removed: its list goes too. */
     fun forget(id: String) {
         entries.remove(id)
+        categories.remove(id)
         errors.remove(id)
         fetchedAt.remove(id)
         File(dir, "$id.json").delete()
@@ -402,7 +431,9 @@ class OnlineIndex(private val app: ThorApp) {
             }
             arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links))
         }
-        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("items", arr).toString())
+        val cats = JSONArray()
+        categories[c.id].orEmpty().forEach { k -> cats.put(JSONObject().put("name", k.name).put("ids", JSONArray(k.ids.toList()))) }
+        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("items", arr).put("categories", cats).toString())
     }.onFailure { Log.w(TAG, "Online: couldn't save the list of '${c.host}'", it) }
 
     private fun readCache(c: Catalog) = runCatching {
@@ -425,8 +456,16 @@ class OnlineIndex(private val app: ThorApp) {
             )
         }
         entries[c.id] = list
-        // Saved lists count as fresh for a while (no refetch on every start).
-        fetchedAt[c.id] = o.optLong("at")
+        o.optJSONArray("categories")?.let { cats ->
+            categories[c.id] = (0 until cats.length()).map { i ->
+                val k = cats.getJSONObject(i)
+                val ids = k.getJSONArray("ids")
+                Category(k.getString("name"), (0 until ids.length()).map { ids.getString(it) }.toSet())
+            }
+        }
+        // Saved lists count as fresh for a while (no refetch on every start) - except one saved
+        // before categories were read, fetched again once to get them.
+        fetchedAt[c.id] = if (o.has("categories")) o.optLong("at") else 0L
     }.onFailure { Log.w(TAG, "Online: couldn't read the saved list of '${c.host}'", it) }
 
     companion object {

@@ -39,6 +39,9 @@
 > - A series' missing volumes are listed in reading order, and those before your first volume are
 >   hidden until "Earlier". Calibre in other languages is recognised. "Mark as completed / unread"
 >   sends a book back to its first page.
+> - **Filters (Y)**: in the library, Y opens a Filters pop-up - Library: type, reading state,
+>   genre, needs review; Online: catalog, Suwayomi (Mihon) category, series / books, in the
+>   library or not. French and English genre names are merged ("Drame" = "Drama").
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
