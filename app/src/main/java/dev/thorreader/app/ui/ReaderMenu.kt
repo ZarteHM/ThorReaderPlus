@@ -45,6 +45,7 @@ import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.engine.ChapterTitle
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.BlankUnit
+import kotlinx.coroutines.launch
 import dev.thorreader.app.engine.leftUnitIndex
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.size
@@ -124,6 +125,7 @@ fun ReaderMenu(session: ReaderSession) {
 
                 // 3) Bookmark (one per book) + its colour.
                 BookmarkControls(session)
+                SavePageRow(session)
 
                 // 4) The four modes on one row.
                 if (app.tutorialShows(TutorialStep.CHOOSE_MODE)) {
@@ -292,6 +294,27 @@ private fun BookmarkControls(session: ReaderSession) {
             }
         }
         if (picker) BookmarkColorPicker()
+    }
+}
+
+/** "Save page": the page(s) on screen as pictures in Pictures/Thor Reader (the gallery). */
+@Composable
+private fun SavePageRow(session: ReaderSession) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val two = session.pagination?.let { p -> p.views.getOrNull(session.viewIndex)?.units?.count { it !is BlankUnit } } ?: 1
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Chip(if (busy) "Saving…" else if (two > 1) "💾 Save pages" else "💾 Save page") {
+            if (busy) return@Chip
+            busy = true
+            scope.launch {
+                val (n, err) = session.savePagesShown()
+                busy = false
+                note = err ?: "Saved ${if (n > 1) "$n pages" else "the page"} to Pictures/Thor Reader"
+            }
+        }
+        note?.let { Text(it, color = HouseStyle.Subtle, fontSize = 13.sp, maxLines = 1) }
     }
 }
 
