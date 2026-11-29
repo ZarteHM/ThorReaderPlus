@@ -204,6 +204,18 @@ private fun GeneralTab() {
     SectionLabel("Theme colour")
     ThemeColorPicker()
 
+    SectionLabel("Reading mode for new books")
+    Text(
+        "The mode books open in, by type. A book whose mode you change while reading (or from its popup) keeps that one.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
+        ChoiceRow(
+            t, listOf<dev.thorreader.app.ReadingMode?>(null) + dev.thorreader.app.ReadingMode.entries, app.settings.typeModes[t],
+            { it?.title ?: "Last used" },
+        ) { app.settings.updateTypeMode(t, it) }
+    }
+
     SectionLabel("Controls")
     HoldToMenuRow()
     SelectButtonRow()

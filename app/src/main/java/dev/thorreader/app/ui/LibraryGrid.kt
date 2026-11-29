@@ -239,7 +239,7 @@ private fun GridCover(book: Book, cellPx: Int) {
             }
             // The mode it opens in (its own, else the last book mode), in a tab like the ★
             // (Settings → Library → Mode icons on grid covers).
-            val mode = book.readingMode ?: app.settings.lastBookMode
+            val mode = app.settings.modeFor(book)
             if (app.settings.gridModeIcons) ModeIcon(
                 mode, selected = false,
                 Modifier
@@ -252,7 +252,7 @@ private fun GridCover(book: Book, cellPx: Int) {
         }
         if (popup) {
             Popup(popupPositionProvider = BesideAnchor, onDismissRequest = { popup = false }, properties = PopupProperties(focusable = true)) {
-                BookPopup(book, book.readingMode ?: app.settings.lastBookMode) { popup = false }
+                BookPopup(book, app.settings.modeFor(book)) { popup = false }
             }
         }
     }

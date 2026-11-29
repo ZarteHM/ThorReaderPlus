@@ -45,6 +45,9 @@
 > - **Spines and back covers**: generated spines look printed (the cover's colour, the volume
 >   number in a box, the series in tall condensed type, author, publisher, a small picture from
 >   the cover); Edit info can set one back cover for a whole series.
+> - **Reading mode per type** (Settings → General): Books, Manga and Comics each open in the
+>   mode you choose (Book, Book reversed, Top screen, Bottom screen, or the last one used); a
+>   book whose mode you change yourself keeps its own.
 > - **Save page**: Select opens the reading menu, whose "Save page" puts the page(s) on screen
 >   in Pictures/Thor Reader.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
