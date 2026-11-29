@@ -71,8 +71,9 @@ private fun OverlayPanel(
     Box(
         Modifier
             .fillMaxSize()
+            .popupFocus()
             .background(Color(0xCC000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+            .tapOnly { onClose() },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -83,10 +84,11 @@ private fun OverlayPanel(
                 .clip(HouseStyle.PanelShape)
                 .background(HouseStyle.PanelBackground)
                 .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                .tapOnly {},
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (header != null) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    PopupFocusAnchor()
                     Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Chip("✕ Close") { onClose() }
                 }
