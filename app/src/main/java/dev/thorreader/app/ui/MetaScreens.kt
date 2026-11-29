@@ -747,6 +747,18 @@ private fun CustomCoverChoices(book: Book) {
                 }
             }
         }
+        // One back cover for every volume of the series (a volume's own still wins).
+        val series = book.series?.takeIf { it.isNotBlank() }
+        if (series != null) {
+            val back = dev.thorreader.app.io.CustomCovers.Part.BACK
+            val forSeries = dev.thorreader.app.io.CustomCovers.seriesFile(series, back) != null
+            Chip(if (forSeries) "Back for whole series ✓" else "Back for whole series", forSeries) {
+                host.pickImage { uri ->
+                    scope.launch { failed = !dev.thorreader.app.io.CustomCovers.setForSeries(app, series, back, uri) }
+                }
+            }
+            if (forSeries) Chip("↺ Series back") { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
+        }
     }
     if (failed) Text("That file couldn't be opened as a picture.", color = HouseStyle.Warning, fontSize = 13.sp)
 }
