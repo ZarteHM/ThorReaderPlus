@@ -76,19 +76,29 @@ class Catalogs(private val app: ThorApp) {
      * message, or null when added.
      */
     suspend fun add(name: String, url: String, user: String?, password: String?): String? {
-        if (url.trim().startsWith("http://", ignoreCase = true)) return HTTPS_ONLY
+        // Plain http:// only for a catalog on the home network (Suwayomi, Kavita, Komga…).
+        val trimmed = url.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) &&
+            !Opds.isLocalHost(runCatching { URL(trimmed).host }.getOrNull())
+        ) return HTTPS_ONLY
         val typed = normalize(url) ?: return "Enter the catalog's address (https://…)."
         // "https://name:password@server/opds": the sign-in is kept like the fields' (the password
         // encrypted), and the saved address is without it.
         val (u, urlUser, urlPassword) = Opds.splitSignIn(typed)
-        val c = Catalog(
+        var c = Catalog(
             UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
             user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
         )
         val feed = try {
             feed(c, u)
         } catch (e: IOException) {
-            return e.message ?: "Couldn't open that catalog."
+            // Only the server's address (Suwayomi: http://192.168.1.20:4567): try its OPDS path.
+            val bare = URL(u).path.trimEnd('/').isEmpty()
+            val alt = if (bare) u.trimEnd('/') + SUWAYOMI_PATH else null
+            val f = alt?.let { a -> runCatching { feed(c.copy(url = a), a) }.getOrNull() }
+                ?: return e.message ?: "Couldn't open that catalog."
+            c = c.copy(url = alt)
+            f
         }
         withContext(Dispatchers.Main) {
             list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
@@ -136,6 +146,26 @@ class Catalogs(private val app: ThorApp) {
     fun trimThumbnails() = thumbs.evictAll()
 
     /** A cover thumbnail (about [widthPx] wide), cached in memory; null if it can't be loaded. */
+    /**
+     * The cover of a catalog row: its own picture, else - a Suwayomi series whose server can't
+     * serve its cover (its thumbnails folder missing: "HTTP 500") - the first page of its first
+     * volume (asking for that volume's details first makes the server fetch its pages).
+     */
+    suspend fun cover(c: Catalog, e: Opds.Entry, widthPx: Int): Bitmap? {
+        e.thumbnail?.let { u -> thumbnail(c, u, widthPx)?.let { return it } }
+        val id = e.id.removePrefix("urn:suwayomi:manga:").takeIf { e.id.startsWith("urn:suwayomi:manga:") && it.all(Char::isDigit) } ?: return null
+        val base = e.navigation?.href?.substringBefore("/api/opds/")?.takeIf { it.startsWith("http") } ?: return null
+        val page = "$base/api/v1/manga/$id/chapter/1/page/0"
+        thumbs.get(page)?.let { return it }
+        runCatching { feed(c, "$base/api/opds/v1.2/series/$id/chapter/1/metadata") }
+        // The server may still be fetching that volume's pages from its source: a few tries.
+        repeat(4) { attempt ->
+            thumbnail(c, page, widthPx)?.let { return it }
+            kotlinx.coroutines.delay(1500L * (attempt + 1))
+        }
+        return null
+    }
+
     suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
         thumbs.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
@@ -143,7 +173,9 @@ class Catalogs(private val app: ThorApp) {
                 val (bytes, _) = get(c, url, MAX_THUMB, "image/*")
                 // Size-checked (no image bombs from a catalog), decoded at the shown size.
                 dev.thorreader.app.io.SafeImages.decode(bytes, widthPx * 2)
-            }.getOrNull()?.also { thumbs.put(url, it) }
+                    ?: throw IOException("not a picture it can show (${bytes.size} bytes)")
+            }.onFailure { Log.w(TAG, "Catalogs: cover from '${c.host}' not shown: ${it.message}") }
+                .getOrNull()?.also { thumbs.put(url, it) }
         }
     }
 
@@ -151,11 +183,18 @@ class Catalogs(private val app: ThorApp) {
      * Download [link] of [entry] into Download/Thor Reader and add it to the library. [progress]
      * gets 0..1 (or -1 when the size is unknown). Returns null when done, else an error message.
      */
-    suspend fun download(c: Catalog, entry: Opds.Entry, link: Opds.Link, progress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
-        val name = Opds.fileName(entry, link)
+    suspend fun download(c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null, progress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+        val name = Opds.fileName(entry, link, series)
         val resolver = app.contentResolver
         var target: Uri? = null
         try {
+            if (link.rel == Opds.PSE_STREAM) {
+                val saved = streamToCbz(c, link, name, progress)
+                Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
+                app.importer.importFiles(listOf(saved))
+                prefs.edit().putString("file_${c.id}_${entry.id}", saved.toString()).apply()
+                return@withContext null
+            }
             var hops = 0
             var opened = open(c, link.href, "*/*")
             // Some servers (the Internet Archive's cache) answer with a redirect written as
@@ -209,7 +248,84 @@ class Catalogs(private val app: ThorApp) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
             Log.w(TAG, "Catalogs: download of '$name' failed: ${e.message}")
             e.message ?: "The download failed."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            target?.let { runCatching { resolver.delete(it, null, null) } }
+            throw e
+        } catch (e: Exception) {
+            // A bug or an odd answer: an error on the row, never a crash of the app.
+            target?.let { runCatching { resolver.delete(it, null, null) } }
+            Log.e(TAG, "Catalogs: download of '$name' failed unexpectedly", e)
+            "The download failed (${e.javaClass.simpleName})."
         }
+    }
+
+    /**
+     * A chapter only offered page by page (OPDS-PSE): every page fetched in turn and stored in a
+     * CBZ in Download/Thor Reader. The server (Suwayomi) gets each page from its source as asked.
+     */
+    private fun streamToCbz(c: Catalog, link: Opds.Link, name: String, progress: (Float) -> Unit): Uri {
+        val count = (link.pseCount ?: 0).coerceAtMost(MAX_PAGES)
+        if (count <= 0) throw IOException(NOT_A_BOOK)
+        val resolver = app.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/Thor Reader")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Can't save to Downloads.")
+        try {
+            resolver.openOutputStream(uri)?.use { out ->
+                java.util.zip.ZipOutputStream(out).use { zip ->
+                    zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION) // pictures: already compressed
+                    var total = 0L
+                    for (i in 0 until count) {
+                        val (bytes, type) = try {
+                            page(c, Opds.pageUrl(link.href, i))
+                        } catch (e: IOException) {
+                            throw IOException("Page ${i + 1} of $count: ${e.message ?: "couldn't be fetched"}")
+                        }
+                        total += bytes.size
+                        if (total > MAX_BOOK) throw IOException("That chapter is too large.")
+                        val ext = when {
+                            "png" in type -> "png"
+                            "webp" in type -> "webp"
+                            "gif" in type -> "gif"
+                            "avif" in type -> "avif"
+                            else -> "jpg"
+                        }
+                        zip.putNextEntry(java.util.zip.ZipEntry("%04d.%s".format(i + 1, ext)))
+                        zip.write(bytes)
+                        zip.closeEntry()
+                        progress((i + 1).toFloat() / count)
+                    }
+                }
+            } ?: throw IOException("Can't save to Downloads.")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            return uri
+        } catch (e: Throwable) {
+            // Failed or stopped halfway: no half-written chapter left in Downloads.
+            runCatching { resolver.delete(uri, null, null) }
+            Log.w(TAG, "Catalogs: saving '$name' page by page stopped: ${e.message}")
+            throw e
+        }
+    }
+
+    /** One streamed page (tried twice: the server may still be fetching it from its source). */
+    private fun page(c: Catalog, url: String): Pair<ByteArray, String> {
+        var last: IOException? = null
+        repeat(2) { attempt ->
+            try {
+                return open(c, url, "image/*").use { (conn, stream) ->
+                    val type = (conn.contentType ?: "").lowercase()
+                    if (!type.startsWith("image/")) throw IOException("The server didn't send a page picture.")
+                    dev.thorreader.app.io.Limits.readCapped(stream, MAX_PAGE, "a page") to type
+                }
+            } catch (e: IOException) {
+                last = e
+                if (attempt == 0) Thread.sleep(1500)
+            }
+        }
+        throw last ?: IOException(NOT_A_BOOK)
     }
 
     /** Is [entry] (downloaded from [c] before) still in the library? */
@@ -235,7 +351,7 @@ class Catalogs(private val app: ThorApp) {
      * sent to the catalog's own host, and only over HTTPS.
      */
     private fun open(c: Catalog, url: String, accept: String): Open {
-        var u = secure(url)
+        var u = secure(url, c)
         repeat(6) {
             val conn = try {
                 (URL(u).openConnection() as HttpURLConnection).apply {
@@ -274,7 +390,7 @@ class Catalogs(private val app: ThorApp) {
                     val to = Opds.resolve(u, loc ?: throw IOException("${c.host} sent a broken redirect."))
                     Log.d(TAG, "Catalogs: $code redirect to ${runCatching { URL(to).host }.getOrDefault("?")}")
                     u = try {
-                        secure(to)
+                        secure(to, c)
                     } catch (e: IOException) {
                         throw IOException("${c.host} sent the download to an address that isn't https.")
                     }
@@ -293,13 +409,27 @@ class Catalogs(private val app: ThorApp) {
         throw IOException("${c.host} redirected too often.")
     }
 
-    /** HTTPS only: an http:// address is tried over https. */
-    private fun secure(url: String): String = dev.thorreader.app.metadata.Http.requireHttps(url)
+    /**
+     * HTTPS only (an http:// address is tried over https), except a catalog on the user's own
+     * network (a home Suwayomi, Kavita, Komga…), which may use plain http, but only to addresses
+     * on that same network.
+     */
+    private fun secure(url: String, c: Catalog?): String {
+        val local = url.startsWith("http://") && Opds.isLocalHost(runCatching { URL(url).host }.getOrNull())
+        val catalogLocal = c == null || (c.url.startsWith("http://") && Opds.isLocalHost(c.host))
+        return if (local && catalogLocal) url else dev.thorreader.app.metadata.Http.requireHttps(url)
+    }
 
     private fun normalize(url: String): String? {
         val t = url.trim()
-        if (t.isEmpty() || t == "https://") return null
-        return runCatching { secure(if ("://" in t) t else "https://$t").also { URL(it) } }.getOrNull()
+        if (t.isEmpty() || t == "https://" || t == "http://") return null
+        // No scheme: http for an address on the home network (Suwayomi's default), else https.
+        val full = when {
+            "://" in t -> t
+            Opds.isLocalHost(runCatching { URL("http://$t").host }.getOrNull()) -> "http://$t"
+            else -> "https://$t"
+        }
+        return runCatching { secure(full, null).also { URL(it) } }.getOrNull()
     }
 
     companion object {
@@ -309,11 +439,14 @@ class Catalogs(private val app: ThorApp) {
             "Internet Archive" to "https://archive.org/services/opds",
         )
 
-        const val HTTPS_ONLY = "Only https:// servers are supported."
+        const val HTTPS_ONLY = "Only https:// servers are supported (plain http:// only on your home network)."
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20
         private const val MAX_BOOK = 500L shl 20
+        private const val MAX_PAGE = 30L shl 20
+        private const val MAX_PAGES = 2000
+        const val SUWAYOMI_PATH = "/api/opds/v1.2"
     }
 }
 

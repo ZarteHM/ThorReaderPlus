@@ -200,11 +200,15 @@ fun CatalogBrowser(c: Catalog) {
                 items(entries, key = { Opds.key(it) }) { e ->
                     if (e.isBook) {
                         BookEntryRow(c, e, progress[e.id], failed[e.id]) {
-                            val link = e.best ?: return@BookEntryRow
+                            val link = e.best ?: e.stream ?: return@BookEntryRow
                             failed.remove(e.id)
                             progress[e.id] = 0f
-                            scope.launch {
-                                val err = app.catalogs.download(c, e, link) { p -> progress[e.id] = p }
+                            // A Suwayomi chapter names only itself: the series is the folder it was opened from.
+                            val series = if (e.isSuwayomiChapter) stack.lastOrNull { "/series/" in it.url && "/chapters" in it.url }?.title else null
+                            // The app's scope: closing the catalog doesn't stop a download (a chapter
+                            // of a few hundred pages takes a while).
+                            app.scope.launch {
+                                val err = app.catalogs.download(c, e, link, series) { p -> progress[e.id] = p }
                                 if (err == null) progress[e.id] = DONE else {
                                     progress.remove(e.id)
                                     failed[e.id] = err
@@ -212,7 +216,9 @@ fun CatalogBrowser(c: Catalog) {
                             }
                         }
                     } else {
-                        e.navigation?.let { nav -> FolderRow(e) { stack += Page(nav.href, e.title) } }
+                        val nav = e.navigation
+                        if (nav != null) FolderRow(c, e) { stack += Page(nav.href, e.title) }
+                        else if (e.isSuwayomiChapter) UnavailableRow(e)
                     }
                 }
                 next?.let { more ->
@@ -230,7 +236,13 @@ fun CatalogBrowser(c: Catalog) {
 private const val DONE = 2f
 
 @Composable
-private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
+private fun FolderRow(c: Catalog, e: Opds.Entry, onOpen: () -> Unit) {
+    val app = ThorApp.instance
+    // A cover when the row has one (Suwayomi's volumes: their first page).
+    val widthPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
+        value = app.catalogs.cover(c, e, widthPx)?.asImageBitmap()
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -241,6 +253,11 @@ private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (e.thumbnail != null) {
+            Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+                thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+        }
         Column(Modifier.weight(1f)) {
             Text(e.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             e.summary?.let { Text(it, color = SubtleText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -249,12 +266,27 @@ private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
     }
 }
 
+/** A Suwayomi chapter that offers neither a file nor its pages (not downloaded, pages not counted yet). */
+@Composable
+private fun UnavailableRow(e: Opds.Entry) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1E1E1E))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(Opds.cleanTitle(e.title), color = SubtleText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Not available yet: download it in Suwayomi, or open it there once so its pages are counted.", color = Color(0xFF8A8A8A), fontSize = 12.sp)
+    }
+}
+
 @Composable
 private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: String?, onDownload: () -> Unit) {
     val app = ThorApp.instance
     val widthPx = with(LocalDensity.current) { 52.dp.roundToPx() }
     val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
-        value = e.thumbnail?.let { app.catalogs.thumbnail(c, it, widthPx)?.asImageBitmap() }
+        value = app.catalogs.cover(c, e, widthPx)?.asImageBitmap()
     }
     // Downloaded before and still in the library (removing it brings the Download button back).
     val inLibrary by produceState(false, e.id, progress) { value = app.catalogs.inLibrary(c, e) }
@@ -273,11 +305,12 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (e.best == null) e.stream?.pseCount?.let { Text("$it pages, fetched one by one", color = SubtleText, fontSize = 12.sp) }
             if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             e.summary?.let { Text(it, color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             failed?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
         }
-        val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: ""
+        val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (e.stream != null) "CBZ" else ""
         when {
             progress != null && progress != DONE ->
                 Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)

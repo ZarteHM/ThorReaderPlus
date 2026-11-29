@@ -496,7 +496,7 @@ private fun CatalogsSection() {
     SectionLabel("Catalogs (OPDS)")
     Text(
         "Browse a book catalog and download books straight into your library (they are saved in Download/Thor Reader): " +
-            "Calibre's content server or Calibre-Web, Kavita, Komga, or free catalogs.",
+            "Calibre's content server or Calibre-Web, Kavita, Komga, Suwayomi, or free catalogs.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     catalogs.list.forEach { c ->
@@ -560,7 +560,9 @@ private fun CatalogsSection() {
         }
         Text(
             "Calibre: Preferences → Sharing over the net, then use https://<address>/opds. Calibre-Web: https://<address>/opds. " +
-                "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. Only https addresses work.",
+                "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. " +
+                "Suwayomi: its address on your network, e.g. 192.168.1.20:4567 (the OPDS path is added for you). " +
+                "Plain http works only for servers on your own network; anything else needs https.",
             color = HouseStyle.Subtle, fontSize = 12.sp,
         )
     }

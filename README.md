@@ -154,6 +154,11 @@ Two features you switch on yourself in **Settings › Online**:
 | Your sync server (CrossPoint, KOReader or your own) | only after you sign in | your username and a hash of your password; per book, a fingerprint of the file (not the book itself), your position and percentage, and a device name; also the book's title, author and file name (and series, to CrossPoint's server) unless you turn off "Send book title and author" |
 | OPDS catalogs you add | while you browse or search one | your search words; the catalog's login if it needs one |
 
+Catalogs use HTTPS, except a catalog on your own network (a home Suwayomi, Calibre, Kavita or
+Komga server: localhost, 10.x, 172.16-31.x, 192.168.x, .local / .lan names), which may use plain
+http - and then only to addresses on that same network. A login sent to such a server travels
+unencrypted on your network.
+
 **Safety**
 
 - The ComicVine key is encrypted with a key kept in the Android Keystore, never written to
