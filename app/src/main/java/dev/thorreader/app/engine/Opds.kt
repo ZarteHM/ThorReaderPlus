@@ -211,7 +211,9 @@ object Opds {
         val q = URLEncoder.encode(terms.trim(), "UTF-8").replace("+", "%20")
         return template.replace("{searchTerms}", q)
             .replace("{?query}", "?query=$q").replace("{&query}", "&query=$q").replace("{query}", q)
-            .replace(Regex("""\{[^}]*}"""), "")
+            // Both braces escaped: Android's regex engine (ICU) rejects the bare "}" that the
+            // JVM accepts, so this threw PatternSyntaxException on every catalog search.
+            .replace(Regex("""\{[^}]*\}"""), "")
     }
 
     // ---- formats ---------------------------------------------------------------------------------
