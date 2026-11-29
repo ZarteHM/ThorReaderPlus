@@ -59,6 +59,9 @@ object Opds {
 
         val isBook: Boolean get() = downloads.isNotEmpty() || stream != null
 
+        /** The same id for a chapter in Suwayomi's list and in its details page (":metadata"). */
+        val baseId: String get() = id.removeSuffix(":metadata")
+
         /** A Suwayomi chapter (its title then names the chapter only, not the series). */
         val isSuwayomiChapter: Boolean get() = id.startsWith("urn:suwayomi:chapter:")
     }
