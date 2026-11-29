@@ -148,6 +148,26 @@ class Catalogs(private val app: ThorApp) {
     fun trimThumbnails() = thumbs.evictAll()
 
     /** A cover thumbnail (about [widthPx] wide), cached in memory; null if it can't be loaded. */
+    /**
+     * The cover of a catalog row: its own picture, else - a Suwayomi series whose server can't
+     * serve its cover (its thumbnails folder missing: "HTTP 500") - the first page of its first
+     * volume (asking for that volume's details first makes the server fetch its pages).
+     */
+    suspend fun cover(c: Catalog, e: Opds.Entry, widthPx: Int): Bitmap? {
+        e.thumbnail?.let { u -> thumbnail(c, u, widthPx)?.let { return it } }
+        val id = e.id.removePrefix("urn:suwayomi:manga:").takeIf { e.id.startsWith("urn:suwayomi:manga:") && it.all(Char::isDigit) } ?: return null
+        val base = e.navigation?.href?.substringBefore("/api/opds/")?.takeIf { it.startsWith("http") } ?: return null
+        val page = "$base/api/v1/manga/$id/chapter/1/page/0"
+        thumbs.get(page)?.let { return it }
+        runCatching { feed(c, "$base/api/opds/v1.2/series/$id/chapter/1/metadata") }
+        // The server may still be fetching that volume's pages from its source: a few tries.
+        repeat(4) { attempt ->
+            thumbnail(c, page, widthPx)?.let { return it }
+            kotlinx.coroutines.delay(1500L * (attempt + 1))
+        }
+        return null
+    }
+
     suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
         thumbs.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
@@ -155,7 +175,9 @@ class Catalogs(private val app: ThorApp) {
                 val (bytes, _) = get(c, url, MAX_THUMB, "image/*")
                 // Size-checked (no image bombs from a catalog), decoded at the shown size.
                 dev.thorreader.app.io.SafeImages.decode(bytes, widthPx * 2)
-            }.getOrNull()?.also { thumbs.put(url, it) }
+                    ?: throw IOException("not a picture it can show (${bytes.size} bytes)")
+            }.onFailure { Log.w(TAG, "Catalogs: cover from '${c.host}' not shown: ${it.message}") }
+                .getOrNull()?.also { thumbs.put(url, it) }
         }
     }
 
