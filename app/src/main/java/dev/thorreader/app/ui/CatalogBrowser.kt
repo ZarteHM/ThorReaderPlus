@@ -164,11 +164,15 @@ fun CatalogBrowser(c: Catalog) {
                 items(entries, key = { it.id + it.title + (it.navigation?.href ?: "") }) { e ->
                     if (e.isBook) {
                         BookEntryRow(c, e, progress[e.id], failed[e.id]) {
-                            val link = e.best ?: return@BookEntryRow
+                            val link = e.best ?: e.stream ?: return@BookEntryRow
                             failed.remove(e.id)
                             progress[e.id] = 0f
-                            scope.launch {
-                                val err = app.catalogs.download(c, e, link) { p -> progress[e.id] = p }
+                            // A Suwayomi chapter names only itself: the series is the folder it was opened from.
+                            val series = if (e.isSuwayomiChapter) stack.lastOrNull { "/series/" in it.url && "/chapters" in it.url }?.title else null
+                            // The app's scope: closing the catalog doesn't stop a download (a chapter
+                            // of a few hundred pages takes a while).
+                            app.scope.launch {
+                                val err = app.catalogs.download(c, e, link, series) { p -> progress[e.id] = p }
                                 if (err == null) progress[e.id] = DONE else {
                                     progress.remove(e.id)
                                     failed[e.id] = err
@@ -176,7 +180,9 @@ fun CatalogBrowser(c: Catalog) {
                             }
                         }
                     } else {
-                        e.navigation?.let { nav -> FolderRow(e) { stack += Page(nav.href, e.title) } }
+                        val nav = e.navigation
+                        if (nav != null) FolderRow(e) { stack += Page(nav.href, e.title) }
+                        else if (e.isSuwayomiChapter) UnavailableRow(e)
                     }
                 }
                 next?.let { more ->
@@ -227,6 +233,21 @@ private fun FolderRow(e: Opds.Entry, onOpen: () -> Unit) {
     }
 }
 
+/** A Suwayomi chapter that offers neither a file nor its pages (not downloaded, pages not counted yet). */
+@Composable
+private fun UnavailableRow(e: Opds.Entry) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1E1E1E))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(Opds.cleanTitle(e.title), color = SubtleText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Not available yet: download it in Suwayomi, or open it there once so its pages are counted.", color = Color(0xFF8A8A8A), fontSize = 12.sp)
+    }
+}
+
 @Composable
 private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: String?, onDownload: () -> Unit) {
     val app = ThorApp.instance
@@ -251,11 +272,12 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (e.best == null) e.stream?.pseCount?.let { Text("$it pages, fetched one by one", color = SubtleText, fontSize = 12.sp) }
             if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             e.summary?.let { Text(it, color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             failed?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
         }
-        val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: ""
+        val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (e.stream != null) "CBZ" else ""
         when {
             progress != null && progress != DONE ->
                 Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)

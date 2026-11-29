@@ -14,7 +14,11 @@ import javax.xml.parsers.DocumentBuilderFactory
  * links), often mixed; pages continue via rel="next"; search via OpenSearch.
  */
 object Opds {
-    data class Link(val href: String, val rel: String?, val type: String?, val title: String?)
+    /** [pseCount]: the page count of an OPDS-PSE page-streaming link (Suwayomi, Komga, Kavita). */
+    data class Link(val href: String, val rel: String?, val type: String?, val title: String?, val pseCount: Int? = null)
+
+    const val PSE_STREAM = "http://vaemendis.net/opds-pse/stream"
+    private const val PSE_NS = "http://vaemendis.net/opds-pse/ns"
 
     data class Entry(
         val id: String,
@@ -47,7 +51,16 @@ object Opds {
         /** The file to download: the format the reader handles best (EPUB first). */
         val best: Link? get() = downloads.minByOrNull { formatRank(it) }
 
-        val isBook: Boolean get() = downloads.isNotEmpty()
+        /**
+         * Its pages one by one (OPDS-PSE), when there is no file: saved as a CBZ, page after page.
+         * Suwayomi offers this for chapters it hasn't downloaded itself.
+         */
+        val stream: Link? get() = links.firstOrNull { it.rel == PSE_STREAM && (it.pseCount ?: 0) > 0 }
+
+        val isBook: Boolean get() = downloads.isNotEmpty() || stream != null
+
+        /** A Suwayomi chapter (its title then names the chapter only, not the series). */
+        val isSuwayomiChapter: Boolean get() = id.startsWith("urn:suwayomi:chapter:")
     }
 
     data class Feed(
@@ -174,8 +187,37 @@ object Opds {
         val q = URLEncoder.encode(terms.trim(), "UTF-8").replace("+", "%20")
         return template.replace("{searchTerms}", q)
             .replace("{?query}", "?query=$q").replace("{&query}", "&query=$q").replace("{query}", q)
-            .replace(Regex("""\{[^}]*}"""), "")
+            .replace(TEMPLATE_PARAM, "")
     }
+
+    /**
+     * Page [index] (0-based, as OPDS-PSE counts) of a page-streaming link; other parameters
+     * dropped. Saving a chapter isn't reading it: Suwayomi's reading progress is left alone.
+     */
+    fun pageUrl(template: String, index: Int): String =
+        template.replace("{pageNumber}", index.toString()).replace(TEMPLATE_PARAM, "")
+            .replace("updateProgress=true", "updateProgress=false")
+
+    /**
+     * Suwayomi starts its titles with the reading state: "[○↧] Chapter 12" (older versions) or
+     * "⭕  Volume 6" (emoji) → "Chapter 12", "Volume 6".
+     */
+    fun cleanTitle(title: String): String {
+        val t = title.replace(Regex("""^\[[●◐○↧↮\s]*\]\s*"""), "")
+        // Leading symbols (emoji, glyphs) that aren't letters, digits or brackets.
+        val i = t.indexOfFirst { it.isLetterOrDigit() || it in "[(\"'#" }
+        return (if (i > 0) t.substring(i) else t).trim().ifEmpty { title }
+    }
+
+    /**
+     * A leftover "{param}" of a URI template. Both braces escaped: Android's regex engine (ICU)
+     * rejects a bare "}" that Java's accepts, and crashed the app.
+     */
+    private val TEMPLATE_PARAM = Regex("""\{[^}]*\}""")
+
+    /** Suwayomi's chapter summary "Series: Name | Volume 6| Progress: …" → "Name". */
+    fun seriesFromSummary(summary: String?): String? =
+        summary?.let { Regex("""^Series:\s*(.+?)\s*\|""").find(it)?.groupValues?.get(1)?.trim()?.ifEmpty { null } }
 
     // ---- formats ---------------------------------------------------------------------------------
 
@@ -225,10 +267,16 @@ object Opds {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
     )
 
-    /** A safe file name for a downloaded book: "Title - Author.epub". */
-    fun fileName(entry: Entry, l: Link): String {
-        val ext = extensionFor(l) ?: "epub"
-        val base = listOfNotNull(entry.title, entry.authors.firstOrNull()).joinToString(" - ")
+    /**
+     * A safe file name for a downloaded book: "Title - Author.epub". A chapter with its [series]
+     * known (Suwayomi) is "Series - Chapter 12.cbz", so the import finds the series and number.
+     */
+    fun fileName(entry: Entry, l: Link, series: String? = null): String {
+        val ext = if (l.rel == PSE_STREAM) "cbz" else extensionFor(l) ?: "epub"
+        val title = cleanTitle(entry.title)
+        val s = (series ?: if (entry.isSuwayomiChapter) seriesFromSummary(entry.summary) else null)?.let(::cleanTitle)?.takeIf { it.isNotBlank() && !title.startsWith(it, ignoreCase = true) }
+        val parts = if (s != null) listOf(s, title) else if (entry.isSuwayomiChapter) listOf(title) else listOfNotNull(title, entry.authors.firstOrNull())
+        val base = parts.joinToString(" - ")
             .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ").replace(Regex("\\s+"), " ").trim().take(120).ifEmpty { "book" }
         return "$base.$ext"
     }
@@ -285,7 +333,25 @@ object Opds {
         rel = e.getAttribute("rel").ifEmpty { null },
         type = e.getAttribute("type").ifEmpty { null },
         title = e.getAttribute("title").ifEmpty { null },
+        pseCount = (e.getAttributeNS(PSE_NS, "count").ifEmpty { e.getAttribute("pse:count") }).toIntOrNull(),
     )
+
+    /**
+     * An address on the user's own network (home server: Suwayomi, Kavita, Komga…), where plain
+     * http is allowed for catalogs: localhost, private IPv4 ranges, Tailscale's range, .local /
+     * .lan / .home.arpa names, IPv6 local addresses. Nothing on the internet.
+     */
+    fun isLocalHost(host: String?): Boolean {
+        val h = host?.lowercase()?.trim('[', ']')?.trimEnd('.') ?: return false
+        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
+        val v4 = h.split('.').takeIf { it.size == 4 }?.map { it.toIntOrNull() ?: return false }?.takeIf { p -> p.all { it in 0..255 } }
+        if (v4 != null) {
+            val (a, b) = v4[0] to v4[1]
+            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
+        }
+        if (':' in h) return h == "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")
+        return false
+    }
 
     /** [href] relative to [base]. Search templates' {braces} aren't URI characters: kept aside. */
     fun resolve(base: String, href: String): String {

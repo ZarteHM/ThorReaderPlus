@@ -20,6 +20,12 @@
 > - **"Choose the right match"**: after "Look up all books again" (or "Refresh info"), a window
 >   lists the top results for each unsure book, to pick one, search under another name, skip it
 >   or dismiss it.
+> - **Suwayomi**: add a Suwayomi server as a catalog by its address on your network (e.g.
+>   `192.168.1.20:4567`, the OPDS path is added for you). Chapters download as CBZ named
+>   "Series - Chapter", also those Suwayomi hasn't downloaded itself (fetched page by page, without
+>   touching its reading progress). Plain http is allowed for catalogs on your own network only.
+> - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
+>   rejects).
 
 A reading app designed for the AYN Thor to read books, comics, and manga in whatever
 orientation you want.

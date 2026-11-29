@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTPS only, system certificate authorities only (no user-added CAs, no pinning games). -->
+<!-- System certificate authorities only (no user-added CAs, no pinning games). Plain http is
+     allowed by the system so a catalog on the user's own network (a home Suwayomi, Kavita or
+     Komga server, which serve http) can be opened; the app itself still requires https for every
+     other address (Http.requireHttps, Catalogs.secure: http only to local network addresses). -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
