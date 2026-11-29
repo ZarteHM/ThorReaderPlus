@@ -453,6 +453,8 @@ fun CollectionScreen(series: String, all: List<Book>) {
             } else {
                 CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true)
             }
+            // The volumes a catalog (Suwayomi…) has and the library doesn't: download them here.
+            if (app.catalogs.list.isNotEmpty()) OnlineMissing(series, all)
         }
     }
 }

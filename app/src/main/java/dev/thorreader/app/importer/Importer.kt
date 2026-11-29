@@ -51,7 +51,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     /** [folder]: the folder it is in (a series folder of chapter files names the series). */
     private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null, val folder: String? = null)
 
-    fun importFiles(uris: List<Uri>) {
+    /** [after]: run once they are in the library (an online series' info applied to them). */
+    fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null) {
         if (uris.isEmpty()) return
         scope.launch(dev.thorreader.app.Background.dispatcher) {
             mutex.withLock {
@@ -60,6 +61,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     run(cands)
                 }
             }
+            after?.let { runCatching { it() }.onFailure { e -> Log.w(TAG, "After import failed", e) } }
         }
     }
 

@@ -131,7 +131,8 @@ server you chose.
   (unpacked comics, page layouts, converted books, saved online answers - limit and
   **Clear cache** in Settings).
 - Permissions: Internet (book info, sync and catalogs), network state (to retry a lookup when
-  you're back online) and vibration (the small tick at the end of a book). Nothing else.
+  you're back online), vibration (the small tick at the end of a book) and notifications (the
+  progress of downloads from a catalog; asked the first time something downloads). Nothing else.
 
 **Network calls** - book info only when **Look up book info online** is on (Settings), HTTPS
 only:
@@ -154,7 +155,7 @@ Two features you switch on yourself in **Settings › Online**:
 | Service | When | What is sent |
 |---|---|---|
 | Your sync server (CrossPoint, KOReader or your own) | only after you sign in | your username and a hash of your password; per book, a fingerprint of the file (not the book itself), your position and percentage, and a device name; also the book's title, author and file name (and series, to CrossPoint's server) unless you turn off "Send book title and author" |
-| OPDS catalogs you add | while you browse or search one | your search words; the catalog's login if it needs one |
+| OPDS catalogs you add | while you browse or search one; with the Online tab open, its full list (at most hourly) | your search words; the catalog's login if it needs one |
 
 Catalogs use HTTPS, except a catalog on your own network (a home Suwayomi, Calibre, Kavita or
 Komga server: localhost, 10.x, 172.16-31.x, 192.168.x, .local / .lan names), which may use plain

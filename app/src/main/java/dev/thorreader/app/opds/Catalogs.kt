@@ -16,6 +16,7 @@ import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Opds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,6 +112,7 @@ class Catalogs(private val app: ThorApp) {
     fun remove(c: Catalog) {
         list.removeAll { it.id == c.id }
         save()
+        app.online.forget(c.id)
         // Its remembered downloads go too (the books stay in the library).
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
@@ -183,16 +185,38 @@ class Catalogs(private val app: ThorApp) {
      * Download [link] of [entry] into Download/Thor Reader and add it to the library. [progress]
      * gets 0..1 (or -1 when the size is unknown). Returns null when done, else an error message.
      */
-    suspend fun download(c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null, progress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+    suspend fun download(
+        c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
+        after: (suspend () -> Unit)? = null, source: String? = null, progress: (Float) -> Unit,
+    ): String? = withContext(Dispatchers.IO) {
+        // Never twice: still in the library from an earlier download.
+        if (inLibrary(c, entry)) return@withContext ALREADY
         val name = Opds.fileName(entry, link, series)
+        // On the Downloads screen, the badge and the notification, from start to end.
+        val job = app.downloads.start(c.id + "|" + entry.baseId, name.substringBeforeLast('.'), c.name) {
+            app.scope.launch { download(c, entry, link, series, after, source, progress) }
+        }
+        val err = fetch(c, entry, link, name, after, source, job) { done, total ->
+            app.downloads.progress(job, done, total)
+            progress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+        }
+        app.downloads.finish(job, err)
+        if (job.cancelled) CANCELLED else err
+    }
+
+    private suspend fun fetch(
+        c: Catalog, entry: Opds.Entry, link: Opds.Link, name: String,
+        after: (suspend () -> Unit)?, source: String?, job: Downloads.Job, bytes: (Long, Long) -> Unit,
+    ): String? = withContext(Dispatchers.IO) {
         val resolver = app.contentResolver
         var target: Uri? = null
         try {
             if (link.rel == Opds.PSE_STREAM) {
-                val saved = streamToCbz(c, link, name, progress)
+                val saved = streamToCbz(c, link, name, job, bytes)
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
-                app.importer.importFiles(listOf(saved))
-                prefs.edit().putString("file_${c.id}_${entry.id}", saved.toString()).apply()
+                prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
+                source?.let { recordSource(c, saved.toString(), it) }
+                app.importer.importFiles(listOf(saved), after)
                 return@withContext null
             }
             var hops = 0
@@ -233,16 +257,18 @@ class Catalogs(private val app: ThorApp) {
                         if (n < 0) break
                         done += n
                         if (done > MAX_BOOK) throw IOException("That file is too large.")
+                        if (job.cancelled) throw IOException(CANCELLED)
                         out.write(buf, 0, n)
-                        progress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+                        bytes(done, total)
                     }
                     if (done < 1024) throw IOException(NOT_A_BOOK)
                 } ?: throw IOException("Can't save to Downloads.")
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
-            app.importer.importFiles(listOf(target!!))
-            prefs.edit().putString("file_${c.id}_${entry.id}", target.toString()).apply()
+            prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
+            source?.let { recordSource(c, target.toString(), it) }
+            app.importer.importFiles(listOf(target!!), after)
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
@@ -263,7 +289,7 @@ class Catalogs(private val app: ThorApp) {
      * A chapter only offered page by page (OPDS-PSE): every page fetched in turn and stored in a
      * CBZ in Download/Thor Reader. The server (Suwayomi) gets each page from its source as asked.
      */
-    private fun streamToCbz(c: Catalog, link: Opds.Link, name: String, progress: (Float) -> Unit): Uri {
+    private fun streamToCbz(c: Catalog, link: Opds.Link, name: String, job: Downloads.Job, bytes: (Long, Long) -> Unit): Uri {
         val count = (link.pseCount ?: 0).coerceAtMost(MAX_PAGES)
         if (count <= 0) throw IOException(NOT_A_BOOK)
         val resolver = app.contentResolver
@@ -279,12 +305,13 @@ class Catalogs(private val app: ThorApp) {
                     zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION) // pictures: already compressed
                     var total = 0L
                     for (i in 0 until count) {
-                        val (bytes, type) = try {
+                        val (page, type) = try {
                             page(c, Opds.pageUrl(link.href, i))
                         } catch (e: IOException) {
                             throw IOException("Page ${i + 1} of $count: ${e.message ?: "couldn't be fetched"}")
                         }
-                        total += bytes.size
+                        if (job.cancelled) throw IOException(CANCELLED)
+                        total += page.size
                         if (total > MAX_BOOK) throw IOException("That chapter is too large.")
                         val ext = when {
                             "png" in type -> "png"
@@ -294,9 +321,10 @@ class Catalogs(private val app: ThorApp) {
                             else -> "jpg"
                         }
                         zip.putNextEntry(java.util.zip.ZipEntry("%04d.%s".format(i + 1, ext)))
-                        zip.write(bytes)
+                        zip.write(page)
                         zip.closeEntry()
-                        progress((i + 1).toFloat() / count)
+                        // The size: an estimate from the pages so far.
+                        bytes(total, total * count / (i + 1))
                     }
                 }
             } ?: throw IOException("Can't save to Downloads.")
@@ -328,9 +356,26 @@ class Catalogs(private val app: ThorApp) {
         throw last ?: IOException(NOT_A_BOOK)
     }
 
+    /** The file [entry] was downloaded to from [c], if it was (whether still in the library or not). */
+    fun downloadedUri(c: Catalog, entry: Opds.Entry): String? =
+        listOf(entry.baseId, entry.id, entry.baseId + ":metadata").firstNotNullOfOrNull { prefs.getString("file_${c.id}_$it", null) }
+
+    /**
+     * Remember that the file [uri] is a chapter of the online series [onlineTitle] of [c]: it
+     * stays part of it whatever the library later calls its series.
+     */
+    fun recordSource(c: Catalog, uri: String, onlineTitle: String) {
+        val v = c.id + "|" + dev.thorreader.app.engine.OnlineLogic.compact(Opds.cleanTitle(onlineTitle))
+        if (prefs.getString("src_$uri", null) != v) prefs.edit().putString("src_$uri", v).apply()
+    }
+
+    /** The online series a library file came from: "catalog id|series", or null. */
+    fun sourceOf(uri: String): String? = prefs.getString("src_$uri", null)
+
     /** Is [entry] (downloaded from [c] before) still in the library? */
     suspend fun inLibrary(c: Catalog, entry: Opds.Entry): Boolean {
-        val uri = prefs.getString("file_${c.id}_${entry.id}", null) ?: return false
+        // A Suwayomi chapter is the same in its list and on its details page (":metadata").
+        val uri = downloadedUri(c, entry) ?: return false
         return withContext(Dispatchers.IO) { app.db.books().countWithUri(uri) > 0 }
     }
 
@@ -440,6 +485,8 @@ class Catalogs(private val app: ThorApp) {
         )
 
         const val HTTPS_ONLY = "Only https:// servers are supported (plain http:// only on your home network)."
+        const val ALREADY = "Already in your library."
+        const val CANCELLED = "Cancelled."
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20
