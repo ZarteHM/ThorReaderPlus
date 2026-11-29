@@ -193,6 +193,13 @@ class ThorApp : Application() {
             .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .build()
         importer = Importer(this, db.books(), scope)
+        // Watched folders: also looked at every few minutes while the app is open.
+        scope.launch {
+            while (true) {
+                delay(Settings.WATCH_INTERVAL_MIN * 60_000L)
+                if (settings.autoRefreshFolders && startedActivities > 0) importer.refreshWatched("every ${Settings.WATCH_INTERVAL_MIN} min")
+            }
+        }
         lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
@@ -1019,6 +1026,7 @@ class ThorApp : Application() {
             saverJob = null
             restartScreenSaver()
             onReturn("$who started again")
+            if (settings.autoRefreshFolders) importer.refreshWatched("app visible again")
         }
     }
 
