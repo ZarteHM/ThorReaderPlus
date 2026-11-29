@@ -281,7 +281,8 @@ object FilenameParser {
         val series: String?,
         /** Issue if there is one, else volume. */
         val number: Float?,
-        val volume: Int? = null,
+        /** Can be in-between: "Tome 1.5". */
+        val volume: Float? = null,
         val issue: Float? = null,
         val year: Int? = null,
     )
@@ -289,9 +290,9 @@ object FilenameParser {
     private val bracketed = Regex("""\s*[\(\[\{]([^)\]\}]*)[\)\]\}]""")
     private val yearRe = Regex("""^(19\d\d|20\d\d)$""")
     private val num = """(\d{1,4}(?:\.\d+)?)"""
-    private val volIssue = Regex("""^(.*?)[\s._-]+(?:v|vol\.?|volume|t|tome)\s*(\d{1,3})(?:[\s._-]+(?:#|ch\.?\s*|chapter\s*)?$num)?$""", RegexOption.IGNORE_CASE)
+    private val volIssue = Regex("""^(.*?)[\s._-]+(?:v\.?|vol\.?|volume|t\.?|tome)\s*(\d{1,3}(?:\.\d{1,2})?)(?:[\s._-]+(?:#|ch\.?\s*|chapter\s*)?$num)?$""", RegexOption.IGNORE_CASE)
     private val hashIssue = Regex("""^(.*?)\s*#\s*$num$""")
-    private val plainNum = Regex("""^(.*?)[\s._-]+(?:ch\.?\s*|chapter\s*|issue\s*)?$num$""", RegexOption.IGNORE_CASE)
+    private val plainNum = Regex("""^(.*?)[\s._-]+(?:ch\.?\s*|chapter\s*|chapitre\s*|chap\.?\s*|[ée]pisode\s*|ep\.?\s*|issue\s*)?$num$""", RegexOption.IGNORE_CASE)
 
     fun parse(fileName: String, comic: Boolean): Parsed {
         val base = fileName.substringBeforeLast('.').replace('_', ' ').replace(Regex("\\s+"), " ").trim()
@@ -311,7 +312,7 @@ object FilenameParser {
         }
         fun clean(s: String) = s.trim().trimEnd('-', ',', '.', ':').trim()
         var series: String? = null
-        var volume: Int? = null
+        var volume: Float? = null
         var issue: Float? = null
         val vi = volIssue.find(rest)
         val hi = hashIssue.find(rest)
@@ -319,7 +320,7 @@ object FilenameParser {
         when {
             vi != null && clean(vi.groupValues[1]).isNotEmpty() -> {
                 series = clean(vi.groupValues[1])
-                volume = vi.groupValues[2].toIntOrNull()
+                volume = vi.groupValues[2].toFloatOrNull()
                 issue = vi.groupValues[3].toFloatOrNull()
             }
             hi != null && clean(hi.groupValues[1]).isNotEmpty() -> {
@@ -331,6 +332,8 @@ object FilenameParser {
                 issue = pn.groupValues[2].toFloatOrNull()
             }
         }
-        return Parsed(title = rest, author = author, series = series, number = issue ?: volume?.toFloat(), volume = volume, issue = issue, year = year)
+        // "Chapitre 47.cbz", "Ch. 47", "Tome 3": that word is not a series (the folder's is).
+        if (series != null && Regex("""(?i)(c|ch|chap|chapter|chapitre|[ée]pisode|ep|issue|v|vol|volume|t|tome)\.?""").matches(series)) series = null
+        return Parsed(title = rest, author = author, series = series, number = issue ?: volume, volume = volume, issue = issue, year = year)
     }
 }

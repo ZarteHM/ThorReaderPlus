@@ -97,6 +97,6 @@ object MangaShelf {
     /** Volumes by number, then chapters by number; books by their number in the series, then title. */
     val readingOrder: Comparator<Book> = compareBy<Book>(
         { if (unitOf(it)?.kind == MangaUnits.Kind.VOLUME) 0 else 1 },
-        { unitOf(it)?.let { u -> u.volume?.toFloat() ?: u.chapter } ?: it.seriesNumber ?: Float.MAX_VALUE },
+        { unitOf(it)?.let { u -> u.volume ?: u.chapter } ?: it.seriesNumber ?: Float.MAX_VALUE },
     ).thenComparator { a, b -> dev.thorreader.app.io.NaturalOrder.compare(a.title, b.title) }
 }

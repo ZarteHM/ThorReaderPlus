@@ -232,7 +232,10 @@ fun LibraryScreen() {
         Spacer(Modifier.height(10.dp))
 
         // --- one row: sort the list, or group it (both shelves) ---
-        LibraryRow(reviewCount, reviewOnly, onReview = { reviewOnly = !reviewOnly }) {
+        LibraryRow(
+            reviewCount, reviewOnly, onReview = { reviewOnly = !reviewOnly },
+            onChooseMatches = { app.lookup.reviewing = searched.filter { it.needsReview }.map { it.id } },
+        ) {
             settings.tapChip(it)
             category = null
         }
@@ -299,6 +302,7 @@ fun LibraryScreen() {
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
+    app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
     }
 }
 
@@ -902,7 +906,7 @@ private fun AddPopup(close: () -> Unit) {
  * chip in view. (Chip look unchanged from the step-14 sort row.)
  */
 @Composable
-private fun LibraryRow(reviewCount: Int, reviewOnly: Boolean, onReview: () -> Unit, onChip: (LibraryChip) -> Unit) {
+private fun LibraryRow(reviewCount: Int, reviewOnly: Boolean, onReview: () -> Unit, onChooseMatches: () -> Unit, onChip: (LibraryChip) -> Unit) {
     val settings = ThorApp.instance.settings
     val current = settings.libraryChip
     val asc = settings.chipAscending
@@ -926,6 +930,7 @@ private fun LibraryRow(reviewCount: Int, reviewOnly: Boolean, onReview: () -> Un
             RowChip(if (active) "${c.label} ${if (asc) "↑" else "↓"}" else c.label, active) { onChip(c) }
         }
         if (reviewCount > 0) item { RowChip("Needs review ($reviewCount)", reviewOnly, onReview) }
+        if (reviewCount > 0) item { RowChip("Choose matches", false, onChooseMatches) }
     }
 }
 
