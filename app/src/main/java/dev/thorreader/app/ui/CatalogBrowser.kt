@@ -143,8 +143,9 @@ fun CatalogBrowser(c: Catalog) {
     Box(
         Modifier
             .fillMaxSize()
+            .popupFocus()
             .background(Color(0xCC000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+            .tapOnly { close() },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -155,11 +156,12 @@ fun CatalogBrowser(c: Catalog) {
                 .clip(HouseStyle.PanelShape)
                 .background(HouseStyle.PanelBackground)
                 .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .tapOnly {}
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PopupFocusAnchor()
                 if (stack.size > 1) Chip("‹ Back") { stack.removeAt(stack.size - 1) }
                 Column(Modifier.weight(1f)) {
                     Text(page.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
