@@ -161,7 +161,8 @@ private fun buildTextures(app: ThorApp, book: Book, front: Bitmap, model: Book3D
     val base = dominantColor(front)
     val dark = shade(base, 0.8f)
     // Back cover: the user's picture (Edit info), else the book's own, else generated in the cover's colours.
-    val custom = dev.thorreader.app.io.CustomCovers.file(book.id, dev.thorreader.app.io.CustomCovers.Part.BACK)
+    // The book's own back picture, else its series' (Edit info).
+    val custom = dev.thorreader.app.io.CustomCovers.backFor(book)
         ?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
     val own = custom ?: BackCovers.find(app, book)?.let { bytes ->
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -173,7 +174,7 @@ private fun buildTextures(app: ThorApp, book: Book, front: Bitmap, model: Book3D
     val back = own ?: generatedBack(book, front.width, front.height, base, dark)
     val texH = 1200
     val spineW = (texH * model.d).toInt().coerceIn(24, 700)
-    val spine = customSpine(book, spineW, texH) ?: generatedSpine(book, spineW, texH, base, dark)
+    val spine = customSpine(book, spineW, texH) ?: generatedSpine(book, spineW, texH, base, dark, front)
     return InspectTextures(front, back, spine, pageEdges(spineW, texH, vertical = true, dark), pageEdges((texH * model.w).toInt().coerceAtLeast(64), spineW, vertical = false, dark), own != null)
 }
 
@@ -232,25 +233,67 @@ internal fun customSpine(book: Book, w: Int, h: Int): Bitmap? {
     return out
 }
 
-internal fun generatedSpine(book: Book, w: Int, h: Int, base: Int, dark: Int): Bitmap {
+/**
+ * A spine like a real one: the strip of the cover's art next to the spine, stretched along it,
+ * rounded by shading; on it, in a band of the cover's colour, the series (or title) and author
+ * reading top to bottom, and the volume number in a box (at the top, as on manga spines).
+ * Without a cover: the cover's colour only.
+ */
+internal fun generatedSpine(book: Book, w: Int, h: Int, base: Int, dark: Int, front: Bitmap? = null): Bitmap {
     val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
+    val rtl = book.rtl || book.mangaRtl
+    if (front != null && !front.isRecycled && front.width > 8) {
+        // The edge of the art that meets the spine (left for left-to-right books).
+        val sw = (front.width * 0.07f).toInt().coerceAtLeast(2)
+        val sx = if (rtl) front.width - sw else 0
+        c.drawBitmap(front, android.graphics.Rect(sx, 0, sx + sw, front.height), android.graphics.Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+    } else {
+        c.drawColor(base)
+    }
     // Rounded look: darker toward both edges.
     c.drawPaint(Paint().apply {
-        shader = LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(dark, base, dark), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        shader = LinearGradient(
+            0f, 0f, w.toFloat(), 0f,
+            intArrayOf(android.graphics.Color.argb(150, 0, 0, 0), android.graphics.Color.argb(0, 0, 0, 0), android.graphics.Color.argb(0, 0, 0, 0), android.graphics.Color.argb(170, 0, 0, 0)),
+            floatArrayOf(0f, 0.22f, 0.78f, 1f), Shader.TileMode.CLAMP,
+        )
     })
-    if (w >= 28) {
+    if (w < 28) return b
+    val ink = textOn(base)
+    val number = book.seriesNumber?.let { n -> if (n % 1f == 0f) n.toInt().toString() else n.toString() }
+    // The volume number, in a box at the top.
+    var top = w * 0.35f
+    if (number != null && !book.series.isNullOrBlank()) {
+        val box = android.graphics.RectF(w * 0.14f, top, w * 0.86f, top + w * 0.72f)
+        c.drawRoundRect(box, w * 0.1f, w * 0.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+        val np = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = base
+            isFakeBoldText = true
+            textSize = min(box.height() * 0.62f, box.width() * (if (number.length > 2) 0.42f else 0.62f))
+            textAlign = Paint.Align.CENTER
+        }
+        c.drawText(number, box.centerX(), box.centerY() - (np.ascent() + np.descent()) / 2f, np)
+        top = box.bottom + w * 0.3f
+    }
+    // A band of the cover's colour so the text reads on any art.
+    val band = android.graphics.RectF(w * 0.1f, top, w * 0.9f, h - w * 0.35f)
+    c.drawRoundRect(band, w * 0.12f, w * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = base; alpha = 225 })
+    run {
         val ink = textOn(base)
-        val text = listOfNotNull(book.title, book.author).joinToString("   ·   ")
+        // The series names a volume on the shelf; a book alone shows its title.
+        val name = book.series?.takeIf { it.isNotBlank() } ?: book.title
+        val text = listOfNotNull(name, book.author).joinToString("   ·   ")
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
             textSize = min(w * 0.5f, 44f)
             isFakeBoldText = true
         }
-        val ell = android.text.TextUtils.ellipsize(text, tp, h - 80f, android.text.TextUtils.TruncateAt.END).toString()
+        val room = band.height() - w * 0.4f
+        val ell = android.text.TextUtils.ellipsize(text, tp, room, android.text.TextUtils.TruncateAt.END).toString()
         c.save()
-        // Reads top to bottom, as on most spines; centred along the spine's length.
-        val start = ((h - tp.measureText(ell)) / 2f).coerceAtLeast(40f)
+        // Reads top to bottom, as on most spines; centred in its band.
+        val start = band.top + ((band.height() - tp.measureText(ell)) / 2f).coerceAtLeast(w * 0.2f)
         c.translate(w / 2f + tp.textSize * 0.35f, start)
         c.rotate(90f)
         c.drawText(ell, 0f, 0f, tp)
