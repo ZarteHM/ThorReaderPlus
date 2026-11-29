@@ -156,7 +156,7 @@ private fun OnlineChip(text: String, active: Boolean, onClick: () -> Unit) {
 private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
     val app = ThorApp.instance
     val bmp by produceState<ImageBitmap?>(null, i.entry.thumbnail) {
-        value = i.entry.thumbnail?.let { app.catalogs.thumbnail(i.catalog, it, widthPx)?.asImageBitmap() }
+        value = app.catalogs.cover(i.catalog, i.entry, widthPx)?.asImageBitmap()
     }
     return bmp
 }

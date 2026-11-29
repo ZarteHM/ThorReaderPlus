@@ -18,6 +18,7 @@ object Opds {
     data class Link(val href: String, val rel: String?, val type: String?, val title: String?, val pseCount: Int? = null)
 
     const val PSE_STREAM = "http://vaemendis.net/opds-pse/stream"
+    private val SUWAYOMI_DETAILS = Regex("""^(.*?)/api/opds/v1\.2/series/(\d+)/chapter/(\d+)/metadata""")
     private const val PSE_NS = "http://vaemendis.net/opds-pse/ns"
 
     data class Entry(
@@ -47,6 +48,19 @@ object Opds {
         val thumbnail: String?
             get() = (links.firstOrNull { it.rel == "http://opds-spec.org/image/thumbnail" || it.rel == "http://opds-spec.org/thumbnail" }
                 ?: links.firstOrNull { it.rel == "http://opds-spec.org/image" || it.rel == "http://opds-spec.org/cover" })?.href
+                ?: suwayomiCover
+
+        /**
+         * Suwayomi's chapter list has no pictures: a volume / chapter's cover is its first page,
+         * "…/api/v1/manga/{series}/chapter/{n}/page/0", from its details link.
+         */
+        private val suwayomiCover: String?
+            get() {
+                if (!isSuwayomiChapter) return null
+                val h = navigation?.href ?: return null
+                val m = SUWAYOMI_DETAILS.find(h) ?: return null
+                return "${m.groupValues[1]}/api/v1/manga/${m.groupValues[2]}/chapter/${m.groupValues[3]}/page/0"
+            }
 
         /** The file to download: the format the reader handles best (EPUB first). */
         val best: Link? get() = downloads.minByOrNull { formatRank(it) }

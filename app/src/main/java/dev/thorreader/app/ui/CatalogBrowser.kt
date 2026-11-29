@@ -238,7 +238,7 @@ fun CatalogBrowser(c: Catalog) {
                         if (nav != null) {
                             // Downloaded from here before (whatever its series is called now), or the same volume.
                             val fromHere by produceState(false, e.id, books.size) { value = e.isSuwayomiChapter && app.catalogs.inLibrary(c, e) }
-                            FolderRow(e, owned(e) || fromHere) { stack += Page(nav.href, e.title) }
+                            FolderRow(c, e, owned(e) || fromHere) { stack += Page(nav.href, e.title) }
                         }
                         else if (e.isSuwayomiChapter) UnavailableRow(e)
                     }
@@ -259,7 +259,13 @@ private const val DONE = 2f
 
 /** [owned]: a chapter already in the library - a green ✓ in place of Suwayomi's red ⭕. */
 @Composable
-private fun FolderRow(e: Opds.Entry, owned: Boolean = false, onOpen: () -> Unit) {
+private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean = false, onOpen: () -> Unit) {
+    val app = ThorApp.instance
+    // A volume's cover (Suwayomi: its first page) when the row has one.
+    val widthPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
+        value = app.catalogs.cover(c, e, widthPx)?.asImageBitmap()
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -270,6 +276,11 @@ private fun FolderRow(e: Opds.Entry, owned: Boolean = false, onOpen: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (e.thumbnail != null) {
+            Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+                thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+        }
         Column(Modifier.weight(1f)) {
             if (owned) {
                 Text("✓ " + Opds.cleanTitle(e.title) + "  ·  in library", color = CompletedGreen, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -302,7 +313,7 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
     val app = ThorApp.instance
     val widthPx = with(LocalDensity.current) { 52.dp.roundToPx() }
     val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
-        value = e.thumbnail?.let { app.catalogs.thumbnail(c, it, widthPx)?.asImageBitmap() }
+        value = app.catalogs.cover(c, e, widthPx)?.asImageBitmap()
     }
     // Downloaded before and still in the library (removing it brings the Download button back).
     val inLibrary by produceState(false, e.id, progress) { value = app.catalogs.inLibrary(c, e) }
