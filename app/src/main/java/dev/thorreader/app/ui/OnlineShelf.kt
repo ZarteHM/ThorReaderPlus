@@ -1,0 +1,283 @@
+package dev.thorreader.app.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.thorreader.app.ThorApp
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.OnlineLogic
+import dev.thorreader.app.engine.OnlineLogic.Kind
+import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.opds.OnlineIndex
+
+/**
+ * The library's Online shelf: every series and book of the saved catalogs (Suwayomi, Calibre,
+ * Komga…), with what is already in the library. A series opens in the catalog window (its
+ * chapters to download); a book downloads in place. Filters: one chip per catalog, "Series",
+ * "Books", "Not in library"; the library's search box filters it too.
+ */
+@Composable
+fun OnlineShelf(query: String, books: List<Book>) {
+    val app = ThorApp.instance
+    val index = app.online
+    LaunchedEffect(Unit) { index.refresh() }
+
+    var catalogId by rememberSaveable { mutableStateOf<String?>(null) }
+    var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
+    var missingOnly by rememberSaveable { mutableStateOf(false) }
+
+    val all = index.items()
+    val q = query.trim()
+    val shown = all.filter { i ->
+        (catalogId == null || i.catalog.id == catalogId) &&
+            (kind == null || i.kind == kind) &&
+            (q.isEmpty() || i.entry.title.contains(q, true) || i.entry.authors.any { it.contains(q, true) }) &&
+            (!missingOnly || !inLibrary(i, books))
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // --- one row: catalogs · Series · Books · Not in library · Refresh ---
+        LazyRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item { OnlineChip("All ${all.size}", catalogId == null) { catalogId = null } }
+            items(app.catalogs.list.toList(), key = { it.id }) { c ->
+                val n = all.count { it.catalog.id == c.id }
+                val busy = index.loading[c.id] == true
+                OnlineChip("${c.name} ${if (busy) "…" else n.toString()}", catalogId == c.id) { catalogId = if (catalogId == c.id) null else c.id }
+            }
+            item { OnlineChip("Series", kind == Kind.SERIES) { kind = if (kind == Kind.SERIES) null else Kind.SERIES } }
+            item { OnlineChip("Books", kind == Kind.BOOK) { kind = if (kind == Kind.BOOK) null else Kind.BOOK } }
+            item { OnlineChip("Not in library", missingOnly) { missingOnly = !missingOnly } }
+            item { OnlineChip("↻ Refresh", false) { index.refresh(force = true) } }
+            item {
+                val n = app.downloads.active.size
+                OnlineChip(if (n > 0) "Downloads ($n)" else "Downloads", false) { app.downloads.screenOpen = true }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // Catalogs still loading or that failed.
+        app.catalogs.list.forEach { c ->
+            if (index.loading[c.id] == true) HouseProgressBadge("${c.name}: loading…", Modifier.padding(bottom = 4.dp))
+            index.errors[c.id]?.let { HouseBadge("${c.name}: $it", Modifier.padding(bottom = 4.dp), color = HouseStyle.Warning) }
+        }
+        Spacer(Modifier.height(4.dp))
+        when {
+            app.catalogs.list.isEmpty() -> OnlineEmpty("No catalogs yet.\nAdd your Suwayomi, Calibre or Komga server in Settings → Online.")
+            all.isEmpty() && index.loading.values.any { it } -> Unit
+            all.isEmpty() -> OnlineEmpty("Nothing found in your catalogs.")
+            shown.isEmpty() -> OnlineEmpty(if (q.isNotEmpty()) "Nothing matches \"$q\"." else "Nothing here.")
+            app.settings.libraryGrid || app.settings.libraryLayout == dev.thorreader.app.LibraryLayout.FLOW -> OnlineGrid(shown, books)
+            else -> FillList(Modifier.weight(1f)) {
+                items(shown, key = { index.keyOf(it) }) { OnlineRow(it, books) }
+            }
+        }
+    }
+}
+
+private fun alias(i: OnlineIndex.Item): String? = ThorApp.instance.online.linkOf(i.catalog, i.entry.title)?.series
+
+private fun inLibrary(i: OnlineIndex.Item, books: List<Book>): Boolean = when (i.kind) {
+    Kind.SERIES -> ThorApp.instance.online.ownedCount(i, books) > 0
+    Kind.BOOK -> OnlineLogic.bookInLibrary(i.entry, books)
+}
+
+/** Opens a series in the catalog window, at its own page (Back closes it). */
+private fun openSeries(i: OnlineIndex.Item) {
+    val app = ThorApp.instance
+    val nav = i.entry.navigation ?: return
+    app.browsingStart = nav.href to Opds.cleanTitle(i.entry.title)
+    app.browsing = i.catalog
+}
+
+@Composable
+private fun OnlineEmpty(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, color = SubtleText, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun OnlineChip(text: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        color = if (active) Accent else SubtleText,
+        fontSize = 13.sp,
+        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) Accent.copy(alpha = 0.14f) else Color.Transparent)
+            .focusClick(RoundedCornerShape(50), onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
+    val app = ThorApp.instance
+    val bmp by produceState<ImageBitmap?>(null, i.entry.thumbnail) {
+        value = app.catalogs.cover(i.catalog, i.entry, widthPx)?.asImageBitmap()
+    }
+    return bmp
+}
+
+/** What the library has of it: "3 in library", "In library ✓", or nothing. */
+@Composable
+private fun libraryLine(i: OnlineIndex.Item, books: List<Book>): String? {
+    // Downloaded from this catalog and still in the library (whatever its title became).
+    val recorded by produceState(false, i.entry.id, books.size) {
+        value = i.kind == Kind.BOOK && ThorApp.instance.catalogs.inLibrary(i.catalog, i.entry)
+    }
+    return if (recorded) "In library ✓" else plainLibraryLine(i, books)
+}
+
+private fun plainLibraryLine(i: OnlineIndex.Item, books: List<Book>): String? = when (i.kind) {
+    Kind.SERIES -> ThorApp.instance.online.ownedCount(i, books).takeIf { it > 0 }?.let { n ->
+        "$n in library" + (alias(i)?.let { " · as \"$it\"" } ?: "")
+    }
+    Kind.BOOK -> if (OnlineLogic.bookInLibrary(i.entry, books)) "In library ✓" else null
+}
+
+@Composable
+private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>) {
+    val index = ThorApp.instance.online
+    val widthPx = with(LocalDensity.current) { 52.dp.roundToPx() }
+    val thumb = cover(i, widthPx)
+    val key = index.keyOf(i)
+    val progress = index.progress[key]
+    val have = libraryLine(i, books)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1A1A1A))
+            .focusClick(RoundedCornerShape(10.dp)) { if (i.kind == Kind.SERIES) openSeries(i) }
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+            thumb?.let { Image(it, i.entry.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(Opds.cleanTitle(i.entry.title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val by = i.entry.authors.joinToString(", ")
+            Text(
+                listOf(by, (if (i.kind == Kind.SERIES) "Series" else "Book") + " · " + i.catalog.name).filter { it.isNotBlank() }.joinToString("  ·  "),
+                color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            have?.let { Text(it, color = CompletedGreen, fontSize = 12.sp) }
+            index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
+        }
+        when {
+            i.kind == Kind.SERIES -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Series info") { ThorApp.instance.seriesInfo = i.catalog to i.entry.title }
+                Text("›", color = SubtleText, fontSize = 22.sp)
+            }
+            progress != null && progress != OnlineIndex.DONE ->
+                Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
+            progress == OnlineIndex.DONE || have != null -> Chip("In library ✓", false) {}
+            else -> {
+                val fmt = i.entry.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (i.entry.stream != null) "CBZ" else ""
+                Chip("Download $fmt".trim(), true) { index.download(i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineGrid(items: List<OnlineIndex.Item>, books: List<Book>) {
+    val index = ThorApp.instance.online
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = gridColumns(maxWidth.value)
+        val cellPx = with(LocalDensity.current) { ((maxWidth - LibraryGap * (cols - 1)) / cols).roundToPx() }
+        FillGrid(cols) {
+            items(items, key = { index.keyOf(it) }) { i -> OnlineTile(i, books, cellPx) }
+        }
+    }
+}
+
+/** A cover with its title under it; a series opens, a book downloads (tap). */
+@Composable
+private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, cellPx: Int) {
+    val index = ThorApp.instance.online
+    val thumb = cover(i, cellPx)
+    val key = index.keyOf(i)
+    val progress = index.progress[key]
+    val have = libraryLine(i, books)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .focusClick(RoundedCornerShape(8.dp)) {
+                when {
+                    i.kind == Kind.SERIES -> openSeries(i)
+                    progress == null && have == null -> index.download(i)
+                }
+            },
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF262626))) {
+            thumb?.let { Image(it, i.entry.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            if (thumb == null) {
+                Text(Opds.cleanTitle(i.entry.title), color = SubtleText, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(6.dp))
+            }
+            val badge = when {
+                progress != null && progress != OnlineIndex.DONE -> if (progress < 0f) "…" else "${(progress * 100).toInt()} %"
+                progress == OnlineIndex.DONE -> "✓"
+                have != null -> if (i.kind == Kind.SERIES) have.substringBefore(' ') + " ✓" else "✓"
+                i.kind == Kind.SERIES -> null
+                else -> "↓"
+            }
+            badge?.let {
+                Text(
+                    it, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(50))
+                        .background(if (have != null || progress == OnlineIndex.DONE) CompletedGreen.copy(alpha = 0.9f) else Color(0xCC000000))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Text(Opds.cleanTitle(i.entry.title), color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))
+        index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 10.sp, maxLines = 2) }
+    }
+}

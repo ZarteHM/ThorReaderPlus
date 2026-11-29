@@ -54,6 +54,11 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         if (uri != null) cb?.invoke(uri)
     }
 
+    /** Android 13+: showing download progress in a notification (asked once, first download). */
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Log.i(TAG, "Notifications ${if (granted) "allowed" else "refused"}")
+    }
+
     override fun pickImage(onPicked: (Uri) -> Unit) {
         onImage = onPicked
         pickImage.launch(arrayOf("image/*"))
@@ -64,12 +69,20 @@ abstract class HostActivity : ComponentActivity(), HostActions {
             .onFailure { Log.w(TAG, "Could not keep permission for ${uri.lastPathSegment?.substringAfterLast('/')}", it) }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(dev.thorreader.app.opds.Downloads.EXTRA_OPEN, false)) app.downloads.screenOpen = true
+    }
+
     override fun pickFiles() = pickFiles.launch(arrayOf("*/*"))
     override fun pickFolder() = pickFolder.launch(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         live.add(this)
+        app.askNotifications = { runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
+        // Opened from the download notification: show the Downloads screen.
+        if (intent?.getBooleanExtra(dev.thorreader.app.opds.Downloads.EXTRA_OPEN, false) == true) app.downloads.screenOpen = true
         window.prefer60Hz(display)
         app.windows[screen] = window // for the book open / close snapshots
         WindowCompat.setDecorFitsSystemWindows(window, false)
