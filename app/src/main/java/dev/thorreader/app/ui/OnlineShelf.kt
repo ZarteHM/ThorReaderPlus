@@ -89,6 +89,10 @@ fun OnlineShelf(query: String, books: List<Book>) {
             item { OnlineChip("Books", kind == Kind.BOOK) { kind = if (kind == Kind.BOOK) null else Kind.BOOK } }
             item { OnlineChip("Not in library", missingOnly) { missingOnly = !missingOnly } }
             item { OnlineChip("↻ Refresh", false) { index.refresh(force = true) } }
+            item {
+                val n = app.downloads.active.size
+                OnlineChip(if (n > 0) "Downloads ($n)" else "Downloads", false) { app.downloads.screenOpen = true }
+            }
         }
         Spacer(Modifier.height(6.dp))
         // Catalogs still loading or that failed.
@@ -158,7 +162,16 @@ private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
 }
 
 /** What the library has of it: "3 in library", "In library ✓", or nothing. */
-private fun libraryLine(i: OnlineIndex.Item, books: List<Book>): String? = when (i.kind) {
+@Composable
+private fun libraryLine(i: OnlineIndex.Item, books: List<Book>): String? {
+    // Downloaded from this catalog and still in the library (whatever its title became).
+    val recorded by produceState(false, i.entry.id, books.size) {
+        value = i.kind == Kind.BOOK && ThorApp.instance.catalogs.inLibrary(i.catalog, i.entry)
+    }
+    return if (recorded) "In library ✓" else plainLibraryLine(i, books)
+}
+
+private fun plainLibraryLine(i: OnlineIndex.Item, books: List<Book>): String? = when (i.kind) {
     Kind.SERIES -> ThorApp.instance.online.ownedCount(i, books).takeIf { it > 0 }?.let { n ->
         "$n in library" + (alias(i)?.let { " · as \"$it\"" } ?: "")
     }

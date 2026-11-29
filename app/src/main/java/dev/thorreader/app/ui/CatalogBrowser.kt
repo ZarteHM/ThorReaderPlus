@@ -218,7 +218,11 @@ fun CatalogBrowser(c: Catalog) {
                             // A Suwayomi chapter names only itself: the series is the folder it was opened
                             // from (or the name given in Series info), and its info is applied once in.
                             val series = if (e.isSuwayomiChapter) target else null
-                            val after: (suspend () -> Unit)? = seriesTitle?.let { t -> { app.online.applyLink(c, t) } }
+                            val after: suspend () -> Unit = {
+                                seriesTitle?.let { t -> app.online.applyLink(c, t) }
+                                // In the library now: from here on the library alone says so (removed: Download again).
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { progress.remove(e.id) }
+                            }
                             // The app's scope: closing the catalog doesn't stop a download (a chapter
                             // of a few hundred pages takes a while).
                             app.scope.launch {
