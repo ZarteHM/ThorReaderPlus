@@ -96,7 +96,7 @@ object FlowSpines {
     suspend fun get(book: Book, w: Int, h: Int, front: Bitmap?, frontPath: String?, spinePath: String?): Bitmap =
         cached(book, w, h, frontPath, spinePath) ?: withContext(Dispatchers.Default) {
             val base = front?.let { dominantColor(it) } ?: android.graphics.Color.rgb(58, 58, 64)
-            (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f)))
+            (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f), front))
                 .also { cache.put(key(book, w, h, frontPath, spinePath), it) }
         }
 }
