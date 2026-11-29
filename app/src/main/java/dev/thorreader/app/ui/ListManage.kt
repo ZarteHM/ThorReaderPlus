@@ -325,8 +325,9 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
     Box(
         Modifier
             .fillMaxSize()
+            .popupFocus()
             .background(Color(0xCC000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone(null) },
+            .tapOnly { onDone(null) },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -337,13 +338,14 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                 .clip(HouseStyle.PanelShape)
                 .background(HouseStyle.PanelBackground)
                 .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .tapOnly {}
                 // Picking books: the panel takes the full height and the picker list fills it.
                 .then(if (step == 0) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                PopupFocusAnchor()
                 Text(
                     "Add $what · " + listOf("Pick books", "Books that already have one", "Name")[step],
                     color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
