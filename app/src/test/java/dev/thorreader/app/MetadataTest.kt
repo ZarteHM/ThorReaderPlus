@@ -109,7 +109,7 @@ class MetadataTest {
 
     @Test
     fun aniListAnswer() {
-        val q = Query("Blue Period v01", "Blue Period", 1, null, 2020, null, null, null)
+        val q = Query("Blue Period v01", "Blue Period", 1f, null, 2020, null, null, null)
         val c = AniList.parse(ANILIST, q)
         assertEquals("Blue Period", c[0].series)
         assertTrue(c[0].score >= Match.THRESHOLD)
@@ -133,7 +133,7 @@ class MetadataTest {
 
     @Test
     fun comicVineAnswers() {
-        val q = Query("Spectacular Spider-Man v1 001", "Spectacular Spider-Man", 1, 1f, null, null, null, null)
+        val q = Query("Spectacular Spider-Man v1 001", "Spectacular Spider-Man", 1f, 1f, null, null, null, null)
         val vols = ComicVine.parseVolumes(
             """{"status_code":1,"results":[
               {"id":2788,"name":"The Spectacular Spider-Man","start_year":"1976","count_of_issues":263,"publisher":{"name":"Marvel"},"image":{"small_url":"https://x/s.jpg"}},
