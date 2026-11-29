@@ -209,7 +209,7 @@ private fun BookMenuButton(book: Book) {
                 onDismissRequest = { open = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                BookPopup(book, book.readingMode ?: app.settings.lastBookMode) { open = false }
+                BookPopup(book, app.settings.modeFor(book)) { open = false }
             }
         }
     }

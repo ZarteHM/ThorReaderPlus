@@ -295,6 +295,7 @@ class ThorApp : Application() {
             if (s.book.readingMode != mode) {
                 s.applyMode(mode)
                 val id = s.book.id
+                settings.markModeChosen(id) // chosen while reading: this book keeps it
                 scope.launch(Dispatchers.IO) { db.books().setMode(id, mode.name) }
             }
             settings.updateLastBookMode(mode)
@@ -315,6 +316,7 @@ class ThorApp : Application() {
 
     /** Change a book's saved mode from the library (doesn't change the screens). */
     fun setBookMode(book: Book, mode: ReadingMode) {
+        settings.markModeChosen(book.id)
         scope.launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
         Log.i(TAG, "'${book.title}' will open in mode ${mode.number} (${mode.title})")
     }
@@ -426,7 +428,7 @@ class ThorApp : Application() {
                 bookAnimStarting = false
                 return@launch
             }
-            val mode = book.readingMode ?: settings.lastBookMode
+            val mode = settings.modeFor(book)
             val from = fromRect ?: coverBounds[id]?.let { android.graphics.RectF(it) }
             val cover = loadCover(book)
             if (onSnapshot != null) {
@@ -730,8 +732,8 @@ class ThorApp : Application() {
         scope.launch {
             val book = db.books().get(id) ?: return@launch
             closeBook("opening another book", returnToLibrary = false)
-            val mode = book.readingMode ?: settings.lastBookMode
-            if (book.readingMode == null) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
+            val mode = settings.modeFor(book)
+            if (book.readingMode != mode) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
             session = ReaderSession(this@ThorApp, book.copy(mode = mode.name))
