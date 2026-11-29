@@ -22,7 +22,8 @@ object MetaApply {
         val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
         val parsed = FilenameParser.parse(if (format == BookFormat.IMAGES) "${b.fileName}.dir" else b.fileName, format?.comic == true)
         return Query(
-            title = b.title, series = b.series ?: parsed.series, volume = parsed.volume,
+            // Online sources number volumes 1, 2, 3: an in-between one (1.5) isn't searched as volume 1.
+            title = b.title, series = b.series ?: parsed.series, volume = parsed.volume?.takeIf { it % 1f == 0f }?.toInt(),
             issue = parsed.issue ?: if (parsed.volume == null) b.seriesNumber else null,
             year = b.year ?: parsed.year, author = b.author, publisher = b.publisher, isbn = b.isbn,
         )
