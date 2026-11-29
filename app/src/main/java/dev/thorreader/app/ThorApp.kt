@@ -110,6 +110,14 @@ class ThorApp : Application() {
     /** Set by the library while it shows something Back should close (search, a category). */
     var libraryBack: (() -> Boolean)? = null
 
+    /** Y in the library (no book open): opens / closes the Filters pop-up (set by the library). */
+    var libraryY: (() -> Unit)? = null
+
+    /** The Filters pop-up, and the filters of each shelf. */
+    var filtersOpen by mutableStateOf(false)
+    var libraryFilter by mutableStateOf(dev.thorreader.app.ui.LibraryFilter())
+    var onlineFilter by mutableStateOf(dev.thorreader.app.ui.OnlineFilter())
+
     /** Library overlays: the Settings screen and the "Edit info" panel for one book. */
     var settingsOpen by mutableStateOf(false)
     var editInfoBook by mutableStateOf<Book?>(null)
@@ -1346,6 +1354,11 @@ class ThorApp : Application() {
         if (s == null && code == KeyEvent.KEYCODE_BUTTON_B && libraryBack != null) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) libraryBackPending = libraryBack?.invoke() == true
             return libraryBackPending
+        }
+        // Library: Y opens / closes the Filters pop-up.
+        if (s == null && code == KeyEvent.KEYCODE_BUTTON_Y && libraryY != null) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) libraryY?.invoke()
+            return true
         }
         // Select changes the mode only when turned on in the reader menu (off by default).
         if (code == KeyEvent.KEYCODE_BUTTON_SELECT && !settings.selectCyclesMode) return false

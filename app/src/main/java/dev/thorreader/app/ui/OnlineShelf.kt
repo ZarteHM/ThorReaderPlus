@@ -59,18 +59,21 @@ fun OnlineShelf(query: String, books: List<Book>) {
     val index = app.online
     LaunchedEffect(Unit) { index.refresh() }
 
-    var catalogId by rememberSaveable { mutableStateOf<String?>(null) }
-    var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
-    var missingOnly by rememberSaveable { mutableStateOf(false) }
+    // The filters (also in the Filters pop-up, Y): catalogs, categories ("catalog id|name"), kinds, in library.
+    val f = app.onlineFilter
 
     val all = index.items()
+    val cats = app.catalogs.list.flatMap { c -> index.categories[c.id].orEmpty().map { c to it } }
+    val chosenCats = cats.filter { (c, k) -> "${c.id}|${k.name}" in f.categories }
     val q = query.trim()
     val shown = all.filter { i ->
-        (catalogId == null || i.catalog.id == catalogId) &&
-            (kind == null || i.kind == kind) &&
+        (f.catalogs.isEmpty() || i.catalog.id in f.catalogs) &&
+            (chosenCats.isEmpty() || chosenCats.any { (c, k) -> i.catalog.id == c.id && i.entry.id in k.ids }) &&
+            (f.kinds.isEmpty() || i.kind in f.kinds) &&
             (q.isEmpty() || i.entry.title.contains(q, true) || i.entry.authors.any { it.contains(q, true) }) &&
-            (!missingOnly || !inLibrary(i, books))
+            (f.inLibrary == null || inLibrary(i, books) == f.inLibrary)
     }
+    fun <T> Set<T>.flip(v: T) = if (v in this) this - v else this + v
 
     Column(Modifier.fillMaxSize()) {
         // --- one row: catalogs · Series · Books · Not in library · Refresh ---
@@ -79,15 +82,16 @@ fun OnlineShelf(query: String, books: List<Book>) {
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            item { OnlineChip("All ${all.size}", catalogId == null) { catalogId = null } }
+            item { OnlineChip(if (f.count > 0) "Filters (${f.count}) · Y" else "Filters · Y", f.count > 0) { app.filtersOpen = true } }
+            item { OnlineChip("All ${all.size}", f.count == 0) { app.onlineFilter = dev.thorreader.app.ui.OnlineFilter() } }
             items(app.catalogs.list.toList(), key = { it.id }) { c ->
                 val n = all.count { it.catalog.id == c.id }
                 val busy = index.loading[c.id] == true
-                OnlineChip("${c.name} ${if (busy) "…" else n.toString()}", catalogId == c.id) { catalogId = if (catalogId == c.id) null else c.id }
+                OnlineChip("${c.name} ${if (busy) "…" else n.toString()}", c.id in f.catalogs) { app.onlineFilter = f.copy(catalogs = f.catalogs.flip(c.id)) }
             }
-            item { OnlineChip("Series", kind == Kind.SERIES) { kind = if (kind == Kind.SERIES) null else Kind.SERIES } }
-            item { OnlineChip("Books", kind == Kind.BOOK) { kind = if (kind == Kind.BOOK) null else Kind.BOOK } }
-            item { OnlineChip("Not in library", missingOnly) { missingOnly = !missingOnly } }
+            item { OnlineChip("Series", Kind.SERIES in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.flip(Kind.SERIES)) } }
+            item { OnlineChip("Books", Kind.BOOK in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.flip(Kind.BOOK)) } }
+            item { OnlineChip("Not in library", f.inLibrary == false) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == false) null else false) } }
             item { OnlineChip("↻ Refresh", false) { index.refresh(force = true) } }
             item {
                 val n = app.downloads.active.size
@@ -105,7 +109,13 @@ fun OnlineShelf(query: String, books: List<Book>) {
             app.catalogs.list.isEmpty() -> OnlineEmpty("No catalogs yet.\nAdd your Suwayomi, Calibre or Komga server in Settings → Online.")
             all.isEmpty() && index.loading.values.any { it } -> Unit
             all.isEmpty() -> OnlineEmpty("Nothing found in your catalogs.")
-            shown.isEmpty() -> OnlineEmpty(if (q.isNotEmpty()) "Nothing matches \"$q\"." else "Nothing here.")
+            shown.isEmpty() -> OnlineEmpty(
+                when {
+                    q.isNotEmpty() -> "Nothing matches \"$q\"."
+                    f.count > 0 -> "Nothing matches the filters.\nY changes them."
+                    else -> "Nothing here."
+                },
+            )
             app.settings.libraryGrid || app.settings.libraryLayout == dev.thorreader.app.LibraryLayout.FLOW -> OnlineGrid(shown, books)
             else -> FillList(Modifier.weight(1f)) {
                 items(shown, key = { index.keyOf(it) }) { OnlineRow(it, books) }

@@ -39,6 +39,13 @@ object OnlineLogic {
         return null
     }
 
+    /**
+     * A catalog's list of categories (Suwayomi's "Categories": the user's own shelves of
+     * series, like "CLAMP" or "Comics"), or null when it has none.
+     */
+    fun categoriesFeed(root: Opds.Feed): String? =
+        root.entries.firstOrNull { e -> e.navigation != null && Opds.cleanTitle(e.title).lowercase().trim() == "categories" }?.navigation?.href
+
     fun kindOf(e: Opds.Entry): Kind? = when {
         e.isBook -> Kind.BOOK
         e.navigation != null -> Kind.SERIES

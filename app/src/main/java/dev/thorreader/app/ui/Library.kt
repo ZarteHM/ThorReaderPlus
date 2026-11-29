@@ -161,8 +161,17 @@ fun LibraryScreen() {
     // Its count in the switch: what was found, once the shelf has been opened (or saved before).
     LaunchedEffect(app.catalogs.list.size) { if (app.catalogs.list.isNotEmpty()) app.online.refresh(fetch = false) }
     val q = query.trim()
-    val searched = if (q.isEmpty()) onShelf else onShelf.filter { b ->
+    val searched = (if (q.isEmpty()) onShelf else onShelf.filter { b ->
         b.title.contains(q, true) || b.author?.contains(q, true) == true || b.series?.contains(q, true) == true
+    }).filter { app.libraryFilter.matches(it) } // the Filters pop-up (Y)
+    // Y: the Filters pop-up, unless another pop-up is open.
+    DisposableEffect(Unit) {
+        app.libraryY = {
+            val other = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
+                app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen
+            if (!other) app.filtersOpen = !app.filtersOpen
+        }
+        onDispose { app.libraryY = null }
     }
     // "Needs review": books the online lookup couldn't match confidently.
     val reviewCount = searched.count { it.needsReview }
@@ -240,6 +249,7 @@ fun LibraryScreen() {
         // --- one row: sort the list, or group it (Library and Completed; Online has its own) ---
         if (shelf != Shelf.ONLINE) LibraryRow(
             reviewCount, reviewOnly, onReview = { reviewOnly = !reviewOnly },
+            filterCount = app.libraryFilter.count, onFilters = { app.filtersOpen = true },
             onChooseMatches = { app.lookup.reviewing = searched.filter { it.needsReview }.map { it.id } },
         ) {
             settings.tapChip(it)
@@ -259,7 +269,13 @@ fun LibraryScreen() {
                 if (shelf == Shelf.COMPLETED) "No completed books yet.\nA book moves here when you reach its last page,\nor with \"Mark as completed\" in its popup."
                 else "No books yet.",
             )
-            matching.isEmpty() -> EmptyMessage(if (reviewOnly) "Nothing needs review." else "Nothing matches \"$q\".")
+            matching.isEmpty() -> EmptyMessage(
+                when {
+                    reviewOnly -> "Nothing needs review."
+                    app.libraryFilter.count > 0 -> "Nothing matches the filters.\nY changes them."
+                    else -> "Nothing matches \"$q\"."
+                },
+            )
             view == LibraryView.ALL -> BookList(sorted, app.tutorialShows(TutorialStep.OPEN_BOOK))
             cat != null -> {
                 val inCat = LibraryLogic.booksIn(matching, view, cat, sort, asc)
@@ -309,6 +325,7 @@ fun LibraryScreen() {
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
     if (app.downloads.screenOpen) DownloadsPanel()
+    if (app.filtersOpen) FiltersPanel(shelf, books)
     app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
     app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
@@ -919,7 +936,11 @@ private fun AddPopup(close: () -> Unit) {
  * chip in view. (Chip look unchanged from the step-14 sort row.)
  */
 @Composable
-private fun LibraryRow(reviewCount: Int, reviewOnly: Boolean, onReview: () -> Unit, onChooseMatches: () -> Unit, onChip: (LibraryChip) -> Unit) {
+private fun LibraryRow(
+    reviewCount: Int, reviewOnly: Boolean, onReview: () -> Unit,
+    filterCount: Int, onFilters: () -> Unit,
+    onChooseMatches: () -> Unit, onChip: (LibraryChip) -> Unit,
+) {
     val settings = ThorApp.instance.settings
     val current = settings.libraryChip
     val asc = settings.chipAscending
@@ -944,6 +965,7 @@ private fun LibraryRow(reviewCount: Int, reviewOnly: Boolean, onReview: () -> Un
         }
         if (reviewCount > 0) item { RowChip("Needs review ($reviewCount)", reviewOnly, onReview) }
         if (reviewCount > 0) item { RowChip("Choose matches", false, onChooseMatches) }
+        item { RowChip(if (filterCount > 0) "Filters ($filterCount) · Y" else "Filters · Y", filterCount > 0, onFilters) }
     }
 }
 
