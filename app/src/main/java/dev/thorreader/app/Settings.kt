@@ -130,6 +130,34 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("show_header", show).apply()
     }
 
+    /**
+     * Watched folders (SAF tree URIs). Each one is scanned again when the app comes back and
+     * every [WATCH_INTERVAL_MIN] minutes while it is open: new books are added, deleted files
+     * leave the library, changed files are read again.
+     */
+    var watchedFolders by mutableStateOf(prefs.getStringSet("watched_folders", emptySet())!!.toSet())
+        private set
+
+    /** Refresh the watched folders automatically (off = only with "Refresh now"). */
+    var autoRefreshFolders by mutableStateOf(prefs.getBoolean("auto_refresh_folders", true))
+        private set
+
+    fun addWatchedFolder(uri: String) {
+        if (uri in watchedFolders) return
+        watchedFolders = watchedFolders + uri
+        prefs.edit().putStringSet("watched_folders", watchedFolders).apply()
+    }
+
+    fun removeWatchedFolder(uri: String) {
+        watchedFolders = watchedFolders - uri
+        prefs.edit().putStringSet("watched_folders", watchedFolders).apply()
+    }
+
+    fun updateAutoRefreshFolders(on: Boolean) {
+        autoRefreshFolders = on
+        prefs.edit().putBoolean("auto_refresh_folders", on).apply()
+    }
+
     /** How long to press and hold a page to open the menu. */
     var menuHoldMs by mutableIntStateOf(prefs.getInt("menu_hold_ms", DEFAULT_HOLD_MS).coerceIn(MIN_HOLD_MS, MAX_HOLD_MS))
         private set
@@ -593,6 +621,8 @@ class Settings(private val prefs: SharedPreferences) {
         runCatching { enumValueOf<T>(prefs.getString(key, null) ?: "") }.getOrDefault(default)
 
     companion object {
+        /** Watched folders are scanned again this often while the app is open. */
+        const val WATCH_INTERVAL_MIN = 15L
         const val DEFAULT_FONT_PT = 10f
         const val MIN_FONT_PT = 6f
         const val MAX_FONT_PT = 24f
