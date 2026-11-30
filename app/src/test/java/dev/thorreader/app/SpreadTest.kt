@@ -47,13 +47,14 @@ class SpreadTest {
             // Normal: each screen shows one half.
             val halves = Screen.entries.map { (screenPages(p, i, mode, it).single().first as FixedUnit).part }.toSet()
             assertEquals(setOf(Part.LEFT, Part.RIGHT), halves)
-            // Swapped: the whole page, each screen at its own size (big screen = 1080x1920).
+            // Swapped: the whole page, each screen at its own size, the right way up for the
+            // screen held normally (landscape: big screen = 1920x1080).
             val top = screenPages(p, i, mode, Screen.TOP, swapped = true).single()
             val bottom = screenPages(p, i, mode, Screen.BOTTOM, swapped = true).single()
             assertEquals(FixedUnit(2, Part.WHOLE), top.first.let { FixedUnit((it as FixedUnit).page, it.part) })
             assertEquals(Part.WHOLE, (bottom.first as FixedUnit).part)
-            assertEquals(SlotSize(1080, 1920), top.second)
-            assertEquals(SlotSize(1080, 1240), bottom.second)
+            assertEquals(SlotSize(1920, 1080), top.second)
+            assertEquals(SlotSize(1240, 1080), bottom.second)
         }
     }
 }

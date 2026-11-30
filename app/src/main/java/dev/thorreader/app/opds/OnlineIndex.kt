@@ -100,14 +100,25 @@ class OnlineIndex(private val app: ThorApp) {
      * Is that chapter / volume of the online series already in the library? Its downloaded file
      * is there, or a book of that series (any of its names) has the same kind and number.
      */
-    fun chapterOwned(c: Catalog, onlineTitle: String, e: Opds.Entry, books: List<Book>): Boolean {
-        app.catalogs.downloadedUri(c, e)?.let { uri ->
-            if (books.any { it.uri == uri }) {
-                app.catalogs.recordSource(c, uri, onlineTitle) // downloads from before this was kept
-                return true
+    fun chapterOwned(c: Catalog, onlineTitle: String, e: Opds.Entry, books: List<Book>): Boolean = ownedChecker(c, onlineTitle, books)(e)
+
+    /**
+     * A fast "is this chapter in the library?" for one online series: what the library has of
+     * it is worked out once here, then each chapter is a lookup - a long series (One Piece) is
+     * checked in a blink instead of freezing the screen.
+     */
+    fun ownedChecker(c: Catalog, onlineTitle: String, books: List<Book>): (Opds.Entry) -> Boolean {
+        val uris = books.mapTo(HashSet()) { it.uri }
+        val owned = OnlineLogic.ownedUnits(namesOf(c, onlineTitle, books), books)
+        return { e ->
+            val uri = app.catalogs.downloadedUri(c, e)
+            if (uri != null && uri in uris) {
+                if (app.catalogs.sourceOf(uri) == null) app.catalogs.recordSource(c, uri, onlineTitle) // downloads from before this was kept
+                true
+            } else {
+                OnlineLogic.inOwned(e.title, owned)
             }
         }
-        return namesOf(c, onlineTitle, books).any { OnlineLogic.chapterInLibrary(it, e.title, books) }
     }
 
     /** How many library books are chapters of the online series [item]. */
@@ -380,8 +391,9 @@ class OnlineIndex(private val app: ThorApp) {
             if (plan.download > 0 && plan.kind != null && plan.after != null) {
                 val item = seriesFor(books.first().series ?: continue, all) ?: continue
                 val chapters = try { chaptersOf(item) } catch (e: IOException) { continue }
+                val isOwned = ownedChecker(item.catalog, item.entry.title, all)
                 val next = OnlineLogic.nextToDownload(chapters, plan.kind, plan.after, plan.download) { e ->
-                    chapterOwned(item.catalog, item.entry.title, e, all) || progress[chapterKey(item.catalog, e)] != null || queued[chapterKey(item.catalog, e)] == true
+                    isOwned(e) || progress[chapterKey(item.catalog, e)] != null || queued[chapterKey(item.catalog, e)] == true
                 }
                 if (next.isNotEmpty()) {
                     downloadChapters(item, next)
