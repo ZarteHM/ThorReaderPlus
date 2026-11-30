@@ -131,6 +131,36 @@ class Settings(private val prefs: SharedPreferences) {
     )
         private set
 
+    /** Endless scroll by default, per type (Manga, Comics, Books); off = pages. */
+    var typeScroll by mutableStateOf(
+        dev.thorreader.app.ui.LibraryLogic.TYPES.associateWith { t -> prefs.getBoolean("type_scroll_$t", false) },
+    )
+        private set
+
+    fun updateTypeScroll(type: String, on: Boolean) {
+        typeScroll = typeScroll + (type to on)
+        prefs.edit().putBoolean("type_scroll_$type", on).apply()
+    }
+
+    /** Books set to scroll / to pages by hand (reading menu), whatever their type's default. */
+    private var scrollBooks by mutableStateOf(prefs.getStringSet("scroll_books", emptySet())!!.toSet())
+    private var pageBooks by mutableStateOf(prefs.getStringSet("page_books", emptySet())!!.toSet())
+
+    fun setBookScroll(id: Long, on: Boolean) {
+        val k = id.toString()
+        scrollBooks = if (on) scrollBooks + k else scrollBooks - k
+        pageBooks = if (on) pageBooks - k else pageBooks + k
+        prefs.edit().putStringSet("scroll_books", scrollBooks).putStringSet("page_books", pageBooks).apply()
+    }
+
+    /** Is [b] read by scrolling? Its own choice, else its type's. */
+    fun scrollFor(b: dev.thorreader.app.data.Book): Boolean {
+        val k = b.id.toString()
+        if (k in scrollBooks) return true
+        if (k in pageBooks) return false
+        return typeScroll[dev.thorreader.app.ui.LibraryLogic.typeOf(b)] == true
+    }
+
     fun updateTypeMode(type: String, m: ReadingMode?) {
         typeModes = typeModes + (type to m)
         prefs.edit().apply { if (m == null) remove("type_mode_$type") else putString("type_mode_$type", m.name) }.apply()
