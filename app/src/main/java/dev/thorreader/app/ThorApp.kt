@@ -772,7 +772,7 @@ class ThorApp : Application() {
             if (book.readingMode != mode) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
-            session = ReaderSession(this@ThorApp, book.copy(mode = mode.name))
+            session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
             userActive()
             setMode(mode)
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
@@ -1345,7 +1345,12 @@ class ThorApp : Application() {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER,
-                -> return false
+                -> {
+                    // To the menu's own screen, whichever screen has the buttons' focus.
+                    val w = windows[menuScreen] ?: return false
+                    w.superDispatchKeyEvent(e)
+                    return true
+                }
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && menuBack?.invoke() != true) menuScreen = null
                     return true

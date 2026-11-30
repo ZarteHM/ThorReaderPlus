@@ -97,6 +97,11 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 HouseProgressBadge(session.status ?: "Opening…")
             }
+            // Endless scroll (Top screen / Bottom screen modes): the pages one under the other.
+            session.scroll && !mode.isBook -> {
+                val here = if (mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP
+                if (screen == here) ScrollReader(session, p, screen)
+            }
             else -> {
                 // The view the screens show: it changes only once all its pages are rendered, so both
                 // screens switch together (see ReaderSession.shownIndex).
