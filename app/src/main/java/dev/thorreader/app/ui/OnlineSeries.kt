@@ -125,10 +125,19 @@ fun OnlineMissing(series: String, books: List<Book>) {
     }
     // In reading order (Suwayomi lists the newest first): volumes, then chapters, by number;
     // "Download all" follows this order too.
-    val allMissing = OnlineLogic.inReadingOrder(chapters.orEmpty().filter { e -> !index.chapterOwned(item.catalog, item.entry.title, e, books) })
+    // Worked out off the screen's thread: a long series (One Piece) has over a thousand chapters.
     // The ones before the first volume in the library (read already, or not wanted) are hidden
     // until "Earlier".
-    val earlier = OnlineLogic.beforeOwned(allMissing, index.fromSeries(item.catalog, item.entry.title, books))
+    val sorted by androidx.compose.runtime.produceState<Pair<List<Opds.Entry>, Set<Opds.Entry>>>(emptyList<Opds.Entry>() to emptySet(), chapters, books, item.entry.id) {
+        val list = chapters ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val isOwned = index.ownedChecker(item.catalog, item.entry.title, books)
+            val missingAll = OnlineLogic.inReadingOrder(list.filter { e -> !isOwned(e) })
+            missingAll to OnlineLogic.beforeOwned(missingAll, index.fromSeries(item.catalog, item.entry.title, books))
+        }
+    }
+    val allMissing = sorted.first
+    val earlier = sorted.second
     var showEarlier by remember(item.entry.id) { mutableStateOf(false) }
     val missing = if (showEarlier) allMissing else allMissing.filterNot { it in earlier }
     // Folded by default: the collection above keeps the room; one line until "Show".

@@ -422,10 +422,12 @@ fun screenPages(p: Pagination, i: Int, mode: ReadingMode, screen: Screen, swappe
     val rtl = p.config.rtl
     return when {
         // A swapped split spread: both screens show the WHOLE spread at their own size (the big
-        // screen full, the small one dimmed by the UI).
+        // screen full, the small one dimmed by the UI) - the right way up for the screen held
+        // normally (landscape), not turned with the book mode: a spread is wide.
         mode.isBook && swapped && isSplitSpread(v) -> {
             val idx = bookUnitIndexFor(screen, mode, rtl)
-            listOf(FixedUnit((v.units[0] as FixedUnit).page, Part.WHOLE, v.units[0].label) to p.slotFor(v, idx))
+            val turned = p.slotFor(v, idx)
+            listOf(FixedUnit((v.units[0] as FixedUnit).page, Part.WHOLE, v.units[0].label) to SlotSize(turned.h, turned.w))
         }
         mode.isBook -> {
             val idx = bookUnitIndexFor(screen, mode, rtl)
