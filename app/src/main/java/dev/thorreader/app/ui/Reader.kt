@@ -133,16 +133,29 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                         ) { (vi, sw) ->
                             // Same mapping as the pre-rendering (screenPages / prefetchRequests).
                             val (unit, slot) = screenPages(p, vi, mode, screen, sw).firstOrNull() ?: (BlankUnit to p.slotFor(view, idx))
-                            Box(Modifier.fillMaxSize()) {
+                            val wholeSpread = sw && isSplitSpread(p.views.getOrNull(vi) ?: view)
+                            if (wholeSpread) {
+                                // The whole spread is wide: shown the right way up for the screen
+                                // itself (landscape, the Thor held normally), filling it - the book
+                                // mode's turn is undone for it.
+                                RotatedBox(-mode.contentRotation) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        PageSlot(
+                                            session, p, unit, slot, screen, setOf(Side.LEFT, Side.RIGHT),
+                                            Modifier.fillMaxSize(), onSwipeUp = swipeUp,
+                                        )
+                                        // The small screen shows it dimmed, with a hint.
+                                        if (screen == Screen.BOTTOM) {
+                                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+                                            HouseBadge("⇄ Swipe up or press right to split", Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                                        }
+                                    }
+                                }
+                            } else {
                                 PageSlot(
                                     session, p, unit, slot, screen, setOf(if (screenIsLeft) Side.LEFT else Side.RIGHT),
                                     Modifier.fillMaxSize(), onSwipeUp = swipeUp,
                                 )
-                                // A swapped double-page spread: the small screen shows it dimmed, with a hint.
-                                if (sw && screen == Screen.BOTTOM && isSplitSpread(p.views.getOrNull(vi) ?: view)) {
-                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
-                                    HouseBadge("⇄ Swipe up to split", Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
-                                }
                             }
                         }
                         // "Page 7 ⇄" / "Page 7 ⇄ whole spread" on the big screen, fading out.
