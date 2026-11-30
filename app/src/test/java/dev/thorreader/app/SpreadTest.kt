@@ -27,12 +27,14 @@ class SpreadTest {
         assertTrue("a real double page", spreadDecision(1.42f, manga, SplitWide.AUTO))
         assertFalse("a single page with wide margins", spreadDecision(0.9f, manga, SplitWide.AUTO))
         assertFalse("a slightly wide page/panel (1.15)", spreadDecision(1.15f, manga, SplitWide.AUTO))
-        // A landscape book (every page wide): nothing is split on Auto.
-        val landscape = typicalRatio(listOf(1.33f, 1.33f, 1.4f, 1.33f))
-        assertFalse(spreadDecision(1.4f, landscape, SplitWide.AUTO))
+        // A book scanned as double pages throughout (Shoujo Sect): every double page is split,
+        // its single pages (a cover) aren't.
+        val doubles = typicalRatio(listOf(0.7f, 1.38f, 1.38f, 1.4f, 1.38f))
+        assertTrue(spreadDecision(1.38f, doubles, SplitWide.AUTO))
+        assertFalse(spreadDecision(0.7f, doubles, SplitWide.AUTO))
         // Always / Never.
         assertTrue(spreadDecision(1.1f, manga, SplitWide.ALWAYS))
-        assertTrue(spreadDecision(1.4f, landscape, SplitWide.ALWAYS))
+        assertTrue(spreadDecision(1.4f, doubles, SplitWide.ALWAYS))
         assertFalse(spreadDecision(0.8f, manga, SplitWide.ALWAYS))
         assertFalse(spreadDecision(2.0f, manga, SplitWide.NEVER))
     }
