@@ -214,6 +214,16 @@ private fun GeneralTab() {
         ) { app.settings.updateTypeMode(t, it) }
     }
 
+    SectionLabel("Endless scroll")
+    Text(
+        "Read by scrolling, the pages one under the other (webtoons, long strips, books), in the Top screen and Bottom " +
+            "screen modes. By type; each book can also switch in its reading menu.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
+        ChoiceRow(t, listOf(false, true), app.settings.typeScroll[t] == true, { if (it) "Scroll" else "Pages" }) { app.settings.updateTypeScroll(t, it) }
+    }
+
     SectionLabel("Controls")
     HoldToMenuRow()
     SelectButtonRow()

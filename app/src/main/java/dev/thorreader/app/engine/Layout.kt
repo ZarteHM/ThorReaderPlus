@@ -445,14 +445,15 @@ enum class SplitWide(val label: String) { AUTO("Auto"), ALWAYS("Always"), NEVER(
 
 /**
  * Is a page with this width/height [ratio] a double-page spread to split across the screens?
- * AUTO: clearly a double page - at least 1.2 wide per 1 tall AND at least 1.5x as wide as the
- * book's [typical] page (the median ratio), so a single page with wide margins or a wide panel,
- * or a book that is landscape throughout, isn't split by mistake.
+ * AUTO: clearly a double page - at least 1.2 wide per 1 tall AND either at least 1.5x as wide
+ * as the book's [typical] page (the median ratio: a single page with wide margins or a wide
+ * panel isn't split), or in a book made of double pages throughout (scans of two pages at a
+ * time, like Shoujo Sect: its typical page is itself a double page), where every one is split.
  */
 fun spreadDecision(ratio: Float, typical: Float, mode: SplitWide): Boolean = when (mode) {
     SplitWide.NEVER -> false
     SplitWide.ALWAYS -> ratio >= 1.05f
-    SplitWide.AUTO -> ratio >= 1.2f && ratio >= typical * 1.5f
+    SplitWide.AUTO -> ratio >= 1.2f && (ratio >= typical * 1.5f || typical >= 1.2f)
 }
 
 /** The median width/height ratio of a book's pages. */

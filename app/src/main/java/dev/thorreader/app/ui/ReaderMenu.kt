@@ -1,5 +1,7 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,13 +71,18 @@ fun ReaderMenu(session: ReaderSession) {
     val settings = app.settings
     val book = session.book
     val p = session.pagination
+    // Opened (Select, Start or a hold): the gamepad starts on "Return to reading".
+    val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var firstFocused by remember { mutableStateOf(false) }
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
+    LaunchedEffect(Unit) { grabFocus(firstFocus, inputModes) { firstFocused } }
 
     // Dim background; tapping outside the panel closes the menu.
     Box(
         Modifier
             .fillMaxSize()
             .background(Color(0x99000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { app.menuScreen = null },
+            .tapOnly { app.menuScreen = null },
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -86,14 +93,16 @@ fun ReaderMenu(session: ReaderSession) {
                     .clip(RoundedCornerShape(16.dp))
                     .background(HouseStyle.PanelBackground)
                     .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(16.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .tapOnly {}
+                    // The gamepad moves through the menu and can't leave it for the page behind.
+                    .popupFocus()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // 1) Big actions.
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton("Return to reading", primary = true) { app.menuScreen = null }
+                    BigButton("Return to reading", primary = true, Modifier.focusRequester(firstFocus).onFocusChanged { firstFocused = it.hasFocus }) { app.menuScreen = null }
                     BigButton("Close book", primary = false) { app.closeBookAnimated("Close book button") }
                 }
 
@@ -126,6 +135,20 @@ fun ReaderMenu(session: ReaderSession) {
                 // 3) Bookmark (one per book) + its colour.
                 BookmarkControls(session)
                 SavePageRow(session)
+                // Pages or endless scroll, for this book (Top / Bottom screen modes).
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("📖 Pages", !session.scroll) {
+                        session.scroll = false
+                        app.settings.setBookScroll(session.book.id, false)
+                    }
+                    Chip("↕ Scroll", session.scroll) {
+                        session.scroll = true
+                        app.settings.setBookScroll(session.book.id, true)
+                    }
+                    if (session.scroll && app.settings.mode.isBook) {
+                        Text("Scroll shows in the Top / Bottom screen modes", color = HouseStyle.Subtle, fontSize = 13.sp)
+                    }
+                }
 
                 // 4) The four modes on one row.
                 if (app.tutorialShows(TutorialStep.CHOOSE_MODE)) {
@@ -232,14 +255,16 @@ fun ReaderMenu(session: ReaderSession) {
 }
 
 @Composable
-private fun RowScope.BigButton(label: String, primary: Boolean, onClick: () -> Unit) {
+private fun RowScope.BigButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .weight(1f)
             .height(64.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (primary) Accent else Color(0xFF3A3A3A))
-            .clickable(onClick = onClick),
+            .focusClick(RoundedCornerShape(12.dp), onClick)
+            // The focus ring shows on the purple button too.
+            .padding(3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (primary) OnAccent else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)

@@ -963,8 +963,32 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** The physical side the next page lies on. */
     private val forwardSide: Side get() = if (book.rtl) Side.LEFT else Side.RIGHT
 
+    // ---- endless scroll (Top screen / Bottom screen modes) ---------------------------------
+    //
+    // The pages one under the other, scrolled; the buttons and taps that turn pages scroll by
+    // about a screen instead. [viewIndex] follows the page at the top of the screen, so the
+    // position, progress, bookmarks and "completed" work as with pages.
+
+    /** This book is read by scrolling (its own choice, else its type's: Settings). */
+    var scroll by mutableStateOf(false)
+
+    /** Set by the scrolling screen: scroll by [delta] screens (instead of turning a page). */
+    var scrollHook: ((Int) -> Unit)? = null
+
+    /** The scrolling screen moved: view [i] is now at the top. */
+    fun scrolledTo(i: Int) {
+        val p = pagination ?: return
+        val t = i.coerceIn(0, p.views.size - 1)
+        if (t == viewIndex) return
+        viewIndex = t
+        shownIndex = t
+        scheduleSave()
+        checkCompleted()
+    }
+
     /** Turn [delta] views. Returns false if it couldn't move (edge of the book / not laid out). */
     private fun step(delta: Int, cause: TurnCause = TurnCause.NORMAL): Boolean {
+        if (scroll && !app.settings.mode.isBook) scrollHook?.let { it(delta); return true }
         val p = pagination ?: return false
         val t = viewIndex + delta
         return when {
