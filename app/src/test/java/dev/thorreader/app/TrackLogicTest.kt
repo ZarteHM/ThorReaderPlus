@@ -94,8 +94,70 @@ class TrackLogicTest {
             Work(Service.ANILIST, 1, "A Bitter Fruit", altTitles = listOf("Blue Period Spin-off")),
             Work(Service.ANILIST, 2, "Blue Period", altTitles = listOf("ブルーピリオド")),
         )
-        assertEquals(2L, TrackLogic.exactMatch("blue period", works)!!.id)
-        assertNull(TrackLogic.exactMatch("Blue", works))
+        assertEquals(2L, TrackLogic.bestMatch("blue period", works)!!.id)
+        assertNull(TrackLogic.bestMatch("Blue", works))
+    }
+
+    // AniList's real titles (Cardcaptor Sakura: Clear Card is id 87296).
+    private val sakura = listOf(
+        Work(Service.ANILIST, 1, "Cardcaptor Sakura", altTitles = listOf("Card Captor Sakura")),
+        Work(Service.ANILIST, 87296, "Cardcaptor Sakura: Clear Card-hen",
+            altTitles = listOf("Cardcaptor Sakura: Clear Card", "カードキャプターさくら クリアカード編")),
+    )
+
+    @Test
+    fun punctuationSpacingAndArcWordsDontMatter() {
+        assertEquals(87296L, TrackLogic.bestMatch("Cardcaptor Sakura - Clear Card Arc", sakura)!!.id)
+        assertEquals(87296L, TrackLogic.bestMatch("Card Captor Sakura – Clear Card", sakura)!!.id)
+        assertEquals(87296L, TrackLogic.bestMatch("cardcaptor sakura clear card hen", sakura)!!.id)
+        assertEquals(1L, TrackLogic.bestMatch("Cardcaptor Sakura", sakura)!!.id) // not the sequel
+    }
+
+    @Test
+    fun editionWordsAndAccentsDontMatter() {
+        val works = listOf(Work(Service.ANILIST, 5, "Berserk"), Work(Service.ANILIST, 6, "Pokémon Adventures"))
+        assertEquals(5L, TrackLogic.bestMatch("Berserk - Édition Deluxe", works)!!.id)
+        assertEquals(5L, TrackLogic.bestMatch("Berserk (Kanzenban)", works)!!.id)
+        assertEquals(6L, TrackLogic.bestMatch("Pokemon Adventures", works)!!.id)
+    }
+
+    @Test
+    fun numbersMustBeTheSame() {
+        val gits = listOf(
+            Work(Service.ANILIST, 10, "Koukaku Kidoutai", altTitles = listOf("Ghost in the Shell")),
+            Work(Service.ANILIST, 11, "Koukaku Kidoutai 1.5: Human-Error Processer", altTitles = listOf("Ghost in the Shell 1.5: Human-Error Processer")),
+            Work(Service.ANILIST, 12, "Koukaku Kidoutai 2: Man-Machine Interface", altTitles = listOf("Ghost in the Shell 2: Man-Machine Interface")),
+        )
+        assertEquals(10L, TrackLogic.bestMatch("Ghost in the Shell", gits)!!.id)
+        assertEquals(11L, TrackLogic.bestMatch("Ghost in the Shell 1.5 - Human Error Processer", gits)!!.id)
+        assertEquals(12L, TrackLogic.bestMatch("Ghost in the Shell 2 - Man Machine Interface", gits)!!.id)
+        assertNull(TrackLogic.bestMatch("Ghost in the Shell 3", gits)) // no such work: never the 2
+    }
+
+    @Test
+    fun aTypoIsFoundButNotAGuess() {
+        val works = listOf(Work(Service.ANILIST, 20, "Jigokuraku", altTitles = listOf("Hell's Paradise: Jigokuraku")))
+        assertEquals(20L, TrackLogic.bestMatch("Hells Paradise: Jigokurako", works)!!.id) // one letter off
+        assertNull(TrackLogic.bestMatch("Hell's Kitchen", works))
+    }
+
+    @Test
+    fun twoCloseWorksAreLeftToTheUser() {
+        val works = listOf(Work(Service.ANILIST, 30, "Sun-Ken Rock"), Work(Service.ANILIST, 31, "Sun-Ken Rack"))
+        assertNull(TrackLogic.bestMatch("Sun Ken Ruck", works))
+        assertEquals(30L, TrackLogic.bestMatch("Sun Ken Rock", works)!!.id) // the same words wins
+    }
+
+    @Test
+    fun searchTermsGetShorter() {
+        assertEquals(
+            listOf("Cardcaptor Sakura - Clear Card Arc", "Cardcaptor Sakura - Clear Card", "Cardcaptor Sakura"),
+            TrackLogic.searchTerms("Cardcaptor Sakura - Clear Card Arc"),
+        )
+        assertEquals(listOf("Berserk (Kanzenban)", "Berserk"), TrackLogic.searchTerms("Berserk (Kanzenban)"))
+        assertEquals(listOf("Blue Period"), TrackLogic.searchTerms("Blue Period"))
+        assertEquals(listOf("Kitchen Princess"), TrackLogic.searchTerms("Kitchen Princess")) // "hen" inside a word stays
+        assertEquals(listOf("Saga"), TrackLogic.searchTerms("Saga")) // a title that is only a qualifier stays
     }
 
     @Test
@@ -104,7 +166,7 @@ class TrackLogicTest {
             Work(Service.HARDCOVER, 1, "Dune", authors = listOf("Someone Else")),
             Work(Service.HARDCOVER, 2, "Dune", authors = listOf("Frank Herbert")),
         )
-        assertEquals(2L, TrackLogic.exactMatch("Dune", works, "Frank Herbert")!!.id)
+        assertEquals(2L, TrackLogic.bestMatch("Dune", works, "Frank Herbert")!!.id)
     }
 
     @Test

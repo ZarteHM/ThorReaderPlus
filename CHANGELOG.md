@@ -8,8 +8,11 @@
 - **Hardcover** for books: pages read, then "Read" at the end.
 - Also sent when a book is marked completed, and when the lid closes with a book open.
 - Lists only ever move forward; a series you completed before is left alone.
-- A series is linked to the site's manga only when the names match exactly; otherwise it waits
-  under "to link" and you pick it (or "Don't track"). Every link can be changed.
+- A series is linked when the site has it under the same name, give or take spelling, accents,
+  punctuation and words like "Arc" / "-hen", "Deluxe", "Kanzenban" (and a typo, when no other
+  manga is close); numbers must match, so a sequel is never taken for the first series. Otherwise
+  it waits under "to link", with the closest results already listed (or "Don't track"). Every
+  link can be changed.
 - Nothing is sent until you connect an account; tokens are kept in the Android Keystore.
 
 ## 0.3.1 (Thor Reader 0.3.1)
