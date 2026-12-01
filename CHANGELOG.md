@@ -1,5 +1,17 @@
 # Changelog
 
+## Next (Thor Reader Plus)
+
+### Reading lists (Settings -> Online -> Reading lists)
+- **AniList** and **MyAnimeList** for manga: closing a volume or chapter moves your list to it
+  ("Reading"; "Completed" after the last volume / chapter of a finished series).
+- **Hardcover** for books: pages read, then "Read" at the end.
+- Also sent when a book is marked completed, and when the lid closes with a book open.
+- Lists only ever move forward; a series you completed before is left alone.
+- A series is linked to the site's manga only when the names match exactly; otherwise it waits
+  under "to link" and you pick it (or "Don't track"). Every link can be changed.
+- Nothing is sent until you connect an account; tokens are kept in the Android Keystore.
+
 ## 0.3.1 (Thor Reader 0.3.1)
 
 Polish and fixes from a full review of the app.

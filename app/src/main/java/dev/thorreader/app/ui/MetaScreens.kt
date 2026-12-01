@@ -190,6 +190,7 @@ fun SettingsPanel() {
             SettingsTab.LIBRARY -> LibraryTab()
             SettingsTab.ONLINE -> {
                 SyncSection()
+                TrackingSection()
                 CatalogsSection()
                 AutoDownloadSection()
             }

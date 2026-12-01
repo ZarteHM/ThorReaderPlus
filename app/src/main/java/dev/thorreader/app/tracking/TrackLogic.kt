@@ -1,0 +1,224 @@
+package dev.thorreader.app.tracking
+
+import dev.thorreader.app.engine.MangaUnits
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/** The reading lists the app can update. */
+enum class Service(val label: String) { ANILIST("AniList"), MAL("MyAnimeList"), HARDCOVER("Hardcover") }
+
+/** Where a list entry stands, in the app's own words (each service has its own names). */
+enum class ListStatus { PLANNING, READING, COMPLETED, PAUSED, DROPPED, REREADING }
+
+/** A list entry on a service: how far the user is. Null numbers = unknown / not set. */
+data class Entry(val status: ListStatus?, val chapters: Int, val volumes: Int)
+
+/** A work found on a service: its id there and what it calls it. */
+data class Work(
+    val service: Service,
+    val id: Long,
+    val title: String,
+    val altTitles: List<String> = emptyList(),
+    /** Total chapters / volumes (manga), or pages (Hardcover), when the service knows them. */
+    val chapters: Int? = null,
+    val volumes: Int? = null,
+    val pages: Int? = null,
+    /** AniList also gives the MyAnimeList id of the same manga. */
+    val malId: Long? = null,
+    val year: Int? = null,
+    val authors: List<String> = emptyList(),
+)
+
+/** What a closed manga book means for the list: [count] chapters or volumes read. */
+data class MangaUpdate(val byVolume: Boolean, val count: Int, val finishedThis: Boolean)
+
+/** What a closed book means for Hardcover. */
+data class BookUpdate(val pages: Int, val finished: Boolean)
+
+/**
+ * The rules, without any network (unit-tested). The list only ever moves forward: re-reading an
+ * old volume, or reading out of order, never lowers what the site says.
+ */
+object TrackLogic {
+    /** Read to here counts as finished, even if the very last page wasn't turned to. */
+    const val DONE_AT = 0.97f
+
+    /**
+     * Volume / chapter [unit] closed at [progress] (0..1), [completed] when the library marks it
+     * read. Null when it says nothing (opened, nothing read, no number).
+     */
+    fun mangaUpdate(unit: MangaUnits.Unit, progress: Float, completed: Boolean): MangaUpdate? {
+        val byVolume = unit.kind == MangaUnits.Kind.VOLUME
+        val number = (if (byVolume) unit.volume else unit.chapter) ?: return null
+        val done = completed || progress >= DONE_AT
+        val count = if (done) floor(number).toInt() else ceil(number).toInt() - 1
+        if (count <= 0) return null
+        return MangaUpdate(byVolume, count, done)
+    }
+
+    /**
+     * The entry to write after [u], given what the site has ([current], null = not on the list)
+     * and the work's totals. Null = nothing to change.
+     */
+    fun nextMangaEntry(u: MangaUpdate, current: Entry?, work: Work): Entry? {
+        val had = if (u.byVolume) current?.volumes ?: 0 else current?.chapters ?: 0
+        val total = if (u.byVolume) work.volumes else work.chapters
+        val count = if (total != null && total > 0) u.count.coerceAtMost(total) else u.count
+        val status = current?.status
+        if (count <= had && status != null && status != ListStatus.PLANNING) return null
+        val newCount = maxOf(count, had)
+        val newStatus = when {
+            total != null && total > 0 && newCount >= total && u.finishedThis -> ListStatus.COMPLETED
+            status == ListStatus.REREADING -> ListStatus.REREADING
+            status == ListStatus.COMPLETED -> return null // finished before; a re-read isn't guessed
+            else -> ListStatus.READING
+        }
+        return if (u.byVolume) {
+            Entry(newStatus, current?.chapters ?: 0, newCount)
+        } else {
+            Entry(newStatus, newCount, current?.volumes ?: 0)
+        }
+    }
+
+    /** A book closed at [progress]: the pages read out of [pages] (its edition on Hardcover). */
+    fun bookUpdate(progress: Float, completed: Boolean, pages: Int): BookUpdate? {
+        val done = completed || progress >= DONE_AT
+        if (!done && progress <= 0.005f) return null
+        val read = if (done) pages else (progress * pages).toInt()
+        return BookUpdate(read.coerceAtLeast(0), done)
+    }
+
+    // ---- matching a series / book to a work ------------------------------------------------------
+
+    /** Lower case, letters and digits only ("Witch Hat Atelier!" -> "witchhatatelier"). */
+    fun norm(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * The work that IS [name] (a title or alternative title equal to it, ignoring case and
+     * punctuation), or null: an uncertain guess is never used to change someone's list.
+     */
+    fun exactMatch(name: String, works: List<Work>, author: String? = null): Work? {
+        val n = norm(name)
+        if (n.isEmpty()) return null
+        val hits = works.filter { w -> (listOf(w.title) + w.altTitles).any { norm(it) == n } }
+        if (hits.size <= 1 || author.isNullOrBlank()) return hits.firstOrNull()
+        val a = norm(author.substringBefore(',').substringBefore(';'))
+        return hits.firstOrNull { w -> w.authors.any { norm(it).contains(a) || a.contains(norm(it)) } } ?: hits.first()
+    }
+
+    // ---- AniList ---------------------------------------------------------------------------------
+
+    fun aniStatus(s: String?): ListStatus? = when (s) {
+        "CURRENT" -> ListStatus.READING
+        "PLANNING" -> ListStatus.PLANNING
+        "COMPLETED" -> ListStatus.COMPLETED
+        "DROPPED" -> ListStatus.DROPPED
+        "PAUSED" -> ListStatus.PAUSED
+        "REPEATING" -> ListStatus.REREADING
+        else -> null
+    }
+
+    fun aniStatusName(s: ListStatus): String = when (s) {
+        ListStatus.READING -> "CURRENT"
+        ListStatus.PLANNING -> "PLANNING"
+        ListStatus.COMPLETED -> "COMPLETED"
+        ListStatus.DROPPED -> "DROPPED"
+        ListStatus.PAUSED -> "PAUSED"
+        ListStatus.REREADING -> "REPEATING"
+    }
+
+    /** AniList's search answer (Page.media) as works. */
+    fun parseAniSearch(json: String): List<Work> {
+        val media = JSONObject(json).optJSONObject("data")?.optJSONObject("Page")?.optJSONArray("media") ?: return emptyList()
+        return (0 until media.length()).map { aniWork(media.getJSONObject(it)) }
+    }
+
+    fun aniWork(m: JSONObject): Work {
+        val t = m.optJSONObject("title") ?: JSONObject()
+        val titles = listOfNotNull(t.str("english"), t.str("romaji"), t.str("native"))
+        return Work(
+            Service.ANILIST, m.optLong("id"),
+            titles.firstOrNull() ?: "?",
+            altTitles = titles.drop(1) + m.optJSONArray("synonyms").strings(),
+            chapters = m.int("chapters"), volumes = m.int("volumes"),
+            malId = m.optLong("idMal").takeIf { !m.isNull("idMal") && it > 0 },
+            year = m.optJSONObject("startDate")?.int("year"),
+        )
+    }
+
+    /** The viewer's entry in AniList's Media answer (mediaListEntry), or null. */
+    fun parseAniEntry(json: String): Pair<Work, Entry?>? {
+        val m = JSONObject(json).optJSONObject("data")?.optJSONObject("Media") ?: return null
+        val e = m.optJSONObject("mediaListEntry")
+        val entry = e?.let { Entry(aniStatus(it.str("status")), it.optInt("progress"), it.optInt("progressVolumes")) }
+        return aniWork(m) to entry
+    }
+
+    // ---- MyAnimeList -----------------------------------------------------------------------------
+
+    fun malStatus(s: String?, rereading: Boolean = false): ListStatus? = when (s) {
+        "reading" -> ListStatus.READING
+        "completed" -> if (rereading) ListStatus.REREADING else ListStatus.COMPLETED
+        "on_hold" -> ListStatus.PAUSED
+        "dropped" -> ListStatus.DROPPED
+        "plan_to_read" -> ListStatus.PLANNING
+        else -> null
+    }
+
+    fun malStatusName(s: ListStatus): String = when (s) {
+        ListStatus.READING -> "reading"
+        ListStatus.COMPLETED, ListStatus.REREADING -> "completed"
+        ListStatus.PAUSED -> "on_hold"
+        ListStatus.DROPPED -> "dropped"
+        ListStatus.PLANNING -> "plan_to_read"
+    }
+
+    /** A MyAnimeList manga (GET /v2/manga/{id}) with the user's list status. */
+    fun parseMalManga(json: String): Pair<Work, Entry?> {
+        val m = JSONObject(json)
+        val alt = m.optJSONObject("alternative_titles")
+        val work = Work(
+            Service.MAL, m.optLong("id"), m.str("title") ?: "?",
+            altTitles = listOfNotNull(alt?.str("en"), alt?.str("ja")) + (alt?.optJSONArray("synonyms").strings()),
+            chapters = m.int("num_chapters")?.takeIf { it > 0 }, volumes = m.int("num_volumes")?.takeIf { it > 0 },
+        )
+        val s = m.optJSONObject("my_list_status")
+        val entry = s?.let {
+            Entry(malStatus(it.str("status"), it.optBoolean("is_rereading")), it.optInt("num_chapters_read"), it.optInt("num_volumes_read"))
+        }
+        return work to entry
+    }
+
+    // ---- Hardcover -------------------------------------------------------------------------------
+
+    /** Hardcover's search answer (search.results, a Typesense result) as works. */
+    fun parseHardcoverSearch(json: String): List<Work> {
+        val results = JSONObject(json).optJSONObject("data")?.optJSONObject("search")?.opt("results") ?: return emptyList()
+        val obj = when (results) {
+            is JSONObject -> results
+            is String -> runCatching { JSONObject(results) }.getOrNull() ?: return emptyList()
+            else -> return emptyList()
+        }
+        val hits = obj.optJSONArray("hits") ?: return emptyList()
+        return (0 until hits.length()).mapNotNull { i ->
+            val d = hits.optJSONObject(i)?.optJSONObject("document") ?: return@mapNotNull null
+            val id = d.opt("id")?.toString()?.toLongOrNull() ?: return@mapNotNull null
+            Work(
+                Service.HARDCOVER, id, d.str("title") ?: "?",
+                altTitles = d.optJSONArray("alternative_titles").strings(),
+                pages = d.int("pages")?.takeIf { it > 0 },
+                year = d.int("release_year"),
+                authors = d.optJSONArray("author_names").strings(),
+            )
+        }
+    }
+
+    // ---- JSON helpers ----------------------------------------------------------------------------
+
+    private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).trim().takeIf { it.isNotEmpty() }
+    private fun JSONObject.int(k: String): Int? = if (!has(k) || isNull(k)) null else optInt(k)
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).trim().takeIf { s -> s.isNotEmpty() && s != "null" } }
+}
