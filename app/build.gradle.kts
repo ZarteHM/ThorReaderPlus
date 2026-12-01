@@ -31,6 +31,11 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+
+        // Reading lists: the app's public Client IDs on AniList / MyAnimeList (gradle.properties).
+        // Not secrets; empty = typed in Settings -> Online -> Reading lists instead.
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"${project.findProperty("thorreader.anilistClientId") ?: ""}\"")
+        buildConfigField("String", "MAL_CLIENT_ID", "\"${project.findProperty("thorreader.malClientId") ?: ""}\"")
     }
 
     signingConfigs {
@@ -80,6 +85,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

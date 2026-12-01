@@ -56,6 +56,9 @@ class ThorApp : Application() {
     /** Reading progress sync with a KOReader / CrossPoint sync server (Settings → Online). */
     lateinit var progressSync: dev.thorreader.app.sync.ProgressSync
 
+    /** Reading lists: AniList / MyAnimeList (manga), Hardcover (books) (Settings → Online). */
+    lateinit var tracking: dev.thorreader.app.tracking.Tracking
+
     /** OPDS catalogs (Settings → Online → Catalogs). */
     lateinit var catalogs: dev.thorreader.app.opds.Catalogs
 
@@ -219,6 +222,7 @@ class ThorApp : Application() {
         scope.launch(Background.dispatcher) { runCatching { importer.fillMissingNumbers() } }
         lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
+        tracking = dev.thorreader.app.tracking.Tracking(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
         online = dev.thorreader.app.opds.OnlineIndex(this)
         scope.launch {
@@ -1094,6 +1098,7 @@ class ThorApp : Application() {
         Log.i(TAG, "Leaving: $reason")
         session?.finishTurnNow("leaving: $reason") // lid closed mid-turn: finish instantly (position is saved below)
         progressSync.flush("leaving: $reason") // the X4 can pick up from here right away
+        session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
         val s = session ?: return
         returnJob?.cancel()
         if (autoBookmarkBook == s.book.id && s.bookmarkHere) return // already done (screen off + stop)
@@ -1123,6 +1128,7 @@ class ThorApp : Application() {
             db.books().setCompleted(book.id, at)
             if (completed) launch(Dispatchers.Main) { online.autoManage("marked completed") }
         }
+        if (completed) tracking.bookClosed(book.copy(completedAt = at, progress = 1f), "marked completed")
         Log.i(TAG, "'${book.title}' marked ${if (completed) "completed" else "unread"}")
     }
 

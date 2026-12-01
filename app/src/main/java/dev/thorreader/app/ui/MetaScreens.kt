@@ -190,6 +190,7 @@ fun SettingsPanel() {
             SettingsTab.LIBRARY -> LibraryTab()
             SettingsTab.ONLINE -> {
                 SyncSection()
+                TrackingSection()
                 CatalogsSection()
                 AutoDownloadSection()
             }
@@ -429,7 +430,7 @@ private fun MetronTokenBlock() {
 }
 
 @Composable
-private fun SectionLabel(t: String) {
+internal fun SectionLabel(t: String) {
     Text(t.uppercase(), color = Color(0xFF888888), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 

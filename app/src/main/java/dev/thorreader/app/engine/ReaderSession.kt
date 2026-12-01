@@ -1235,6 +1235,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         }
         savePosition()
         app.progressSync.flush("book closed")
+        app.tracking.bookClosed(book, "book closed")
         showStatus(null)
         scope.cancel()
         // Read on the engine thread: an open still running there finishes first and sets it.
