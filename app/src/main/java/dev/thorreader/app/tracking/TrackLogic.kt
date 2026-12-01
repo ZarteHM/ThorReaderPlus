@@ -96,17 +96,91 @@ object TrackLogic {
     fun norm(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
 
     /**
-     * The work that IS [name] (a title or alternative title equal to it, ignoring case and
-     * punctuation), or null: an uncertain guess is never used to change someone's list.
+     * Words that name an edition or a part of a story, not the work: a library calls a series
+     * "Clear Card Arc", "Édition Perfect" or "Kanzenban" where the sites say "Clear Card-hen" or
+     * nothing. Numbers are never dropped ("Part 2" keeps the 2).
      */
-    fun exactMatch(name: String, works: List<Work>, author: String? = null): Work? {
-        val n = norm(name)
-        if (n.isEmpty()) return null
-        val hits = works.filter { w -> (listOf(w.title) + w.altTitles).any { norm(it) == n } }
-        if (hits.size <= 1 || author.isNullOrBlank()) return hits.firstOrNull()
-        val a = norm(author.substringBefore(',').substringBefore(';'))
-        return hits.firstOrNull { w -> w.authors.any { norm(it).contains(a) || a.contains(norm(it)) } } ?: hits.first()
+    private val QUALIFIERS = setOf(
+        "arc", "hen", "saga", "part", "season", "edition", "perfect", "deluxe", "kanzenban",
+        "integrale", "omnibus", "collector", "ultimate", "tome",
+    )
+
+    /** Japanese "arc" written after a title (クリアカード編). */
+    private val CJK_ARC = Regex("""\s*[編篇]\s*$""")
+
+    /** The title's words (accents, punctuation and "the / a / of / vol" gone), qualifiers out
+     *  unless the title is nothing else ("Saga" stays "saga"). */
+    private fun words(s: String): List<String> {
+        val all = dev.thorreader.app.metadata.Match.norm(s.replace(CJK_ARC, "")).split(' ').filter { it.isNotEmpty() }
+        return all.filter { it !in QUALIFIERS }.ifEmpty { all }
     }
+
+    /** Same work, spelled differently: "Card Captor Sakura - Clear Card Arc" = "Cardcaptor Sakura: Clear Card-hen". */
+    fun key(s: String): String = words(s).joinToString("")
+
+    /** The numbers in a title: "Ghost in the Shell 2" must never be linked to "Ghost in the Shell". */
+    private fun numbers(s: String): Set<String> =
+        dev.thorreader.app.metadata.Match.norm(s).split(' ').filter { w -> w.isNotEmpty() && w.all { it.isDigit() } }.toSet()
+
+    /** 0..1: how sure we are that a site's title is [name]. 1 = the same words; 0 = different numbers. */
+    fun titleScore(name: String, title: String): Float {
+        if (numbers(name) != numbers(title)) return 0f
+        val a = key(name)
+        if (a.isEmpty()) return 0f
+        if (a == key(title)) return 1f
+        return dev.thorreader.app.metadata.Match.similarity(words(name).joinToString(" "), words(title).joinToString(" "))
+    }
+
+    /** The best of a work's titles (romaji, English, native, synonyms). */
+    fun score(name: String, w: Work): Float = (listOf(w.title) + w.altTitles).maxOf { titleScore(name, it) }
+
+    /** Linked without asking at or above this; below, the series waits under "To link". */
+    const val AUTO_LINK = 0.9f
+
+    /** A fuzzy best must lead the next work by this much (two close sequels: ask). */
+    private const val LEAD = 0.1f
+
+    /**
+     * What to search a site for, best first: the name, the name without its edition / arc words,
+     * then the title before " - " or ":" ("Cardcaptor Sakura - Clear Card Arc" -> "Cardcaptor
+     * Sakura - Clear Card" -> "Cardcaptor Sakura"). A site's search finds nothing for a name with
+     * a word it doesn't know; the scoring decides which result is the series.
+     */
+    fun searchTerms(name: String): List<String> {
+        val full = name.trim()
+        val noBrackets = full.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").trim()
+        val tokens = noBrackets.split(Regex("""\s+"""))
+        val noQualifiers = tokens.dropLastWhile { t ->
+            val w = t.lowercase().trim('-', '–', ':', ',', '.')
+            w.isEmpty() || w in QUALIFIERS || w.endsWith("-hen")
+        }.joinToString(" ").trimEnd('-', '–', ':', ' ').replace(CJK_ARC, "")
+        val main = noQualifiers.split(Regex("""\s+[-–—]\s+|\s*:\s+""")).first().trim()
+        return listOf(full, noBrackets, noQualifiers, main).filter { key(it).length >= 3 }.distinct()
+    }
+
+    /**
+     * The work that is [name], or null: a title the same once spelling, punctuation and edition
+     * words are set aside, or a near-identical one (typos, a missing word) clearly ahead of the
+     * others. An uncertain guess is never used to change someone's list: it waits under "To link".
+     * Several works with the very same title (editions of a book): [author] picks one.
+     */
+    fun bestMatch(name: String, works: List<Work>, author: String? = null): Work? {
+        val ranked = rank(name, works)
+        val (top, topScore) = ranked.firstOrNull() ?: return null
+        if (topScore < AUTO_LINK) return null
+        if (topScore >= 1f) {
+            val same = ranked.filter { it.second >= 1f }.map { it.first }
+            if (same.size == 1 || author.isNullOrBlank()) return top
+            val a = norm(author.substringBefore(',').substringBefore(';'))
+            return same.firstOrNull { w -> w.authors.any { norm(it).contains(a) || a.contains(norm(it)) } } ?: top
+        }
+        val second = ranked.getOrNull(1)?.second ?: 0f
+        return top.takeIf { topScore - second >= LEAD }
+    }
+
+    /** [works] best first, with their score; one entry per work (searches overlap). */
+    fun rank(name: String, works: List<Work>): List<Pair<Work, Float>> =
+        works.distinctBy { it.service to it.id }.map { it to score(name, it) }.sortedByDescending { it.second }
 
     // ---- AniList ---------------------------------------------------------------------------------
 

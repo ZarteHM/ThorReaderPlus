@@ -1594,9 +1594,13 @@ Changes:
   Finished (>= 97 % or completed) = that number read; otherwise the previous ones. Only raises
   the site's count; COMPLETED only when the site knows the total and the last one was finished;
   an entry already COMPLETED is not touched. Western comics are not sent.
-- Linking: AniList search by series name, exact (normalised) title / synonym only; AniList's
-  `idMal` gives the MyAnimeList id, else MyAnimeList's own search. No match -> "to link" in
-  Settings. Books: Hardcover search by title, exact title, author breaks ties.
+- Linking (`TrackLogic.bestMatch`): searched under the name, then without edition / arc words
+  (Arc, -hen, Part, Kanzenban, Deluxe...) and brackets, then the title before " - " / ":". Scored on
+  every title / synonym: same words once spelling, accents, punctuation and those words are set
+  aside = 1; otherwise `Match.similarity`. Linked at >= 0.9 and 0.1 ahead of the next work; the
+  numbers must be the same (Ghost in the Shell 2 never links to 1). Else "to link", where the
+  picker opens with the suggestions best first. AniList's `idMal` gives the MyAnimeList id.
+  Books: Hardcover, same rules, author breaks ties between same-title editions.
 - Sign-in: AniList implicit grant (token for 1 year); MyAnimeList OAuth2 + PKCE plain, refresh
   token (access ~31 days, refreshed a day before). Hardcover: API token pasted by the user.
   MyAnimeList updates use PUT (HttpURLConnection has no PATCH).
