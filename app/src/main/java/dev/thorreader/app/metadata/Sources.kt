@@ -66,6 +66,15 @@ object AniList {
 
     fun body(term: String): String = JSONObject().put("query", GQL).put("variables", JSONObject().put("s", term)).toString()
 
+    /** An answer that is an error ({"errors": …, "data": null}) is thrown, so it isn't cached as "nothing found". */
+    fun check(json: String) {
+        val o = JSONObject(json)
+        if (o.isNull("data") && o.has("errors")) {
+            val msg = o.optJSONArray("errors")?.optJSONObject(0)?.str("message") ?: "error"
+            throw java.io.IOException("AniList: $msg")
+        }
+    }
+
     fun parse(json: String, q: Query): List<Candidate> {
         val media = JSONObject(json).optJSONObject("data")?.optJSONObject("Page")?.optJSONArray("media") ?: return emptyList()
         return (0 until media.length()).map { i ->
@@ -158,6 +167,12 @@ object ComicVine {
             val issue = q.issue
             if (issue != null && count > 0) score += if (issue <= count) 0.1f else -0.15f
             if (q.publisher != null && publisher != null && Match.similarity(q.publisher, publisher) > 0.8f) score += 0.05f
+            // The file has a year: a series that wasn't running then (a relaunch with the same
+            // name) is never applied on its own. Its run: from its start year, about 12 issues a year.
+            if (q.year != null && year != null) {
+                val runsTo = year + maxOf(1, (count + 11) / 12) + 1
+                if (q.year !in (year - 1)..runsTo) score = minOf(score, Match.THRESHOLD - 0.01f)
+            }
             Candidate(
                 source = "ComicVine", id = v.optInt("id").toString(),
                 title = name + (issue?.let { " #" + fmt(it) } ?: ""), series = name, number = issue,
@@ -168,7 +183,21 @@ object ComicVine {
         }.sortedWith(
             // "v1" in the file name: among equally good matches, the earliest series (volume 1).
             compareByDescending<Candidate> { it.score }.thenBy { if (q.volume == 1) it.year ?: 9999 else 0 },
-        )
+        ).let { noTies(it, q) }
+    }
+
+    /**
+     * Two series tie for the best match (same name, nothing else to tell them apart): neither is
+     * applied on its own, the book goes to "Needs review". Except "v1" in the file name with
+     * one clearly earliest series among them (that is volume 1). Capping keeps the order.
+     */
+    private fun noTies(sorted: List<Candidate>, q: Query): List<Candidate> {
+        val top = sorted.firstOrNull() ?: return sorted
+        val tied = sorted.filter { top.score - it.score < 0.01f }.distinctBy { it.id }
+        if (tied.size < 2) return sorted
+        val others = tied.drop(1).map { it.year ?: 9999 }
+        if (q.volume == 1 && top.year != null && others.all { it > top.year }) return sorted
+        return sorted.map { it.copy(score = minOf(it.score, Match.THRESHOLD - 0.01f)) }
     }
 
     fun firstIssueId(json: String): String? = check(json).optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }?.toString()

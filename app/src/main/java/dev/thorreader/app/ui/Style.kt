@@ -131,11 +131,14 @@ fun HouseProgressBadge(text: String, modifier: Modifier = Modifier) {
 fun BookCover(book: Book, modifier: Modifier) {
     // The user's own picture (Edit info) if set, else the book's cover.
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book)
-    val image by produceState<ImageBitmap?>(null, path) {
-        // Shown small (rows, Edit info): decoded small - lighter and faster, and size-checked.
-        value = path?.let { withContext(Dispatchers.IO) { dev.thorreader.app.io.SafeImages.decodeFile(it, 400)?.asImageBitmap() } }
-    }
-    Box(modifier.clip(RoundedCornerShape(4.dp))) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clip(RoundedCornerShape(4.dp))) {
+        // Decoded at the width it is shown (rows, Edit info), through the shared thumbnail cache:
+        // scrolling back to a row shows its cover at once, with no placeholder flash.
+        val widthPx = constraints.maxWidth.takeIf { it in 1 until androidx.compose.ui.unit.Constraints.Infinity } ?: 400
+        val image by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, widthPx) }?.asImageBitmap(), path, widthPx) {
+            val p = path ?: run { value = null; return@produceState }
+            value = CoverThumbs.load(p, widthPx)?.asImageBitmap()
+        }
         val img = image
         if (img != null) {
             Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -143,6 +146,15 @@ fun BookCover(book: Book, modifier: Modifier) {
             PlaceholderCover(book.title, book.author)
         }
     }
+}
+
+/**
+ * The generated cover alone (no decode): for the grid / flow / collection, which load the cover
+ * themselves through [CoverThumbs] and only need this while it's loading or if there is none.
+ */
+@Composable
+fun BookPlaceholder(book: Book, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(4.dp))) { PlaceholderCover(book.title, book.author) }
 }
 
 @Composable

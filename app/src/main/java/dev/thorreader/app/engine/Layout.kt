@@ -250,6 +250,14 @@ class Pagination(
 
     fun isLastView(i: Int): Boolean = complete && i == views.size - 1
 
+    /**
+     * Does view 0 show the real start of the book? Not always for a reflowable book still being
+     * laid out: it may start at the chapter being read, with the earlier chapters still to come.
+     */
+    val startsAtBookStart: Boolean by lazy {
+        complete || views.firstNotNullOfOrNull { v -> v.units.firstOrNull { it !is BlankUnit } }.let { u -> u !is SliceUnit || u.chapter == 0 }
+    }
+
     /** Page number shown for a view (its first page), or null if not known yet. */
     fun pageNumberOfView(i: Int): Int? = views.getOrNull(i)?.units?.firstNotNullOfOrNull { pageNumber(it) }
 
@@ -279,6 +287,9 @@ class Pagination(
 
     /** 0..1 through the whole book (by chapter for reflowable books, by page for fixed ones). */
     fun progressAt(viewIndex: Int): Float {
+        // The last page of a fully laid-out book is 100 %, even though its position (the top of
+        // that page) is just before the end of the last chapter.
+        if (isLastView(viewIndex)) return 1f
         val a = anchorOf(viewIndex) ?: return 0f
         return if (chapterCount > 0) ((a.chapter + a.fraction) / chapterCount).coerceIn(0f, 1f)
         else if (views.size <= 1) 1f else viewIndex.toFloat() / (views.size - 1)

@@ -123,14 +123,17 @@ fun HoldToMenuRow() = ChoiceRow(
 
 @Composable
 fun ScreenSaverRow() = ChoiceRow(
-    "Black screens after no input", Settings.SCREEN_SAVER_CHOICES, settings.screenSaverMin, { "$it min" },
-) { settings.updateScreenSaverMin(it) }
+    "Dim, then black screens, after no input", Settings.SCREEN_SAVER_CHOICES, settings.screenSaverMin, { "$it min" },
+) {
+    settings.updateScreenSaverMin(it)
+    dev.thorreader.app.ThorApp.instance.screenSaverChanged() // a shorter time applies now
+}
 
 @Composable
 fun SelectButtonRow() = OnOffRow("Select button changes mode", settings.selectCyclesMode) { settings.updateSelectCyclesMode(it) }
 
 @Composable
-fun ModeBadgeRow() = OnOffRow("Mode badge when reading starts", settings.modeBadge) { settings.updateModeBadge(it) }
+fun ModeBadgeRow() = OnOffRow("Mode badge when the mode changes", settings.modeBadge) { settings.updateModeBadge(it) }
 
 @Composable
 fun SwipeSwapRow() =OnOffRow("Swap screens (comics): swipe up", settings.swipeSwap) { settings.updateSwipeSwap(it) }

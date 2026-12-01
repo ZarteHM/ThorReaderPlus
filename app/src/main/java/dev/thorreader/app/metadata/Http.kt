@@ -52,12 +52,17 @@ class Http(private val cacheDir: File) {
     /**
      * GET (or POST [body] as JSON) [url]; returns the response text. [cacheKey] identifies the
      * request without any secret. Throws [RetryLaterException], [OfflineException] or
-     * [BadKeyException].
+     * [BadKeyException]. [check] looks at the answer before it is cached: one it throws on (an
+     * error reported inside the JSON, say) is never kept, and a kept one is checked again.
      */
-    suspend fun request(rawUrl: String, cacheKey: String, body: String? = null, useCache: Boolean = true): String {
+    suspend fun request(rawUrl: String, cacheKey: String, body: String? = null, useCache: Boolean = true, check: ((String) -> Unit)? = null): String {
         val url = requireHttps(rawUrl)
         val file = File(cacheDir, sha1(cacheKey + (body ?: "")) + ".json")
-        if (useCache && file.exists() && System.currentTimeMillis() - file.lastModified() < CACHE_MS) return file.readText()
+        if (useCache && file.exists() && System.currentTimeMillis() - file.lastModified() < CACHE_MS) {
+            val kept = runCatching { file.readText() }.getOrNull()
+            if (kept != null && (check == null || runCatching { check(kept) }.isSuccess)) return kept
+            runCatching { file.delete() } // an error answer kept by an older version: ask again
+        }
         val h = host(URL(url).host)
         return h.lock.withLock {
             val now = System.currentTimeMillis()
@@ -93,7 +98,8 @@ class Http(private val cacheDir: File) {
                     throw OfflineException("cannot connect (${e.javaClass.simpleName})")
                 }
                 when {
-                    code == 429 || code >= 500 -> {
+                    // 420 is ComicVine's "too many requests" (like 429).
+                    code == 429 || code == 420 || code >= 500 -> {
                         val retry = conn.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000)
                         val pause = (retry ?: h.backoffMs).coerceAtMost(MAX_BACKOFF_MS)
                         h.blockedUntil = System.currentTimeMillis() + pause
@@ -110,6 +116,7 @@ class Http(private val cacheDir: File) {
                 } catch (e: IOException) {
                     throw OfflineException("download broke off (${e.javaClass.simpleName})")
                 }
+                check?.invoke(text) // thrown: not cached
                 if (useCache) runCatching { cacheDir.mkdirs(); file.writeText(text) }
                 text
             } finally {

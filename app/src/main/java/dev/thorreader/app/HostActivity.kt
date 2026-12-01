@@ -68,6 +68,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        live.add(this)
         window.prefer60Hz(display)
         app.windows[screen] = window // for the book open / close snapshots
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -89,7 +90,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         })
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                snapshotFlow { listOf(app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting) }.collect { reconcile() }
+                snapshotFlow { listOf(app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged) }.collect { reconcile() }
             }
         }
         lifecycleScope.launch {
@@ -107,8 +108,21 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     }
 
     override fun onDestroy() {
+        live.remove(this)
         if (app.windows[screen] === window) app.windows.remove(screen)
         super.onDestroy()
+    }
+
+    companion object {
+        /** Every host activity that exists now (main thread only). */
+        private val live = LinkedHashSet<HostActivity>()
+
+        /**
+         * An instance of [cls] other than [except] is alive and not finishing: launching another
+         * would stack a second copy (e.g. the app icon tapped on the top screen in Mode 4).
+         */
+        fun running(cls: Class<*>, except: HostActivity): Boolean =
+            live.any { it !== except && it.javaClass == cls && !it.isFinishing }
     }
 
     override fun onStop() {

@@ -56,7 +56,12 @@ object CustomCovers {
         }
     }
 
-    fun file(bookId: Long, part: Part): File? = files[bookId to part]?.takeIf { it.exists() }
+    /**
+     * The picture set for this part, or null. The map is kept in step with the disk (load, set,
+     * reset, remove), so no file check here: this runs in every cover drawn, on the main thread.
+     * A file deleted behind our back simply fails to decode and the normal cover shows.
+     */
+    fun file(bookId: Long, part: Part): File? = files[bookId to part]
 
     fun has(bookId: Long, part: Part): Boolean = file(bookId, part) != null
 

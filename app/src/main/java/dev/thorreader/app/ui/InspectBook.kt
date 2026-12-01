@@ -417,15 +417,17 @@ fun InspectOverlay(
                             if (s.bookRect(w, h).contains(down.position.x, down.position.y)) app.readFromInspect()
                             return@awaitEachGesture
                         }
-                        // Coast: keep turning and slow down (stops when touched again).
+                        // Coast: keep turning and slow down (stops when touched again, or when closing:
+                        // the close animation turns the book back to the front).
                         val v = vt.calculateVelocity()
                         val touchedAt = s.lastTouch
                         scope.launch {
                             var vx = v.x
                             var vy = v.y
                             var last = -1L
-                            while (sqrt(vx * vx + vy * vy) > 30f && s.lastTouch == touchedAt) {
+                            while (sqrt(vx * vx + vy * vy) > 30f && s.lastTouch == touchedAt && !s.closing) {
                                 val now = withFrameNanos { it }
+                                if (s.closing) break
                                 if (last >= 0) {
                                     val dt = (now - last) / 1e9f
                                     Book3D.dragRotation(vx * dt, vy * dt, pxPerRad)?.let { s.rot = s.rot.then(it).cleaned() }
@@ -555,8 +557,8 @@ fun InspectInfo(s: InspectState) {
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                Text(b.title, color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2)
-                b.author?.let { Text(it, color = SubtleText, fontSize = 15.sp, maxLines = 2) }
+                Text(b.title, color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                b.author?.let { Text(it, color = SubtleText, fontSize = 15.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 b.series?.let { sr ->
                     Text(sr + (b.seriesNumber?.let { " #" + dev.thorreader.app.importer.formatNumber(it) } ?: ""), color = Accent, fontSize = 14.sp)
                 }

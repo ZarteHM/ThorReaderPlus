@@ -115,6 +115,9 @@ fun ManagedRow(
     val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
     var collapsing by remember { mutableStateOf(false) }
+    // The swipe handler (pointerInput) outlives recompositions: it reads the current values.
+    val curRevealed by androidx.compose.runtime.rememberUpdatedState(revealed)
+    val curOnReveal by androidx.compose.runtime.rememberUpdatedState(onReveal)
     LaunchedEffect(revealed) { offset.animateTo(if (revealed) -revealPx else 0f, tween(180)) }
     LaunchedEffect(collapsing) {
         if (collapsing) {
@@ -173,13 +176,13 @@ fun ManagedRow(
                         if (!canHide) return@pointerInput
                         var fromRight = false
                         detectHorizontalDragGestures(
-                            onDragStart = { fromRight = revealed || it.x > size.width / 2f },
+                            onDragStart = { fromRight = curRevealed || it.x > size.width / 2f },
                             onDragEnd = {
                                 val show = offset.value < -revealPx / 2f
                                 scope.launch { offset.animateTo(if (show) -revealPx else 0f, tween(160)) }
-                                onReveal(show)
+                                curOnReveal(show)
                             },
-                            onDragCancel = { scope.launch { offset.animateTo(if (revealed) -revealPx else 0f) } },
+                            onDragCancel = { scope.launch { offset.animateTo(if (curRevealed) -revealPx else 0f) } },
                         ) { change, dx ->
                             if (!fromRight) return@detectHorizontalDragGestures
                             change.consume()
@@ -303,11 +306,15 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
     val existing = LibraryLogic.names(books, view)
 
     // Back / B: one step back, or close.
-    androidx.compose.runtime.DisposableEffect(step, conflictAt) {
+    val noConflicts = conflicts.isEmpty()
+    androidx.compose.runtime.DisposableEffect(step, conflictAt, noConflicts) {
         val prev = app.libraryBack
         app.libraryBack = {
             when {
                 step == 1 && conflictAt > 0 -> { conflictAt--; true }
+                // Same as the on-screen Back: with no "already has one" questions, Name goes
+                // straight back to picking (step 1 would only bounce forward again).
+                step == 2 && noConflicts -> { step = 0; true }
                 step > 0 -> { step--; true }
                 else -> { onDone(null); true }
             }

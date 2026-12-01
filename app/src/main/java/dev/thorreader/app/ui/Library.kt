@@ -167,14 +167,32 @@ fun LibraryScreen() {
     val matching = if (reviewOnly) searched.filter { it.needsReview } else searched
     val sorted = LibraryLogic.sort(matching, sort, asc)
 
+    // One scroll position per group list (Author, Series...), kept here so coming back from a
+    // group lands where you were, not at the top.
+    val groupListStates = remember { mutableMapOf<LibraryView, androidx.compose.foundation.lazy.LazyListState>() }
+    // The top-right pill (view toggle | + | gear) and its "+" popup.
+    val pill: @Composable () -> Unit = {
+        LibraryPill(onAdd = { addOpen = true }) {
+            if (addOpen) {
+                Popup(popupPositionProvider = BelowEnd, onDismissRequest = { addOpen = false }, properties = PopupProperties(focusable = true)) {
+                    AddPopup { addOpen = false }
+                }
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().background(Color(0xFF101010)).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (loaded != null && books.isEmpty()) {
-            // First start: nothing but the two ways to add books, in the centre.
-            EmptyLibrary()
+            // First start: the two ways to add books, in the centre; the pill stays top right
+            // (Settings, and "Get books from a catalog" in its "+").
+            Box(Modifier.fillMaxSize()) {
+                EmptyLibrary()
+                Box(Modifier.align(Alignment.TopEnd).height(48.dp), contentAlignment = Alignment.Center) { pill() }
+            }
             return@Column
         }
         // --- top bar: status (left) · Library | Completed + search (centre) · + and gear (right) ---
@@ -209,15 +227,7 @@ fun LibraryScreen() {
                 }
             }
             // One pill: view toggle | + | gear (Inspect covers it with its round X).
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                LibraryPill(onAdd = { addOpen = true }) {
-                    if (addOpen) {
-                        Popup(popupPositionProvider = BelowEnd, onDismissRequest = { addOpen = false }, properties = PopupProperties(focusable = true)) {
-                            AddPopup { addOpen = false }
-                        }
-                    }
-                }
-            }
+            Box(Modifier.align(Alignment.CenterEnd)) { pill() }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -250,11 +260,15 @@ fun LibraryScreen() {
                     Text(cat, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Text("  ${inCat.size} ${if (inCat.size == 1) "book" else "books"}", color = SubtleText, fontSize = 13.sp)
                 }
-                BookList(inCat, app.tutorialShows(TutorialStep.OPEN_BOOK), stackSeries = view != LibraryView.SERIES)
+                // Its last book was removed or moved (Edit info): say so; "←" goes back to the groups.
+                if (inCat.isEmpty()) EmptyMessage(if (q.isNotEmpty() || reviewOnly) "Nothing here matches." else "No books here any more.\nTap ← to go back.")
+                else BookList(inCat, app.tutorialShows(TutorialStep.OPEN_BOOK), stackSeries = view != LibraryView.SERIES)
             }
             else -> CategoryList(
                 LibraryLogic.categories(matching, view, settings.groupAsc, hidden = settings.hiddenFor(view)),
                 view,
+                groupListStates.getOrPut(view) { androidx.compose.foundation.lazy.LazyListState() },
+                if (settings.hiddenFor(view).isNotEmpty()) "All entries are hidden.\nSettings → Library → Hidden items" else null,
                 revealed,
                 onReveal = { revealed = it },
                 onHide = { name ->
@@ -358,6 +372,8 @@ fun ShowLandingBook(items: List<MangaShelf.Item>, reveal: suspend (Int) -> Unit)
 private fun CategoryList(
     categories: List<Pair<String, Int>>,
     view: LibraryView,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    emptyText: String?,
     revealed: String?,
     onReveal: (String?) -> Unit,
     onHide: (String) -> Unit,
@@ -365,23 +381,33 @@ private fun CategoryList(
     open: (String) -> Unit,
 ) {
     val canHide = view != LibraryView.TYPE
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The tap handler below lives across recompositions: it reads the latest values through these.
+    val curRevealed by androidx.compose.runtime.rememberUpdatedState(revealed)
+    val curOnReveal by androidx.compose.runtime.rememberUpdatedState(onReveal)
+    val curOnAdd by androidx.compose.runtime.rememberUpdatedState(onAdd)
     // The list fills the whole area (same FillList as the flat sorts). A tap on the empty space
     // BELOW the last row cancels a "Hide?", or starts "Add author/series". (This used to be a
     // separate weighted Box under the list, which split the space and cut the list in half.)
     Box(
-        Modifier.fillMaxSize().pointerInput(onAdd, revealed) {
+        Modifier.fillMaxSize().pointerInput(listState) {
             detectTapGestures { pos ->
                 val info = listState.layoutInfo
                 val last = info.visibleItemsInfo.lastOrNull()
                 val belowLast = last == null || (last.index == info.totalItemsCount - 1 && pos.y > last.offset + last.size)
                 if (belowLast) {
-                    if (revealed != null) onReveal(null) else onAdd?.invoke()
+                    if (curRevealed != null) curOnReveal(null) else curOnAdd?.invoke()
                 }
             }
         },
     ) {
         FillList(spacing = 6.dp, state = listState) {
+            // Every entry hidden: say where to bring them back.
+            if (categories.isEmpty() && emptyText != null) item(key = "+empty") {
+                Text(
+                    emptyText, color = SubtleText, fontSize = 15.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                )
+            }
             items(categories, key = { it.first }) { (name, count) ->
                 ManagedRow(
                     name, count, canHide,
@@ -441,7 +467,6 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     Row(
         modifier
-            .widthIn(min = 180.dp, max = 360.dp)
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF2E2E2E))
             .padding(start = 14.dp, end = 4.dp),
@@ -640,7 +665,10 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
     ) {
         PopupItem(onClick = {
             close()
-            app.startInspect(book)
+            // From a collection's ⋯: like its own Inspect, close it and inspect within the series.
+            val series = app.collection
+            app.collection = null
+            app.startInspect(book, series)
         }) { PopupText("Inspect book") }
         PopupDivider()
         PopupLabel("Opens in")

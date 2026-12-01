@@ -48,7 +48,13 @@ class ProgressSync(private val app: ThorApp) {
 
     var enabled by mutableStateOf(prefs.getBoolean("enabled", false))
         private set
-    var server by mutableStateOf(prefs.getString("server", null) ?: DEFAULT_SERVER)
+    var server by mutableStateOf(
+        (prefs.getString("server", null) ?: DEFAULT_SERVER).let { saved ->
+            // Before 0.3.1 an http:// address was quietly used over https: keep that one working.
+            if (!saved.startsWith("http://", ignoreCase = true)) saved
+            else ("https://" + saved.substring(7)).also { prefs.edit().putString("server", it).apply() }
+        },
+    )
         private set
     var user by mutableStateOf(prefs.getString("user", null) ?: "")
         private set
@@ -91,6 +97,7 @@ class ProgressSync(private val app: ThorApp) {
     fun updateEnabled(on: Boolean) {
         enabled = on
         prefs.edit().putBoolean("enabled", on).apply()
+        if (!on) cancelPush()
         Log.i(TAG, "Progress sync ${if (on) "on" else "off"}")
     }
 
@@ -110,6 +117,7 @@ class ProgressSync(private val app: ThorApp) {
     suspend fun logIn(name: String, password: String, create: Boolean): String = withContext(Dispatchers.IO) {
         val u = name.trim()
         if (u.isEmpty() || password.isEmpty()) return@withContext "Enter a username and password."
+        if (server.startsWith("http://", ignoreCase = true)) return@withContext HTTPS_ONLY
         val k = KoSync.md5(password)
         val msg = try {
             if (create) {
@@ -142,6 +150,7 @@ class ProgressSync(private val app: ThorApp) {
     }
 
     fun logOut() {
+        cancelPush()
         key = null
         signedIn = false
         app.lookup.secrets.write(SECRET, null)
@@ -154,10 +163,48 @@ class ProgressSync(private val app: ThorApp) {
     private var pushJob: Job? = null
     private var pending: ReaderSession? = null
 
+    // A page turned before the server was asked must not overwrite a newer place read on the
+    // other device: nothing is sent for a session until a check of the server has finished, and
+    // that check compares the server's time with when this device last moved BEFORE it began.
+    // (All of this runs on the main thread.)
+    /** The open book's session. */
+    private var current: ReaderSession? = null
+    /** When [current]'s book was last moved here before the running (or last) check began. */
+    private var movedBefore = 0L
+    /** A check of the server finished for [current]: its positions may be sent. */
+    private var checked = false
+    private var checkJob: Job? = null
+    private var checkStartedAt = 0L
+
+    private fun moved(book: Book) = prefs.getLong("moved_${book.id}", 0L)
+
+    /** First sign of a new session: keep aside when its book was last moved before it opened. */
+    private fun begin(s: ReaderSession) {
+        if (s === current) return
+        current = s
+        movedBefore = moved(s.book)
+        checked = false
+        checkJob?.cancel()
+        checkJob = null
+    }
+
+    private fun cancelPush() {
+        pushJob?.cancel()
+        pushJob = null
+        pending = null
+    }
+
     /** A book is open and laid out (or the app came back to it): has another device read further? */
     fun bookReady(s: ReaderSession, why: String) {
         if (!active(s.book)) return
-        app.scope.launch {
+        begin(s)
+        if (checkJob?.isActive == true) return // one check at a time
+        // Back to an open book: what was read here so far counts as this device's; nothing more
+        // is sent until the server has been asked again.
+        if (checked) movedBefore = moved(s.book)
+        checked = false
+        checkStartedAt = System.currentTimeMillis()
+        checkJob = app.scope.launch {
             // Wait for the whole layout (a position anywhere in the book must be showable).
             var waited = 0
             while (!s.syncReady && waited < 30_000) {
@@ -182,28 +229,45 @@ class ProgressSync(private val app: ThorApp) {
                 report("Couldn't sync '${book.title}': ${e.message}")
                 return@launch
             }
-            val localAt = prefs.getLong("moved_${book.id}", 0L)
+            if (current !== s) return@launch
+            // Compared with this device's last move before the check began: pages turned while
+            // it ran don't make this device "newer" than a place read on the other one.
+            val localAt = movedBefore
             when {
                 remote == null -> {
                     Log.i(TAG, "Progress sync ($why): no progress on the server for '${book.title}' yet")
-                    if (localAt > 0) push(s, "first upload")
+                    checked = true
+                    if (moved(book) > 0) {
+                        cancelPush()
+                        push(s, "first upload")
+                    }
                 }
-                remote.deviceId == deviceId -> Log.i(TAG, "Progress sync ($why): the server has this device's own position")
+                remote.deviceId == deviceId -> {
+                    Log.i(TAG, "Progress sync ($why): the server has this device's own position")
+                    checked = true
+                    if (pending === s) schedulePush(s) // moved here while the server was asked
+                }
                 remote.timestamp * 1000 > localAt -> {
                     val a = withContext(Dispatchers.IO) { toAnchor(book, remote) }
                     if (a == null) {
+                        // Not checked: nothing read here is sent over the other device's place.
                         Log.w(TAG, "Progress sync: couldn't place '${remote.progress}' in '${book.title}'")
                         return@launch
                     }
-                    if (app.session !== s) return@launch
+                    if (app.session !== s || current !== s) return@launch
+                    // The other device's place wins over pages turned here meanwhile ("↩ Back" undoes it).
+                    cancelPush()
                     val device = remote.device.ifBlank { "another device" }
                     val jumped = s.syncJump(a, device)
                     // Remember the synced place as this device's latest (not to be sent back).
                     prefs.edit().putLong("moved_${book.id}", remote.timestamp * 1000).apply()
+                    checked = true
                     report(if (jumped) "Synced '${book.title}' from $device." else "'${book.title}' is already at $device's place.")
                 }
                 else -> {
                     Log.i(TAG, "Progress sync ($why): this device read '${book.title}' more recently than ${remote.device}; sending")
+                    checked = true
+                    cancelPush()
                     push(s, "newer here")
                 }
             }
@@ -213,11 +277,24 @@ class ProgressSync(private val app: ThorApp) {
     /** The reader saved a new position. One made here is sent shortly (debounced). */
     fun positionSaved(s: ReaderSession, a: Anchor, fromSync: Boolean) {
         if (fromSync || !active(s.book)) return
+        begin(s) // before the time below is written: the session's "moved before" is kept aside
         prefs.edit().putLong("moved_${s.book.id}", System.currentTimeMillis()).apply()
+        pending = s
+        if (checked) {
+            schedulePush(s)
+        } else if (checkJob?.isActive != true && s.syncReady && System.currentTimeMillis() - checkStartedAt > RECHECK_MS) {
+            // Not sent before the server was asked; a check that didn't finish (no network yet,
+            // say) is tried again on a page turn, at most once a minute.
+            bookReady(s, "again (the last check didn't finish)")
+        }
+    }
+
+    private fun schedulePush(s: ReaderSession) {
         pending = s
         pushJob?.cancel()
         pushJob = app.scope.launch {
             delay(PUSH_AFTER_MS)
+            if (s !== current || !checked) return@launch // kept waiting until the server is asked
             pending = null
             push(s, "reading")
         }
@@ -226,6 +303,7 @@ class ProgressSync(private val app: ThorApp) {
     /** Send a waiting position now (book closing, app left). */
     fun flush(why: String) {
         val s = pending ?: return
+        if (s !== current || !checked) return // the server wasn't asked yet: nothing is sent
         pending = null
         pushJob?.cancel()
         app.scope.launch(NonCancellable) { push(s, why) }
@@ -235,6 +313,8 @@ class ProgressSync(private val app: ThorApp) {
 
     private suspend fun push(s: ReaderSession, why: String) {
         val book = s.book
+        // Sync turned off or signed out meanwhile, or the server not asked yet for this session.
+        if (!active(book) || s !== current || !checked) return
         val a = s.syncAnchor() ?: Anchor(book.posChapter, book.posFraction)
         try {
             withContext(Dispatchers.IO) {
@@ -373,9 +453,11 @@ class ProgressSync(private val app: ThorApp) {
 
     /** One request; returns (status, body). Only HTTPS (the app's network rules). */
     private fun call(method: String, path: String, body: String?, auth: Pair<String, String>?): Pair<Int, String> {
+        if (server.startsWith("http://", ignoreCase = true)) throw IOException(HTTPS_ONLY)
         val base = dev.thorreader.app.metadata.Http.requireHttps(if ("://" in server) server else "https://$server")
         val conn = try {
             (URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false // the sign-in headers go to this server only
                 requestMethod = method
                 connectTimeout = 10_000
                 readTimeout = 15_000
@@ -395,6 +477,8 @@ class ProgressSync(private val app: ThorApp) {
             throw IOException("no network")
         } catch (e: SocketTimeoutException) {
             throw IOException("timed out")
+        } catch (e: javax.net.ssl.SSLException) {
+            throw IOException(NO_SECURE)
         } catch (e: IOException) {
             throw IOException("cannot connect")
         }
@@ -405,6 +489,10 @@ class ProgressSync(private val app: ThorApp) {
                 throw IOException("no network")
             } catch (e: SocketTimeoutException) {
                 throw IOException("timed out")
+            } catch (e: javax.net.ssl.SSLException) {
+                throw IOException(NO_SECURE)
+            } catch (e: IOException) {
+                throw IOException("cannot connect")
             }
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
             val text = stream?.use { String(dev.thorreader.app.io.Limits.readCapped(it, 64L shl 10, "a sync answer"), Charsets.UTF_8) } ?: ""
@@ -430,6 +518,12 @@ class ProgressSync(private val app: ThorApp) {
 
         /** A position read here is sent this long after the last page turn. */
         const val PUSH_AFTER_MS = 8_000L
+
+        /** A server check that didn't finish is tried again on a page turn after this long. */
+        const val RECHECK_MS = 60_000L
+
+        const val HTTPS_ONLY = "Only https:// servers are supported."
+        private const val NO_SECURE = "the server has no valid secure (https) connection"
 
         private val SUPPORTED = setOf(BookFormat.EPUB, BookFormat.PDF, BookFormat.CBZ, BookFormat.CBR, BookFormat.CB7, BookFormat.CBT)
     }

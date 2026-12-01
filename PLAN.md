@@ -1535,6 +1535,54 @@ Changes:
 - Checked on the Thor (debug, Dune Mode 1): swatches at the row's end, tapping Sepia switches
   the page at once and moves the ring; "Go to bookmark" below with a bookmark elsewhere.
 
+### Full review and polish (2026-12-01, main; not released - CHANGELOG "Next")
+- Five read-only reviews (engine, import/files, library UI, app shell/reader UI, network),
+  ~60 findings, each re-checked in the code before fixing. Summary of the fixes by area is the
+  CHANGELOG "Next" section; the notable mechanisms:
+- Shell (ThorApp / HostActivity / MainActivity): `bookAnimStarting` set synchronously so a
+  double tap / double B opens or closes once; `skipBookAnim` while "Opening…" (held) cancels the
+  open (`closeBook("cancelled while opening")`). `HostActivity.running(cls, except)` (live set,
+  ignoring finishing ones) stops Mode 4 stacking a second BottomActivity / MainActivity.
+  `bottomFallback` reset on leaving Mode 4. DisplayListener -> `refreshScreens` +
+  `displaysChanged` in the reconcile keys (a Presentation lost with its display comes back).
+  Saver: dim stage undims and lets the input through; `screenSaverChanged()` restarts the count
+  when the time changes (label "Dim, then black screens, after no input"). configChanges adds
+  locale|layoutDirection|fontScale|fontWeightAdjustment|colorMode. Secrets masked while typing;
+  clock 12/24 h; `Settings.restoreDefaultText()` on close; badge label "Mode badge when the mode
+  changes" (it shows on every mode change).
+- Engine: publish() finishes a turn before swapping layouts and remaps the scrub target;
+  markBusy on drag; firstViewShown once the first view's renders were tried; engine set/closed on
+  the engine thread (no leak when closed while opening); `Pagination.startsAtBookStart` for the
+  partial-layout edge; close() drops an unconfirmed scrub; `syncJumpAnchor` instead of a flag;
+  last view = 100 %; tall overflow pages scaled to fit; `bookOpenErrorMessage` plain texts
+  (`PasswordProtectedException` in MuPdf). Skipped: blank pages during relayout, engine thread
+  priority (not safe without device testing).
+- Import: `ImportIndex` dedupes by URI, provider document id, and name + size; Mobi HUFF/CDIC
+  depth and size caps; 7z 256 MB memory limit; per-key unpack lock, BackCovers only uses a
+  finished unpack; BOM-aware text decode; EpubRepair skips non-UTF-8 chapters; per-book try/catch
+  in the import loop; DOCX text boxes / mc:Fallback; creator roles (EPUB2 opf:role, EPUB3
+  refines); SafeXml handles UTF-16 and quoted DOCTYPEs and rejects a leftover <!ENTITY; unique
+  temp files; converted caches touched on open; RTF bad \u and \bin. `CustomCovers.file` no
+  longer stats the disk (main thread).
+- Library UI: pill on the empty library; `BookCover` via `CoverThumbs` (+ `BookPlaceholder`);
+  per-view LazyListState; stable collection row keys + start position re-run until dragged;
+  Inspect collection waits for the library list; collection Back defers to Edit info /
+  Settings; rememberUpdatedState in swipe rows; spine cache keyed by front path; Inspect coast
+  stops on close; empty / all-hidden states; ellipsis on long titles.
+- Network: sync sends nothing for a session until a server check finished, comparing with the
+  time moved before the session (`movedBefore`, `checked`, recheck at most once a minute);
+  cancel on sync off / sign out; no redirects; https-only messages. OPDS fallback ids
+  (`Opds.withIds`, `key`, `appendUnique`), "Load more" generation guard, one GET per download,
+  user:pass@ moved into the encrypted fields. Lookups: 420 backs off, answers checked before
+  caching, per-book back-off in the queue, ComicVine ties / wrong-year capped below auto-apply,
+  `MangaSeriesMap.titleMatches` (all significant words) and `mergeVolumes`; manga / book series
+  failures not cached; warm() paced and awaitAllowed; "Search online" hidden when lookups are off.
+- Tests: EngineFixesTest, ImportFixesTest, NetworkFixesTest - 198 in total, all pass.
+- Checked on the Thor (release build): library, Inspect, double tap opens once (one
+  MainActivity), page forward / back returns to the same page, double B closes once, 0 CPU ticks
+  in 20 s idle afterwards. Not checked on the device: Mode 4 relaunch, display off/on, imports,
+  catalogs, sync.
+
 ## Where we left off (2026-11-25)
 
 ### Branches

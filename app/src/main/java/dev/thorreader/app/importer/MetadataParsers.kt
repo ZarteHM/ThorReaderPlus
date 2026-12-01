@@ -83,6 +83,7 @@ object EpubMeta {
             val refines = HashMap<String, MutableMap<String, String>>()
             var calibreSeries: String? = null
             var calibreIndex: String? = null
+            val creators = ArrayList<Triple<String?, String?, String>>() // (id, opf:role, name)
 
             zip.getInputStream(opfEntry).use { s ->
                 val p = newParser(s)
@@ -90,7 +91,11 @@ object EpubMeta {
                     if (p.eventType != XmlPullParser.START_TAG) continue
                     when (p.local) {
                         "title" -> if (m.title == null) m.title = p.nextText().clean()
-                        "creator" -> p.nextText().clean()?.let { m.authors += it }
+                        "creator" -> {
+                            val id = p.attr("id")
+                            val role = p.attr("role") // EPUB 2: opf:role="aut"
+                            p.nextText().clean()?.let { creators += Triple(id, role, it) }
+                        }
                         "subject" -> p.nextText().clean()?.let { m.genres += it }
                         "description" -> if (m.description == null) m.description = p.nextText().replace(Regex("<[^>]*>"), " ").clean()
                         "identifier" -> if (m.isbn == null) m.isbn = isbnOf(p.nextText())
@@ -124,6 +129,9 @@ object EpubMeta {
                 }
             }
 
+            // EPUB 3 names the role in a separate <meta refines="#id" property="role">.
+            sortCreators(creators.map { (id, role, name) -> (role ?: id?.let { refines[it]?.get("role") }) to name }, m)
+
             if (calibreSeries != null) {
                 m.series = calibreSeries
                 m.seriesNumber = calibreIndex?.toFloatOrNull()
@@ -142,6 +150,24 @@ object EpubMeta {
                 zip.getEntry(path)?.let { e -> m.coverBytes = zip.getInputStream(e).use { dev.thorreader.app.io.Limits.readCapped(it, dev.thorreader.app.io.Limits.MAX_PAGE, "the cover") } }
             }
         }
+    }
+
+    /**
+     * dc:creator by role (MARC relator codes): no role or "aut" = author; illustrators and
+     * artists = artists; translators, editors, book producers etc. are not authors. A book whose
+     * creators are all editors / compilers (an anthology) keeps those as its authors.
+     */
+    internal fun sortCreators(creators: List<Pair<String?, String>>, m: ExtractedMeta) {
+        val authors = ArrayList<String>()
+        val editors = ArrayList<String>()
+        for ((rawRole, name) in creators) {
+            when (rawRole?.trim()?.lowercase()?.removePrefix("marc:")?.ifEmpty { null }) {
+                null, "aut" -> authors += name
+                "ill", "art", "clr", "ilu" -> m.artists += name
+                "edt", "com" -> editors += name
+            }
+        }
+        m.authors.addAll(authors.ifEmpty { editors })
     }
 
     private fun resolve(base: String, href: String): String {

@@ -127,6 +127,8 @@ class MobiFile(private val data: ByteArray) {
                         else -> raw
                     },
                 )
+                // A hostile file can make tiny records expand enormously: stop at the in-memory cap.
+                if (out.size() > dev.thorreader.app.io.Limits.MAX_FILE_IN_MEMORY) throw dev.thorreader.app.io.TooLargeException("the book's text")
             }
             val all = out.toByteArray()
             return if (textLength in 1 until all.size) all.copyOf(textLength) else all
@@ -535,7 +537,15 @@ private class Huffcdic(f: MobiFile, huffRecord: Long, huffCount: Int, start: Int
         }
     }
 
-    fun unpack(src: ByteArray): ByteArray {
+    /**
+     * Phrases may contain compressed phrases themselves. A hostile dictionary could nest them
+     * very deep (stack) or make each level double the last (a decompression bomb), so nesting is
+     * limited to [MAX_DEPTH], one phrase to [MAX_PHRASE] bytes and one record to [MAX_RECORD].
+     * Real text records hold 4 KB, so real books never come near these.
+     */
+    fun unpack(src: ByteArray, depth: Int = 0): ByteArray {
+        if (depth > MAX_DEPTH) throw IOException("Damaged HUFF dictionary (nested too deep)")
+        val cap = if (depth == 0) MAX_RECORD else MAX_PHRASE
         val out = ByteArrayOutputStream(src.size * 3)
         var bitsLeft = src.size.toLong() * 8
         val d = src + ByteArray(8)
@@ -564,13 +574,20 @@ private class Huffcdic(f: MobiFile, huffRecord: Long, huffCount: Int, start: Int
             var slice = dictionary[r] ?: break
             if (!dictFlags[r]) {
                 dictionary[r] = null // guards against loops
-                slice = unpack(slice)
+                slice = unpack(slice, depth + 1)
                 dictionary[r] = slice
                 dictFlags[r] = true
             }
+            if (out.size().toLong() + slice.size > cap) throw dev.thorreader.app.io.TooLargeException("a compressed text record")
             out.write(slice)
         }
         return out.toByteArray()
+    }
+
+    private companion object {
+        const val MAX_DEPTH = 32
+        const val MAX_PHRASE = 64L * 1024
+        const val MAX_RECORD = 4L shl 20
     }
 
     private fun readLong(d: ByteArray, p: Int): Long {

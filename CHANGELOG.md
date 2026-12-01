@@ -1,5 +1,50 @@
 # Changelog
 
+## Next (not released yet): polish and fixes from a full review
+
+### Reading
+- A quick double tap or double press of B no longer opens or closes a book twice.
+- A book that's slow to open can be cancelled: B / Back while "Opening…" shows goes back to the library.
+- A book whose first page can't be drawn no longer leaves the cover stuck on screen.
+- A swipe started while a big book is still being laid out lands on the right page.
+- No false "start of book" bump while earlier chapters are still being laid out.
+- Closing the book while dragging the page slider keeps your real place, not the preview.
+- The last page of a book counts as 100 %.
+- Very tall pages (big tables, long pictures) are shown whole instead of cut off.
+- Plain messages when a book can't be opened ("This PDF is password-protected", ...).
+- A book's own text size no longer carries over to the next new book.
+
+### Screens
+- Dimmed (not yet black) screens: a touch or button now does what it normally does.
+- A shorter "Dim, then black screens" time takes effect at once.
+- The bottom screen comes back by itself if it was switched off and on while reading.
+- Mode 4: tapping the app icon on the top screen no longer starts a second copy; one refused
+  bottom-screen launch no longer sticks for the rest of the session.
+- Changing the system language or font size no longer interrupts reading.
+- Passwords and API keys stay hidden while typing; the menu clock follows 12 / 24 hours.
+
+### Library
+- An empty library still has Settings and "Get books from a catalog".
+- List covers load once and stay (no flashing while scrolling); lists keep their scroll position.
+- Series collections open on the first book you own; Back closes the panel on top first.
+- Cover-flow spines follow a new front cover; text no longer cut off mid-letter.
+- Clear messages for an empty group, or when every entry is hidden.
+
+### Importing
+- The same file added twice by different routes (single file, then its folder) is added once.
+- UTF-16 text files, translated EPUBs (translators no longer listed as authors), Word text boxes,
+  older non-UTF-8 EPUBs and odd RTF files all import correctly.
+- One broken book or cover no longer stops a whole folder import.
+- Stronger protection against malicious Kindle, 7z and XML files.
+
+### Online
+- Sync never overwrites a newer place read on another device with pages turned before the
+  server was asked; turning sync off or signing out stops a waiting send.
+- Catalogs: no crash on feeds with repeated or id-less entries; "Load more" can't add another
+  folder's books; downloads use one request; http:// addresses get a clear "https only" message.
+- Book info: no 30-day caching of errors, back-off on rate limits, no auto-applying a series when
+  two match equally; "Search online" respects "Look up book info online".
+
 ## 0.3 (Thor Reader 0.3.0)
 
 ### Library

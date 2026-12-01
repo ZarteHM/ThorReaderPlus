@@ -79,21 +79,26 @@ object FlowSpines {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024
     }
 
-    private fun key(book: Book, w: Int, h: Int, colourFrom: Boolean): String {
-        val own = dev.thorreader.app.io.CustomCovers.file(book.id, dev.thorreader.app.io.CustomCovers.Part.SPINE)?.lastModified() ?: 0L
-        return "${book.id}:$w:$h:${book.title.hashCode()}:${book.author.hashCode()}:$own:$colourFrom"
-    }
+    /**
+     * [frontPath]: the front cover the colour comes from (null = none decoded: the default grey),
+     * so a new front cover gives a new spine colour. [spinePath]: the user's own spine picture;
+     * its file name carries the time it was set, so no file stat is needed here (main thread).
+     */
+    private fun key(book: Book, w: Int, h: Int, frontPath: String?, spinePath: String?): String =
+        "${book.id}:$w:$h:${book.title.hashCode()}:${book.author.hashCode()}:$spinePath:$frontPath"
 
-    fun cached(book: Book, w: Int, h: Int, colourFrom: Boolean): Bitmap? = cache.get(key(book, w, h, colourFrom))
+    fun cached(book: Book, w: Int, h: Int, frontPath: String?, spinePath: String?): Bitmap? = cache.get(key(book, w, h, frontPath, spinePath))
 
     /** Memory is short: keep only the most recently shown half. */
     fun trim() = cache.trimToSize(cache.size() / 2)
 
-    suspend fun get(book: Book, w: Int, h: Int, front: Bitmap?): Bitmap = cached(book, w, h, front != null) ?: withContext(Dispatchers.Default) {
-        val base = front?.let { dominantColor(it) } ?: android.graphics.Color.rgb(58, 58, 64)
-        (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f)))
-            .also { cache.put(key(book, w, h, front != null), it) }
-    }
+    /** [front] is the decoded [frontPath] (or null with it). */
+    suspend fun get(book: Book, w: Int, h: Int, front: Bitmap?, frontPath: String?, spinePath: String?): Bitmap =
+        cached(book, w, h, frontPath, spinePath) ?: withContext(Dispatchers.Default) {
+            val base = front?.let { dominantColor(it) } ?: android.graphics.Color.rgb(58, 58, 64)
+            (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f)))
+                .also { cache.put(key(book, w, h, frontPath, spinePath), it) }
+        }
 }
 
 // ---- the view -----------------------------------------------------------------------------------
@@ -147,11 +152,13 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
     // The front cover (the user's own picture first), decoded at about the size it is shown.
     val coverPx = (hPx * 0.75f).roundToInt()
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book)
-    val front by produceState(path?.let { CoverThumbs.cached(it, coverPx) }, path, coverPx) {
-        val p = path ?: return@produceState
-        value = CoverThumbs.load(p, coverPx)
+    // Kept with the path it was decoded from: while a new cover loads, the old picture is still
+    // shown, and the spine colour must not be filed under the new path.
+    val front by produceState<Pair<String, Bitmap>?>(path?.let { p -> CoverThumbs.cached(p, coverPx)?.let { p to it } }, path, coverPx) {
+        val p = path ?: run { value = null; return@produceState }
+        value = CoverThumbs.load(p, coverPx)?.let { p to it }
     }
-    val img = front
+    val img = front?.second
     val aspect = (img?.let { it.width.toFloat() / it.height } ?: (2f / 3f)).coerceIn(0.45f, 1.0f)
     val coverW = hPx * aspect
 
@@ -159,8 +166,12 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
     val format = runCatching { BookFormat.valueOf(book.format) }.getOrNull()
     val printed = Book3D.printedPages(book.pageCount, format?.reflowable ?: true)
     val spineW = (hPx * FlowGeometry.spineShare(Book3D.thicknessRatio(printed, format?.comic == true && !book.rtl))).roundToInt().coerceAtLeast(8)
-    val spine by produceState(FlowSpines.cached(book, spineW, hPx, img != null), book.id, book.title, book.author, spineW, hPx, img) {
-        value = FlowSpines.get(book, spineW, hPx, img)
+    // Keyed on the front cover actually decoded (its path) and the user's spine picture (its path
+    // changes when it's replaced): a new front cover re-colours the spine.
+    val colourPath = front?.first
+    val spinePath = dev.thorreader.app.io.CustomCovers.file(book.id, dev.thorreader.app.io.CustomCovers.Part.SPINE)?.path
+    val spine by produceState(FlowSpines.cached(book, spineW, hPx, colourPath, spinePath), book.id, book.title, book.author, spineW, hPx, img, colourPath, spinePath) {
+        value = FlowSpines.get(book, spineW, hPx, img, colourPath, spinePath)
     }
 
     val angle = FlowGeometry.ANGLE_DEG
@@ -237,7 +248,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                     .border(2.dp, if (focused) Accent else Color.Transparent),
             ) {
                 if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else BookCover(book, Modifier.fillMaxSize())
+                else BookPlaceholder(book, Modifier.fillMaxSize())
                 // Light from the front: the far edge a little darker.
                 Box(
                     Modifier.fillMaxSize().background(

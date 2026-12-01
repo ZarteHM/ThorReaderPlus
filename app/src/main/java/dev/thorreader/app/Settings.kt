@@ -199,6 +199,14 @@ class Settings(private val prefs: SharedPreferences) {
         marginLevel = margin.coerceIn(0, MARGIN_DP.lastIndex)
     }
 
+    /** A book closed: back to the saved defaults (the next new book starts with these, as after a restart). */
+    fun restoreDefaultText() {
+        fontPt = prefs.getFloat("font_pt", DEFAULT_FONT_PT)
+        fontPtBottom = prefs.getFloat("font_pt_bottom", fontPt)
+        sameFont = prefs.getBoolean("same_font", true)
+        marginLevel = prefs.getInt("margin_level", 1).coerceIn(0, MARGIN_DP.lastIndex)
+    }
+
     // ---- library ------------------------------------------------------------------------
 
     var shelf by mutableStateOf(enumPref("lib_shelf", Shelf.LIBRARY))

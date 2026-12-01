@@ -20,6 +20,18 @@ private fun XmlPullParser.attr(name: String): String? {
     return null
 }
 
+/** At a start tag: move to its matching end tag, skipping everything inside. */
+private fun skipSubtree(p: XmlPullParser) {
+    var depth = 1
+    while (depth > 0) {
+        when (p.next()) {
+            XmlPullParser.START_TAG -> depth++
+            XmlPullParser.END_TAG -> depth--
+            XmlPullParser.END_DOCUMENT -> return
+        }
+    }
+}
+
 private fun ZipFile.bytes(path: String): ByteArray? =
     getEntry(path)?.let { e -> getInputStream(e).use { dev.thorreader.app.io.Limits.readCapped(it, dev.thorreader.app.io.Limits.MAX_XML, "a document part") } }
 
@@ -112,13 +124,21 @@ object DocxConverter {
             var inPPr = false
             var inRPr = false
             var inText = false
+            // Text boxes put whole paragraphs inside a paragraph: the outer one is kept here
+            // meanwhile (its text so far, heading level, list flag) and resumed afterwards.
+            val outer = ArrayList<Triple<String, Int, Boolean>>()
+            var pDepth = 0
             val p = parser(doc.inputStream())
             while (p.next() != XmlPullParser.END_DOCUMENT) {
                 when (p.eventType) {
                     XmlPullParser.START_TAG -> when (p.name) {
                         "w:p" -> {
+                            if (pDepth > 0) outer += Triple(para.toString(), level, listItem)
+                            pDepth++
                             para.setLength(0); level = 0; listItem = false
                         }
+                        // Old-Word copy of the mc:Choice content just before it: read only once.
+                        "mc:Fallback" -> skipSubtree(p)
                         "w:pPr" -> inPPr = true
                         "w:pStyle" -> if (inPPr) level = levelFromStyle(p.attr("w:val"), headingOf)
                         "w:outlineLvl" -> if (inPPr) p.attr("w:val")?.toIntOrNull()?.let { if (it in 0..5) level = it + 1 }
@@ -148,7 +168,17 @@ object DocxConverter {
                         "w:pPr" -> inPPr = false
                         "w:rPr" -> inRPr = false
                         "w:t" -> inText = false
-                        "w:p" -> {
+                        "w:p" -> if (outer.isNotEmpty()) {
+                            // End of a paragraph inside a text box: its text joins the outer one.
+                            pDepth--
+                            val inner = para.toString()
+                            val (text, lvl, li) = outer.removeAt(outer.size - 1)
+                            para.setLength(0)
+                            para.append(text)
+                            if (inner.isNotBlank()) para.append(if (text.isBlank()) "" else "<br/>").append(inner)
+                            level = lvl; listItem = li
+                        } else {
+                            pDepth = 0
                             val content = para.toString()
                             if (listItem && level == 0) {
                                 if (!inList) { html.append("<ul>"); inList = true }

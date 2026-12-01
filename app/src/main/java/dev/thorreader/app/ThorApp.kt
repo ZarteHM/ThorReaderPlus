@@ -202,6 +202,7 @@ class ThorApp : Application() {
         registerScreenReceiver()
         trimCaches()
         refreshScreens()
+        watchDisplays()
         MuPdf.logNativeSupport()
         // Burn-in protection: a pixel-shift step falls due every few minutes; it is taken at
         // the next page turn (or touch outside the reader), never while a page is being read.
@@ -226,6 +227,32 @@ class ThorApp : Application() {
      * (physical pixels), which - unlike getRealMetrics() - does not depend on which display the
      * calling activity happens to be on.
      */
+    /**
+     * Bumped when a screen is added, removed or changed. The host activities re-check their
+     * windows then: a Presentation on a screen that went away is gone and must be shown again.
+     */
+    var displaysChanged by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** Android calls back only when a display really changes: nothing runs otherwise. */
+    private fun watchDisplays() {
+        displayManager.registerDisplayListener(object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) = changed("added", id)
+            override fun onDisplayRemoved(id: Int) = changed("removed", id)
+            override fun onDisplayChanged(id: Int) {
+                // Brightness / power changes come here too: only react to a size or presence change.
+                val before = screens
+                refreshScreens()
+                if (screens != before) changed("changed", id)
+            }
+            private fun changed(what: String, id: Int) {
+                Log.i(TAG, "Display $id $what")
+                refreshScreens()
+                displaysChanged++
+            }
+        }, android.os.Handler(mainLooper))
+    }
+
     fun refreshScreens() {
         fun size(d: Display?): Pair<Int, Int>? = d?.mode?.let { mode ->
             val w = mode.physicalWidth
@@ -260,6 +287,8 @@ class ThorApp : Application() {
             lastModeChangeAt = SystemClock.uptimeMillis()
             stopRepeating() // the key-up may arrive at another window during the screen handover
             session?.finishTurnNow("mode change")
+            // A refused bottom-screen launch only counts for that time: try properly next Mode 4.
+            if (mode != ReadingMode.BOTTOM) bottomFallback = false
             settings.updateMode(mode)
         }
         session?.let { s ->
@@ -384,13 +413,19 @@ class ThorApp : Application() {
 
     /** Open [id] from the library with the cover animation (or instantly if it's off). */
     fun openBookAnimated(id: Long, fromRect: android.graphics.RectF? = null, fromBox: dev.thorreader.app.engine.CoverBox? = null, onSnapshot: (() -> Unit)? = null) {
-        if (bookAnim != null) return
+        if (bookAnim != null || bookAnimStarting) return
         if (!settings.bookAnim) {
             onSnapshot?.invoke()
             return openBook(id)
         }
+        // Set at once (the animation itself starts a few frames later): a double tap opens once.
+        bookAnimStarting = true
         scope.launch {
-            val book = db.books().get(id) ?: return@launch
+            val book = db.books().get(id)
+            if (book == null) {
+                bookAnimStarting = false
+                return@launch
+            }
             val mode = book.readingMode ?: settings.lastBookMode
             val from = fromRect ?: coverBounds[id]?.let { android.graphics.RectF(it) }
             val cover = loadCover(book)
@@ -529,8 +564,9 @@ class ThorApp : Application() {
     /** Close the book from the reader (menu button, Back) with the reverse animation. */
     fun closeBookAnimated(reason: String) {
         val s = session ?: return
-        if (bookAnim != null) return
+        if (bookAnim != null || bookAnimStarting) return
         if (!settings.bookAnim) return closeBook(reason)
+        bookAnimStarting = true // a double press of B closes once
         scope.launch {
             val book = s.book
             val mode = settings.mode
@@ -559,7 +595,11 @@ class ThorApp : Application() {
     private fun useHinge(mode: ReadingMode, fade: Boolean): Boolean =
         !fade && mode.isBook && settings.bookAnimStyle == BookAnimStyle.HINGE
 
+    /** Between a tap that opens / closes a book and its animation starting (a few frames). */
+    private var bookAnimStarting = false
+
     private fun startBookAnim(a: BookAnim) {
+        bookAnimStarting = false
         bookAnimJob?.cancel()
         bookAnimSkip = false
         bookAnimT.floatValue = 0f
@@ -654,9 +694,19 @@ class ThorApp : Application() {
         return s.firstViewShown || s.error != null
     }
 
-    /** Tap / A / B / Back during the animation: jump to the end (an opening waits for its pages). */
+    /**
+     * Tap / A / B / Back during the animation: jump to the end (an opening waits for its pages).
+     * While an opening is stuck waiting ("Opening…" shown: a big or slow book), it cancels the
+     * opening instead, back to the library.
+     */
     fun skipBookAnim() {
-        if (bookAnim == null) return
+        val a = bookAnim ?: return
+        if (a.open && bookAnimWaiting) {
+            bookAnimJob?.cancel()
+            endBookAnim(a)
+            closeBook("cancelled while opening")
+            return
+        }
         bookAnimSkip = true
     }
 
@@ -876,6 +926,14 @@ class ThorApp : Application() {
         }
     }
 
+    /** Settings changed the idle time: count again with the new one (the old wait may be longer). */
+    fun screenSaverChanged() {
+        if (saverStage != 0) return
+        saverJob?.cancel()
+        saverJob = null
+        restartScreenSaver()
+    }
+
     /** Debug builds only: `adb shell setprop debug.thorreader.saverms 15000` (read at app start). */
     private val debugSaverMs: Long? by lazy {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return@lazy null
@@ -893,8 +951,15 @@ class ThorApp : Application() {
         userActive()
     }
 
-    /** A touch while the screens are black only wakes them (the whole gesture is swallowed). */
+    /**
+     * A touch while the screens are black only wakes them (the whole gesture is swallowed).
+     * While only dimmed (the page still readable) it undims them and does what it normally does.
+     */
     fun screenSaverTakesTouch(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && saverStage == SAVER_DIM) {
+            wakeFromSaver("touch")
+            return false
+        }
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && screenSaver) {
             swallowingTouch = true
             wakeFromSaver("touch")
@@ -911,6 +976,10 @@ class ThorApp : Application() {
     /** A button while the screens are black only wakes them (its release is swallowed too). */
     fun screenSaverTakesKey(e: KeyEvent): Boolean {
         if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (e.action == KeyEvent.ACTION_DOWN && saverStage == SAVER_DIM) {
+            wakeFromSaver("button") // only dimmed: the button still turns the page
+            return false
+        }
         if (e.action == KeyEvent.ACTION_DOWN && screenSaver) {
             swallowingKey = e.keyCode
             wakeFromSaver("button")
@@ -1037,6 +1106,7 @@ class ThorApp : Application() {
         returnJob?.cancel()
         s.close()
         session = null
+        settings.restoreDefaultText()
         keepScreenOn = false // the library lets the screen time out normally
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
@@ -1110,7 +1180,7 @@ class ThorApp : Application() {
             closeInspect("Back ($source)")
             return true
         }
-        if (bookAnim != null) {
+        if (bookAnim != null || bookAnimStarting) {
             skipBookAnim()
             return true
         }
@@ -1205,7 +1275,7 @@ class ThorApp : Application() {
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
-        if (bookAnim != null) {
+        if (bookAnim != null || bookAnimStarting) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER)) skipBookAnim()
             return code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN
         }

@@ -10,6 +10,9 @@ import dev.thorreader.app.io.MuPdfStream
 import dev.thorreader.app.io.SafFile
 import java.io.IOException
 
+/** The file needs a password to open (a locked PDF, or a DRM-locked book). */
+class PasswordProtectedException : IOException("This book is password-protected / DRM-locked.")
+
 /** Shared MuPDF helpers. */
 object MuPdf {
     /** Height of the "endless" pages used for reflowable layout (we cut screen pages ourselves). */
@@ -51,7 +54,7 @@ object MuPdf {
         val doc = Document.openDocument(MuPdfStream(file.channel), nameHint)
         if (doc.needsPassword()) {
             doc.destroy()
-            throw IOException("This book is password-protected / DRM-locked.")
+            throw PasswordProtectedException()
         }
         return doc
     }
@@ -63,7 +66,7 @@ object MuPdf {
         val doc = if (archive != null) Document.openDocument(bytes, magic, archive) else Document.openDocument(bytes, magic)
         if (doc.needsPassword()) {
             doc.destroy()
-            throw IOException("This book is password-protected / DRM-locked.")
+            throw PasswordProtectedException()
         }
         return doc
     }

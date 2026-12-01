@@ -123,66 +123,91 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     }
 
     private suspend fun run(cands: List<Candidate>) {
-        val existing = dao.allUris().toHashSet()
+        val existing = ImportIndex()
+        dao.importKeys().forEach { k -> existing.add(k.uri, docKey(Uri.parse(k.uri)), k.fileName, k.sizeBytes) }
         var added = 0
         var skipped = 0
         var drm = 0
+        var failed = 0
         val newIds = ArrayList<Long>()
         var comicsAdded = 0
         cands.forEachIndexed { i, c ->
             dev.thorreader.app.Background.awaitAllowed() // pauses while reading pages / app hidden / screen off
             val format = c.format ?: BookFormat.fromFileName(c.name)
-            if (format == null || c.uri.toString() in existing) {
+            // The same file picked once on its own and once in a folder has two different uris.
+            val doc = docKey(c.uri)
+            if (format == null || existing.contains(c.uri.toString(), doc, c.name, c.size)) {
                 skipped++
                 return@forEachIndexed
             }
             postStatus("Importing ${i + 1} of ${cands.size}: ${c.name}")
-            val meta = try {
-                extract(c.uri, c.name, c.size, format)
-            } catch (e: DrmProtectedException) {
-                Log.w(TAG, "Not imported: '${c.name}' is DRM-protected")
-                drm++
-                return@forEachIndexed
+            // One unreadable file, cover or a full disk must not end the whole import.
+            var coverPath: String? = null
+            try {
+                val meta = try {
+                    extract(c.uri, c.name, c.size, format)
+                } catch (e: DrmProtectedException) {
+                    Log.w(TAG, "Not imported: '${c.name}' is DRM-protected")
+                    drm++
+                    return@forEachIndexed
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Metadata extraction failed for ${c.name}", t)
+                    ExtractedMeta()
+                }
+                coverPath = try {
+                    saveCover(meta)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Cover of ${c.name} couldn't be saved", t)
+                    null
+                }
+                // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
+                val book = withFileMeta(
+                    Book(
+                        uri = c.uri.toString(),
+                        fileName = c.name,
+                        format = format.name,
+                        sizeBytes = c.size,
+                        title = c.name,
+                        pageCount = meta.pageCount,
+                        coverPath = coverPath,
+                        // New books start in the last mode used while reading.
+                        mode = ThorApp.instance.settings.lastBookMode.name,
+                        lookupState = "pending",
+                    ),
+                    meta,
+                )
+                // A direction chosen earlier for this series applies to new volumes too.
+                val seriesRtl = seriesKey(book.series)?.let { dao.seriesRtl(it) }
+                val newId = dao.insert(book.copy(rtlOverride = seriesRtl))
+                if (newId > 0) {
+                    added++
+                    newIds += newId
+                    existing.add(c.uri.toString(), doc, c.name, c.size)
+                    if (format.comic && !book.isManga) comicsAdded++
+                    Log.i(TAG, "Imported '${book.title}' (${format.label}, ${book.pageCount} pages, series=${book.series} #${book.seriesNumber}, manga flag=${book.mangaRtl}, series direction=${seriesRtl ?: "none"})")
+                } else {
+                    coverPath?.let { File(it).delete() } // not added: its cover would be left behind
+                    skipped++
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the book may already be saved: keep its cover
             } catch (t: Throwable) {
-                Log.w(TAG, "Metadata extraction failed for ${c.name}", t)
-                ExtractedMeta()
-            }
-            // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
-            val book = withFileMeta(
-                Book(
-                    uri = c.uri.toString(),
-                    fileName = c.name,
-                    format = format.name,
-                    sizeBytes = c.size,
-                    title = c.name,
-                    pageCount = meta.pageCount,
-                    coverPath = saveCover(meta),
-                    // New books start in the last mode used while reading.
-                    mode = ThorApp.instance.settings.lastBookMode.name,
-                    lookupState = "pending",
-                ),
-                meta,
-            )
-            // A direction chosen earlier for this series applies to new volumes too.
-            val seriesRtl = seriesKey(book.series)?.let { dao.seriesRtl(it) }
-            val newId = dao.insert(book.copy(rtlOverride = seriesRtl))
-            if (newId > 0) {
-                added++
-                newIds += newId
-                if (format.comic && !book.isManga) comicsAdded++
-                Log.i(TAG, "Imported '${book.title}' (${format.label}, ${book.pageCount} pages, series=${book.series} #${book.seriesNumber}, manga flag=${book.mangaRtl}, series direction=${seriesRtl ?: "none"})")
+                Log.w(TAG, "Not imported: ${c.name}", t)
+                coverPath?.let { File(it).delete() }
+                failed++
             }
         }
         // Online info for the new books (in the background, one at a time).
         ThorApp.instance.lookup.enqueue(newIds, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
-        if (drm > 0 && added == 0 && skipped == 0) {
+        if (drm > 0 && added == 0 && skipped == 0 && failed == 0) {
             finalStatus(if (drm == 1) "This book is DRM-protected, so it can't be added" else "These $drm books are DRM-protected, so they can't be added")
             return
         }
         finalStatus(
             "Added $added book(s)" +
                 (if (drm > 0) ", $drm not added: DRM-protected" else "") +
+                (if (failed > 0) ", $failed couldn't be added" else "") +
                 (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
         )
     }
@@ -318,13 +343,32 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             while (bounds.outHeight / (sample * 2) >= 480) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        val scale = (480f / src.height).coerceAtMost(1f)
-        val thumb = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), 480, true) else src
-        val dir = File(context.filesDir, "covers").apply { mkdirs() }
-        val out = File(dir, UUID.randomUUID().toString() + ".jpg")
-        out.outputStream().use { thumb.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        return out.absolutePath
+        m.coverBitmap = null
+        var thumb: Bitmap? = null
+        try {
+            val scale = (480f / src.height).coerceAtMost(1f)
+            val t = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), 480, true) else src
+            thumb = t
+            val dir = File(context.filesDir, "covers").apply { mkdirs() }
+            val out = File(dir, UUID.randomUUID().toString() + ".jpg")
+            try {
+                out.outputStream().use { if (!t.compress(Bitmap.CompressFormat.JPEG, 85, it)) throw java.io.IOException("Cover not saved") }
+            } catch (t: Throwable) {
+                out.delete() // e.g. storage full: no half-written cover left behind
+                throw t
+            }
+            return out.absolutePath
+        } finally {
+            // Free the pixels now rather than whenever the garbage collector gets to them.
+            if (thumb != null && thumb !== src) thumb.recycle()
+            src.recycle()
+        }
     }
+
+    /** The same file reached by any route (picked alone, or inside a picked folder): provider + document id. */
+    private fun docKey(uri: Uri): String? = runCatching {
+        uri.authority?.let { a -> DocumentsContract.getDocumentId(uri)?.let { "$a\u0000$it" } }
+    }.getOrNull()
 
     /** In-progress status. Cancels any pending auto-clear from an earlier import. */
     private fun postStatus(s: String?) {
@@ -333,6 +377,29 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             status = s
         }
     }
+}
+
+/**
+ * The importer's "already in the library?" check. A file counts as known by its uri, by its
+ * provider + document id (the same file picked alone and inside a picked folder has two uris),
+ * or - when neither matches, e.g. a file reached through another provider - by the same name and
+ * the same size in bytes.
+ */
+class ImportIndex {
+    private val uris = HashSet<String>()
+    private val docs = HashSet<String>()
+    private val nameSizes = HashSet<String>()
+
+    private fun nameSize(name: String, size: Long) = if (size > 0) "$size\u0000${name.lowercase()}" else null
+
+    fun add(uri: String, docKey: String?, name: String, size: Long) {
+        uris += uri
+        docKey?.let { docs += it }
+        nameSize(name, size)?.let { nameSizes += it }
+    }
+
+    fun contains(uri: String, docKey: String?, name: String, size: Long): Boolean =
+        uri in uris || (docKey != null && docKey in docs) || nameSize(name, size)?.let { it in nameSizes } == true
 }
 
 /**

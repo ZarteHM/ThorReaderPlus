@@ -110,12 +110,25 @@ class MetadataLookup(private val app: ThorApp) {
     }
 
     private fun retrySoon(ms: Long, reason: String) {
-        retryJob?.cancel()
-        retryJob = app.scope.launch(dev.thorreader.app.Background.dispatcher) {
-            delay(ms)
-            enqueue(app.db.books().idsNeedingLookup(), "retry: $reason")
+        synchronized(this) {
+            val at = System.currentTimeMillis() + ms
+            if (retryJob?.isActive == true && retryAt <= at) return // an earlier retry is planned
+            retryJob?.cancel()
+            retryAt = at
+            retryJob = app.scope.launch(dev.thorreader.app.Background.dispatcher) {
+                delay(ms)
+                enqueue(app.db.books().idsNeedingLookup(), "retry: $reason")
+            }
         }
     }
+
+    private var retryAt = 0L
+
+    /**
+     * Books whose lookup failed with a server error (not offline): failures so far and when they
+     * may be asked again (this run), so a broken answer isn't fetched again on every retry.
+     */
+    private val backoff = HashMap<Long, Pair<Int, Long>>()
 
     // ---- one book -----------------------------------------------------------------------
 
@@ -127,6 +140,13 @@ class MetadataLookup(private val app: ThorApp) {
             return
         }
         val now = System.currentTimeMillis()
+        // A server error earlier this run: not asked again before its back-off is over (the
+        // book stays "retry"; a retry is planned for then).
+        val until = if (force) 0L else synchronized(backoff) { backoff[id] }?.second ?: 0L
+        if (until > now) {
+            retrySoon(until - now, "server error back-off")
+            return
+        }
         try {
             val result = search(book, useCache = !force)
             val best = result.candidates.firstOrNull()
@@ -152,6 +172,7 @@ class MetadataLookup(private val app: ThorApp) {
                 }
                 else -> dao.saveMeta(book.copy(lookupState = if (best == null) "nomatch" else "review", needsReview = true, lookupAt = now))
             }
+            synchronized(backoff) { backoff.remove(id) }
         } catch (e: BadKeyException) {
             Log.w(TAG, "Lookup '${book.title}': the ComicVine key was rejected")
             dao.setLookupState(id, "badkey", book.needsReview, now)
@@ -162,7 +183,25 @@ class MetadataLookup(private val app: ThorApp) {
             Log.i(TAG, "Lookup '${book.title}': ${e.message}; will retry")
             dao.setLookupState(id, "retry", book.needsReview, now)
             retrySoon(10 * 60_000L, "rate limit")
+        } catch (e: java.io.IOException) {
+            serverError(book, e)
+        } catch (e: org.json.JSONException) {
+            serverError(book, e)
         }
+    }
+
+    /** An error answer (HTTP 404, a ComicVine error, broken JSON): retried later, less often each time. */
+    private suspend fun serverError(book: Book, e: Exception) {
+        val now = System.currentTimeMillis()
+        val pause = synchronized(backoff) {
+            val n = (backoff[book.id]?.first ?: 0) + 1
+            val p = (10 * 60_000L shl (n - 1).coerceAtMost(5)).coerceAtMost(6 * 3600_000L) // 10 min … 6 h
+            backoff[book.id] = n to now + p
+            p
+        }
+        Log.i(TAG, "Lookup '${book.title}': ${e.javaClass.simpleName} (${e.message}); will retry in ${pause / 60_000} min")
+        app.db.books().setLookupState(book.id, "retry", book.needsReview, now)
+        retrySoon(pause, "server error")
     }
 
     class Result(val source: String, val candidates: List<Candidate>, val threshold: Float, val note: String = "")
@@ -190,6 +229,8 @@ class MetadataLookup(private val app: ThorApp) {
 
     /** Candidates for "Search online" in Edit info: the top 5 from the book's source(s). */
     suspend fun candidatesFor(b: Book): List<Candidate> {
+        // "Look up book info online" off: nothing is contacted (Edit info says so instead).
+        if (!app.settings.lookupOnline) return emptyList()
         val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
         val q = MetaApply.queryFor(b)
         val list = if (format?.comic != true) openLibrary(q, true) else {
@@ -208,35 +249,35 @@ class MetadataLookup(private val app: ThorApp) {
             var r = c
             val issueId = c.detailId ?: c.number?.let { n ->
                 val (url, safe) = ComicVine.issueSearch(key, c.id, fmt(n))
-                ComicVine.firstIssueId(http.request(url, safe, useCache = useCache))
+                ComicVine.firstIssueId(http.request(url, safe, useCache = useCache, check = CV_OK))
             }
             if (issueId != null) {
                 val (url, safe) = ComicVine.issueDetails(key, issueId)
-                r = ComicVine.withDetails(r, http.request(url, safe, useCache = useCache))
+                r = ComicVine.withDetails(r, http.request(url, safe, useCache = useCache, check = CV_OK))
             }
             r
         }
         c.source == "Open Library" && c.workKey != null && c.description == null ->
-            runCatching { c.copy(description = OpenLibrary.description(http.request(OpenLibrary.work(c.workKey), OpenLibrary.work(c.workKey), useCache = useCache))) }.getOrDefault(c)
+            runCatching { c.copy(description = OpenLibrary.description(http.request(OpenLibrary.work(c.workKey), OpenLibrary.work(c.workKey), useCache = useCache, check = JSON_OK))) }.getOrDefault(c)
         else -> c
     }
 
     private suspend fun aniList(q: Query, useCache: Boolean): List<Candidate> =
-        AniList.parse(http.request(AniList.URL, "anilist:" + q.name, AniList.body(q.name), useCache), q)
+        AniList.parse(http.request(AniList.URL, "anilist:" + q.name, AniList.body(q.name), useCache, check = AniList::check), q)
 
     private suspend fun comicVine(key: String, q: Query, useCache: Boolean): List<Candidate> {
         val (url, safe) = ComicVine.volumeSearch(key, q.name)
-        return ComicVine.parseVolumes(http.request(url, safe, useCache = useCache), q)
+        return ComicVine.parseVolumes(http.request(url, safe, useCache = useCache, check = CV_OK), q)
     }
 
     private suspend fun openLibrary(q: Query, useCache: Boolean): List<Candidate> {
         val url = OpenLibrary.search(q)
-        val list = OpenLibrary.parse(http.request(url, url, useCache = useCache), q)
+        val list = OpenLibrary.parse(http.request(url, url, useCache = useCache, check = JSON_OK), q)
         // ISBN gave nothing: try title + author.
         if (list.isEmpty() && q.isbn != null) {
             val q2 = q.copy(isbn = null)
             val u2 = OpenLibrary.search(q2)
-            return OpenLibrary.parse(http.request(u2, u2, useCache = useCache), q2)
+            return OpenLibrary.parse(http.request(u2, u2, useCache = useCache, check = JSON_OK), q2)
         }
         return list
     }
@@ -314,5 +355,9 @@ class MetadataLookup(private val app: ThorApp) {
 
     companion object {
         const val META_VERSION = 3
+
+        /** Answer checks before caching (see [Http.request]): ComicVine's status, and JSON at all. */
+        private val CV_OK: (String) -> Unit = { ComicVine.check(it) }
+        private val JSON_OK: (String) -> Unit = { org.json.JSONObject(it) }
     }
 }

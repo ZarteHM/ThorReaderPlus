@@ -29,7 +29,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection|fontScale|fontWeightAdjustment|colorMode"
             android:resizeableActivity="true"
             android:autoRemoveFromRecents="true">
             <intent-filter>
@@ -46,7 +46,7 @@
             android:name=".BottomActivity"
             android:exported="false"
             android:taskAffinity="dev.thorreader.app.bottom"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection|fontScale|fontWeightAdjustment|colorMode"
             android:resizeableActivity="true"
             android:autoRemoveFromRecents="true"
             android:excludeFromRecents="true" />
