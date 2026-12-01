@@ -1535,7 +1535,7 @@ Changes:
 - Checked on the Thor (debug, Dune Mode 1): swatches at the row's end, tapping Sepia switches
   the page at once and moves the ring; "Go to bookmark" below with a bookmark elsewhere.
 
-### Full review and polish (2026-12-01, main; not released - CHANGELOG "Next")
+### Full review and polish (2026-12-01): released as 0.3.1
 - Five read-only reviews (engine, import/files, library UI, app shell/reader UI, network),
   ~60 findings, each re-checked in the code before fixing. Summary of the fixes by area is the
   CHANGELOG "Next" section; the notable mechanisms:
@@ -1586,7 +1586,10 @@ Changes:
 ## Where we left off (2026-11-25)
 
 ### Branches
-- main: Thor Reader v0.3.0 (versionCode 4), PUBLISHED 2026-11-25 as GitHub release 'Thor Reader 0.3'
+- main: Thor Reader v0.3.1 (versionCode 5), PUBLISHED 2026-12-01 as GitHub release 'Thor Reader 0.3.1' (tag 0.3.1,
+  Pre-release, asset ThorReader-0.3.1.apk, SHA-256 9CD0B4EB73F1B174D5961060C634B3210FA65E01A402E628399C8CD88E6B1E4B,
+  notes = the 0.3.1 section of CHANGELOG.md): the full-review fixes. 0.3 stays published as before.
+- Before that: Thor Reader v0.3.0 (versionCode 4), PUBLISHED 2026-11-25 as GitHub release 'Thor Reader 0.3'
   (tag 0.3 moved to the CrossPoint book info fix, re-published; Pre-release like 0.1 / 0.2, asset ThorReader-0.3.0.apk, SHA-256
   51AB0C20BF59E894893B0B614B74FE8F39320BCC9D55372108731435AF25F209, notes = the 0.3 section of
   CHANGELOG.md). Published with the GitHub CLI (installed with winget, signed in as dylosama:
