@@ -248,14 +248,22 @@ class Tracking(private val app: ThorApp) {
     fun servicesFor(key: String): List<Service> =
         if (key.startsWith("m:")) listOf(Service.ANILIST, Service.MAL) else listOf(Service.HARDCOVER)
 
-    /** Search a site by hand (Settings → Change). */
-    suspend fun search(s: Service, term: String): List<Work> = withContext(Dispatchers.IO) {
+    /**
+     * Search a site by hand (Settings → Change). For the series' own [name] every search term is
+     * tried; results come best first, compared with [name].
+     */
+    suspend fun search(s: Service, term: String, name: String = term): List<Work> = withContext(Dispatchers.IO) {
         try {
-            when (s) {
-                Service.ANILIST -> TrackApi.AniList.search(term, token(s))
-                Service.MAL -> TrackApi.Mal.search(term, liveToken(s) ?: return@withContext emptyList())
-                Service.HARDCOVER -> TrackApi.Hardcover.search(term, liveToken(s) ?: return@withContext emptyList())
+            val token = if (s == Service.ANILIST) token(s) else liveToken(s) ?: return@withContext emptyList()
+            val one: (String) -> List<Work> = { t ->
+                when (s) {
+                    Service.ANILIST -> TrackApi.AniList.search(t, token)
+                    Service.MAL -> TrackApi.Mal.search(t, token!!)
+                    Service.HARDCOVER -> TrackApi.Hardcover.search(t, token!!)
+                }
             }
+            if (term.trim() == name.trim()) find(name, null, one).second
+            else TrackLogic.rank(term, one(term)).map { it.first }
         } catch (e: IOException) {
             report(s, "Search failed: ${e.message}")
             emptyList()
@@ -319,14 +327,57 @@ class Tracking(private val app: ThorApp) {
         }
     }
 
-    /** Find the series on the site by its exact name; AniList also gives the MyAnimeList id. */
-    private fun autoLinkManga(s: Service, key: String, series: String, token: String): Link? {
-        val anilistHit = runCatching { TrackLogic.exactMatch(series, TrackApi.AniList.search(series, token(Service.ANILIST))) }.getOrNull()
-        val work = when (s) {
+    /**
+     * Search a site under each of [TrackLogic.searchTerms] of [name] (a name with a word the
+     * site doesn't know finds nothing) until one result is surely [name]. Returns that work, or
+     * null, and every result found, best first (the suggestions under "To link").
+     */
+    private fun find(name: String, author: String?, search: (String) -> List<Work>): Pair<Work?, List<Work>> {
+        val found = mutableListOf<Work>()
+        for (term in TrackLogic.searchTerms(name)) {
+            found += search(term)
+            TrackLogic.bestMatch(name, found, author)?.let { return it to TrackLogic.rank(name, found).map { r -> r.first } }
+        }
+        return null to TrackLogic.rank(name, found).map { it.first }
+    }
+
+    /**
+     * Try again to link every series / book waiting under "To link" (Settings → Reading lists is
+     * open): a newer version may find what an older one didn't, without reading a volume first.
+     * Only links; lists are updated when a volume or book closes. Returns how many were linked.
+     */
+    suspend fun retryMissing(): Int = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext 0
+        var linked = 0
+        lock.withLock {
+            for ((key, name) in known.toMap()) for (s in servicesFor(key)) {
+                if (!connected(s) || link(s, key) != null || !missing(s, key)) continue
+                val token = runCatching { liveToken(s) }.getOrNull() ?: continue
+                val work = runCatching {
+                    if (key.startsWith("m:")) findManga(s, name, token)
+                    else find(name, null) { TrackApi.Hardcover.search(it, token) }.first
+                }.onFailure { Log.w(TAG, "Tracking: '$name' not linked again", it) }.getOrNull() ?: continue
+                withContext(Dispatchers.Main) { setLink(s, key, work) }
+                note("${s.label}: $name linked to ${work.title}")
+                linked++
+            }
+        }
+        linked
+    }
+
+    /** The series on AniList / MyAnimeList; AniList also gives the MyAnimeList id. */
+    private fun findManga(s: Service, series: String, token: String): Work? {
+        val anilistHit = runCatching { find(series, null) { TrackApi.AniList.search(it, token(Service.ANILIST)) }.first }.getOrNull()
+        return when (s) {
             Service.ANILIST -> anilistHit
             else -> anilistHit?.malId?.let { Work(Service.MAL, it, anilistHit.title) }
-                ?: TrackLogic.exactMatch(series, TrackApi.Mal.search(series, token))
+                ?: find(series, null) { TrackApi.Mal.search(it, token) }.first
         }
+    }
+
+    /** Find the series on the site by its name; AniList also gives the MyAnimeList id. */
+    private fun autoLinkManga(s: Service, key: String, series: String, token: String): Link? {
+        val work = findManga(s, series, token)
         if (work == null) {
             prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
             app.scope.launch(Dispatchers.Main) { linksVersion++ }
@@ -346,8 +397,7 @@ class Tracking(private val app: ThorApp) {
         try {
             val token = liveToken(s) ?: return
             val link = link(s, key) ?: run {
-                val term = book.title
-                val hit = TrackLogic.exactMatch(book.title, TrackApi.Hardcover.search(term, token), book.author)
+                val hit = find(book.title, book.author) { TrackApi.Hardcover.search(it, token) }.first
                 if (hit == null) {
                     prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
                     app.scope.launch(Dispatchers.Main) { linksVersion++ }
