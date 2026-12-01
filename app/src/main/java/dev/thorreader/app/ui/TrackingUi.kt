@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,6 +128,8 @@ private fun LinksList() {
     val t = ThorApp.instance.tracking
     @Suppress("UNUSED_VARIABLE") val v = t.linksVersion // redraw when links change
     var editing by remember { mutableStateOf<Pair<Service, String>?>(null) }
+    // Those waiting under "To link" are looked for again each time this opens, and after signing in.
+    LaunchedEffect(t.accounts.keys.toSet()) { t.retryMissing() }
     val rows = t.known.entries.sortedBy { it.value.lowercase() }.flatMap { (key, name) ->
         t.servicesFor(key).filter { t.connected(it) }.map { Triple(key, name, it) }
     }
@@ -147,7 +150,7 @@ private fun LinksList() {
                 Text(name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${s.label}: " + when {
-                        link == null && t.missing(s, key) -> "no exact match, choose it"
+                        link == null && t.missing(s, key) -> "not found for sure, choose it"
                         link == null -> "linked on the next update"
                         link.id == Tracking.NOT_TRACKED -> "not tracked"
                         else -> link.title
@@ -173,10 +176,12 @@ private fun LinkPicker(s: Service, key: String, name: String, done: () -> Unit) 
         if (busy) return
         busy = true
         scope.launch {
-            results = t.search(s, term)
+            results = t.search(s, term, name)
             busy = false
         }
     }
+    // Suggestions straight away: the series' name and its shorter forms, closest first.
+    LaunchedEffect(s, key) { go() }
     Field("Search ${s.label}", term, { term = it })
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Chip(if (busy) "Searching…" else "Search", true) { go() }
