@@ -10,7 +10,8 @@ free for something else.
 
 **New in 0.3:** three library views (List, Grid, Cover flow), series collections for books and
 manga, a 3D Inspect view, page-turn and open/close animations, reading progress sync with
-CrossPoint / KOReader, OPDS catalogs and burn-in protection - see [CHANGELOG.md](CHANGELOG.md).
+CrossPoint / KOReader, OPDS catalogs and burn-in protection. 0.3.1 polishes and fixes all of it
+after a full review - see [CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 

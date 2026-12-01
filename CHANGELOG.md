@@ -1,6 +1,8 @@
 # Changelog
 
-## Next (not released yet): polish and fixes from a full review
+## 0.3.1 (Thor Reader 0.3.1)
+
+Polish and fixes from a full review of the app.
 
 ### Reading
 - A quick double tap or double press of B no longer opens or closes a book twice.
