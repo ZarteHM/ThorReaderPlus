@@ -3,6 +3,12 @@
 A reading app designed for the AYN Thor to read books, comics, and manga in whatever
 orientation you want.
 
+[<img src="docs/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.thorreader.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdylosama%2FThorReader%22%2C%22author%22%3A%22dylosama%22%2C%22name%22%3A%22Thor%20Reader%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)
+
+Get updates automatically with [Obtainium](https://github.com/ImranR98/Obtainium): tap the badge
+on the Thor (with Obtainium installed), or add `https://github.com/dylosama/ThorReader` in
+Obtainium and turn on "Include prereleases" (Thor Reader's releases are marked pre-release).
+
 Thor Reader is made for the **AYN Thor**, the dual-screen Android clamshell handheld. It uses both
 screens the way a book would: hold the Thor sideways and the two screens become the two pages
 of an open book, or keep it closed-clamshell style and read on one screen while the other stays
