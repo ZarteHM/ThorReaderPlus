@@ -44,6 +44,8 @@ object BookSource {
                 val book = convert(format, file)
                 EpubWriter.write(book, epub)
                 Log.i(TAG, "Converted '$name' (${format.label}) to EPUB: ${book.sections.size} chapters, ${book.resources.size} pictures, ${epub.length() / 1024} KB in ${System.currentTimeMillis() - t0} ms")
+            } else {
+                epub.setLastModified(System.currentTimeMillis()) // recently read: kept longest by the cache budget
             }
             val f = SafFile.open(epub)
             return try {

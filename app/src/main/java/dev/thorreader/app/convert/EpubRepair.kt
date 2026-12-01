@@ -40,10 +40,40 @@ object EpubRepair {
         for (e in zip.entries) {
             if (++entries > Limits.MAX_ENTRIES) throw TooLargeException("the list of files")
             if (e.isDirectory || !isChapter(e.name)) continue
-            n += countIn(String(read(zip, e, Limits.MAX_XML), Charsets.UTF_8))
+            val bytes = read(zip, e, Limits.MAX_XML)
+            if (isUtf8(bytes)) n += countIn(String(bytes, Charsets.UTF_8))
         }
         return n
     }
+
+    /**
+     * Only UTF-8 chapters are repaired: one in UTF-16 or a declared older encoding
+     * ("windows-1252", "iso-8859-1"...) would be garbled by a UTF-8 round trip, so it is copied
+     * byte for byte instead. Bytes that aren't valid UTF-8 count as another encoding too.
+     */
+    internal fun isUtf8(bytes: ByteArray): Boolean {
+        if (bytes.size >= 2) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) return false
+            if (b0 == 0 || b1 == 0) return false // UTF-16 / UTF-32 without a BOM
+        }
+        val head = String(bytes, 0, minOf(bytes.size, 1024), Charsets.ISO_8859_1)
+        val declared = DECLARED_ENCODING.find(head)?.groupValues?.get(1)?.lowercase()
+        if (declared != null && declared != "utf-8" && declared != "utf8") return false
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes))
+            true
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            false
+        }
+    }
+
+    /** encoding="..." in the XML declaration, or charset=... in an HTML meta tag. */
+    private val DECLARED_ENCODING = Regex("(?:encoding|charset)\\s*=\\s*[\"']?([A-Za-z0-9._:-]+)", RegexOption.IGNORE_CASE)
 
     /**
      * The most a repaired copy of a [fileSize]-byte EPUB may hold. Real books unpack to a few
@@ -69,7 +99,8 @@ object EpubRepair {
                 if (e.name == "mimetype" || !seen.add(e.name)) continue
                 z.putNextEntry(ZipEntry(e.name))
                 if (isChapter(e.name)) {
-                    val text = fixText(String(read(zip, e, Limits.MAX_XML), Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
+                    val raw = read(zip, e, Limits.MAX_XML)
+                    val text = if (isUtf8(raw)) fixText(String(raw, Charsets.UTF_8)).toByteArray(Charsets.UTF_8) else raw
                     total += text.size
                     z.write(text)
                 } else {
@@ -103,7 +134,10 @@ object EpubRepair {
         val key = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
         val fixed = File(dir, "$key-$size.fixed.epub")
         val clean = File(dir, "$key-$size.clean")
-        if (fixed.exists() && fixed.length() > 0) return@runCatching fixed
+        if (fixed.exists() && fixed.length() > 0) {
+            fixed.setLastModified(System.currentTimeMillis()) // recently read: kept longest by the cache budget
+            return@runCatching fixed
+        }
         if (clean.exists()) return@runCatching null
         val t0 = System.currentTimeMillis()
         ZipFile.builder().setSeekableByteChannel(file.newChannel()).get().use { zip ->
@@ -112,7 +146,7 @@ object EpubRepair {
                 clean.createNewFile()
                 return@runCatching null
             }
-            val tmp = File(dir, fixed.name + ".tmp")
+            val tmp = File.createTempFile(fixed.name + ".", ".tmp", dir) // unique: two opens can't share one
             try {
                 tmp.outputStream().use { write(zip, it, size) }
             } catch (t: Throwable) {

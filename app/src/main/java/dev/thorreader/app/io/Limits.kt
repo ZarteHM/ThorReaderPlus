@@ -95,25 +95,59 @@ object Limits {
 /**
  * XML from book files without its DOCTYPE (and so without any entity declarations): no
  * external entities can be fetched and no "billion laughs" expansion can happen (XXE).
- * Works on the raw bytes, so any ASCII-compatible encoding (UTF-8, Latin-1...) is kept.
+ * Works on the raw bytes, so any ASCII-compatible encoding (UTF-8, Latin-1...) is kept; UTF-16
+ * is decoded, stripped and written back in the same byte order. Anything that still declares an
+ * entity afterwards (a DOCTYPE built to fool the stripping) is rejected.
  */
 object SafeXml {
     fun strip(bytes: ByteArray): ByteArray {
-        val s = String(bytes, Charsets.ISO_8859_1)
-        val start = s.indexOf("<!DOCTYPE", ignoreCase = true)
-        if (start < 0) return bytes
-        var i = start + 9
-        var depth = 0
-        while (i < s.length) {
-            when (s[i]) {
-                '[' -> depth++
-                ']' -> if (depth > 0) depth--
-                '>' -> if (depth == 0) break
-            }
-            i++
+        fun b(i: Int) = if (i < bytes.size) bytes[i].toInt() and 0xFF else -1
+        val utf16 = when {
+            b(0) == 0xFF && b(1) == 0xFE -> Charsets.UTF_16LE
+            b(0) == 0xFE && b(1) == 0xFF -> Charsets.UTF_16BE
+            b(0) == '<'.code && b(1) == 0 -> Charsets.UTF_16LE
+            b(0) == 0 && b(1) == '<'.code -> Charsets.UTF_16BE
+            else -> null
         }
-        val end = (i + 1).coerceAtMost(s.length)
-        return (s.substring(0, start) + s.substring(end)).toByteArray(Charsets.ISO_8859_1)
+        if (utf16 == null) {
+            val s = String(bytes, Charsets.ISO_8859_1)
+            val out = stripText(s)
+            return if (out === s) bytes else out.toByteArray(Charsets.ISO_8859_1)
+        }
+        val bom = if (b(0) == 0xFF || b(0) == 0xFE) 2 else 0
+        val s = String(bytes, bom, bytes.size - bom, utf16)
+        val out = stripText(s)
+        return if (out === s) bytes else bytes.copyOf(bom) + out.toByteArray(utf16)
+    }
+
+    /** [s] without its DOCTYPE(s); [s] itself when it has none. */
+    internal fun stripText(s: String): String {
+        var text = s
+        var removed = 0
+        while (true) {
+            val start = text.indexOf("<!DOCTYPE", ignoreCase = true)
+            if (start < 0) {
+                if (text.contains("<!ENTITY", ignoreCase = true)) throw IOException("This file is damaged or unsafe (it declares XML entities).")
+                return text
+            }
+            if (++removed > 4) throw IOException("This file is damaged or unsafe (too many DOCTYPEs).")
+            var i = start + 9
+            var depth = 0
+            var quote = '\u0000'
+            while (i < text.length) {
+                val c = text[i]
+                when {
+                    quote != '\u0000' -> if (c == quote) quote = '\u0000' // '>' or ']' inside "..." is text
+                    c == '"' || c == '\'' -> quote = c
+                    c == '[' -> depth++
+                    c == ']' -> if (depth > 0) depth--
+                    c == '>' -> if (depth == 0) break
+                }
+                i++
+            }
+            val end = (i + 1).coerceAtMost(text.length)
+            text = text.substring(0, start) + text.substring(end)
+        }
     }
 
     /** Read (capped) and strip, ready for the XML parser. */

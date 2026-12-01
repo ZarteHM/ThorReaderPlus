@@ -101,7 +101,19 @@ blockquote { margin: 0.5em 1.5em; }
 
     fun write(book: ConvBook, out: File) {
         if (book.sections.isEmpty()) book.sections += ConvBook.Section(null, "<p></p>")
-        val tmp = File(out.path + ".tmp")
+        // A unique temp name (two conversions of the same book can't write into one file), and
+        // never left behind half-written (it would fill storage, invisible to the user).
+        val tmp = File.createTempFile(out.name + ".", ".tmp", out.absoluteFile.parentFile)
+        try {
+            writeZip(book, tmp)
+            out.delete()
+            if (!tmp.renameTo(out)) throw java.io.IOException("Could not save converted book")
+        } finally {
+            tmp.delete() // gone after a successful rename; removes a partial file after a failure
+        }
+    }
+
+    private fun writeZip(book: ConvBook, tmp: File) {
         ZipOutputStream(tmp.outputStream().buffered()).use { z ->
             // "mimetype" must come first and be stored uncompressed.
             val mt = "application/epub+zip".toByteArray()
@@ -137,8 +149,6 @@ blockquote { margin: 0.5em 1.5em; }
             put("OEBPS/content.opf", opf(book).toByteArray(Charsets.UTF_8))
             put("OEBPS/toc.ncx", ncx(book).toByteArray(Charsets.UTF_8))
         }
-        out.delete()
-        if (!tmp.renameTo(out)) throw java.io.IOException("Could not save converted book")
     }
 
     private fun opf(b: ConvBook): String = buildString {

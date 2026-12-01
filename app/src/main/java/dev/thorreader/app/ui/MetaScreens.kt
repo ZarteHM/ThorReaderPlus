@@ -628,8 +628,10 @@ fun EditInfoPanel(book: Book) {
         Field("Genres (comma between genres)", genres, { genres = it }, hint = "e.g. Fantasy, Adventure")
         Field("Description", description, { description = it }, singleLine = false)
 
-        // --- Search online ---
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // --- Search online (only with "Look up book info online" on: otherwise nothing is contacted) ---
+        if (!app.settings.lookupOnline) {
+            Text("Turn on Look up book info online in Settings → Library to search.", color = HouseStyle.Subtle, fontSize = 13.sp)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(if (searching) "Searching…" else "Search online") {
                 if (searching) return@Chip
                 searching = true

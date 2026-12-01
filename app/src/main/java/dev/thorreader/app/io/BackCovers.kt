@@ -17,15 +17,16 @@ import kotlin.math.abs
  */
 object BackCovers {
     fun find(context: Context, book: Book): ByteArray? = runCatching {
-        when (val format = BookFormat.valueOf(book.format)) {
+        when (BookFormat.valueOf(book.format)) {
             BookFormat.EPUB -> SafFile.open(context, Uri.parse(book.uri)).use { f ->
                 ZipImageArchive(f).use { a -> a.pages.firstOrNull { looksLikeBackName(it) }?.let { a.read(it) } }
             }
             BookFormat.CBZ -> SafFile.open(context, Uri.parse(book.uri)).use { f -> ZipImageArchive(f).use { comicBack(it) } }
             BookFormat.CBT -> SafFile.open(context, Uri.parse(book.uri)).use { f -> TarImageArchive(f).use { comicBack(it) } }
-            BookFormat.CBR, BookFormat.CB7 -> SafFile.open(context, Uri.parse(book.uri)).use { f ->
-                // Reuses the reader's unpacked copy when there is one.
-                DirImageArchive(ComicArchives.unpack(context, "book${book.id}", f, format) {}).use { comicBack(it) }
+            // Only from the reader's finished unpacked copy: unpacking a whole comic just for Inspect
+            // is slow, and could clash with the reader unpacking the same book.
+            BookFormat.CBR, BookFormat.CB7 -> ComicArchives.unpacked(context, "book${book.id}")?.let { dir ->
+                DirImageArchive(dir).use { comicBack(it) }
             }
             else -> null
         }

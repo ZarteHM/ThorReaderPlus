@@ -182,9 +182,12 @@ object RtfConverter {
                                 "uc" -> st.uc = param ?: 1
                                 "u" -> if (param != null) {
                                     val ch = if (param < 0) param + 65536 else param
-                                    text(String(Character.toChars(ch)))
+                                    // A damaged file can name a value that is no character at all.
+                                    runCatching { String(Character.toChars(ch)) }.getOrNull()?.let(::text)
                                     pendingSkip = st.uc
                                 }
+                                // Raw binary data of that many bytes follows: never read it as text.
+                                "bin" -> if (param != null && param > 0) i = (i.toLong() + param).coerceAtMost(src.length.toLong()).toInt()
                                 "info" -> st.skip = false.also { st.capture = "info" }
                                 "title", "author" -> if (st.capture == "info" || stack.any { it.capture == "info" }) st.capture = word
                                 "stylesheet" -> st.capture = "stylesheet"

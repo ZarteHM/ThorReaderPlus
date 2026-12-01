@@ -185,7 +185,7 @@ private fun SeriesCover(book: Book, cellPx: Int) {
         value = CoverThumbs.load(p, cellPx)?.asImageBitmap()
     }
     val img = thumb
-    if (img != null) Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else BookCover(book, Modifier.fillMaxSize())
+    if (img != null) Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else BookPlaceholder(book, Modifier.fillMaxSize())
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -232,7 +232,7 @@ private fun GridCover(book: Book, cellPx: Int) {
                 Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 // No cover: the generated placeholder, as in the list.
-                BookCover(book, Modifier.fillMaxSize())
+                BookPlaceholder(book, Modifier.fillMaxSize())
             }
             if (book.completed) {
                 Text("★", color = Gold, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd).background(Color(0x88000000), RoundedCornerShape(bottomStart = 8.dp)).padding(horizontal = 5.dp, vertical = 1.dp))

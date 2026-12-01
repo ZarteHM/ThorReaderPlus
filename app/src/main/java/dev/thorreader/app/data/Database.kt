@@ -93,6 +93,9 @@ data class Book(
     val displayPages: Int get() = if (layoutPages > 0) layoutPages else pageCount
 }
 
+/** A library book's file identity, for the importer's duplicate check. */
+data class ImportKey(val uri: String, val fileName: String, val sizeBytes: Long)
+
 @Dao
 interface BookDao {
     @Query("SELECT * FROM books ORDER BY lastOpenedAt DESC, title COLLATE NOCASE ASC")
@@ -103,6 +106,10 @@ interface BookDao {
 
     @Query("SELECT uri FROM books")
     suspend fun allUris(): List<String>
+
+    /** What the importer needs to recognise a file already in the library (by any route). */
+    @Query("SELECT uri, fileName, sizeBytes FROM books")
+    suspend fun importKeys(): List<ImportKey>
 
     @Query("SELECT COUNT(*) FROM books WHERE uri = :uri")
     suspend fun countWithUri(uri: String): Int

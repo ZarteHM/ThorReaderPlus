@@ -77,6 +77,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     private val engineDispatcher = executor.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val main = Handler(Looper.getMainLooper())
+    /**
+     * Set on the engine thread the moment the book is open, so [close] (which closes it on that
+     * same thread, after any open still running there) never misses a book that was closed while
+     * it was still opening.
+     */
+    @Volatile
     private var engine: BookEngine? = null
     private var generation = 0
     private var pulseSeq = 0
@@ -128,13 +134,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             val t0 = SystemClock.uptimeMillis()
             try {
                 val report = progressReporter()
-                engine = onEngine { EngineFactory.open(app, initialBook, report) }
+                onEngine { engine = EngineFactory.open(app, initialBook, report) }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to open ${initialBook.fileName}", t)
-                error = if (t is dev.thorreader.app.convert.DrmProtectedException || t is dev.thorreader.app.io.NoAccessException || t is dev.thorreader.app.io.TooLargeException) t.message
-                else "Could not open this book.\n${t.message ?: t.javaClass.simpleName}"
+                error = openErrorMessage(t)
                 return@launch
             } finally {
                 showStatus(null) // also clears "Unpacking comic…" if unpacking failed
@@ -158,13 +163,16 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                         throw e
                     } catch (t: Throwable) {
                         Log.e(TAG, "Pagination failed", t)
-                        if (pagination == null) error = "Could not lay out this book.\n${t.message ?: t.javaClass.simpleName}"
+                        if (pagination == null) error = "Could not lay out this book.\nThe file may be damaged."
                     } finally {
                         showStatus(null) // finished, failed or cancelled: never leave a status behind
                     }
                 }
         }
     }
+
+    /** What to tell the reader when the book can't be opened (the technical details go to the log). */
+    private fun openErrorMessage(t: Throwable): String = bookOpenErrorMessage(t, format == BookFormat.PDF)
 
     private suspend fun <T> onEngine(block: () -> T): T = withContext(engineDispatcher) {
         coroutineContext.ensureActive()
@@ -350,11 +358,17 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** Swap in a new pagination, staying on the same place in the book. */
     private fun publish(p: Pagination) {
+        // A turn or drag in progress finishes first, on the old layout its view numbers belong
+        // to, so a drag past halfway still lands on the page it was turning to.
+        finishTurnNow("new layout")
+        val old = pagination
         val anchor = currentAnchor()
+        // The scrubber's target is a view number too: keep it on the same place in the book.
+        val scrubAnchor = scrubPos?.let { old?.anchorOf(it) }
         swappedView = null // a new layout (e.g. another mode) shows pages in normal order
         pagination = p
         viewIndex = p.findView(anchor).coerceIn(0, p.views.size - 1)
-        finishTurnNow("new layout")
+        if (scrubPos != null) scrubPos = scrubAnchor?.let { p.findView(it).coerceIn(0, p.views.size - 1) } ?: viewIndex
         shownIndex = viewIndex // a new layout replaces the pages anyway; no waiting
         commitJob?.cancel()
         turnWaiting = false
@@ -370,8 +384,11 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     private var syncChecked = false
 
-    /** The next position save comes from a sync jump, not from reading here. */
-    private var savingSyncJump = false
+    /**
+     * Where the last sync jump landed: a save of exactly this position came from the other
+     * device, not from reading here. A page turned soon after the jump is a real move (sent).
+     */
+    private var syncJumpAnchor: Anchor? = null
 
     /** The reading position now (chapter + fraction; fixed formats: page index). */
     fun syncAnchor(): Anchor? = pagination?.anchorOf(viewIndex)
@@ -387,7 +404,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val p = pagination ?: return false
         val target = p.findView(a).coerceIn(0, p.views.size - 1)
         if (target == viewIndex) return false
-        savingSyncJump = true
+        syncJumpAnchor = p.anchorOf(target)
         jumpTo(target)
         showSwapPill("Synced from $device")
         Log.i(TAG, "Progress sync: jumped to view ${target + 1} (from $device)")
@@ -429,7 +446,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         return r
     }
 
-    /** The first view's pages are rendered (the open animation may reveal them). */
+    /** The first view's pages are rendered, or failed to (the open animation may reveal them). */
     var firstViewShown by mutableStateOf(false)
         private set
 
@@ -444,8 +461,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 // prepareToDraw: the GPU upload starts now, in the background, so neither a turn
                 // nor the page at rest has to upload the full-quality page when it lands.
                 for ((u, slot) in prefetchRequests(p, i)) render(p, u, slot, 1f)?.bitmap?.prepareToDraw()
-                // The book-open animation reveals the pages only once these exist.
-                if (!firstViewShown && i == viewIndex && viewReady(p, i)) firstViewShown = true
+                // The book-open animation reveals the pages once these were rendered - or tried:
+                // a page that can't be drawn (a broken picture) must not hold the book closed.
+                if (!firstViewShown && i == viewIndex) firstViewShown = true
             }
         }
     }
@@ -784,6 +802,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val (style, ms) = chooseStyle(TurnCause.NORMAL, delta)
         if (style == TurnStyle.NONE) return null
         finishTurnNow("drag started")
+        Background.markBusy() // background layout waits while a page is held / being turned
         app.pageChanging() // burn-in pixel shift: only as the page starts to move
         val t = Turn(++turnSeq, shownIndex, target, style, ms, isSwapped(app.settings.mode), interactive = true)
         dragFraction = 0f
@@ -801,6 +820,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val t = turn ?: return
         if (t.id != id || t.released) return
         val p = pagination ?: return
+        Background.markBusy() // a slow drag keeps background layout waiting until it ends
         val mode = app.settings.mode
         val rtl = book.rtl
         val hinge = turnHasHinge(p, t, mode)
@@ -891,7 +911,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     private fun atEdge(delta: Int): Boolean {
         val p = pagination ?: return false
         val t = viewIndex + delta
-        return t < 0 || (t >= p.views.size && p.complete) // end of a partial layout is not the end
+        // The ends of a partial layout are not the ends of the book (earlier or later chapters
+        // are still being laid out).
+        return (t < 0 && p.startsAtBookStart) || (t >= p.views.size && p.complete)
     }
 
     /** The physical side the next page lies on. */
@@ -1179,8 +1201,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
         saveCurrentPage()
         // Progress sync: a move made here is sent (soon); one from a sync jump isn't.
-        if (moved) app.progressSync.positionSaved(this, a, fromSync = savingSyncJump)
-        savingSyncJump = false
+        if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor)
+        syncJumpAnchor = null
         val id = book.id
         app.scope.launch(Dispatchers.IO + NonCancellable) {
             app.db.books().savePosition(id, a.chapter, a.fraction, prog, System.currentTimeMillis())
@@ -1198,12 +1220,21 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     fun close() {
         finishTurnNow("book closed")
+        // Closed while scrubbing: the scrub was never confirmed, so the place to keep (and
+        // sync) is where scrubbing began, not the preview page.
+        if (scrubPos != null) {
+            scrubApplyJob?.cancel()
+            val origin = scrubOrigin
+            pagination?.let { p -> if (origin != null) viewIndex = p.findView(origin).coerceIn(0, p.views.size - 1) }
+            scrubPos = null
+            scrubScreen = null
+        }
         savePosition()
         app.progressSync.flush("book closed")
         showStatus(null)
         scope.cancel()
-        val eng = engine
-        executor.execute { runCatching { eng?.close() } }
+        // Read on the engine thread: an open still running there finishes first and sets it.
+        executor.execute { runCatching { engine?.close() } }
         executor.shutdown()
         cache.evictAll()
     }
@@ -1219,6 +1250,27 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         const val TURN_BADGE_DELAY_MS = 300L
     }
 }
+
+/**
+ * A plain sentence for a book that failed to open ([pdf]: the book is a PDF). Exceptions that
+ * were written for the reader keep their own text; anything technical becomes a general message.
+ */
+fun bookOpenErrorMessage(t: Throwable, pdf: Boolean): String {
+    val msg = t.message
+    return when {
+        t is PasswordProtectedException ->
+            if (pdf) "This PDF is password-protected.\nThor Reader can't open locked PDFs." else "This book is locked (password or DRM).\nThor Reader can only open unlocked, DRM-free books."
+        t is dev.thorreader.app.convert.DrmProtectedException || t is dev.thorreader.app.io.NoAccessException || t is dev.thorreader.app.io.TooLargeException -> msg ?: GENERIC_OPEN_ERROR
+        msg != null && msg.startsWith("Password-protected") -> "This comic is password-protected.\nThor Reader can't open locked archives."
+        // Messages already written for the reader (file moved, cloud file, damaged comic, empty folder).
+        msg != null && READABLE_OPEN_ERRORS.any { msg.startsWith(it) } -> msg
+        t is OutOfMemoryError -> "This book is too big to open on this device."
+        else -> GENERIC_OPEN_ERROR
+    }
+}
+
+private const val GENERIC_OPEN_ERROR = "Could not open this book.\nThe file may be damaged, or in a form Thor Reader can't read."
+private val READABLE_OPEN_ERRORS = listOf("The file can't", "This file can't", "This comic file is damaged", "No pictures in this folder")
 
 /** Whether the GPU curl can be used (it falls back to Slide for the rest of the session, logged once). */
 object TurnSupport {

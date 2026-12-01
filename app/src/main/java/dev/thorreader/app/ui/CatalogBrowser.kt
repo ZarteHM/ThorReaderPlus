@@ -89,21 +89,54 @@ fun CatalogBrowser(c: Catalog) {
 
     val page = stack.last()
     var retry by remember { mutableStateOf(0) }
+    // Which page load is current: a "Load more" (or a load) that finishes after the page changed
+    // must not add its books to, or clear the loading of, the new page.
+    val generation = remember { intArrayOf(0) }
+    var moreJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // A "Load more" that failed: "Try again" asks for that page again (not the first one).
+    var failedMore by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(page, stack.size, retry) {
+        val gen = ++generation[0]
+        moreJob?.cancel()
+        moreJob = null
+        failedMore = null
         loading = true
         error = null
         entries = emptyList()
         next = null
         try {
             val f = app.catalogs.feed(c, page.url)
-            entries = f.entries
+            entries = Opds.appendUnique(emptyList(), f.entries)
             next = f.next
             if (template == null) template = app.catalogs.searchTemplate(c, f)
             listState.scrollToItem(0)
         } catch (e: java.io.IOException) {
             error = e.message
         } finally {
-            loading = false
+            if (generation[0] == gen) loading = false
+        }
+    }
+
+    fun loadMore(more: String) {
+        if (loading) return
+        loading = true
+        error = null
+        failedMore = null
+        val gen = generation[0]
+        moreJob = scope.launch {
+            try {
+                val f = app.catalogs.feed(c, more)
+                if (generation[0] != gen) return@launch // another page is showing now
+                entries = Opds.appendUnique(entries, f.entries)
+                next = f.next
+            } catch (ex: java.io.IOException) {
+                if (generation[0] == gen) {
+                    error = ex.message
+                    failedMore = more
+                }
+            } finally {
+                if (generation[0] == gen) loading = false
+            }
         }
     }
 
@@ -156,12 +189,15 @@ fun CatalogBrowser(c: Catalog) {
                 loading && entries.isEmpty() -> HouseProgressBadge("Loading…")
                 error != null -> {
                     HouseBadge(error!!, color = HouseStyle.Warning)
-                    Chip("Try again") { retry++ }
+                    Chip("Try again") {
+                        val more = failedMore
+                        if (more != null) loadMore(more) else retry++
+                    }
                 }
                 entries.isEmpty() -> Text("Nothing here.", color = HouseStyle.Subtle, fontSize = 14.sp)
             }
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f, fill = false)) {
-                items(entries, key = { it.id + it.title + (it.navigation?.href ?: "") }) { e ->
+                items(entries, key = { Opds.key(it) }) { e ->
                     if (e.isBook) {
                         BookEntryRow(c, e, progress[e.id], failed[e.id]) {
                             val link = e.best ?: return@BookEntryRow
@@ -182,21 +218,7 @@ fun CatalogBrowser(c: Catalog) {
                 next?.let { more ->
                     item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                            Chip(if (loading) "Loading…" else "Load more") {
-                                if (loading) return@Chip
-                                loading = true
-                                scope.launch {
-                                    try {
-                                        val f = app.catalogs.feed(c, more)
-                                        entries = entries + f.entries
-                                        next = f.next
-                                    } catch (ex: java.io.IOException) {
-                                        error = ex.message
-                                    } finally {
-                                        loading = false
-                                    }
-                                }
-                            }
+                            Chip(if (loading) "Loading…" else "Load more") { loadMore(more) }
                         }
                     }
                 }

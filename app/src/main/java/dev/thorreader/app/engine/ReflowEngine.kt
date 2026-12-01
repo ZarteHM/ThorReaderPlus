@@ -319,7 +319,20 @@ class ReflowEngine(
         }
         val w = unit.slot.w
         val m = (cfg.marginPx + cfg.headerPx).toFloat() // top/bottom: margin + header band
-        val s = cfg.pxPerPt * unit.scale
+        var s = cfg.pxPerPt * unit.scale
+        // A scrolling page taller than the biggest picture we make (a huge table or image):
+        // draw it smaller so it fits whole, instead of cutting off its bottom.
+        if (unit.overflow) {
+            val tallPx = (unit.y1 - unit.y0) * s
+            val room = (MAX_BITMAP - 2 * m).coerceAtLeast(1f)
+            if (tallPx > room) {
+                s *= room / tallPx
+                if (loggedOverflow.add("shrunk:$layoutId:${unit.key}")) {
+                    Log.w(TAG, "OVERFLOW '$title' chapter ${unit.chapter + 1}: %.0f px is taller than %d px, drawn at %.0f%% so it fits"
+                        .format(tallPx, MAX_BITMAP, 100 * room / tallPx))
+                }
+            }
+        }
         // The column is centred: a smaller text size on this screen leaves wider side margins.
         val mx = maxOf(cfg.marginPx.toFloat(), (w - widthPt(cfg) * s) / 2f)
         val contentPx = (unit.y1 - unit.y0) * s

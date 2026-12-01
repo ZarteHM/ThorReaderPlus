@@ -68,7 +68,16 @@ object TextToHtml {
         return sb.toString().toByteArray(Charsets.UTF_8)
     }
 
-    private fun decode(bytes: ByteArray): String = try {
+    internal fun decode(bytes: ByteArray): String {
+        // A byte-order mark names the encoding outright (Windows Notepad saves "Unicode" as UTF-16).
+        fun b(i: Int) = if (i < bytes.size) bytes[i].toInt() and 0xFF else -1
+        if (b(0) == 0xEF && b(1) == 0xBB && b(2) == 0xBF) return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        if (b(0) == 0xFF && b(1) == 0xFE) return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        if (b(0) == 0xFE && b(1) == 0xFF) return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        return decodeNoBom(bytes)
+    }
+
+    private fun decodeNoBom(bytes: ByteArray): String = try {
         Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)

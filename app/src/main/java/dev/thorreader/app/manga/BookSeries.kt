@@ -32,7 +32,13 @@ class BookSeries(private val app: ThorApp) {
     private val lock = Mutex()
 
     /** The list for [series], from memory, disk, or online (if allowed). Null if unknown. */
-    suspend fun list(series: String): BookSeriesList? {
+    suspend fun list(series: String): BookSeriesList? = list(series, warming = false)
+
+    /**
+     * [warming]: asked ahead for the library (not for a screen being looked at), so online
+     * lookups share [detect]'s pace: a few per app start, a second apart.
+     */
+    private suspend fun list(series: String, warming: Boolean): BookSeriesList? {
         val key = seriesKey(series) ?: return null
         if (lists.containsKey(key)) return lists[key]
         return lock.withLock {
@@ -46,11 +52,20 @@ class BookSeries(private val app: ThorApp) {
                 cached?.first?.let { withContext(Dispatchers.Main) { lists[key] = it } }
                 return@withLock cached?.first
             }
+            if (warming) {
+                if (lookupsThisRun >= MAX_LOOKUPS_PER_RUN) return@withLock cached?.first // on a later start
+                if (lookupsThisRun++ > 0) kotlinx.coroutines.delay(LOOKUP_GAP_MS)
+            }
             val fresh = withContext(Dispatchers.IO) {
                 runCatching { lookUp(series) }.onFailure { Log.w(TAG, "Book series '$series': lookup failed (${it.message})") }
-                    .getOrElse { return@withContext cached?.first ?: FAILED }
+                    .getOrElse { FAILED }
             }
-            if (fresh === FAILED) return@withLock null // offline: try again next time
+            if (fresh === FAILED) {
+                // Offline: not kept on disk (asked again on the next start). For this session the
+                // screen shows what was known before, or "?" instead of "looking up…" forever.
+                withContext(Dispatchers.Main) { lists[key] = cached?.first }
+                return@withLock cached?.first
+            }
             withContext(Dispatchers.IO) { writeCache(key, fresh) }
             withContext(Dispatchers.Main) { lists[key] = fresh }
             fresh
@@ -59,7 +74,11 @@ class BookSeries(private val app: ThorApp) {
 
     /** Lists already known (memory or disk) for the book series in the library, then the rest online. */
     suspend fun warm(series: Collection<String>) {
-        for (s in series) list(s)
+        for (s in series) {
+            if (seriesKey(s)?.let(lists::containsKey) != false) continue
+            dev.thorreader.app.Background.awaitAllowed() // not while turning pages, hidden or screen off
+            list(s, warming = true)
+        }
     }
 
     /**
@@ -74,6 +93,7 @@ class BookSeries(private val app: ThorApp) {
                 dev.thorreader.app.ui.LibraryLogic.typeOf(b) == dev.thorreader.app.ui.LibraryLogic.BOOKS
         }
         for (b in todo) {
+            dev.thorreader.app.Background.awaitAllowed() // not while turning pages, hidden or screen off
             val found = lock.withLock {
                 withContext(Dispatchers.IO) {
                     val f = File(dir, "t_" + dev.thorreader.app.metadata.Http.sha1(b.title.lowercase() + "|" + (b.author ?: "").lowercase()) + ".json")

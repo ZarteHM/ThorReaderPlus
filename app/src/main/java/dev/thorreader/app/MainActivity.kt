@@ -24,6 +24,13 @@ class MainActivity : HostActivity() {
                 if (app.bookAnim == null) finish()
                 return
             }
+            if (running(BottomActivity::class.java, this)) {
+                // The reader is already on the bottom screen (the app icon was tapped up here):
+                // don't start a second one, just leave the top screen free again.
+                bottomLaunched = true
+                if (app.bookAnim == null) finish()
+                return
+            }
             val bottom = app.bottomDisplay()
             if (bottom != null && launchOnDisplay(BottomActivity::class.java, bottom.displayId)) {
                 dismissPresentation()
@@ -171,6 +178,8 @@ class BottomActivity : HostActivity() {
             topLaunched = false
             return
         }
+        // Already up on the top screen (an older copy of this activity came forward): don't stack another.
+        if (!topLaunched && running(MainActivity::class.java, this)) topLaunched = true
         if (!topLaunched) {
             if (!launchOnDisplay(MainActivity::class.java, android.view.Display.DEFAULT_DISPLAY)) {
                 startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

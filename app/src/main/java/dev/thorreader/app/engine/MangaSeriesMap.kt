@@ -140,6 +140,31 @@ data class MangaSeriesMap(
             return (1..count).map { after.toInt() + it.toFloat() }
         }
 
+        /**
+         * Is the Wikipedia page [title] about [series]? Every significant word of the series name
+         * must be in it ("Blue Lock" is not "Blue Period"); little words (the, of, no...) and
+         * accents don't count.
+         */
+        fun titleMatches(series: String, title: String): Boolean {
+            val t = plain(title)
+            val words = plain(series).split(' ').filter { it.length > 2 && it !in STOP_WORDS }
+            return words.all { it in t }
+        }
+
+        private val STOP_WORDS = setOf("the", "and", "of", "a", "an", "no", "to", "in", "on", "wa", "ga", "wo", "for")
+
+        private fun plain(s: String): String =
+            java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+                .lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+        /**
+         * Volumes from a linked chapter-list page added to [vols]: they fill volumes not known yet
+         * (or known without chapters), never replace ones already found.
+         */
+        fun mergeVolumes(vols: MutableMap<Int, List<Float>>, more: Map<Int, List<Float>>) {
+            more.forEach { (k, v) -> if (vols[k].isNullOrEmpty()) vols[k] = v }
+        }
+
         fun status(aniList: String?): Status? = when (aniList?.uppercase()) {
             "RELEASING", "NOT_YET_RELEASED" -> Status.ONGOING
             "FINISHED" -> Status.COMPLETED

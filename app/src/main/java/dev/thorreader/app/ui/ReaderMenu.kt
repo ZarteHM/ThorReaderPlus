@@ -376,7 +376,8 @@ private fun Clock() {
             delay(60_000 - System.currentTimeMillis() % 60_000 + 50)
         }
     }
-    val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val fmt = remember { SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", Locale.getDefault()) }
     // Time │ battery: a thin divider and spacing, and the percentage smaller and muted, so the
     // two never read as one number. The battery is only read while the menu is open.
     val battery = rememberBattery()

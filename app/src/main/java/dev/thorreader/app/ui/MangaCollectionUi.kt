@@ -163,6 +163,27 @@ private fun ownedId(r: MangaCollection.Row): Long? = when (r) {
     is GapRow, is MangaCollection.MissingBooksRow -> null
 }
 
+/**
+ * Stable list keys for [rows]: an owned row by its book, a gap by its range. (Index-based keys
+ * change when the chapter map arrives, which threw the cover flow off its start position.)
+ * Any repeat gets a "#n" suffix, since duplicate keys crash a lazy list.
+ */
+private fun rowKeys(rows: List<MangaCollection.Row>): List<String> {
+    val seen = HashMap<String, Int>()
+    return rows.map { r ->
+        val base = when (r) {
+            is VolumeRow -> "book:${r.bookId}"
+            is ChapterRow -> "book:${r.bookId}"
+            is MangaCollection.BookRow -> "book:${r.bookId}"
+            is GapRow -> "gap:${r.from}:${r.to}:${r.volumes}:${r.tail}"
+            is MangaCollection.MissingBooksRow -> "missing:${r.from}:${r.to}"
+        }
+        val n = (seen[base] ?: 0) + 1
+        seen[base] = n
+        if (n == 1) base else "$base#$n"
+    }
+}
+
 /** A small cover for [book] (about [widthPx] wide), the user's own picture first. */
 @Composable
 private fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
@@ -171,7 +192,7 @@ private fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
         value = path?.let { CoverThumbs.load(it, widthPx)?.asImageBitmap() }
     }
     Box(modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF2A2A2A))) {
-        img?.let { Image(it, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } ?: BookCover(book, Modifier.fillMaxSize())
+        img?.let { Image(it, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } ?: BookPlaceholder(book, Modifier.fillMaxSize())
     }
 }
 
@@ -207,8 +228,9 @@ fun CollectionList(
     withMenu: Boolean = false,
 ) {
     val coverPx = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val keys = remember(c.rows) { rowKeys(c.rows) }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(c.rows, key = { i, r -> "$i:$r" }) { _, r ->
+        itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { _, r ->
             val (title, sub) = texts(r, c.status)
             val book = ownedId(r)?.let { books[it] }
             if (book != null) {
@@ -226,7 +248,7 @@ fun CollectionList(
                 ) {
                     SmallCover(book, coverPx, Modifier.size(44.dp, 64.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(sub, color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (book.progress > 0f && !book.completed) Text("${(book.progress * 100).toInt()} % read", color = SubtleText, fontSize = 12.sp)
                         if (book.completed) Text("Finished", color = Gold, fontSize = 12.sp)
@@ -247,8 +269,8 @@ fun CollectionList(
                 ) {
                     Box(Modifier.size(44.dp, 22.dp), contentAlignment = Alignment.Center) { Text("⋯", color = Color(0xFF6A6A6A), fontSize = 18.sp) }
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Color(0xFF9A9A9A), fontSize = 14.sp)
-                        Text(sub, color = Color(0xFF6E6E6E), fontSize = 12.sp)
+                        Text(title, color = Color(0xFF9A9A9A), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(sub, color = Color(0xFF6E6E6E), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -267,6 +289,7 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
     val cardW = 150.dp
     val cardH = 225.dp
     val coverPx = with(LocalDensity.current) { cardW.roundToPx() }
+    val keys = remember(c.rows) { rowKeys(c.rows) }
     val centered by remember {
         derivedStateOf {
             val info = state.layoutInfo
@@ -285,7 +308,7 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(c.rows, key = { i, r -> "$i:$r" }) { i, r ->
+                itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { i, r ->
                     val book = ownedId(r)?.let { books[it] }
                     val (title, sub) = texts(r, c.status)
                     Box(
@@ -317,12 +340,13 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
                             SmallCover(book, coverPx, Modifier.fillMaxSize())
                             Text(
                                 title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.BottomStart).background(Color(0xAA000000), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         } else {
                             Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(title, color = Color(0xFF8A8A8A), fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-                                Text(sub, color = Color(0xFF666666), fontSize = 12.sp, textAlign = TextAlign.Center)
+                                Text(title, color = Color(0xFF8A8A8A), fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                Text(sub, color = Color(0xFF666666), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -346,10 +370,18 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
             }
         }
     }
-    // Start at the first thing the user has.
-    LaunchedEffect(Unit) {
+    // Start at the first thing the user has - again whenever the rows change (the chapter map
+    // arriving adds gaps in front), until the user has swiped it themselves.
+    var userScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        state.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
+        }
+    }
+    LaunchedEffect(c.rows) {
+        if (userScrolled) return@LaunchedEffect
         val first = c.rows.indexOfFirst { ownedId(it) != null }
-        if (first > 0) state.scrollToItem(first)
+        if (first >= 0 && first != state.firstVisibleItemIndex) state.scrollToItem(first)
     }
 }
 
@@ -366,7 +398,16 @@ fun CollectionScreen(series: String, all: List<Book>) {
     fun close() { app.collection = null }
     DisposableEffect(Unit) {
         val prev = app.libraryBack
-        app.libraryBack = { if (app.typing == null) close(); true }
+        app.libraryBack = {
+            when {
+                app.typing != null -> Unit
+                // Edit info (from a row's ⋯) or Settings is on top of the collection: close that first.
+                app.editInfoBook != null -> app.editInfoBook = null
+                app.settingsOpen -> app.settingsOpen = false
+                else -> close()
+            }
+            true
+        }
         onDispose { app.libraryBack = prev }
     }
     fun inspect(b: Book) {
@@ -421,7 +462,13 @@ fun InspectCollectionTop(s: InspectState) {
     val app = ThorApp.instance
     val series = s.collection ?: return
     val flow = remember { app.db.books().observeAll() }
-    val all by flow.collectAsState(initial = emptyList())
+    // null until the library has loaded: an empty first list would look like a book series and
+    // start a Wikidata lookup for a manga name.
+    val loadedAll by flow.collectAsState(initial = null)
+    val all = loadedAll ?: run {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E)))
+        return
+    }
     val (c, loading) = rememberMangaCollection(series, all)
     val byId = remember(all) { all.associateBy { it.id } }
     val unit = remember(s.book) { MangaShelf.unitOf(s.book) }

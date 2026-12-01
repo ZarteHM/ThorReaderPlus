@@ -118,8 +118,8 @@ object ComicArchives {
         ComicScan(images.size, firstBytes, info)
     }
 
-    private fun scan7z(file: SafFile): ComicScan =
-        SevenZFile.builder().setSeekableByteChannel(file.newChannel()).get().use { z ->
+    private fun scan7z(file: SafFile): ComicScan = memoryChecked {
+        open7z(file).use { z ->
             val names = z.entries.filter { !it.isDirectory }.map { it.name }
             val images = names.filter(::isImageName)
             val first = images.minWithOrNull(NaturalOrder)
@@ -135,12 +135,47 @@ object ComicArchives {
             }
             ComicScan(images.size, firstBytes, info)
         }
+    }
 
     /**
      * Unpack a CBR/CB7 into cacheDir/comics/<key>/ (pages renamed 00000.ext in reading order).
      * Reuses a previous unpack. Keeps only the 3 most recent unpacked books.
      */
-    fun unpack(context: Context, key: String, file: SafFile, format: BookFormat, progress: (Float) -> Unit): File {
+    fun unpack(context: Context, key: String, file: SafFile, format: BookFormat, progress: (Float) -> Unit): File =
+        // One unpack per book at a time: a second one would wipe the folder the first is filling.
+        synchronized(unpackLocks.computeIfAbsent(key) { Any() }) { unpackLocked(context, key, file, format, progress) }
+
+    /** A finished earlier unpack of [key], or null (never starts one: that can take a while). */
+    fun unpacked(context: Context, key: String): File? {
+        val dir = File(File(context.cacheDir, "comics"), key)
+        if (!File(dir, ".done").exists()) return null
+        dir.setLastModified(System.currentTimeMillis())
+        return dir
+    }
+
+    private val unpackLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /** 7z can ask for a huge dictionary (memory) per entry: refuse instead of running out of memory. */
+    private const val MAX_7Z_MEMORY_KB = 256 * 1024
+
+    private fun open7z(file: SafFile): SevenZFile {
+        val channel = file.newChannel()
+        return try {
+            SevenZFile.builder().setSeekableByteChannel(channel).setMaxMemoryLimitKb(MAX_7Z_MEMORY_KB).get()
+        } catch (t: Throwable) {
+            runCatching { channel.close() }
+            if (t is org.apache.commons.compress.MemoryLimitException) throw TooLargeException("the archive's memory need")
+            throw t
+        }
+    }
+
+    private inline fun <T> memoryChecked(block: () -> T): T = try {
+        block()
+    } catch (e: org.apache.commons.compress.MemoryLimitException) {
+        throw TooLargeException("the archive's memory need")
+    }
+
+    private fun unpackLocked(context: Context, key: String, file: SafFile, format: BookFormat, progress: (Float) -> Unit): File {
         val root = File(context.cacheDir, "comics").apply { mkdirs() }
         val dir = File(root, key)
         val done = File(dir, ".done")
@@ -170,7 +205,7 @@ object ComicArchives {
                         progress((i + 1f) / headers.size)
                     }
                 }
-                BookFormat.CB7 -> SevenZFile.builder().setSeekableByteChannel(file.newChannel()).get().use { z ->
+                BookFormat.CB7 -> memoryChecked { open7z(file).use { z ->
                     val all = z.entries.filter { !it.isDirectory }
                     if (all.size > Limits.MAX_ENTRIES) throw TooLargeException("the number of files")
                     val order = all.map { it.name }.filter(::isImageName).sortedWith(NaturalOrder)
@@ -185,7 +220,7 @@ object ComicArchives {
                         n++
                         progress(n.toFloat() / all.size.coerceAtLeast(1))
                     }
-                }
+                } }
                 else -> throw IllegalArgumentException(format.name)
             }
         } catch (t: Throwable) {

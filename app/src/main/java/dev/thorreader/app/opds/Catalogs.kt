@@ -76,8 +76,15 @@ class Catalogs(private val app: ThorApp) {
      * message, or null when added.
      */
     suspend fun add(name: String, url: String, user: String?, password: String?): String? {
-        val u = normalize(url) ?: return "Enter the catalog's address (https://…)."
-        val c = Catalog(UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u, user?.trim()?.ifEmpty { null }, password?.ifEmpty { null })
+        if (url.trim().startsWith("http://", ignoreCase = true)) return HTTPS_ONLY
+        val typed = normalize(url) ?: return "Enter the catalog's address (https://…)."
+        // "https://name:password@server/opds": the sign-in is kept like the fields' (the password
+        // encrypted), and the saved address is without it.
+        val (u, urlUser, urlPassword) = Opds.splitSignIn(typed)
+        val c = Catalog(
+            UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
+            user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
+        )
         val feed = try {
             feed(c, u)
         } catch (e: IOException) {
@@ -149,23 +156,22 @@ class Catalogs(private val app: ThorApp) {
         val resolver = app.contentResolver
         var target: Uri? = null
         try {
-            var href = link.href
             var hops = 0
-            while (true) {
-                // Some servers (the Internet Archive's cache) answer with a redirect written as
-                // JSON - {"status_code": 302, "_headers": {"location": …}} - instead of a real one.
-                val wrapped = open(c, href, "*/*").use { (conn, stream) ->
-                    val got = (conn.contentType ?: "").lowercase()
-                    if ("json" !in got) return@use null
+            var opened = open(c, link.href, "*/*")
+            // Some servers (the Internet Archive's cache) answer with a redirect written as
+            // JSON - {"status_code": 302, "_headers": {"location": …}} - instead of a real one.
+            // Anything else is the file itself: that same answer is read below (one request).
+            while ("json" in (opened.conn.contentType ?: "").lowercase()) {
+                val wrapped = opened.use { (_, stream) ->
                     val j = runCatching { JSONObject(String(dev.thorreader.app.io.Limits.readCapped(stream, 64L shl 10, "a catalog answer"), Charsets.UTF_8)) }.getOrNull()
                     val loc = j?.takeIf { it.optInt("status_code") in 300..399 }?.optJSONObject("_headers")?.optString("location")
                     loc?.takeIf { it.startsWith("http") } ?: throw IOException(NOT_A_BOOK)
-                } ?: break
+                }
                 if (++hops > 3) throw IOException(NOT_A_BOOK)
                 Log.d(TAG, "Catalogs: a JSON-wrapped redirect; following it")
-                href = wrapped
+                opened = open(c, wrapped, "*/*")
             }
-            open(c, href, "*/*").use { (conn, stream) ->
+            opened.use { (conn, stream) ->
                 val total = conn.contentLengthLong
                 if (total > MAX_BOOK) throw IOException("That file is too large (${total shr 20} MB).")
                 // A page or an error message instead of the file (some catalogs list items they can't serve).
@@ -303,6 +309,7 @@ class Catalogs(private val app: ThorApp) {
             "Internet Archive" to "https://archive.org/services/opds",
         )
 
+        const val HTTPS_ONLY = "Only https:// servers are supported."
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20

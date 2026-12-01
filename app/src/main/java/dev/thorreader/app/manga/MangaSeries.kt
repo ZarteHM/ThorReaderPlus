@@ -44,10 +44,13 @@ class MangaSeries(private val app: ThorApp) {
                 return@withLock cached.first
             }
             if (!app.settings.lookupOnline) return@withLock cached?.first
-            val fresh = withContext(Dispatchers.IO) {
-                runCatching { lookUp(series) }.onFailure { Log.w(TAG, "Manga series '$series': lookup failed (${it.message})") }.getOrNull()
-            } ?: cached?.first
-            withContext(Dispatchers.IO) { writeCache(key, fresh) }
+            val looked = withContext(Dispatchers.IO) {
+                runCatching { lookUp(series) }.onFailure { Log.w(TAG, "Manga series '$series': lookup failed (${it.message})") }
+            }
+            val fresh = looked.getOrNull() ?: cached?.first
+            // Offline / a server error isn't "nothing found": not kept on disk, so it is asked
+            // again next time the app starts (this session shows what is known, or "?").
+            if (looked.isSuccess) withContext(Dispatchers.IO) { writeCache(key, fresh) }
             withContext(Dispatchers.Main) { maps[key] = fresh }
             fresh
         }
@@ -70,7 +73,8 @@ class MangaSeries(private val app: ThorApp) {
 
     private fun wikitext(title: String): Pair<String, String>? {
         val u = "https://en.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&redirects=1&prop=wikitext&page=" + enc(title)
-        val j = runCatching { JSONObject(get(u)) }.getOrNull() ?: return null
+        val text = get(u) // a network failure is thrown: not the same as "no such page"
+        val j = runCatching { JSONObject(text) }.getOrNull() ?: return null
         val p = j.optJSONObject("parse") ?: return null
         return p.optString("title") to p.optString("wikitext")
     }
@@ -83,28 +87,27 @@ class MangaSeries(private val app: ThorApp) {
             add("$series (manga)")
             add(series)
         }
+        val search = get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=" + enc("$series manga"))
         runCatching {
-            val s = JSONObject(get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=" + enc("$series manga")))
-            val arr = s.optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
+            val arr = JSONObject(search).optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
             for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("title")?.let(candidates::add)
         }
-        val words = series.lowercase().split(Regex("\\W+")).filter { it.length > 2 }
         for (c in candidates) {
             if (!tried.add(c.lowercase())) continue
             val (title, text) = wikitext(c) ?: continue
-            if (words.isNotEmpty() && words.none { it in title.lowercase() }) continue // a different article
+            if (!MangaSeriesMap.titleMatches(series, title)) continue // a different article
             var parsed = MangaSeriesMap.fromWikitext(text)
             // A main article that points to separate chapter lists: read those (several pages for
             // long series, e.g. "List of One Piece chapters (1–186)") and merge.
             val lists = Regex("""\[\[(List of [^\]|#]*chapters[^\]|#]*)""").findAll(text).map { it.groupValues[1] }.distinct()
-                .filter { l -> words.isEmpty() || words.any { it in l.lowercase() } }.take(12).toList()
+                .filter { l -> MangaSeriesMap.titleMatches(series, l) }.take(12).toList()
             if (lists.isNotEmpty()) {
                 val vols = LinkedHashMap<Int, List<Float>>(parsed?.first ?: emptyMap())
                 val loose = ArrayList<Float>(parsed?.second ?: emptyList())
                 for (l in lists) {
                     if (!tried.add(l.lowercase())) continue
                     val more = wikitext(l)?.second?.let { MangaSeriesMap.fromWikitext(it) } ?: continue
-                    more.first.forEach { (k, v) -> if (v.isNotEmpty() || k !in vols) vols[k] = v }
+                    MangaSeriesMap.mergeVolumes(vols, more.first)
                     loose += more.second
                 }
                 if (vols.isNotEmpty()) {
@@ -123,10 +126,16 @@ class MangaSeries(private val app: ThorApp) {
     // ---- AniList ---------------------------------------------------------------------------------
 
     /** Status and (finished series) chapter count from AniList: the best title match. */
-    private fun aniList(series: String): Pair<MangaSeriesMap.Status?, Int?> = runCatching {
+    private fun aniList(series: String): Pair<MangaSeriesMap.Status?, Int?> {
         val q = "query(\$s:String){Page(perPage:8){media(search:\$s,type:MANGA,sort:SEARCH_MATCH){status chapters format title{romaji english native} synonyms}}}"
         val body = JSONObject().put("query", q).put("variables", JSONObject().put("s", series)).toString()
-        val j = JSONObject(post("https://graphql.anilist.co", body))
+        // A network failure is thrown (not "nothing found"); an odd answer is just no status.
+        val answer = post("https://graphql.anilist.co", body)
+        return aniListStatus(series, answer)
+    }
+
+    private fun aniListStatus(series: String, answer: String): Pair<MangaSeriesMap.Status?, Int?> = runCatching {
+        val j = JSONObject(answer)
         val media = j.optJSONObject("data")?.optJSONObject("Page")?.optJSONArray("media") ?: return@runCatching null to null
         fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
         val want = norm(series)

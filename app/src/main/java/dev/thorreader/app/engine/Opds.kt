@@ -83,14 +83,14 @@ object Opds {
         }
         val entries = children(root, "entry").map { e ->
             Entry(
-                id = text(e, "id") ?: "",
+                id = text(e, "id")?.trim() ?: "",
                 title = text(e, "title")?.trim()?.ifEmpty { null } ?: "Untitled",
                 authors = children(e, "author").mapNotNull { a -> text(a, "name")?.trim()?.ifEmpty { null } },
                 summary = (text(e, "summary") ?: text(e, "content"))?.let(::plain)?.ifEmpty { null },
                 links = children(e, "link").map { link(it, base) },
             )
         }
-        return Feed(text(root, "title")?.trim() ?: "Catalog", entries, next, searchDesc, searchTemplate)
+        return Feed(text(root, "title")?.trim() ?: "Catalog", withIds(entries), next, searchDesc, searchTemplate)
     }
 
     // ---- OPDS 2 (JSON: Internet Archive, Komga, Thorium…) ------------------------------------------
@@ -123,7 +123,7 @@ object Opds {
             }
             val images = links(o.optJSONArray("images")).mapIndexed { k, l -> l.copy(rel = if (k == 0) "http://opds-spec.org/image" else "http://opds-spec.org/image/thumbnail") }
             return Entry(
-                meta.optString("identifier").ifEmpty { "pub$i" },
+                meta.optString("identifier").trim(), // none: see withIds
                 meta.optString("title").ifEmpty { "Untitled" },
                 authors,
                 meta.optString("description").ifEmpty { null }?.let(::plain),
@@ -150,11 +150,48 @@ object Opds {
         val top = links(root.optJSONArray("links"))
         return Feed(
             root.optJSONObject("metadata")?.optString("title")?.ifEmpty { null } ?: "Catalog",
-            entries,
+            withIds(entries),
             top.firstOrNull { it.rel == "next" }?.href,
             null,
             top.firstOrNull { it.rel == "search" }?.href,
         )
+    }
+
+    // ---- ids and keys ------------------------------------------------------------------------------
+
+    /**
+     * Entries without an id of their own (an empty Atom <id>, an OPDS 2 publication with no
+     * identifier) get their file's address, else their folder's, else their place on the page.
+     * The address stays the same across pages, so "In library ✓" finds the book again.
+     */
+    fun withIds(entries: List<Entry>): List<Entry> = entries.mapIndexed { i, e ->
+        if (e.id.isNotBlank()) e else e.copy(id = e.best?.href ?: e.navigation?.href ?: "entry$i:${e.title}")
+    }
+
+    /** A row's key in the list: one per distinct row (see [appendUnique]). */
+    fun key(e: Entry): String = e.id + "\u0000" + e.title + "\u0000" + (e.navigation?.href ?: "")
+
+    /**
+     * [more] (the next page, or the first) added to [shown] without rows already there: servers
+     * repeat entries across pages, and a list's keys must be unique.
+     */
+    fun appendUnique(shown: List<Entry>, more: List<Entry>): List<Entry> {
+        val seen = shown.mapTo(HashSet(), ::key)
+        return shown + more.filter { seen.add(key(it)) }
+    }
+
+    /**
+     * A catalog address with a sign-in in it ("https://name:password@server/opds"): the address
+     * without it, and the (decoded) name and password. Unchanged with nulls if there is none.
+     */
+    fun splitSignIn(url: String): Triple<String, String?, String?> {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return Triple(url, null, null)
+        val raw = uri.rawUserInfo ?: return Triple(url, null, null)
+        val info = uri.userInfo ?: raw
+        val stripped = url.replaceFirst("$raw@", "")
+        val name = info.substringBefore(':').ifEmpty { null }
+        val password = if (':' in info) info.substringAfter(':').ifEmpty { null } else null
+        return Triple(stripped, name, password)
     }
 
     /** The Atom search template from an OpenSearch description, or null. */

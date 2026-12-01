@@ -221,7 +221,7 @@ fun TypingField(
             Text(hint, color = Color(0xFF777777), fontSize = fontSize.sp, maxLines = 1)
         } else {
             Text(
-                caretText(if (kind == TypingSession.Kind.SECRET && !active) "•".repeat(shown.length) else shown, if (active) session!!.cursor else -1),
+                caretText(if (kind == TypingSession.Kind.SECRET) "•".repeat(shown.length) else shown, if (active) session!!.cursor else -1),
                 color = textColor,
                 fontSize = fontSize.sp,
                 maxLines = if (kind == TypingSession.Kind.MULTILINE) 8 else 1,
@@ -300,7 +300,7 @@ fun PreviewStrip(s: TypingSession) {
                 Text(caretText("", 0), fontSize = 18.sp)
                 Text("   " + s.hint, color = Color(0xFF777777), fontSize = 16.sp, maxLines = 1)
             } else {
-                Text(caretText(s.text, s.cursor), color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(caretText(if (s.kind == TypingSession.Kind.SECRET) "•".repeat(s.text.length) else s.text, s.cursor), color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (s.kind != TypingSession.Kind.NUMBER) {
