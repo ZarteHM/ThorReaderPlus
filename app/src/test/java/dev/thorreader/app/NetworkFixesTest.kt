@@ -87,7 +87,7 @@ class NetworkFixesTest {
 
     @Test
     fun comicVineV1TieStillPicksTheEarliestSeries() {
-        val q = Query("Batman v1 012", "Batman", 1, 12f, null, null, null, null)
+        val q = Query("Batman v1 012", "Batman", 1f, 12f, null, null, null, null)
         val c = ComicVine.parseVolumes(
             volumes(
                 """{"id":2,"name":"Batman","start_year":"2016","count_of_issues":150}""",
