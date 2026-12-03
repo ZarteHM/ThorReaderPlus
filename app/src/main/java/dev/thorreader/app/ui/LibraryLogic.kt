@@ -26,12 +26,20 @@ object LibraryLogic {
         return when {
             // Right-to-left, ComicInfo Manga=Yes/YesAndRightToLeft, or the online lookup said so.
             b.rtl || b.mangaRtl || b.isManga -> MANGA
+            // A comic file whose genres say so (Mihon writes "Manga" there, not ComicInfo's Manga field).
+            comic && mangaGenre(b.genres) -> MANGA
             comic -> COMICS
             else -> BOOKS
         }
     }
 
     val TYPES = listOf(BOOKS, MANGA, COMICS)
+
+    private val MANGA_GENRES = setOf("manga", "manhwa", "manhua")
+
+    /** Whether stored genres ("Action; Manga") name manga, manhwa or manhua. */
+    fun mangaGenre(genres: String?): Boolean =
+        genres?.split(';', ',')?.any { it.trim().lowercase() in MANGA_GENRES } == true
 
     private val byTitle = Comparator<Book> { a, b -> NaturalOrder.compare(a.title, b.title) }
 
