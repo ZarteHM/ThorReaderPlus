@@ -173,6 +173,20 @@ fun LibraryScreen() {
         }
         onDispose { app.libraryY = null }
     }
+    // LB / RB: the previous / next shelf, unless a pop-up is open.
+    DisposableEffect(Unit) {
+        app.libraryShoulder = { step ->
+            val other = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
+                app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen
+            if (!other) {
+                val shelves = Shelf.entries.filter { it != Shelf.ONLINE || app.catalogs.list.isNotEmpty() }
+                val current = shelves.indexOf(settings.shelf).coerceAtLeast(0)
+                settings.updateShelf(shelves[(current + step + shelves.size) % shelves.size])
+                category = null
+            }
+        }
+        onDispose { app.libraryShoulder = null }
+    }
     // "Needs review": books the online lookup couldn't match confidently.
     val reviewCount = searched.count { it.needsReview }
     if (reviewCount == 0) reviewOnly = false
