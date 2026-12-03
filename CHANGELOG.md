@@ -1,8 +1,10 @@
 # Changelog
 
-## Next (Thor Reader Plus)
+## 0.3.1-plus.1 (Thor Reader Plus, on Thor Reader 0.3.1)
 
-### Reading lists (Settings -> Online -> Reading lists)
+Everything from Thor Reader 0.3.1 (below), plus:
+
+### Reading lists (Settings -> Reading lists)
 - **AniList** and **MyAnimeList** for manga: closing a volume or chapter moves your list to it
   ("Reading"; "Completed" after the last volume / chapter of a finished series).
 - **Hardcover** for books: pages read, then "Read" at the end.
@@ -14,6 +16,16 @@
   it waits under "to link", with the closest results already listed (or "Don't track"). Every
   link can be changed.
 - Nothing is sent until you connect an account; tokens are kept in the Android Keystore.
+
+### Settings
+- The long Online tab is split into **Catalogs** (catalogs and automatic downloads),
+  **Reading lists** and **Sync**, in the same row as the other tabs.
+- **LB / RB** go to the previous / next tab.
+
+### Library
+- **LB / RB** switch between Library, Completed and Online.
+- Comic files whose genres say Manga, Manhwa or Manhua count as manga, so Mihon's downloads
+  group into one series again (a type chosen in Edit info still wins).
 
 ## 0.3.1 (Thor Reader 0.3.1)
 
