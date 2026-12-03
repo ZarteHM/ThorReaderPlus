@@ -113,6 +113,9 @@ class ThorApp : Application() {
     /** Set by the library while it shows something Back should close (search, a category). */
     var libraryBack: (() -> Boolean)? = null
 
+    /** LB (-1) / RB (+1) in the library: the previous / next shelf (set by the library). */
+    var libraryShoulder: ((Int) -> Unit)? = null
+
     /** Library overlays: the Settings screen and the "Edit info" panel for one book. */
     var settingsOpen by mutableStateOf(false)
     var editInfoBook by mutableStateOf<Book?>(null)
@@ -1351,6 +1354,11 @@ class ThorApp : Application() {
                 val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
                 settingsTab = tabs[(settingsTab.ordinal + step + tabs.size) % tabs.size]
             }
+            return true
+        }
+        // Library: LB / RB go to the previous / next shelf (Library, Completed, Online).
+        if (s == null && libraryShoulder != null && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) libraryShoulder?.invoke(if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
             return true
         }
         // Library: B closes search / a category / the sort menu (otherwise it's the normal Back).
