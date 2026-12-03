@@ -53,13 +53,13 @@ class ThorApp : Application() {
     /** The Settings tab shown (kept while the app runs, so Settings reopens where you were). */
     var settingsTab by mutableStateOf(dev.thorreader.app.ui.SettingsTab.GENERAL)
 
-    /** Reading progress sync with a KOReader / CrossPoint sync server (Settings → Online). */
+    /** Reading progress sync with a KOReader / CrossPoint sync server (Settings → Sync). */
     lateinit var progressSync: dev.thorreader.app.sync.ProgressSync
 
-    /** Reading lists: AniList / MyAnimeList (manga), Hardcover (books) (Settings → Online). */
+    /** Reading lists: AniList / MyAnimeList (manga), Hardcover (books) (Settings → Reading lists). */
     lateinit var tracking: dev.thorreader.app.tracking.Tracking
 
-    /** OPDS catalogs (Settings → Online → Catalogs). */
+    /** OPDS catalogs (Settings → Catalogs). */
     lateinit var catalogs: dev.thorreader.app.opds.Catalogs
 
     /** The catalog being browsed (over the library), or null. */
@@ -1343,6 +1343,15 @@ class ThorApp : Application() {
                     return true
                 }
             }
+        }
+        // Settings: LB / RB go to the previous / next tab.
+        if (s == null && settingsOpen && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                val tabs = dev.thorreader.app.ui.SettingsTab.entries
+                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
+                settingsTab = tabs[(settingsTab.ordinal + step + tabs.size) % tabs.size]
+            }
+            return true
         }
         // Library: B closes search / a category / the sort menu (otherwise it's the normal Back).
         if (s == null && code == KeyEvent.KEYCODE_BUTTON_B && libraryBack != null) {

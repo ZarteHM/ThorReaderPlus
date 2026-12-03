@@ -87,7 +87,7 @@ object OnlineLogic {
         }
     }
 
-    // ---- automatic downloads / clean-up (Settings → Online) ---------------------------------------
+    // ---- automatic downloads / clean-up (Settings → Catalogs) ---------------------------------------
 
     /** What to do for one series: books to remove, and how many to download after [after]. */
     data class Plan(val remove: List<Book>, val kind: MangaUnits.Kind?, val after: Float?, val download: Int)

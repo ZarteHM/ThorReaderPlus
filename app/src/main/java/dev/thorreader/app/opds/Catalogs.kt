@@ -39,7 +39,7 @@ data class Catalog(val id: String, val name: String, val url: String, val user: 
 }
 
 /**
- * The user's OPDS catalogs (Settings → Online → Catalogs): saved list, fetching pages and covers,
+ * The user's OPDS catalogs (Settings → Catalogs): saved list, fetching pages and covers,
  * and downloading a book into Download/Thor Reader, then adding it to the library.
  * HTTPS only (the app's network rules). A catalog's sign-in is sent only to its own server.
  */

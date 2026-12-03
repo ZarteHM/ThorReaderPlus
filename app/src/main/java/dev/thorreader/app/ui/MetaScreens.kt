@@ -136,7 +136,10 @@ private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) 
 }
 
 /** Settings is split into these tabs (the long groups get their own). */
-enum class SettingsTab(val label: String) { GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"), ONLINE("Online") }
+enum class SettingsTab(val label: String) {
+    GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"),
+    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"),
+}
 
 /** One labelled text field. */
 @Composable
@@ -188,12 +191,12 @@ fun SettingsPanel() {
             SettingsTab.GENERAL -> GeneralTab()
             SettingsTab.ANIMATIONS -> AnimationsTab()
             SettingsTab.LIBRARY -> LibraryTab()
-            SettingsTab.ONLINE -> {
-                SyncSection()
-                TrackingSection()
+            SettingsTab.CATALOGS -> {
                 CatalogsSection()
                 AutoDownloadSection()
             }
+            SettingsTab.LISTS -> TrackingSection()
+            SettingsTab.SYNC -> SyncSection()
         }
     }
 }

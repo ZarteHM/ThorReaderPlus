@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Settings → Online → Automatic downloads: what is removed, what is downloaded next. */
+/** Settings → Catalogs → Automatic downloads: what is removed, what is downloaded next. */
 class AutoDownloadTest {
     private var nextId = 1L
     private fun vol(n: Int, done: Boolean = false, progress: Float = 0f) = Book(
