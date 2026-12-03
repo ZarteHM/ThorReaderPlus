@@ -116,6 +116,9 @@ class ThorApp : Application() {
     /** Y in the library (no book open): opens / closes the Filters pop-up (set by the library). */
     var libraryY: (() -> Unit)? = null
 
+    /** LB (-1) / RB (+1) in the library: the previous / next shelf (set by the library). */
+    var libraryShoulder: ((Int) -> Unit)? = null
+
     /** The Filters pop-up, and the filters of each shelf. */
     var filtersOpen by mutableStateOf(false)
     var libraryFilter by mutableStateOf(dev.thorreader.app.ui.LibraryFilter())
@@ -1370,6 +1373,11 @@ class ThorApp : Application() {
                 val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
                 settingsTab = tabs[(settingsTab.ordinal + step + tabs.size) % tabs.size]
             }
+            return true
+        }
+        // Library: LB / RB go to the previous / next shelf (Library, Completed, Online).
+        if (s == null && libraryShoulder != null && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) libraryShoulder?.invoke(if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
             return true
         }
         // Library: B closes search / a category / the sort menu (otherwise it's the normal Back).
