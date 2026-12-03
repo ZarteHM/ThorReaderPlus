@@ -914,14 +914,14 @@ private fun AddPopup(close: () -> Unit) {
     ) {
         PopupItem(focusRequester = first, onClick = { close(); host?.pickFiles() }) { PopupText("Add files") }
         PopupItem(onClick = { close(); host?.pickFolder() }) { PopupText("Add folder") }
-        // OPDS: straight into the one catalog, else Settings → Online to pick / add one.
+        // OPDS: straight into the one catalog, else Settings → Catalogs to pick / add one.
         PopupItem(onClick = {
             close()
             val saved = app.catalogs.list
             if (saved.size == 1) {
                 app.browsing = saved[0]
             } else {
-                app.settingsTab = SettingsTab.ONLINE
+                app.settingsTab = SettingsTab.CATALOGS
                 app.settingsOpen = true
             }
         }) { PopupText("Get books from a catalog") }

@@ -25,7 +25,7 @@ import dev.thorreader.app.tracking.Work
 import kotlinx.coroutines.launch
 
 /**
- * Settings → Online → Reading lists: connect AniList / MyAnimeList (manga) and Hardcover
+ * Settings → Reading lists: connect AniList / MyAnimeList (manga) and Hardcover
  * (books); see and fix which work each series or book is linked to.
  */
 @Composable
