@@ -282,7 +282,7 @@ class OnlineIndex(private val app: ThorApp) {
     private var autoAgain = false
 
     /**
-     * Settings → Online: for each series downloaded from a catalog, keep the chosen number of
+     * Settings → Catalogs: for each series downloaded from a catalog, keep the chosen number of
      * volumes / chapters ahead of the reader (downloading the next ones), and remove the finished
      * ones but the last few. Runs after a book is finished, when the app starts and when a book
      * closes. Only files downloaded from a catalog are ever removed (not a watched folder's).
