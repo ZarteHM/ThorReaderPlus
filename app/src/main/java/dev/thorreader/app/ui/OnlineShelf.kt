@@ -106,7 +106,7 @@ fun OnlineShelf(query: String, books: List<Book>) {
         }
         Spacer(Modifier.height(4.dp))
         when {
-            app.catalogs.list.isEmpty() -> OnlineEmpty("No catalogs yet.\nAdd your Suwayomi, Calibre or Komga server in Settings → Online.")
+            app.catalogs.list.isEmpty() -> OnlineEmpty("No catalogs yet.\nAdd your Suwayomi, Calibre or Komga server in Settings → Catalogs.")
             all.isEmpty() && index.loading.values.any { it } -> Unit
             all.isEmpty() -> OnlineEmpty("Nothing found in your catalogs.")
             shown.isEmpty() -> OnlineEmpty(

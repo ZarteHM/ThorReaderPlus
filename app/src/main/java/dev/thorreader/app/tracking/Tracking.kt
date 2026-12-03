@@ -28,7 +28,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Reading lists (Settings → Online → Reading lists): AniList and MyAnimeList for manga,
+ * Reading lists (Settings → Reading lists): AniList and MyAnimeList for manga,
  * Hardcover for books. When a book closes (or is marked completed) the list entry of its series
  * moves forward: chapter / volume read, "Reading", "Completed" at the end of the series.
  *
@@ -381,7 +381,7 @@ class Tracking(private val app: ThorApp) {
         if (work == null) {
             prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
             app.scope.launch(Dispatchers.Main) { linksVersion++ }
-            report(s, "'$series' needs linking: Settings → Online → Reading lists.")
+            report(s, "'$series' needs linking: Settings → Reading lists.")
             return null
         }
         setLink(s, key, work)
@@ -401,7 +401,7 @@ class Tracking(private val app: ThorApp) {
                 if (hit == null) {
                     prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
                     app.scope.launch(Dispatchers.Main) { linksVersion++ }
-                    report(s, "'${book.title}' needs linking: Settings → Online → Reading lists.")
+                    report(s, "'${book.title}' needs linking: Settings → Reading lists.")
                     return
                 }
                 setLink(s, key, hit)
