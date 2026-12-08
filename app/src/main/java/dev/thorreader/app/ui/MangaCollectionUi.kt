@@ -31,6 +31,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -241,6 +243,8 @@ fun CollectionList(
     modifier: Modifier = Modifier,
     /** The book's own menu (Remove, Edit info, Opens in…) behind a "⋯" on each row; off in Inspect. */
     withMenu: Boolean = false,
+    /** Which collection this is (the series): the gamepad lands on Read once per opening. */
+    identity: Any? = null,
 ) {
     val coverPx = with(LocalDensity.current) { 44.dp.roundToPx() }
     val keys = remember(c.rows) { rowKeys(c.rows) }
@@ -254,9 +258,19 @@ fun CollectionList(
     val readFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var readFocused by remember { mutableStateOf(false) }
     val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
-    // Again when the rows change (the catalog's chapters arrive): the row is then a new one.
-    if (withMenu) LaunchedEffect(start, c.rows) { grabFocus(readFocus, inputModes) { readFocused } }
-    LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Once the reader pressed a key in the list (moved the focus), it is theirs: no more grabbing.
+    var moved by remember(identity) { mutableStateOf(false) }
+    // Again when the rows change (the catalog's chapters arrive seconds later: the row may be a
+    // new one), but only until the reader has moved - never yank the focus back to Read.
+    if (withMenu) LaunchedEffect(identity, start, c.rows) { if (!moved) grabFocus(readFocus, inputModes) { readFocused || moved } }
+    LazyColumn(
+        modifier.onPreviewKeyEvent { e ->
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moved = true
+            false
+        },
+        state = listState,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { i, r ->
             val (title, sub) = texts(r, c.status)
             val book = ownedId(r)?.let { books[it] }
@@ -486,7 +500,7 @@ fun CollectionScreen(series: String, all: List<Book>) {
             if (showFlow) {
                 CoverFlow(c, byId, ::inspect, ::read)
             } else {
-                CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true)
+                CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true, identity = series)
             }
             // The volumes a catalog (Suwayomi…) has and the library doesn't: download them here.
             if (app.catalogs.list.isNotEmpty()) OnlineMissing(series, all)

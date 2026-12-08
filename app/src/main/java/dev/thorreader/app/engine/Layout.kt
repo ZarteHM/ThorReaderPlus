@@ -447,23 +447,98 @@ enum class SplitWide(val label: String) { AUTO("Auto"), ALWAYS("Always"), NEVER(
 
 /**
  * Is a page with this width/height [ratio] a double-page spread to split across the screens?
- * AUTO: clearly a double page - at least 1.2 wide per 1 tall AND either at least 1.5x as wide
- * as the book's [typical] page (the median ratio: a single page with wide margins or a wide
- * panel isn't split), or in a book made of double pages throughout (scans of two pages at a
- * time, like Shoujo Sect: its typical page is itself a double page), where every one is split.
+ * AUTO: clearly a double page - at least 1.2 wide per 1 tall AND at least 1.5x as wide as the
+ * book's [typical] single page (see [typicalRatio]), so a single page with wide margins or a
+ * wide panel, or a book that is landscape throughout, isn't split by mistake.
  */
 fun spreadDecision(ratio: Float, typical: Float, mode: SplitWide): Boolean = when (mode) {
     SplitWide.NEVER -> false
     SplitWide.ALWAYS -> ratio >= 1.05f
-    SplitWide.AUTO -> ratio >= 1.2f && (ratio >= typical * 1.5f || typical >= 1.2f)
+    SplitWide.AUTO -> ratio >= 1.2f && ratio >= typical * 1.5f
 }
 
-/** The median width/height ratio of a book's pages. */
+/**
+ * The shape of a book's single page: the median width/height ratio of its pages. In a book
+ * whose pages are at least half wide, its portrait pages (a cover...) show the real page shape: it was
+ * scanned as double pages throughout (Shoujo Sect), so its wide pages are spreads to split. A
+ * book without any portrait page is landscape (picture books, strip collections): its typical
+ * page is wide itself, so its pages stay whole.
+ */
 fun typicalRatio(ratios: List<Float>): Float {
     if (ratios.isEmpty()) return 0.7f
-    val s = ratios.sorted()
+    val all = median(ratios)
+    if (all < 1f) return all
+    val portrait = ratios.filter { it < 1f }
+    return if (portrait.isEmpty()) all else median(portrait)
+}
+
+private fun median(values: List<Float>): Float {
+    val s = values.sorted()
     return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2f
 }
+
+// ---- endless scroll -------------------------------------------------------------------------
+
+/** One picture in endless scroll: [unit] of view [view], rendered for [slot]. */
+data class ScrollItem(val view: Int, val unit: PageUnit, val slot: SlotSize)
+
+/**
+ * Every page of [p] once, in reading order, for a scrolling screen [widthPx] wide: a fixed page
+ * as wide as the screen and as tall as it is (a split spread's two halves become the whole
+ * page), a reflowable page at its own slot. Keys ([PageUnit.key]) are unique.
+ */
+fun scrollItems(p: Pagination, widthPx: Int): List<ScrollItem> {
+    val out = ArrayList<ScrollItem>()
+    var lastPage = -1
+    p.views.forEachIndexed { vi, v ->
+        v.units.forEachIndexed { k, u ->
+            when {
+                u is BlankUnit -> Unit
+                u is FixedUnit -> if (u.page != lastPage) {
+                    lastPage = u.page
+                    out += ScrollItem(vi, FixedUnit(u.page, Part.WHOLE, u.label), SlotSize(widthPx, widthPx * 40))
+                }
+                else -> out += ScrollItem(vi, u, p.slotFor(v, k))
+            }
+        }
+    }
+    return out
+}
+
+/**
+ * The item to put at the top for view [view]: the first item of the last view at or before it
+ * (a view of two pages has two items; a split spread's second half has none of its own), 0 if
+ * none.
+ */
+fun scrollItemFor(items: List<ScrollItem>, view: Int): Int {
+    var lo = 0
+    var hi = items.size - 1
+    var best = 0
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (items[mid].view <= view) {
+            best = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    while (best > 0 && items[best - 1].view == items[best].view) best--
+    return best
+}
+
+/** Items to pre-render around item [current]: it, the next, the previous, then two ahead. */
+fun scrollPrefetchOrder(current: Int, count: Int): List<Int> =
+    intArrayOf(0, 1, -1, 2).map { current + it }.filter { it in 0 until count }
+
+/**
+ * The layout for endless scroll: a reflowable book is laid out as ONE page as wide as the
+ * screen (two half-screen columns would be drawn stretched to the full width: blurry, and
+ * twice the screen tall). Pages modes and fixed-layout books keep [cfg].
+ */
+fun LayoutConfig.forScroll(scroll: Boolean, reflowable: Boolean): LayoutConfig =
+    if (!scroll || !reflowable || mode.isBook || slots.size == 1) this
+    else copy(slots = listOf(wideSlot), slotFontPt = listOf(slotFontPt.max()))
 
 /** A view showing one double-page spread split in two halves (book modes). */
 fun isSplitSpread(v: PageView): Boolean {
