@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Fixes from the review of the merged contributor changes. */
-class ReviewFixesTest {
+class SecurityFixesTest {
 
     // ---- catalogs: who gets a sign-in over plain http ------------------------------------------
 

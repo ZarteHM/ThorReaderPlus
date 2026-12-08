@@ -51,10 +51,40 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     /** [folder]: the folder it is in (a series folder of chapter files names the series). */
     private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null, val folder: String? = null)
 
+    // ---- books the user removed from the library ---------------------------------------------------
+
+    private val removedPrefs by lazy { context.getSharedPreferences("removed_books", Context.MODE_PRIVATE) }
+    private val removedLock = Any()
+
+    private fun removedUris(): Set<String> = synchronized(removedLock) { removedPrefs.getStringSet("uris", emptySet())!!.toHashSet() }
+
+    private fun editRemoved(change: (MutableSet<String>) -> Boolean) = synchronized(removedLock) {
+        val s = removedPrefs.getStringSet("uris", emptySet())!!.toHashSet()
+        if (change(s)) removedPrefs.edit().putStringSet("uris", s).apply()
+    }
+
+    /**
+     * The user removed the book at [uri] from the library: if it is a watched folder's file, the
+     * folder's next scan doesn't bring it back (adding it by hand does).
+     */
+    fun rememberRemoved(uri: String) {
+        val folders = ThorApp.instance.settings.watchedFolders
+        if (folders.none { uri.startsWith("$it/document/") }) return
+        scope.launch(Dispatchers.IO) { editRemoved { it.add(uri) } }
+    }
+
+    private fun forgetRemoved(uri: String) = editRemoved { it.remove(uri) }
+
+    /** Added by hand: whatever of these the user removed before may come back. */
+    private fun allowAgain(uris: Collection<String>, treePrefix: String? = null) = editRemoved { s ->
+        s.removeAll(uris.toSet()) or (treePrefix != null && s.removeAll { it.startsWith(treePrefix) })
+    }
+
     /** [after]: run once they are in the library (an online series' info applied to them). */
     fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null) {
         if (uris.isEmpty()) return
         scope.launch(dev.thorreader.app.Background.dispatcher) {
+            allowAgain(uris.map { it.toString() })
             mutex.withLock {
                 guarded {
                     val cands = uris.mapNotNull { u -> queryFileInfo(context, u)?.let { Candidate(u, it.name, it.size) } }
@@ -67,6 +97,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
 
     fun importFolder(tree: Uri) {
         scope.launch(dev.thorreader.app.Background.dispatcher) {
+            allowAgain(emptyList(), "$tree/document/")
             mutex.withLock {
                 guarded {
                     postStatus("Scanning folder…")
@@ -119,9 +150,13 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     val books = dao.all()
                     val known = books.map { it.uri }.toHashSet()
                     val fresh = ArrayList<Candidate>()
+                    // Books whose file isn't where it was: renamed / moved (matched below) or deleted.
+                    val gone = ArrayList<Book>()
                     var removed = 0
                     var updated = 0
+                    var moved = 0
                     var unreachable = 0
+                    val removedByUser = removedUris()
                     for (f in folders) {
                         dev.thorreader.app.Background.awaitAllowed()
                         if (f !in granted) {
@@ -146,28 +181,57 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                             continue
                         }
                         val onDisk = here.associateBy { it.uri.toString() }
+                        // Removed-by-the-user marks of files no longer in this folder aren't needed any more.
+                        removedByUser.filter { it.startsWith(prefix) && it !in onDisk }.forEach { forgetRemoved(it) }
                         for (b in mine) {
                             val c = onDisk[b.uri]
                             if (c == null) {
-                                Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
-                                withContext(Dispatchers.Main) { app.removeBook(b) }
-                                removed++
+                                gone += b
                             } else if (c.size >= 0 && b.sizeBytes >= 0 && c.size != b.sizeBytes) {
                                 dev.thorreader.app.Background.awaitAllowed()
                                 if (refreshFile(b, c)) updated++
                             }
                         }
                     }
+                    // A file renamed or moved inside the folders (Mihon renaming, Syncthing) is the
+                    // same book at a new place: its row moves, keeping position, bookmark, edits, cover.
+                    val freshByUri = fresh.associateBy { it.uri.toString() }
+                    val matches = matchMoved(
+                        gone.map { FileRef(it.uri, it.fileName, it.sizeBytes) },
+                        fresh.filter { it.uri.toString() !in removedByUser }.map { FileRef(it.uri.toString(), it.name, it.size) },
+                    )
+                    val open = ThorApp.instance.session?.book?.id
+                    for (b in gone) {
+                        val to = matches[b.uri]?.let { freshByUri[it] }
+                        if (to != null) {
+                            dao.setFile(b.id, to.uri.toString(), to.name)
+                            fresh.remove(to)
+                            moved++
+                            Log.i(TAG, "Watched folder: '${b.title}' renamed / moved; kept with its reading position")
+                            if (to.size >= 0 && b.sizeBytes >= 0 && to.size != b.sizeBytes) {
+                                if (refreshFile(b.copy(uri = to.uri.toString(), fileName = to.name), to)) updated++
+                            }
+                        } else if (b.id == open) {
+                            Log.i(TAG, "File gone from watched folder, but '${b.title}' is open: kept for now")
+                        } else {
+                            Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
+                            withContext(Dispatchers.Main) { app.removeBook(b, remember = false) }
+                            removed++
+                        }
+                    }
+                    // A book the user removed from the library stays removed (adding it by hand brings it back).
+                    fresh.removeAll { it.uri.toString() in removedByUser }
                     val drm = intArrayOf(0)
                     val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm)
                     val parts = buildList {
                         if (added > 0) add("$added new")
                         if (updated > 0) add("$updated updated")
+                        if (moved > 0) add("$moved renamed or moved")
                         if (removed > 0) add("$removed removed")
                         if (drm[0] > 0) add("${drm[0]} DRM-protected")
                         if (unreachable > 0) add("$unreachable folder(s) unreachable")
                     }
-                    Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated removed=$removed unreachable=$unreachable")
+                    Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated moved=$moved removed=$removed unreachable=$unreachable")
                     when {
                         parts.isNotEmpty() -> finalStatus("Folders refreshed: " + parts.joinToString(", "))
                         manual -> finalStatus("Folders refreshed: nothing new")
@@ -597,10 +661,57 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
 fun numberFromNames(fileName: String, format: BookFormat?, title: String?): Float? {
     val name = if (format == BookFormat.IMAGES) "$fileName.dir" else fileName
     fun unit(n: String) = dev.thorreader.app.engine.MangaUnits.fromFileName(n)?.let { it.chapter ?: it.volume }
-    return FilenameParser.parse(name, comic = true).number
-        ?: unit(name)
-        ?: title?.let { unit("$it.x") }
+    return (FilenameParser.parse(name, comic = true).number ?: unit(name)).takeUnless { yearInName(name, it) }
+        ?: title?.let { t -> unit("$t.x")?.takeUnless { yearInName(t, it) } }
 }
+
+/** Words that make a number a chapter / volume ("Ch. 1989" is chapter 1989, not a year). */
+private val UNIT_WORD = Regex("""(?<!\p{L})(?:chapitre|chapter|chap|ch|c|[ée]pisode|ep|#|v|vol|volume|tome|t|issue|no|n°)\.?\s*0*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * Is [n] a year written in [name] ("Batman 1989.cbz", "Dune (1984)") rather than a number? A
+ * whole number from 1900 to 2099 standing alone, not right after a chapter / volume word.
+ */
+fun yearInName(name: String, n: Float?): Boolean {
+    if (n == null || n != n.toInt().toFloat() || n.toInt() !in 1900..2099) return false
+    val y = n.toInt().toString()
+    return Regex("""(?<![\d.])$y(?![\d]|\.\d)""").findAll(name).any { m ->
+        !UNIT_WORD.containsMatchIn(name.substring(0, m.range.first).trimEnd(' ', '_', '-'))
+    }
+}
+
+/** A library file or a file just found, for [matchMoved]. */
+data class FileRef(val key: String, val name: String, val size: Long)
+
+/**
+ * A watched-folder refresh: books whose file left ([gone]) and files that appeared ([found]).
+ * Which are the same file renamed or moved (gone key -> found key)? In order: same name and
+ * size (moved to another subfolder), same name but another extension and same size, same name
+ * (moved and changed), then same size alone (renamed) - each only when it is the one match on
+ * both sides, so two lookalikes are never mixed up.
+ */
+fun matchMoved(gone: List<FileRef>, found: List<FileRef>): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    val used = HashSet<String>()
+    fun stem(n: String) = n.substringBeforeLast('.').trim().lowercase()
+    fun pass(rule: (FileRef, FileRef) -> Boolean) {
+        for (g in gone) {
+            if (g.key in out) continue
+            val f = found.filter { it.key !in used && rule(g, it) }.singleOrNull() ?: continue
+            if (gone.count { it.key !in out && rule(it, f) } != 1) continue
+            out[g.key] = f.key
+            used += f.key
+        }
+    }
+    pass { g, f -> g.size > 0 && g.size == f.size && g.name.equals(f.name, ignoreCase = true) }
+    pass { g, f -> g.size > 0 && g.size == f.size && stem(g.name) == stem(f.name) }
+    pass { g, f -> g.name.equals(f.name, ignoreCase = true) }
+    pass { g, f -> g.size >= MIN_RENAME_MATCH_BYTES && g.size == f.size }
+    return out
+}
+
+/** Below this, two different files of the same size are too likely: no match by size alone. */
+private const val MIN_RENAME_MATCH_BYTES = 64L * 1024
 
 /**
  * A book with no series of its own, inside a folder ("Witch Hat Atelier/Chapitre 47.cbz"):
