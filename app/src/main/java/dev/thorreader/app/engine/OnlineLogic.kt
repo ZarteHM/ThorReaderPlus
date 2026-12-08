@@ -115,7 +115,7 @@ object OnlineLogic {
     }
 
     /**
-     * One series (its books downloaded from a catalog): keep [ahead] unread volumes / chapters
+     * One series (linked to a catalog's, see [autoSource]): keep [ahead] unread volumes / chapters
      * after where the reader is, and remove the finished ones except the [keep] last
      * ([keep] < 0: never remove). A series not started (nothing finished or begun) is left alone.
      * [open]: the book being read, never removed.
@@ -205,6 +205,105 @@ object OnlineLogic {
         val u = unitOfTitle(title) ?: return false
         val n = u.number() ?: return false
         return (u.kind to n) in owned
+    }
+
+    // ---- which library series automatic downloads / removal may touch -----------------------------
+
+    /** An online series' identity, as Catalogs records it for its downloads ("catalog id|series"). */
+    fun sourceKey(catalogId: String, onlineTitle: String): String = catalogId + "|" + compact(Opds.cleanTitle(onlineTitle))
+
+    /**
+     * Series info links (key "catalog id|key(online title)" -> the library series name chosen)
+     * turned into: compact library series name -> the online series' [sourceKey].
+     */
+    fun linkedNames(links: Map<String, String>): Map<String, String> {
+        val out = HashMap<String, String>()
+        for ((k, series) in links) {
+            val c = compact(series)
+            if (c.isNotEmpty()) out[c] = k.substringBefore('|') + "|" + k.substringAfter('|').replace(" ", "")
+        }
+        return out
+    }
+
+    /**
+     * The online series a library series ([books], one series) is linked to: the one most of
+     * its books were downloaded from ([sourceOf]), else the one the user linked to its name in
+     * Series info ([linked], from [linkedNames]). Null: a series that only shares a name with an
+     * online one (local light novels called "Overlord" next to the "Overlord" manga) - automatic
+     * downloads and removal leave it alone.
+     */
+    fun autoSource(books: List<Book>, sourceOf: (String) -> String?, linked: Map<String, String>): String? =
+        books.mapNotNull { sourceOf(it.uri) }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            ?: books.firstNotNullOfOrNull { linked[compact(it.series)] }
+
+    /**
+     * May "Remove finished" delete this book's file (its series being linked, [autoSource])?
+     * A catalog download always; a watched folder's file only when the user chose "and watched
+     * folders"; anything else (a file picked by hand) never.
+     */
+    fun mayRemove(isCatalogFile: Boolean, inWatchedFolder: Boolean, foldersAllowed: Boolean): Boolean =
+        isCatalogFile || (inWatchedFolder && foldersAllowed)
+
+    /**
+     * What automatic downloads did per online series, kept on disk: a chapter downloaded once
+     * (even if the user deleted it since, or its import failed) is never downloaded again, and
+     * one that failed ("Not available yet") is tried again a day later at the earliest.
+     */
+    class AutoMarks {
+        private val done = HashSet<String>()
+        private val failedAt = HashMap<String, Long>()
+
+        fun skip(id: String, now: Long): Boolean = id in done || failedAt[id]?.let { now - it in 0 until RETRY_MS } == true
+        fun done(id: String) { done += id; failedAt.remove(id) }
+        fun failed(id: String, now: Long) { if (id !in done) failedAt[id] = now }
+
+        fun toJson(): String = org.json.JSONObject()
+            .put("done", org.json.JSONArray(done.toList()))
+            .put("failed", org.json.JSONObject().apply { failedAt.forEach { (k, v) -> put(k, v) } })
+            .toString()
+
+        companion object {
+            const val RETRY_MS = 24L * 60 * 60 * 1000
+
+            fun fromJson(s: String?): AutoMarks = AutoMarks().apply {
+                val o = runCatching { org.json.JSONObject(s ?: return@apply) }.getOrNull() ?: return@apply
+                o.optJSONArray("done")?.let { a -> for (i in 0 until a.length()) done += a.optString(i) }
+                o.optJSONObject("failed")?.let { f -> f.keys().forEach { k -> failedAt[k] = f.optLong(k) } }
+            }
+        }
+    }
+
+    /**
+     * The library worked out once (off the screen's thread) for the Online shelf: each row's
+     * "3 in library" and "In library ✓" are then lookups, not a pass over every book with regexes.
+     */
+    class LibraryIndex(books: List<Book>, sourceOf: (String) -> String?) {
+        private val bySeries = HashMap<String, MutableList<Int>>()
+        private val bySource = HashMap<String, MutableList<Int>>()
+        private val byTitle = HashMap<String, MutableList<String>>()
+
+        init {
+            books.forEachIndexed { i, b ->
+                compact(b.series).takeIf { it.isNotEmpty() }?.let { bySeries.getOrPut(it) { ArrayList() } += i }
+                sourceOf(b.uri)?.let { bySource.getOrPut(it) { ArrayList() } += i }
+                key(b.title).takeIf { it.isNotEmpty() }?.let { byTitle.getOrPut(it) { ArrayList() } += key(b.author) }
+            }
+        }
+
+        /** How many books are of the series named any of [names], or downloaded from [source]. */
+        fun seriesCount(names: Collection<String?>, source: String?): Int {
+            val hit = HashSet<Int>()
+            names.map { compact(it) }.filter { it.isNotEmpty() }.distinct().forEach { n -> bySeries[n]?.let { hit += it } }
+            source?.let { s -> bySource[s]?.let { hit += it } }
+            return hit.size
+        }
+
+        /** Same as [bookInLibrary]. */
+        fun hasBook(e: Opds.Entry): Boolean {
+            val t = key(Opds.cleanTitle(e.title)).ifEmpty { return false }
+            val a = key(e.authors.firstOrNull())
+            return byTitle[t]?.any { ba -> a.isEmpty() || ba.isEmpty() || ba.contains(a) || a.contains(ba) } == true
+        }
     }
 
     /** Is the book [e] in the library (same title, and same author when both have one)? */

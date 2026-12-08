@@ -222,24 +222,20 @@ class ThorApp : Application() {
             .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .build()
         importer = Importer(this, db.books(), scope)
-        // Watched folders: also looked at every few minutes while the app is open.
-        scope.launch {
-            while (true) {
-                delay(Settings.WATCH_INTERVAL_MIN * 60_000L)
-                if (settings.autoRefreshFolders && startedActivities > 0) importer.refreshWatched("every ${Settings.WATCH_INTERVAL_MIN} min")
-            }
-        }
+        // (Watched folders are looked at when the app comes to the front: no timer runs.)
         // Books imported before numbers were read everywhere get theirs, once.
         scope.launch(Background.dispatcher) { runCatching { importer.fillMissingNumbers() } }
+        // Books whose mode was stored before "Reading mode for new books" existed keep it, once.
+        if (!settings.modesMigrated) scope.launch {
+            val ids = withContext(Dispatchers.IO) { runCatching { db.books().all().filter { it.mode != null }.map { it.id } }.getOrNull() }
+            if (ids != null) settings.migrateModesChosen(ids)
+        }
         lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         tracking = dev.thorreader.app.tracking.Tracking(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
         online = dev.thorreader.app.opds.OnlineIndex(this)
-        scope.launch {
-            kotlinx.coroutines.delay(20_000) // after the start's own work
-            online.autoManage("app started")
-        }
+        // (Automatic downloads / removal run only when the reader moves on: a book closed or finished.)
         mangaSeries = dev.thorreader.app.manga.MangaSeries(this)
         bookSeries = dev.thorreader.app.manga.BookSeries(this)
         settings.onTextChanged = ::saveBookText
@@ -1065,7 +1061,7 @@ class ThorApp : Application() {
             saverJob = null
             restartScreenSaver()
             onReturn("$who started again")
-            if (settings.autoRefreshFolders) importer.refreshWatched("app visible again")
+            refreshFoldersIfDue("app visible again")
         }
     }
 
@@ -1142,10 +1138,8 @@ class ThorApp : Application() {
                 it.jumpTo(0) // open on the other screen: back to the start there too
             }
         }
-        scope.launch(Dispatchers.IO) {
-            db.books().setCompletedFromStart(book.id, at)
-            if (completed) launch(Dispatchers.Main) { online.autoManage("marked completed") }
-        }
+        // (No automatic removal here: a book marked by hand isn't the reader moving on.)
+        scope.launch(Dispatchers.IO) { db.books().setCompletedFromStart(book.id, at) }
         if (completed) tracking.bookClosed(book.copy(completedAt = at, progress = 1f), "marked completed")
         Log.i(TAG, "'${book.title}' marked ${if (completed) "completed" else "unread"}")
     }
@@ -1164,11 +1158,33 @@ class ThorApp : Application() {
         s.close()
         session = null
         settings.restoreDefaultText()
-        // A volume just finished can now be removed, the next ones downloaded.
-        online.autoManage("book closed")
+        // A volume just finished can now be removed, the next ones downloaded (its series only).
+        online.autoManage("book closed", s.book)
         keepScreenOn = false // the library lets the screen time out normally
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
+        refreshFoldersIfDue("book closed") // skipped while it was open
+    }
+
+    /** Something drawn over Settings (the library draws these after it), or typing in it. */
+    private fun popupOverSettings(): Boolean =
+        browsing != null || seriesInfo != null || downloads.screenOpen || filtersOpen || collection != null ||
+            editInfoBook != null || lookup.reviewing != null || typing != null || inspecting != null
+
+    /** Uptime of the last automatic watched-folder refresh (0: none yet). */
+    private var foldersRefreshedAt = 0L
+
+    /**
+     * Watched folders, looked at when the app comes to the front (and when a book closes), at
+     * most every [Settings.WATCH_INTERVAL_MIN] minutes, only with the setting on and folders to
+     * look at, never while a book is open. No timer: nothing runs while the app sits idle.
+     */
+    private fun refreshFoldersIfDue(reason: String) {
+        if (!settings.autoRefreshFolders || settings.watchedFolders.isEmpty() || session != null) return
+        val now = SystemClock.uptimeMillis()
+        if (foldersRefreshedAt != 0L && now - foldersRefreshedAt < Settings.WATCH_INTERVAL_MIN * 60_000L) return
+        foldersRefreshedAt = now
+        importer.refreshWatched(reason)
     }
 
     /** One light haptic tick (edge of the book), if the device can. */
@@ -1203,8 +1219,13 @@ class ThorApp : Application() {
         }
     }
 
-    fun removeBook(book: Book) {
+    /**
+     * [remember]: removed by the user - a watched folder's next scan won't bring it back (only
+     * adding it by hand does). False when its file is gone anyway (deleted, or gone from its folder).
+     */
+    fun removeBook(book: Book, remember: Boolean = true) {
         if (session?.book?.id == book.id) closeBook("book removed from library")
+        if (remember) importer.rememberRemoved(book.uri)
         scope.launch(Dispatchers.IO) {
             db.books().delete(book.id)
             book.coverPath?.let { File(it).delete() }
@@ -1367,9 +1388,10 @@ class ThorApp : Application() {
                 }
             }
         }
-        // Settings: LB / RB go to the previous / next tab.
+        // Settings: LB / RB go to the previous / next tab - not while a pop-up is open on top of
+        // it (a catalog, Series info, Downloads…): the tab behind must not change unseen.
         if (s == null && settingsOpen && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && !popupOverSettings()) {
                 val tabs = dev.thorreader.app.ui.SettingsTab.entries
                 val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
                 settingsTab = tabs[(settingsTab.ordinal + step + tabs.size) % tabs.size]

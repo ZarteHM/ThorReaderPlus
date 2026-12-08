@@ -162,6 +162,10 @@ interface BookDao {
     @Query("UPDATE books SET sizeBytes = :size, pageCount = :pages, coverPath = :coverPath, layoutPages = 0 WHERE id = :id")
     suspend fun setFileInfo(id: Long, size: Long, pages: Int, coverPath: String?)
 
+    /** A watched folder's file renamed / moved: the same book (position, bookmark, edits kept) at its new place. */
+    @Query("UPDATE books SET uri = :uri, fileName = :fileName WHERE id = :id")
+    suspend fun setFile(id: Long, uri: String, fileName: String)
+
     @Query("UPDATE books SET seriesNumber = :number WHERE id = :id")
     suspend fun setSeriesNumber(id: Long, number: Float)
 
