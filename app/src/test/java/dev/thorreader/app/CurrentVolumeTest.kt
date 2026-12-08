@@ -14,7 +14,7 @@ class CurrentVolumeTest {
     )
 
     private fun start(books: List<Book>): Int {
-        val c = MangaCollection.build(books.map { MangaCollection.Owned(it.id, dev.thorreader.app.engine.MangaUnits.Unit("S", dev.thorreader.app.engine.MangaUnits.Kind.VOLUME, it.seriesNumber?.toInt(), null)) }, null)
+        val c = MangaCollection.build(books.map { MangaCollection.Owned(it.id, dev.thorreader.app.engine.MangaUnits.Unit("S", dev.thorreader.app.engine.MangaUnits.Kind.VOLUME, it.seriesNumber, null)) }, null)
         val row = currentRow(c, books.associateBy { it.id })
         return books.first { b -> c.rows[row].toString().contains("bookId=${b.id}") }.seriesNumber!!.toInt()
     }
