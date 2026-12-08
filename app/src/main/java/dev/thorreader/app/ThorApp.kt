@@ -1133,12 +1133,17 @@ class ThorApp : Application() {
         }
     }
 
-    /** "Mark as completed" / "Mark as unread" (unread keeps the reading position). */
+    /** "Mark as completed" / "Mark as unread": either way the book goes back to its first page. */
     fun setCompleted(book: Book, completed: Boolean) {
         val at = if (completed) System.currentTimeMillis() else null
-        session?.let { if (it.book.id == book.id) it.applyCompleted(at) }
+        session?.let {
+            if (it.book.id == book.id) {
+                it.applyCompleted(at)
+                it.jumpTo(0) // open on the other screen: back to the start there too
+            }
+        }
         scope.launch(Dispatchers.IO) {
-            db.books().setCompleted(book.id, at)
+            db.books().setCompletedFromStart(book.id, at)
             if (completed) launch(Dispatchers.Main) { online.autoManage("marked completed") }
         }
         if (completed) tracking.bookClosed(book.copy(completedAt = at, progress = 1f), "marked completed")
