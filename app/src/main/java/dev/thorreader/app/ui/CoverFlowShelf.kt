@@ -83,9 +83,14 @@ object FlowSpines {
      * [frontPath]: the front cover the colour comes from (null = none decoded: the default grey),
      * so a new front cover gives a new spine colour. [spinePath]: the user's own spine picture;
      * its file name carries the time it was set, so no file stat is needed here (main thread).
+     * Every text the spine draws is in the key, so Edit info / a metadata lookup redraws it.
      */
     private fun key(book: Book, w: Int, h: Int, frontPath: String?, spinePath: String?): String =
-        "${book.id}:$w:$h:${book.title.hashCode()}:${book.author.hashCode()}:$spinePath:$frontPath"
+        "${book.id}:$w:$h:${spineText(book).hashCode()}:$spinePath:$frontPath"
+
+    /** What [generatedSpine] writes on a spine (title, author, series and number, publisher). */
+    fun spineText(book: Book): String =
+        listOf(book.title, book.author, book.series, book.seriesNumber?.toString(), book.publisher).joinToString("\u0001")
 
     fun cached(book: Book, w: Int, h: Int, frontPath: String?, spinePath: String?): Bitmap? = cache.get(key(book, w, h, frontPath, spinePath))
 
@@ -170,7 +175,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
     // changes when it's replaced): a new front cover re-colours the spine.
     val colourPath = front?.first
     val spinePath = dev.thorreader.app.io.CustomCovers.file(book.id, dev.thorreader.app.io.CustomCovers.Part.SPINE)?.path
-    val spine by produceState(FlowSpines.cached(book, spineW, hPx, colourPath, spinePath), book.id, book.title, book.author, spineW, hPx, img, colourPath, spinePath) {
+    val spine by produceState(FlowSpines.cached(book, spineW, hPx, colourPath, spinePath), book.id, FlowSpines.spineText(book), spineW, hPx, img, colourPath, spinePath) {
         value = FlowSpines.get(book, spineW, hPx, img, colourPath, spinePath)
     }
 

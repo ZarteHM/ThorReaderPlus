@@ -164,21 +164,22 @@ fun LibraryScreen() {
     val searched = (if (q.isEmpty()) onShelf else onShelf.filter { b ->
         b.title.contains(q, true) || b.author?.contains(q, true) == true || b.series?.contains(q, true) == true
     }).filter { app.libraryFilter.matches(it) } // the Filters pop-up (Y)
+    // Another pop-up is open (app-wide panels, or this screen's own: "+" menu, Add author /
+    // series, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
+    fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
+        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen ||
+        addOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
     DisposableEffect(Unit) {
         app.libraryY = {
-            val other = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
-                app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen
-            if (!other) app.filtersOpen = !app.filtersOpen
+            if (!otherPopupOpen()) app.filtersOpen = !app.filtersOpen
         }
         onDispose { app.libraryY = null }
     }
     // LB / RB: the previous / next shelf, unless a pop-up is open.
     DisposableEffect(Unit) {
         app.libraryShoulder = { step ->
-            val other = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
-                app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen
-            if (!other) {
+            if (!otherPopupOpen() && !app.filtersOpen) {
                 val shelves = Shelf.entries.filter { it != Shelf.ONLINE || app.catalogs.list.isNotEmpty() }
                 val current = shelves.indexOf(settings.shelf).coerceAtLeast(0)
                 settings.updateShelf(shelves[(current + step + shelves.size) % shelves.size])

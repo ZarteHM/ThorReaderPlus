@@ -2,7 +2,6 @@ package dev.thorreader.app.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,7 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +22,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,22 +33,28 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
-import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.FixedUnit
-import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
-import dev.thorreader.app.engine.Part
 import dev.thorreader.app.engine.ReaderSession
-import dev.thorreader.app.engine.SlotSize
+import dev.thorreader.app.engine.ScrollItem
+import dev.thorreader.app.engine.Side
+import dev.thorreader.app.engine.scrollItemFor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.min
 
-/** One picture in the scroll: [unit] of view [view], rendered for [slot]. */
-private data class ScrollItem(val view: Int, val unit: PageUnit, val slot: SlotSize)
+/** Scrolled by one button press / tap: most of a screen. */
+private const val STEP_SCREENS = 0.85f
+
+/** Fastest key scrolling (held button), in screens per second. */
+private const val MAX_KEY_SPEED_SCREENS = 4f
 
 /**
  * Endless scroll: the book's pages one under the other, as wide as the screen (webtoons, long
@@ -60,79 +68,150 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val widthPx = constraints.maxWidth
         val heightPx = constraints.maxHeight
-        // Every page once, in reading order (a split spread's two halves become the whole page).
-        val items = remember(p, widthPx) {
-            val out = ArrayList<ScrollItem>()
-            var lastPage = -1
-            p.views.forEachIndexed { vi, v ->
-                v.units.forEachIndexed { k, u ->
-                    when {
-                        u is BlankUnit -> Unit
-                        u is FixedUnit -> if (u.page != lastPage) {
-                            lastPage = u.page
-                            // As wide as the screen, as tall as the page is (a long strip too).
-                            out += ScrollItem(vi, FixedUnit(u.page, Part.WHOLE, u.label), SlotSize(widthPx, widthPx * 40))
-                        }
-                        else -> out += ScrollItem(vi, u, p.slotFor(v, k))
-                    }
-                }
-            }
-            out
-        }
-        val first = remember(items) { items.indexOfFirst { it.view >= session.viewIndex }.coerceAtLeast(0) }
-        val state = rememberLazyListState(initialFirstVisibleItemIndex = first)
+        // Every page once, in reading order (the same list the session pre-renders).
+        val pages = remember(p, widthPx) { session.scrollItemsFor(p, widthPx) }
+        val currentPages by rememberUpdatedState(pages)
+        val state = rememberLazyListState(initialFirstVisibleItemIndex = scrollItemFor(pages, session.viewIndex))
         val scope = rememberCoroutineScope()
         // Picture heights once known (before that, a page-like guess), so the list doesn't jump.
-        val heights = remember(p, widthPx) { mutableStateMapOf<Int, Int>() }
+        // (Kept across re-layouts: a page keeps its key, so its height stays known.)
+        val heights = remember(widthPx) { mutableStateMapOf<String, Int>() }
 
-        // The buttons and taps that turn pages scroll instead.
-        DisposableEffect(state) {
-            session.scrollHook = { delta -> scope.launch { state.animateScrollBy(delta * heightPx * 0.85f) } }
+        // Pre-rendering follows this screen's sizes while it is shown.
+        DisposableEffect(widthPx) {
+            session.scrollShown(widthPx)
+            onDispose { session.scrollShown(0) }
+        }
+        // The buttons and taps that turn pages scroll instead; held, they scroll smoothly on.
+        val keys = remember(state) { KeyScroller(state, scope) }
+        DisposableEffect(keys, heightPx) {
+            session.scrollHook = { delta -> keys.add(delta * heightPx * STEP_SCREENS, heightPx.toFloat()) }
             onDispose { session.scrollHook = null }
         }
-        // Where the reader is: the page at the top.
-        LaunchedEffect(state, items) {
+        // The last position the list itself reported (scrolling), so it isn't "jumped" to again.
+        val fromScrolling = remember { intArrayOf(-1) }
+        // Where the reader is: the page at the top. A new list (another layout, more chapters
+        // laid out) first puts the session's position at the top - the list's old item number
+        // means nothing in the new list - and only then follows the list again, so a stale
+        // number is never saved as the position.
+        LaunchedEffect(state, pages) {
+            withFrameNanos { } // the list has been laid out with the new items
+            showPosition(state, pages, session.viewIndex)
             snapshotFlow { state.firstVisibleItemIndex }.distinctUntilChanged().collect { i ->
-                items.getOrNull(i)?.let { session.scrolledTo(it.view) }
+                val top = pages.getOrNull(i) ?: return@collect
+                // (A view without a picture of its own - a split spread's second half - counts
+                // as shown by the picture before it: not a move.)
+                if (top.view != pages.getOrNull(scrollItemFor(pages, session.viewIndex))?.view) {
+                    session.scrolledTo(top.view)
+                    fromScrolling[0] = session.viewIndex
+                }
             }
         }
-        // A jump from elsewhere (scrubber, Go to page, bookmark): scroll there.
+        // A jump from elsewhere (scrubber, Go to page, bookmark): scroll there. (Not a move that
+        // came from scrolling itself: during a fling it would pull the list back.)
         LaunchedEffect(session.viewIndex) {
-            val shown = items.getOrNull(state.firstVisibleItemIndex)?.view
-            if (shown != null && shown != session.viewIndex) {
-                val i = items.indexOfFirst { it.view >= session.viewIndex }
-                if (i >= 0) state.scrollToItem(i)
-            }
+            if (session.viewIndex == fromScrolling[0]) return@LaunchedEffect
+            withFrameNanos { } // a new list arriving with it has been laid out first
+            showPosition(state, currentPages, session.viewIndex)
+        }
+        // The end of the book in full view after scrolling forward (the last page may be
+        // shorter than the screen and never reach the top): finished.
+        LaunchedEffect(state) {
+            snapshotFlow { state.layoutInfo.totalItemsCount > 0 && !state.canScrollForward && state.lastScrolledForward }
+                .distinctUntilChanged()
+                .collect { atEnd -> if (atEnd) session.scrolledToEnd() }
         }
 
         val density = LocalDensity.current
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().pointerInput(heightPx) {
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { o ->
-                        val dir = if (o.y > size.height / 2f) 1 else -1
-                        scope.launch { state.animateScrollBy(dir * heightPx * 0.85f) }
-                    },
+                    onTap = { o -> if (o.y > size.height / 2f) session.forward() else session.back() },
                     onLongPress = { app.menuScreen = screen },
                 )
             },
         ) {
-            itemsIndexed(items, key = { i, it -> "$i:${it.unit.key}" }) { i, it ->
+            // Keys are the pages themselves (not their place in the list), so pages added before
+            // the one on screen (earlier chapters laid out) don't move what is shown.
+            items(pages, key = { it.unit.key }) { it ->
                 val bmp by produceState<ImageBitmap?>(null, it) {
                     value = session.render(p, it.unit, it.slot, 1f)?.bitmap?.asImageBitmap()
                 }
                 val b = bmp
-                if (b != null) heights[i] = (widthPx.toFloat() * b.height / b.width.coerceAtLeast(1)).toInt()
-                val hPx = heights[i] ?: (widthPx * 1.45f).toInt()
+                // A picture page fills the width; a text page is drawn at its own size (never
+                // stretched: it would be blurry), centred.
+                val stretch = it.unit is FixedUnit
+                val shownW = if (b == null || stretch) widthPx else min(widthPx, b.width)
+                if (b != null) heights[it.unit.key] = (shownW.toFloat() * b.height / b.width.coerceAtLeast(1)).toInt()
+                val hPx = heights[it.unit.key] ?: (widthPx * 1.45f).toInt()
                 Box(Modifier.fillMaxWidth().height(with(density) { hPx.toDp() }), contentAlignment = Alignment.Center) {
                     if (b != null) {
-                        Image(b, null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
+                        Image(
+                            b, null,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.width(with(density) { shownW.toDp() }),
+                        )
                     } else {
                         Text("…", color = Color(0xFF666666), fontSize = 20.sp)
                     }
                 }
             }
         }
+        // Trying to scroll past the first / last page: the usual edge shadow.
+        EdgeShadow(session, setOf(Side.LEFT, Side.RIGHT))
+    }
+}
+
+/**
+ * Put view [view] at the top, unless the page at the top already is it (it may be scrolled
+ * partly out of sight: the reader's own place within a long page is kept).
+ */
+private suspend fun showPosition(state: LazyListState, pages: List<ScrollItem>, view: Int) {
+    val want = scrollItemFor(pages, view)
+    val top = state.firstVisibleItemIndex
+    if (top == want || pages.getOrNull(top)?.view == pages.getOrNull(want)?.view) return
+    state.scrollToItem(want)
+}
+
+/**
+ * Scrolling by buttons: each press adds most of a screen to the distance still to go, and one
+ * running animation eases toward it. A held button (presses repeating) scrolls on smoothly,
+ * capped in speed, instead of restarting an animation each time. Nothing runs once it is there.
+ */
+private class KeyScroller(private val state: LazyListState, private val scope: CoroutineScope) {
+    private var remaining = 0f
+    private var job: Job? = null
+
+    /** Scroll [px] more (+ = down). False if the list can't move that way at all. */
+    fun add(px: Float, screenPx: Float): Boolean {
+        val can = if (px > 0) state.canScrollForward else state.canScrollBackward
+        if (!can) return false
+        if (remaining != 0f && (remaining > 0f) != (px > 0f)) remaining = 0f // turned around
+        // At most two screens ahead, so letting go of a held button stops soon.
+        remaining = (remaining + px).coerceIn(-2 * screenPx, 2 * screenPx)
+        if (job?.isActive != true) {
+            job = scope.launch {
+                try {
+                    state.scroll {
+                        var last = withFrameNanos { t -> t }
+                        while (abs(remaining) > 0.5f) {
+                            val now = withFrameNanos { t -> t }
+                            val dt = ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
+                            last = now
+                            val cap = MAX_KEY_SPEED_SCREENS * screenPx * dt
+                            var d = (remaining * (1f - exp(-dt / 0.09f))).coerceIn(-cap, cap)
+                            if (abs(d) < 2f) d = remaining.coerceIn(-2f, 2f)
+                            val used = scrollBy(d)
+                            remaining -= d
+                            if (abs(used) < abs(d) - 0.5f) break // reached the end of the list
+                        }
+                    }
+                } finally {
+                    remaining = 0f // done, or a finger took over
+                }
+            }
+        }
+        return true
     }
 }
