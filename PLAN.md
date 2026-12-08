@@ -1610,6 +1610,36 @@ Changes:
 - To check on the Thor: the browser comes back to the app after sign-in; AniList / MAL / Hardcover
   updates with a real account (Hardcover's mutations were written from its docs, untested).
 
+### Contributor pull requests #1-#19 merged after review (2026-12-07)
+- All 19 open PRs from ZarteHM (two stacks: #1 -> #6 -> #7 -> #8 -> #11 -> #12 -> #13 -> #19 with
+  #18 off #8; #2 -> #14 -> #15 -> #16 -> #17; plus #9, #10 off #4) combined on `integrate-prs`.
+  Conflicts: `ThorApp.setCompleted` (kept #9's reset to the first page + the auto-download and
+  reading-list hooks), `PopupFocus.kt` (#17's version, a superset), and #10's old base of #4
+  (kept the newer code). #3 and #5 were already included as rebased copies inside #7.
+- Three independent reviews (security, online logic, reading/UI): nothing malicious; ~30 bugs,
+  fixed in three parallel passes. Main ones:
+  - Reading lists: a sign-in answer is only accepted while one is pending (random state, 10 min,
+    single use); a failed token check no longer erases the stored token.
+  - Catalogs over http: Basic sign-in only to private IP literals (100.64/10 only while Tailscale
+    is up), never to .local / .lan names; a lock makes one download per chapter.
+  - Auto-download / remove: only series that came from a catalog (`src_` mark or Series info
+    link); removal only on closing / finishing a book of that series, never on start, setting
+    change or "Mark as completed"; confirmation before turning it on; done marks persisted
+    (`auto_downloads` prefs), failures retried after 24 h; plan work off the main thread.
+  - Watched folders: no timer (refresh on host start / book close, at most every 15 min, never
+    with a book open); renamed files keep their row (`Importer.matchMoved`); user removals
+    remembered (`removed_books`).
+  - Endless scroll: keyed by page, restores the session's view after a re-layout, full-width text
+    layout (`LayoutConfig.forScroll`), end of book detected, held keys scroll smoothly.
+  - Book info: chapters stay chapters, own descriptions kept, manga source default back to AniList,
+    per-volume Open Library only for one book on request; MangaUnits needs a series name, years
+    are never numbers.
+  - Spreads: landscape-only books stay whole (median of portrait pages), double scans still split.
+- Tests: 289, all passing. Thor (release build installed over 0.3.1): library and Completed shelf
+  as before, Filters on Y, LB / RB shelves, 1 CPU tick in 20 s idle. Not checked on the device:
+  catalogs / Suwayomi, downloads, reading lists sign-in, endless scroll, watched folders.
+- Not released: versionName stays 0.3.1 until a release is asked for.
+
 ## Where we left off (2026-11-25)
 
 ### Branches
