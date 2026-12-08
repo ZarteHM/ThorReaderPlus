@@ -98,7 +98,9 @@ fun CatalogBrowser(c: Catalog) {
     // the one its chapters get in the library (Series info).
     val seriesTitle = stack.lastOrNull { "/series/" in it.url && "/chapters" in it.url }?.title
     val target = seriesTitle?.let { app.online.targetSeries(c, it) }
-    fun owned(e: Opds.Entry): Boolean = e.isSuwayomiChapter && seriesTitle != null && app.online.chapterOwned(c, seriesTitle, e, books)
+    // What the library has of this series, worked out once per list (not per row).
+    val ownedCheck = remember(seriesTitle, books) { seriesTitle?.let { app.online.ownedChecker(c, it, books) } }
+    fun owned(e: Opds.Entry): Boolean = e.isSuwayomiChapter && ownedCheck?.invoke(e) == true
     var retry by remember { mutableStateOf(0) }
     // Which page load is current: a "Load more" (or a load) that finishes after the page changed
     // must not add its books to, or clear the loading of, the new page.

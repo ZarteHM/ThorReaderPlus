@@ -53,7 +53,11 @@ object OnlineLogic {
     }
 
     /** Letters and digits only, lower case: "Witch Hat Atelier, Vol. 1" ≈ "witch hat atelier vol 1". */
-    fun key(s: String?): String = s.orEmpty().lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+    fun key(s: String?): String = s.orEmpty().lowercase().replace(NOT_WORD, " ").trim()
+
+    // Compiled once: these run for every chapter of a long series (One Piece: 1,100+).
+    private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+    private val BAD_FILE_CHARS = Regex("""[\/:*?"<>|]""")
 
     /**
      * A series name to compare: [key] without spaces, so "Cardcaptor Sakura - Clear Card Arc"
@@ -73,7 +77,7 @@ object OnlineLogic {
 
     /** The volume / chapter an online chapter's title names ("⭕ Volume 6", "Chapter 12: The Exam"). */
     fun unitOfTitle(title: String): MangaUnits.Unit? =
-        MangaUnits.fromFileName(Opds.cleanTitle(title).replace(Regex("""[\/:*?"<>|]"""), " ") + ".cbz")
+        MangaUnits.fromFileName(Opds.cleanTitle(title).replace(BAD_FILE_CHARS, " ") + ".cbz")
 
     /** Its number: the volume's for a volume, the chapter's for a chapter. */
     private fun MangaUnits.Unit.number(): Float? = if (kind == MangaUnits.Kind.VOLUME) volume else chapter
@@ -172,6 +176,35 @@ object OnlineLogic {
             val n = u.number() ?: return@filter false
             first[u.kind]?.let { n < it } == true
         }.toSet()
+    }
+
+    /**
+     * The volumes / chapters the library has of a series named any of [names]: (kind, number)
+     * pairs, worked out once, so checking each of a long series' chapters is instant.
+     */
+    fun ownedUnits(names: Collection<String?>, books: List<Book>): Set<Pair<MangaUnits.Kind, Float>> {
+        val keys = names.map { compact(it) }.filter { it.isNotEmpty() }.toSet()
+        if (keys.isEmpty()) return emptySet()
+        val out = HashSet<Pair<MangaUnits.Kind, Float>>()
+        for (b in books) {
+            if (compact(b.series) !in keys) continue
+            val bu = MangaUnits.fromFileName(b.fileName) ?: MangaUnits.fromFileName(b.title + ".x")
+            val bn = bu?.number()
+            when {
+                bu != null && bn != null -> out += bu.kind to bn
+                // No unit in its names: its number counts as either kind.
+                b.seriesNumber != null -> { out += MangaUnits.Kind.VOLUME to b.seriesNumber; out += MangaUnits.Kind.CHAPTER to b.seriesNumber }
+            }
+        }
+        return out
+    }
+
+    /** Is the online chapter [title] among [owned] (from [ownedUnits])? */
+    fun inOwned(title: String, owned: Set<Pair<MangaUnits.Kind, Float>>): Boolean {
+        if (owned.isEmpty()) return false
+        val u = unitOfTitle(title) ?: return false
+        val n = u.number() ?: return false
+        return (u.kind to n) in owned
     }
 
     /** Is the book [e] in the library (same title, and same author when both have one)? */
