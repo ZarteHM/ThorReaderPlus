@@ -127,6 +127,71 @@ class Settings(private val prefs: SharedPreferences) {
     var showHeader by mutableStateOf(prefs.getBoolean("show_header", true))
         private set
 
+    /**
+     * The reading mode a book of each type starts in (Settings → General): Manga, Comics, Books;
+     * null = the last mode used while reading.
+     */
+    var typeModes by mutableStateOf(
+        dev.thorreader.app.ui.LibraryLogic.TYPES.associateWith { t ->
+            prefs.getString("type_mode_$t", null)?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() }
+        },
+    )
+        private set
+
+    /** Endless scroll by default, per type (Manga, Comics, Books); off = pages. */
+    var typeScroll by mutableStateOf(
+        dev.thorreader.app.ui.LibraryLogic.TYPES.associateWith { t -> prefs.getBoolean("type_scroll_$t", false) },
+    )
+        private set
+
+    fun updateTypeScroll(type: String, on: Boolean) {
+        typeScroll = typeScroll + (type to on)
+        prefs.edit().putBoolean("type_scroll_$type", on).apply()
+    }
+
+    /** Books set to scroll / to pages by hand (reading menu), whatever their type's default. */
+    private var scrollBooks by mutableStateOf(prefs.getStringSet("scroll_books", emptySet())!!.toSet())
+    private var pageBooks by mutableStateOf(prefs.getStringSet("page_books", emptySet())!!.toSet())
+
+    fun setBookScroll(id: Long, on: Boolean) {
+        val k = id.toString()
+        scrollBooks = if (on) scrollBooks + k else scrollBooks - k
+        pageBooks = if (on) pageBooks - k else pageBooks + k
+        prefs.edit().putStringSet("scroll_books", scrollBooks).putStringSet("page_books", pageBooks).apply()
+    }
+
+    /** Is [b] read by scrolling? Its own choice, else its type's. */
+    fun scrollFor(b: dev.thorreader.app.data.Book): Boolean {
+        val k = b.id.toString()
+        if (k in scrollBooks) return true
+        if (k in pageBooks) return false
+        return typeScroll[dev.thorreader.app.ui.LibraryLogic.typeOf(b)] == true
+    }
+
+    fun updateTypeMode(type: String, m: ReadingMode?) {
+        typeModes = typeModes + (type to m)
+        prefs.edit().apply { if (m == null) remove("type_mode_$type") else putString("type_mode_$type", m.name) }.apply()
+    }
+
+    /** Books whose mode the user changed themselves (reading menu, Select, the library popup). */
+    private var modeChosen by mutableStateOf(prefs.getStringSet("mode_chosen", emptySet())!!.toSet())
+
+    /** The user changed [id]'s mode: it keeps that one, whatever its type's setting. */
+    fun markModeChosen(id: Long) {
+        if (id.toString() in modeChosen) return
+        modeChosen = modeChosen + id.toString()
+        prefs.edit().putStringSet("mode_chosen", modeChosen).apply()
+    }
+
+    /**
+     * The mode [b] opens in: the one the user chose for it, else its type's (Settings), else the
+     * mode it was last read in, else the last mode used.
+     */
+    fun modeFor(b: dev.thorreader.app.data.Book): ReadingMode {
+        if (b.id.toString() in modeChosen) b.readingMode?.let { return it }
+        return typeModes[dev.thorreader.app.ui.LibraryLogic.typeOf(b)] ?: b.readingMode ?: lastBookMode
+    }
+
     fun updateLastBookMode(m: ReadingMode) {
         lastBookMode = m
         prefs.edit().putString("last_book_mode", m.name).apply()

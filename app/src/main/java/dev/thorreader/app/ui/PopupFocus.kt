@@ -57,3 +57,24 @@ fun Modifier.tapOnly(onTap: () -> Unit): Modifier = composed {
         .focusProperties { canFocus = false }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap)
 }
+
+/**
+ * Puts the gamepad on [r] once it is laid out (after the pop-up's own anchor took the focus; a pop-up opened by a tap is put in the gamepad's mode, where the buttons can take it):
+ * tries every frame, for a second at most, until [has] says it has it.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+internal suspend fun grabFocus(
+    r: androidx.compose.ui.focus.FocusRequester,
+    inputMode: androidx.compose.ui.input.InputModeManager?,
+    has: () -> Boolean,
+) {
+    repeat(60) { k ->
+        androidx.compose.runtime.withFrameNanos {}
+        if (k >= 2) {
+            if (has()) return
+            // Opened by a tap: the buttons only take the focus in the gamepad's mode.
+            inputMode?.let { if (it.inputMode != androidx.compose.ui.input.InputMode.Keyboard) it.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+            runCatching { r.requestFocus() }
+        }
+    }
+}

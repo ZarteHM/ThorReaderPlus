@@ -339,6 +339,7 @@ class ThorApp : Application() {
             if (s.book.readingMode != mode) {
                 s.applyMode(mode)
                 val id = s.book.id
+                settings.markModeChosen(id) // chosen while reading: this book keeps it
                 scope.launch(Dispatchers.IO) { db.books().setMode(id, mode.name) }
             }
             settings.updateLastBookMode(mode)
@@ -359,6 +360,7 @@ class ThorApp : Application() {
 
     /** Change a book's saved mode from the library (doesn't change the screens). */
     fun setBookMode(book: Book, mode: ReadingMode) {
+        settings.markModeChosen(book.id)
         scope.launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
         Log.i(TAG, "'${book.title}' will open in mode ${mode.number} (${mode.title})")
     }
@@ -470,7 +472,7 @@ class ThorApp : Application() {
                 bookAnimStarting = false
                 return@launch
             }
-            val mode = book.readingMode ?: settings.lastBookMode
+            val mode = settings.modeFor(book)
             val from = fromRect ?: coverBounds[id]?.let { android.graphics.RectF(it) }
             val cover = loadCover(book)
             if (onSnapshot != null) {
@@ -774,11 +776,11 @@ class ThorApp : Application() {
         scope.launch {
             val book = db.books().get(id) ?: return@launch
             closeBook("opening another book", returnToLibrary = false)
-            val mode = book.readingMode ?: settings.lastBookMode
-            if (book.readingMode == null) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
+            val mode = settings.modeFor(book)
+            if (book.readingMode != mode) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
-            session = ReaderSession(this@ThorApp, book.copy(mode = mode.name))
+            session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
             userActive()
             setMode(mode)
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
@@ -1348,7 +1350,12 @@ class ThorApp : Application() {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER,
-                -> return false
+                -> {
+                    // To the menu's own screen, whichever screen has the buttons' focus.
+                    val w = windows[menuScreen] ?: return false
+                    w.superDispatchKeyEvent(e)
+                    return true
+                }
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && menuBack?.invoke() != true) menuScreen = null
                     return true
@@ -1380,7 +1387,15 @@ class ThorApp : Application() {
             return true
         }
         // Select changes the mode only when turned on in the reader menu (off by default).
-        if (code == KeyEvent.KEYCODE_BUTTON_SELECT && !settings.selectCyclesMode) return false
+        // Select: the reader menu (like Start), unless it is set to change the mode.
+        if (code == KeyEvent.KEYCODE_BUTTON_SELECT && !settings.selectCyclesMode) {
+            if (s == null) return false
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                Log.i(TAG, "Select: reader menu")
+                toggleMenu(if (settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP)
+            }
+            return true
+        }
         // In the library only Select is ours; the d-pad keeps its normal focus behaviour.
         if (code != KeyEvent.KEYCODE_BUTTON_SELECT && (s == null || code !in handledKeys)) return false
         if (code !in handledKeys) return false

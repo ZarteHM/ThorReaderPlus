@@ -96,7 +96,7 @@ object FlowSpines {
     suspend fun get(book: Book, w: Int, h: Int, front: Bitmap?, frontPath: String?, spinePath: String?): Bitmap =
         cached(book, w, h, frontPath, spinePath) ?: withContext(Dispatchers.Default) {
             val base = front?.let { dominantColor(it) } ?: android.graphics.Color.rgb(58, 58, 64)
-            (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f)))
+            (customSpine(book, w, h) ?: generatedSpine(book, w, h, base, shade(base, 0.8f), front))
                 .also { cache.put(key(book, w, h, frontPath, spinePath), it) }
         }
 }
@@ -258,7 +258,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                 if (book.completed) {
                     Text("★", color = Gold, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd).background(Color(0x88000000), RoundedCornerShape(bottomStart = 8.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 }
-                val mode = book.readingMode ?: app.settings.lastBookMode
+                val mode = app.settings.modeFor(book)
                 if (app.settings.gridModeIcons && tab == null) ModeIcon(
                     mode, selected = false,
                     Modifier
@@ -271,7 +271,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
             }
             if (showPopup) {
                 Popup(popupPositionProvider = BesideAnchor, onDismissRequest = { showPopup = false }, properties = PopupProperties(focusable = true)) {
-                    BookPopup(book, book.readingMode ?: app.settings.lastBookMode) { showPopup = false }
+                    BookPopup(book, app.settings.modeFor(book)) { showPopup = false }
                 }
             }
         }

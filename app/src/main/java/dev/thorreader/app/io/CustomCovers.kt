@@ -38,10 +38,30 @@ object CustomCovers {
 
     private fun dir(context: Context) = File(context.filesDir, "covers/custom")
 
+    /** A series' pictures ("<series key hash>-<part>-<time>.jpg"), for every book of it. */
+    private val seriesFiles = mutableStateMapOf<Pair<String, Part>, File>()
+
+    private fun seriesDir(context: Context) = File(context.filesDir, "covers/series")
+
+    private fun seriesId(series: String?): String? =
+        dev.thorreader.app.data.seriesKey(series)?.let { dev.thorreader.app.metadata.Http.sha1(it).take(16) }
+
     /** Read what is on disk, once. File names: "<book id>-<part>-<time>.jpg". */
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        seriesDir(context).listFiles()?.forEach { f ->
+            val bits = f.nameWithoutExtension.split('-')
+            val id = bits.getOrNull(0) ?: return@forEach
+            val part = Part.entries.firstOrNull { it.file == bits.getOrNull(1) } ?: return@forEach
+            val old = seriesFiles[id to part]
+            if (old == null || old.lastModified() < f.lastModified()) {
+                old?.delete()
+                seriesFiles[id to part] = f
+            } else {
+                f.delete()
+            }
+        }
         dir(context).listFiles()?.forEach { f ->
             val bits = f.nameWithoutExtension.split('-')
             val id = bits.getOrNull(0)?.toLongOrNull() ?: return@forEach
@@ -65,6 +85,12 @@ object CustomCovers {
 
     fun has(bookId: Long, part: Part): Boolean = file(bookId, part) != null
 
+    /** The picture set for the whole [series] as [part], if any. */
+    fun seriesFile(series: String?, part: Part): File? = seriesId(series)?.let { seriesFiles[it to part] }?.takeIf { it.exists() }
+
+    /** [book]'s back cover chosen by the user: its own, else its series' (or null). */
+    fun backFor(book: Book): File? = file(book.id, Part.BACK) ?: seriesFile(book.series, Part.BACK)
+
     /** The front cover to show: the user's picture, else the book's own cover (or null). */
     fun frontPath(book: Book): String? = file(book.id, Part.FRONT)?.path ?: book.coverPath
 
@@ -72,7 +98,34 @@ object CustomCovers {
      * Copy the picture at [uri] in as [part] of [bookId] (photos are turned upright, large ones
      * scaled down). False if it can't be read as an image.
      */
-    suspend fun set(context: Context, bookId: Long, part: Part, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    suspend fun set(context: Context, bookId: Long, part: Part, uri: Uri): Boolean {
+        val out = save(context, dir(context), "$bookId", part, uri) ?: return false
+        withContext(Dispatchers.Main) {
+            files.put(bookId to part, out)?.takeIf { it != out }?.delete()
+        }
+        Log.i(TAG, "Custom ${part.file} set for book $bookId (${out.length() / 1024} KB)")
+        return true
+    }
+
+    /** The picture at [uri] as [part] of every book of [series] (each book's own still wins). */
+    suspend fun setForSeries(context: Context, series: String, part: Part, uri: Uri): Boolean {
+        val id = seriesId(series) ?: return false
+        val out = save(context, seriesDir(context), id, part, uri) ?: return false
+        withContext(Dispatchers.Main) {
+            seriesFiles.put(id to part, out)?.takeIf { it != out }?.delete()
+        }
+        Log.i(TAG, "Custom ${part.file} set for series '$series' (${out.length() / 1024} KB)")
+        return true
+    }
+
+    fun resetSeries(series: String?, part: Part) {
+        val id = seriesId(series) ?: return
+        seriesFiles.remove(id to part)?.delete()
+        Log.i(TAG, "Series ${part.file} reset for '$series'")
+    }
+
+    /** Decode [uri] (upright, scaled down) and save it in [d] as "<name>-<part>-<time>.jpg". */
+    private suspend fun save(context: Context, d: File, name: String, part: Part, uri: Uri): File? = withContext(Dispatchers.IO) {
         load(context)
         val bmp = runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
@@ -83,21 +136,17 @@ object CustomCovers {
                 }
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        }.onFailure { Log.w(TAG, "Custom ${part.file} for book $bookId: not a readable image", it) }.getOrNull()
-            ?: return@withContext false
-        val d = dir(context).apply { mkdirs() }
-        val out = File(d, "$bookId-${part.file}-${System.currentTimeMillis()}.jpg")
+        }.onFailure { Log.w(TAG, "Custom ${part.file} for $name: not a readable image", it) }.getOrNull()
+            ?: return@withContext null
+        d.mkdirs()
+        val out = File(d, "$name-${part.file}-${System.currentTimeMillis()}.jpg")
         val ok = runCatching { out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrDefault(false)
         bmp.recycle()
         if (!ok) {
             out.delete()
-            return@withContext false
+            return@withContext null
         }
-        withContext(Dispatchers.Main) {
-            files.put(bookId to part, out)?.takeIf { it != out }?.delete()
-        }
-        Log.i(TAG, "Custom ${part.file} set for book $bookId (${out.length() / 1024} KB)")
-        true
+        out
     }
 
     /** Back to the original cover / the generated spine or back. */

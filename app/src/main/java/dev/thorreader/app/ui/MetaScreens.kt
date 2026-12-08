@@ -208,6 +208,28 @@ private fun GeneralTab() {
     SectionLabel("Theme colour")
     ThemeColorPicker()
 
+    SectionLabel("Reading mode for new books")
+    Text(
+        "The mode books open in, by type. A book whose mode you change while reading (or from its popup) keeps that one.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
+        ChoiceRow(
+            t, listOf<dev.thorreader.app.ReadingMode?>(null) + dev.thorreader.app.ReadingMode.entries, app.settings.typeModes[t],
+            { it?.title ?: "Last used" },
+        ) { app.settings.updateTypeMode(t, it) }
+    }
+
+    SectionLabel("Endless scroll")
+    Text(
+        "Read by scrolling, the pages one under the other (webtoons, long strips, books), in the Top screen and Bottom " +
+            "screen modes. By type; each book can also switch in its reading menu.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+    dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
+        ChoiceRow(t, listOf(false, true), app.settings.typeScroll[t] == true, { if (it) "Scroll" else "Pages" }) { app.settings.updateTypeScroll(t, it) }
+    }
+
     SectionLabel("Controls")
     HoldToMenuRow()
     SelectButtonRow()
@@ -1049,6 +1071,18 @@ private fun CustomCoverChoices(book: Book) {
                     dev.thorreader.app.io.CustomCovers.reset(book.id, part)
                 }
             }
+        }
+        // One back cover for every volume of the series (a volume's own still wins).
+        val series = book.series?.takeIf { it.isNotBlank() }
+        if (series != null) {
+            val back = dev.thorreader.app.io.CustomCovers.Part.BACK
+            val forSeries = dev.thorreader.app.io.CustomCovers.seriesFile(series, back) != null
+            Chip(if (forSeries) "Back for whole series ✓" else "Back for whole series", forSeries) {
+                host.pickImage { uri ->
+                    scope.launch { failed = !dev.thorreader.app.io.CustomCovers.setForSeries(app, series, back, uri) }
+                }
+            }
+            if (forSeries) Chip("↺ Series back") { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
         }
     }
     if (failed) Text("That file couldn't be opened as a picture.", color = HouseStyle.Warning, fontSize = 13.sp)

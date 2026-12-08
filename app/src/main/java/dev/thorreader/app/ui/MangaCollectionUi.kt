@@ -29,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -156,6 +158,19 @@ private fun texts(r: MangaCollection.Row, status: MangaSeriesMap.Status?): Pair<
     }
 }
 
+/**
+ * The row to open a collection on: the volume / chapter being read (begun, not finished; the
+ * last opened if several), else the first one after the last finished, else the first owned.
+ */
+internal fun currentRow(c: MangaCollection.Collection, books: Map<Long, Book>): Int {
+    val owned = c.rows.withIndex().mapNotNull { (i, r) -> ownedId(r)?.let { books[it] }?.let { i to it } }
+    if (owned.isEmpty()) return 0
+    owned.filter { (_, b) -> !b.completed && (b.progress > 0f || b.lastPage > 0 || b.posChapter > 0 || b.posFraction > 0f) }
+        .maxByOrNull { (_, b) -> b.lastOpenedAt }?.let { return it.first }
+    val lastDone = owned.lastOrNull { (_, b) -> b.completed }?.first ?: return owned.first().first
+    return owned.firstOrNull { (i, b) -> i > lastDone && !b.completed }?.first ?: lastDone
+}
+
 private fun ownedId(r: MangaCollection.Row): Long? = when (r) {
     is VolumeRow -> r.bookId
     is ChapterRow -> r.bookId
@@ -209,7 +224,7 @@ private fun BookMenuButton(book: Book) {
                 onDismissRequest = { open = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                BookPopup(book, book.readingMode ?: app.settings.lastBookMode) { open = false }
+                BookPopup(book, app.settings.modeFor(book)) { open = false }
             }
         }
     }
@@ -229,8 +244,20 @@ fun CollectionList(
 ) {
     val coverPx = with(LocalDensity.current) { 44.dp.roundToPx() }
     val keys = remember(c.rows) { rowKeys(c.rows) }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { _, r ->
+    // Opens on the volume / chapter being read, not the first of the series.
+    // (In Inspect: on the book inspected.)
+    val start = remember(c, highlight) {
+        highlight?.let { h -> c.rows.indexOfFirst { ownedId(it) == h }.takeIf { it >= 0 } } ?: currentRow(c, books)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    // The gamepad lands on that volume's Read: A on the series, A again, and it opens.
+    val readFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var readFocused by remember { mutableStateOf(false) }
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
+    // Again when the rows change (the catalog's chapters arrive): the row is then a new one.
+    if (withMenu) LaunchedEffect(start, c.rows) { grabFocus(readFocus, inputModes) { readFocused } }
+    LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { i, r ->
             val (title, sub) = texts(r, c.status)
             val book = ownedId(r)?.let { books[it] }
             if (book != null) {
@@ -254,7 +281,7 @@ fun CollectionList(
                         if (book.completed) Text("Finished", color = Gold, fontSize = 12.sp)
                     }
                     if (withMenu) BookMenuButton(book)
-                    Chip("Read", true) { onRead(book) }
+                    Box(if (i == start) Modifier.focusRequester(readFocus).onFocusChanged { readFocused = it.hasFocus } else Modifier) { Chip("Read", true) { onRead(book) } }
                 }
             } else {
                 Row(
@@ -286,6 +313,9 @@ fun CollectionList(
 @Composable
 fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Book) -> Unit, onRead: (Book) -> Unit) {
     val state = rememberLazyListState()
+    val flowReadFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var flowFocused by remember { mutableStateOf(false) }
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
     val cardW = 150.dp
     val cardH = 225.dp
     val coverPx = with(LocalDensity.current) { cardW.roundToPx() }
@@ -365,13 +395,13 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
                 if (book != null) {
                     BookMenuButton(book)
                     Chip("Inspect") { onOpen(book) }
-                    Chip("Read", true) { onRead(book) }
+                    Box(Modifier.focusRequester(flowReadFocus).onFocusChanged { flowFocused = it.hasFocus }) { Chip("Read", true) { onRead(book) } }
                 }
             }
         }
     }
-    // Start at the first thing the user has - again whenever the rows change (the chapter map
-    // arriving adds gaps in front), until the user has swiped it themselves.
+    // Start at the volume / chapter being read (else the next one to read) - again whenever the
+    // rows change (the chapter map arriving adds gaps in front), until the user has swiped it themselves.
     var userScrolled by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         state.interactionSource.interactions.collect {
@@ -380,10 +410,15 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
     }
     LaunchedEffect(c.rows) {
         if (userScrolled) return@LaunchedEffect
-        val first = c.rows.indexOfFirst { ownedId(it) != null }
-        if (first >= 0 && first != state.firstVisibleItemIndex) state.scrollToItem(first)
+        val at = currentRow(c, books)
+        if (at != state.firstVisibleItemIndex) state.scrollToItem(at)
+    }
+    LaunchedEffect(Unit) {
+        // The gamepad lands on its Read: A on the series, A again, and it opens.
+        grabFocus(flowReadFocus, inputModes) { flowFocused }
     }
 }
+
 
 // ---- the library's collection screen --------------------------------------------------------------
 

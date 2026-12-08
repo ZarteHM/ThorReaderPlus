@@ -648,7 +648,7 @@ val CompletedGreen = Color(0xFF5CBF6A)
 private fun BookModeButton(book: Book) {
     val app = ThorApp.instance
     var open by remember { mutableStateOf(false) }
-    val mode = book.readingMode ?: app.settings.lastBookMode
+    val mode = app.settings.modeFor(book)
     Box {
         Box(
             Modifier
