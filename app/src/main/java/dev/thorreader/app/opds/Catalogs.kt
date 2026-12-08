@@ -15,8 +15,11 @@ import androidx.compose.runtime.mutableStateListOf
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Opds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,7 +44,8 @@ data class Catalog(val id: String, val name: String, val url: String, val user: 
 /**
  * The user's OPDS catalogs (Settings → Catalogs): saved list, fetching pages and covers,
  * and downloading a book into Download/Thor Reader, then adding it to the library.
- * HTTPS only (the app's network rules). A catalog's sign-in is sent only to its own server.
+ * HTTPS only, except plain http for a catalog on the home network (see [secure]). A catalog's
+ * sign-in is sent only to its own server, and over http only to an IP address (see [signInAllowed]).
  */
 class Catalogs(private val app: ThorApp) {
     private val prefs = app.getSharedPreferences("opds", Context.MODE_PRIVATE)
@@ -90,6 +94,9 @@ class Catalogs(private val app: ThorApp) {
             UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
             user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
         )
+        // Over plain http the sign-in only goes to an IP address (never sent in the clear to a
+        // name the network in use could point anywhere): say so instead of saving it unused.
+        if (c.user != null && c.password != null && !signInAllowed(u)) return HTTP_SIGN_IN
         val feed = try {
             feed(c, u)
         } catch (e: IOException) {
@@ -189,20 +196,46 @@ class Catalogs(private val app: ThorApp) {
         c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
         after: (suspend () -> Unit)? = null, source: String? = null, progress: (Float) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
-        // Never twice: still in the library from an earlier download.
-        if (inLibrary(c, entry)) return@withContext ALREADY
-        val name = Opds.fileName(entry, link, series)
-        // On the Downloads screen, the badge and the notification, from start to end.
-        val job = app.downloads.start(c.id + "|" + entry.baseId, name.substringBeforeLast('.'), c.name) {
-            app.scope.launch { download(c, entry, link, series, after, source, progress) }
+        // Never twice: still in the library from an earlier download, or being downloaded right
+        // now (the catalog window and auto-download can ask for the same chapter at once). The
+        // check and the start are one step under [startLock].
+        val key = c.id + "|" + entry.baseId
+        val mine = CompletableDeferred<String?>()
+        val running = startLock.withLock {
+            inFlight[key] ?: run {
+                if (inLibrary(c, entry)) return@withContext ALREADY
+                inFlight[key] = mine
+                null
+            }
         }
-        val err = fetch(c, entry, link, name, after, source, job) { done, total ->
-            app.downloads.progress(job, done, total)
-            progress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+        if (running != null) {
+            // The same file is on its way: its result, and no second copy.
+            val r = running.await()
+            return@withContext if (r == null) ALREADY else r
         }
-        app.downloads.finish(job, err)
-        if (job.cancelled) CANCELLED else err
+        var result: String? = "The download failed."
+        try {
+            val name = Opds.fileName(entry, link, series)
+            // On the Downloads screen, the badge and the notification, from start to end.
+            val job = app.downloads.start(key, name.substringBeforeLast('.'), c.name) {
+                app.scope.launch { download(c, entry, link, series, after, source, progress) }
+            }
+            val err = fetch(c, entry, link, name, after, source, job) { done, total ->
+                app.downloads.progress(job, done, total)
+                progress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+            }
+            app.downloads.finish(job, err)
+            result = if (job.cancelled) CANCELLED else err
+            result
+        } finally {
+            inFlight.remove(key, mine)
+            mine.complete(result)
+        }
     }
+
+    /** Downloads under way, by catalog | entry: see [download]. */
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String?>>()
+    private val startLock = Mutex()
 
     private suspend fun fetch(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, name: String,
@@ -397,10 +430,12 @@ class Catalogs(private val app: ThorApp) {
 
     /**
      * Open [url] (redirects followed here, at most 5). The catalog's sign-in (HTTP Basic) is only
-     * sent to the catalog's own host, and only over HTTPS.
+     * sent to the catalog's own host: over HTTPS, or over plain http only to a private IP address
+     * (see [signInAllowed]); to a home-network name over http it is held back.
      */
     private fun open(c: Catalog, url: String, accept: String): Open {
         var u = secure(url, c)
+        var withheld = false
         repeat(6) {
             val conn = try {
                 (URL(u).openConnection() as HttpURLConnection).apply {
@@ -410,8 +445,12 @@ class Catalogs(private val app: ThorApp) {
                     setRequestProperty("User-Agent", dev.thorreader.app.metadata.Http.USER_AGENT)
                     setRequestProperty("Accept", accept)
                     if (c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)) {
-                        val token = Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
-                        setRequestProperty("Authorization", "Basic $token")
+                        if (signInAllowed(u)) {
+                            val token = Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
+                            setRequestProperty("Authorization", "Basic $token")
+                        } else {
+                            withheld = true
+                        }
                     }
                 }
             } catch (e: IOException) {
@@ -446,7 +485,13 @@ class Catalogs(private val app: ThorApp) {
                 }
                 code == 401 || code == 403 -> {
                     conn.disconnect()
-                    throw IOException(if (c.user == null) "This catalog needs a username and password." else "Wrong username or password for this catalog.")
+                    throw IOException(
+                        when {
+                            withheld -> HTTP_SIGN_IN
+                            c.user == null -> "This catalog needs a username and password."
+                            else -> "Wrong username or password for this catalog."
+                        },
+                    )
                 }
                 code >= 400 -> {
                     conn.disconnect()
@@ -469,6 +514,27 @@ class Catalogs(private val app: ThorApp) {
         return if (local && catalogLocal) url else dev.thorreader.app.metadata.Http.requireHttps(url)
     }
 
+    /**
+     * May the sign-in go with a request to [url]? Always over https. Over plain http only to an
+     * IP address on the user's own network (a name like nas.lan / *.local is resolved by
+     * whatever network the device is on, a café's too), or a Tailscale address while
+     * Tailscale is on (its traffic is encrypted).
+     */
+    private fun signInAllowed(url: String): Boolean {
+        val u = runCatching { URL(url) }.getOrNull() ?: return false
+        if (u.protocol.equals("https", ignoreCase = true)) return true
+        if (!u.protocol.equals("http", ignoreCase = true)) return false
+        return Opds.signInOverHttpAllowed(u.host, tailscaleUp = Opds.isTailscaleIp(u.host) && tailscaleUp())
+    }
+
+    /** Is Tailscale on: a VPN interface (tun…) with a 100.64/10 address of its own? */
+    private fun tailscaleUp(): Boolean = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { ni ->
+            ni.isUp && (ni.name.startsWith("tun") || "tailscale" in ni.name.lowercase()) &&
+                ni.inetAddresses.toList().any { a -> a is java.net.Inet4Address && Opds.isTailscaleIp(a.hostAddress) }
+        }
+    }.getOrDefault(false)
+
     private fun normalize(url: String): String? {
         val t = url.trim()
         if (t.isEmpty() || t == "https://" || t == "http://") return null
@@ -489,6 +555,7 @@ class Catalogs(private val app: ThorApp) {
         )
 
         const val HTTPS_ONLY = "Only https:// servers are supported (plain http:// only on your home network)."
+        const val HTTP_SIGN_IN = "To sign in over http, use the server's IP address (for a Tailscale address, turn Tailscale on), or use https."
         const val ALREADY = "Already in your library."
         const val CANCELLED = "Cancelled."
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."

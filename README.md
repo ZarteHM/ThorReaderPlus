@@ -158,9 +158,15 @@ Two features you switch on yourself in **Settings › Online**:
 | OPDS catalogs you add | while you browse or search one; with the Online tab open, its full list (at most hourly) | your search words; the catalog's login if it needs one |
 
 Catalogs use HTTPS, except a catalog on your own network (a home Suwayomi, Calibre, Kavita or
-Komga server: localhost, 10.x, 172.16-31.x, 192.168.x, .local / .lan names), which may use plain
-http - and then only to addresses on that same network. A login sent to such a server travels
-unencrypted on your network.
+Komga server: localhost, 10.x, 172.16-31.x, 192.168.x, 169.254.x, local IPv6 addresses,
+Tailscale's 100.64-127.x, .local / .lan / .home.arpa names), which may use plain http - and
+then only to addresses on that same network. Over plain http a catalog's login is only sent to
+a server's **IP address** (for example 192.168.1.20), never to a name like nas.lan or
+server.local: such names are answered by whatever Wi-Fi the phone is on (a café's too), so they
+can browse a catalog without a login, but to sign in over http use the server's IP address, or
+use https. A login sent over http travels unencrypted on your network. A Tailscale address
+(100.64-127.x) gets the login only while Tailscale is on: Tailscale encrypts that traffic
+itself.
 
 **Safety**
 
