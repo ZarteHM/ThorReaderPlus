@@ -90,16 +90,29 @@ class Catalogs(private val app: ThorApp) {
             UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
             user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
         )
+        // The address as typed, then (only the server's address, Suwayomi: http://192.168.1.20:4567)
+        // with its OPDS path. Returns the catalog that answered and its first page.
+        suspend fun open(base: String): Pair<Catalog, Opds.Feed> {
+            val at = c.copy(url = base)
+            return try {
+                at to feed(at, base)
+            } catch (e: IOException) {
+                val bare = URL(base).path.trimEnd('/').isEmpty()
+                val alt = if (bare) base.trimEnd('/') + SUWAYOMI_PATH else throw e
+                runCatching { at.copy(url = alt).let { a -> a to feed(a, alt) } }.getOrNull() ?: throw e
+            }
+        }
         val feed = try {
-            feed(c, u)
+            open(u).also { c = it.first }.second
         } catch (e: IOException) {
-            // Only the server's address (Suwayomi: http://192.168.1.20:4567): try its OPDS path.
-            val bare = URL(u).path.trimEnd('/').isEmpty()
-            val alt = if (bare) u.trimEnd('/') + SUWAYOMI_PATH else null
-            val f = alt?.let { a -> runCatching { feed(c.copy(url = a), a) }.getOrNull() }
+            // https:// typed for a server on the home network that only speaks plain http
+            // (Suwayomi, Kavita, Komga at home): try it over http before giving up.
+            val plain = if (u.startsWith("https://", ignoreCase = true) && Opds.isLocalHost(URL(u).host)) "http://" + u.substring(8) else null
+            val r = plain?.let { p -> try { open(p) } catch (_: IOException) { null } }
                 ?: return e.message ?: "Couldn't open that catalog."
-            c = c.copy(url = alt)
-            f
+            Log.i(TAG, "Catalogs: '${c.host}' has no https; using plain http on the home network")
+            c = r.first
+            r.second
         }
         withContext(Dispatchers.Main) {
             list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
