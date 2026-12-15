@@ -70,7 +70,9 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
             .filter { it.second > 0 && OnlineLogic.key(it.first) != OnlineLogic.key(own) }
             .sortedByDescending { it.second }.take(6).map { it.first }
     }
-    val inLibrary = index.fromSeries(c, onlineTitle, books).size
+    val inLibrary by produceState(0, books, onlineTitle) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { index.fromSeries(c, onlineTitle, books).size }
+    }
     OverlayPanel("Series info", onClose = ::close) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -113,7 +115,12 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
 fun OnlineMissing(series: String, books: List<Book>) {
     val app = ThorApp.instance
     val index = app.online
-    val item = index.seriesFor(series, books) ?: return
+    // Looked up off the screen's thread (every book and every catalog series compared), once per change.
+    val all by remember { androidx.compose.runtime.derivedStateOf { index.items() } }
+    val found by produceState<OnlineIndex.Item?>(null, series, books, all, index.links.size) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { index.seriesFor(series, books, all) }
+    }
+    val item = found ?: return
     var chapters by remember(item.entry.id) { mutableStateOf<List<Opds.Entry>?>(null) }
     var error by remember(item.entry.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(item.entry.id) {

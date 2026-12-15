@@ -570,7 +570,8 @@ private fun WatchedFoldersSection() {
     val host = LocalHost.current
     Text(
         "Folders you add are kept up to date: new books appear, deleted files leave the library and changed files " +
-            "are read again (reading position kept). Checked when the app opens and every ${dev.thorreader.app.Settings.WATCH_INTERVAL_MIN} minutes.",
+            "are read again (reading position kept); a renamed or moved file stays the same book, and a book you remove " +
+            "stays removed. Checked when the app comes to the front, at most every ${dev.thorreader.app.Settings.WATCH_INTERVAL_MIN} minutes.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     OnOffRow("Refresh automatically", settings.autoRefreshFolders) { settings.updateAutoRefreshFolders(it) }
@@ -626,16 +627,17 @@ private fun AutoDownloadSection() {
     val app = ThorApp.instance
     val settings = app.settings
     if (app.catalogs.list.isEmpty()) return
+    // A choice that deletes files waits for a plain "yes": (remove finished, from folders too).
+    var asking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     SectionLabel("Automatic downloads")
     Text(
-        "For series your catalogs have (Suwayomi…), wherever your volumes come from (a catalog or a watched folder " +
-            "like Mihon's): when you finish a volume or chapter, the next ones are downloaded from the catalog, " +
-            "and finished ones can be removed.",
+        "For series you downloaded from a catalog (Suwayomi…), or linked to one in its Series info: when you close " +
+            "a volume or chapter or reach its end, the next ones are downloaded from the catalog, and finished ones " +
+            "can be removed. Other series are never touched, even with the same name.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     ChoiceRow("Download ahead", listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) "Off" else it.toString() }) {
         settings.updateDownloadAhead(it)
-        app.online.autoManage("setting changed")
     }
     ChoiceRow(
         "Remove finished", listOf(-1, 0, 1, 2), settings.removeFinished,
@@ -648,16 +650,17 @@ private fun AutoDownloadSection() {
             }
         },
     ) {
-        settings.updateRemoveFinished(it)
-        app.online.autoManage("setting changed")
+        // Turning it on (from Never) asks first; changing how many are kept doesn't.
+        if (it >= 0 && settings.removeFinished < 0) asking = it to settings.removeFromFolders
+        else { settings.updateRemoveFinished(it); asking = null }
     }
     if (settings.removeFinished >= 0) {
         ChoiceRow(
             "Remove from", listOf(false, true), settings.removeFromFolders,
             { if (it) "Catalog downloads and watched folders" else "Catalog downloads only" },
         ) {
-            settings.updateRemoveFromFolders(it)
-            app.online.autoManage("setting changed")
+            if (it && !settings.removeFromFolders) asking = settings.removeFinished to true
+            else { settings.updateRemoveFromFolders(it); asking = null }
         }
         if (settings.removeFromFolders) {
             Text(
@@ -672,6 +675,26 @@ private fun AutoDownloadSection() {
             )
         }
     }
+    asking?.let { (keep, folders) ->
+        Text(
+            if (folders && settings.removeFinished >= 0) {
+                "Finished volumes and chapters in your watched folders (Mihon's downloads…) will be deleted from the " +
+                    "folder for good, as soon as you move on from them. They can't be brought back."
+            } else {
+                "Finished volumes and chapters will be deleted for good (the file too), as soon as you move on from " +
+                    "them" + (if (folders) ", in your watched folders too" else "") + ". They can't be brought back."
+            },
+            color = HouseStyle.Warning, fontSize = 13.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("Turn on", true) {
+                settings.updateRemoveFinished(keep)
+                settings.updateRemoveFromFolders(folders)
+                asking = null
+            }
+            Chip("Cancel") { asking = null }
+        }
+    }
     Chip("Open the Downloads screen") {
         app.settingsOpen = false
         app.downloads.screenOpen = true
@@ -679,7 +702,7 @@ private fun AutoDownloadSection() {
     Text(
         when (settings.removeFinished) {
             -1 -> "Finished volumes stay in the library."
-            0 -> "A volume or chapter is removed (file too) as soon as it is finished."
+            0 -> "A finished volume or chapter is removed (file too) once you close it."
             1 -> "The last finished one stays; older finished ones are removed (file too)."
             else -> "The last two finished stay; older finished ones are removed (file too)."
         },

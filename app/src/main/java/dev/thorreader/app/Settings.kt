@@ -183,6 +183,19 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("mode_chosen", modeChosen).apply()
     }
 
+    /** The one-time [migrateModesChosen] has run. */
+    val modesMigrated: Boolean get() = prefs.getBoolean("mode_chosen_migrated", false)
+
+    /**
+     * Once, on the first start with type modes: every book that already had its own mode stored
+     * ([ids]) counts as chosen, so a type's mode set later doesn't silently replace it.
+     */
+    fun migrateModesChosen(ids: Collection<Long>) {
+        if (modesMigrated) return
+        modeChosen = modeChosen + ids.map { it.toString() }
+        prefs.edit().putStringSet("mode_chosen", modeChosen).putBoolean("mode_chosen_migrated", true).apply()
+    }
+
     /**
      * The mode [b] opens in: the one the user chose for it, else its type's (Settings), else the
      * mode it was last read in, else the last mode used.
@@ -203,8 +216,8 @@ class Settings(private val prefs: SharedPreferences) {
     }
 
     /**
-     * Watched folders (SAF tree URIs). Each one is scanned again when the app comes back and
-     * every [WATCH_INTERVAL_MIN] minutes while it is open: new books are added, deleted files
+     * Watched folders (SAF tree URIs). Each one is scanned again when the app comes to the front,
+     * at most every [WATCH_INTERVAL_MIN] minutes (no timer): new books are added, deleted files
      * leave the library, changed files are read again.
      */
     var watchedFolders by mutableStateOf(prefs.getStringSet("watched_folders", emptySet())!!.toSet())
@@ -687,7 +700,7 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("lookup_online", on).apply()
     }
 
-    var mangaSource by mutableStateOf(enumPref("manga_source", MangaSource.BEST))
+    var mangaSource by mutableStateOf(enumPref("manga_source", MangaSource.ANILIST))
         private set
 
     fun updateMangaSource(s: MangaSource) {

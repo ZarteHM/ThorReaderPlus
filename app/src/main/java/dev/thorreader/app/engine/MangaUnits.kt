@@ -33,11 +33,24 @@ object MangaUnits {
     /** Chapter words (English and French), longest first. */
     private const val CH = """(?:chapitre|chapter|chap|ch|c|[ée]pisode|ep|#)"""
 
-    /** Text before the volume / chapter word: the series, or nothing ("Ch. 47.cbz"). */
-    private val pre = """^(?:(.*?)$sep)?"""
+    /** Chapter words a name may be made of alone ("Chapitre 47.cbz"): whole words, no "c" / "#". */
+    private const val CH_WORD = """(?:chapitre|chapter|chap|ch|[ée]pisode|ep)"""
+
+    /** Volume words: with a series before them, and alone (whole words, no "v" / "t"). */
+    private const val V = """(?:v|vol|volume|tome|t)"""
+    private const val V_WORD = """(?:vol|volume|tome)"""
+
+    /**
+     * Text before the volume / chapter word: the series (required - a title like "T 2 Judgment
+     * Day", "V3 Rising" or "#1 Bestseller" is not a volume or chapter). A name with no series
+     * ("Ch. 47.cbz", "Tome 3.cbz": the folder's) is only the unit, nothing after it: [alone].
+     */
+    private val pre = """^(.+?)$sep"""
+
+    private const val VOL = """(\d{1,3}(?:\.\d{1,2})?)"""
 
     /** "… v02 ch 12 …", "… Vol.2 Chapter 12.5 …" (volume and chapter). */
-    private val volChapter = Regex("""$pre(?:v|vol|volume|tome|t)\.?\s*(\d{1,3}(?:\.\d{1,2})?)$sep$CH\.?\s*$NUM(?:\b.*)?$""", RegexOption.IGNORE_CASE)
+    private val volChapter = Regex("""$pre$V\.?\s*$VOL$sep$CH\.?\s*$NUM(?:\b.*)?$""", RegexOption.IGNORE_CASE)
 
     /** "… Ch. 1 Title", "… c047", "… Chapter 12.5", "… #47". */
     private val chapter = Regex("""$pre$CH\.?\s*$NUM(?:\b.*)?$""", RegexOption.IGNORE_CASE)
@@ -46,9 +59,20 @@ object MangaUnits {
     private val jaChapter = Regex("""^(.*?)\s*第\s*$NUM\s*[話话回]""")
 
     /** "… v01", "… Vol. 1", "… Volume 3", "… 第3巻". */
-    private const val VOL = """(\d{1,3}(?:\.\d{1,2})?)"""
-    private val volume = Regex("""$pre(?:v|vol|volume|tome|t)\.?\s*$VOL(?:\b.*)?$""", RegexOption.IGNORE_CASE)
+    private val volume = Regex("""$pre$V\.?\s*$VOL(?:\b.*)?$""", RegexOption.IGNORE_CASE)
     private val jaVolume = Regex("""^(.*?)\s*第?\s*$VOL\s*巻""")
+
+    /**
+     * No series: a whole word ("Vol.02 Ch.012.5", "Chapitre 47", "Tome 3", "Chapter 12: The
+     * Exam" - never a lone "v" / "t" / "c" / "#") and its number, then the end or a separate word.
+     */
+    private val END ="""(?:$sep.*|\s*[:–—].*)?$"""
+    private val aloneVolChapter = Regex("""^()$V_WORD\.?\s*$VOL$sep$CH_WORD\.?\s*$NUM$END""", RegexOption.IGNORE_CASE)
+    private val aloneChapter = Regex("""^()$CH_WORD\.?\s*$NUM$END""", RegexOption.IGNORE_CASE)
+    private val aloneVolume = Regex("""^()$V_WORD\.?\s*$VOL$END""", RegexOption.IGNORE_CASE)
+
+    /** A year (1900-2099), never a bare chapter number: "Batman 1989". */
+    private val year = Regex("""(19|20)\d\d""")
 
     /** "… 047" / "… 1045" (chapter) or "… 03" (volume): a bare number at the end. */
     private val bare = Regex("""^(.*?)$sep(\d{1,4}(?:\.\d{1,2})?)$""")
@@ -57,18 +81,19 @@ object MangaUnits {
         val base = fileName.substringBeforeLast('.').replace('_', ' ')
             .replace(bracketed, "").replace(Regex("\\s+"), " ").trim()
         fun s(x: String) = x.trim().trimEnd(',', '-', '.', ':', ' ').trim().ifEmpty { null }
-        volChapter.find(base)?.let { m ->
+        (volChapter.find(base) ?: aloneVolChapter.find(base))?.let { m ->
             return Unit(s(m.groupValues[1]), Kind.CHAPTER, m.groupValues[2].toFloatOrNull(), m.groupValues[3].toFloatOrNull())
         }
         jaChapter.find(base)?.let { m -> return Unit(s(m.groupValues[1]), Kind.CHAPTER, null, m.groupValues[2].toFloatOrNull()) }
-        chapter.find(base)?.let { m ->
+        (chapter.find(base) ?: aloneChapter.find(base))?.let { m ->
             // "Spider-Man v1 001" style is caught by volChapter; a lone "c" must be glued to digits.
             return Unit(s(m.groupValues[1]), Kind.CHAPTER, null, m.groupValues[2].toFloatOrNull())
         }
-        volume.find(base)?.let { m -> return Unit(s(m.groupValues[1]), Kind.VOLUME, m.groupValues[2].toFloatOrNull(), null) }
+        (volume.find(base) ?: aloneVolume.find(base))?.let { m -> return Unit(s(m.groupValues[1]), Kind.VOLUME, m.groupValues[2].toFloatOrNull(), null) }
         jaVolume.find(base)?.let { m -> return Unit(s(m.groupValues[1]), Kind.VOLUME, m.groupValues[2].toFloatOrNull(), null) }
         bare.find(base)?.let { m ->
             val digits = m.groupValues[2]
+            if (year.matches(digits)) return null // "Batman 1989": the year, not chapter 1989
             val n = digits.toFloatOrNull() ?: return null
             val intPart = digits.substringBefore('.')
             // Chapters are zero-padded to 3+ digits or run high; volumes are small numbers,

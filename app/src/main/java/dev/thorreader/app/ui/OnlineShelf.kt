@@ -21,7 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,16 +65,40 @@ fun OnlineShelf(query: String, books: List<Book>) {
     // The filters (also in the Filters pop-up, Y): catalogs, categories ("catalog id|name"), kinds, in library.
     val f = app.onlineFilter
 
-    val all = index.items()
+    // Recomputed only when the catalogs' lists change (not on every recomposition).
+    val all by remember { derivedStateOf { index.items() } }
     val cats = app.catalogs.list.flatMap { c -> index.categories[c.id].orEmpty().map { c to it } }
     val chosenCats = cats.filter { (c, k) -> "${c.id}|${k.name}" in f.categories }
     val q = query.trim()
-    val shown = all.filter { i ->
-        (f.catalogs.isEmpty() || i.catalog.id in f.catalogs) &&
-            (chosenCats.isEmpty() || chosenCats.any { (c, k) -> i.catalog.id == c.id && i.entry.id in k.ids }) &&
-            (f.kinds.isEmpty() || i.kind in f.kinds) &&
-            (q.isEmpty() || i.entry.title.contains(q, true) || i.entry.authors.any { it.contains(q, true) }) &&
-            (f.inLibrary == null || inLibrary(i, books) == f.inLibrary)
+    // Series info links, as a value (a change in one shows at once).
+    val links by remember { derivedStateOf { index.links.toMap() } }
+    // What the library has of each item, worked out off the screen's thread: once per library
+    // change, then every row is a lookup (thousands of books, a catalog of 5,000 items).
+    val have by produceState<ShelfHave?>(null, all, books, links) {
+        value = withContext(Dispatchers.Default) {
+            val lib = index.libraryIndex(books)
+            val counts = HashMap<String, Int>()
+            val owned = HashSet<String>()
+            for (i in all) when (i.kind) {
+                Kind.SERIES -> index.ownedCount(i, lib).takeIf { it > 0 }?.let { counts[index.keyOf(i)] = it }
+                Kind.BOOK -> if (lib.hasBook(i.entry)) owned += index.keyOf(i)
+            }
+            ShelfHave(counts, owned)
+        }
+    }
+    // The filters and the search, also off the screen's thread (a keystroke restarts it).
+    val shown by produceState<List<OnlineIndex.Item>?>(null, all, have, f, q, chosenCats) {
+        val h = have
+        if (f.inLibrary != null && h == null) return@produceState // waits for the library's answer
+        value = withContext(Dispatchers.Default) {
+            all.filter { i ->
+                (f.catalogs.isEmpty() || i.catalog.id in f.catalogs) &&
+                    (chosenCats.isEmpty() || chosenCats.any { (c, k) -> i.catalog.id == c.id && i.entry.id in k.ids }) &&
+                    (f.kinds.isEmpty() || i.kind in f.kinds) &&
+                    (q.isEmpty() || i.entry.title.contains(q, true) || i.entry.authors.any { it.contains(q, true) }) &&
+                    (f.inLibrary == null || h!!.inLibrary(index.keyOf(i)) == f.inLibrary)
+            }
+        }
     }
     fun <T> Set<T>.flip(v: T) = if (v in this) this - v else this + v
 
@@ -109,27 +136,28 @@ fun OnlineShelf(query: String, books: List<Book>) {
             app.catalogs.list.isEmpty() -> OnlineEmpty("No catalogs yet.\nAdd your Suwayomi, Calibre or Komga server in Settings → Catalogs.")
             all.isEmpty() && index.loading.values.any { it } -> Unit
             all.isEmpty() -> OnlineEmpty("Nothing found in your catalogs.")
-            shown.isEmpty() -> OnlineEmpty(
+            shown == null -> Unit // worked out in a moment
+            shown!!.isEmpty() -> OnlineEmpty(
                 when {
                     q.isNotEmpty() -> "Nothing matches \"$q\"."
                     f.count > 0 -> "Nothing matches the filters.\nY changes them."
                     else -> "Nothing here."
                 },
             )
-            app.settings.libraryGrid || app.settings.libraryLayout == dev.thorreader.app.LibraryLayout.FLOW -> OnlineGrid(shown, books)
+            app.settings.libraryGrid || app.settings.libraryLayout == dev.thorreader.app.LibraryLayout.FLOW -> OnlineGrid(shown!!, books, have)
             else -> FillList(Modifier.weight(1f)) {
-                items(shown, key = { index.keyOf(it) }) { OnlineRow(it, books) }
+                items(shown!!, key = { index.keyOf(it) }) { OnlineRow(it, books, have) }
             }
         }
     }
 }
 
-private fun alias(i: OnlineIndex.Item): String? = ThorApp.instance.online.linkOf(i.catalog, i.entry.title)?.series
-
-private fun inLibrary(i: OnlineIndex.Item, books: List<Book>): Boolean = when (i.kind) {
-    Kind.SERIES -> ThorApp.instance.online.ownedCount(i, books) > 0
-    Kind.BOOK -> OnlineLogic.bookInLibrary(i.entry, books)
+/** What the library has of the shelf's items, by [OnlineIndex.keyOf]: series' book counts, books owned. */
+private class ShelfHave(val counts: Map<String, Int>, val owned: Set<String>) {
+    fun inLibrary(key: String) = key in owned || (counts[key] ?: 0) > 0
 }
+
+private fun alias(i: OnlineIndex.Item): String? = ThorApp.instance.online.linkOf(i.catalog, i.entry.title)?.series
 
 /** Opens a series in the catalog window, at its own page (Back closes it). */
 private fun openSeries(i: OnlineIndex.Item) {
@@ -173,29 +201,31 @@ private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
 
 /** What the library has of it: "3 in library", "In library ✓", or nothing. */
 @Composable
-private fun libraryLine(i: OnlineIndex.Item, books: List<Book>): String? {
+private fun libraryLine(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?): String? {
     // Downloaded from this catalog and still in the library (whatever its title became).
     val recorded by produceState(false, i.entry.id, books.size) {
         value = i.kind == Kind.BOOK && ThorApp.instance.catalogs.inLibrary(i.catalog, i.entry)
     }
-    return if (recorded) "In library ✓" else plainLibraryLine(i, books)
+    return if (recorded) "In library ✓" else plainLibraryLine(i, shelf)
 }
 
-private fun plainLibraryLine(i: OnlineIndex.Item, books: List<Book>): String? = when (i.kind) {
-    Kind.SERIES -> ThorApp.instance.online.ownedCount(i, books).takeIf { it > 0 }?.let { n ->
-        "$n in library" + (alias(i)?.let { " · as \"$it\"" } ?: "")
+/** A lookup in [shelf] (worked out once for the whole shelf), nothing computed here. */
+private fun plainLibraryLine(i: OnlineIndex.Item, shelf: ShelfHave?): String? {
+    val key = ThorApp.instance.online.keyOf(i)
+    return when (i.kind) {
+        Kind.SERIES -> shelf?.counts?.get(key)?.let { n -> "$n in library" + (alias(i)?.let { " · as \"$it\"" } ?: "") }
+        Kind.BOOK -> if (shelf != null && key in shelf.owned) "In library ✓" else null
     }
-    Kind.BOOK -> if (OnlineLogic.bookInLibrary(i.entry, books)) "In library ✓" else null
 }
 
 @Composable
-private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>) {
+private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?) {
     val index = ThorApp.instance.online
     val widthPx = with(LocalDensity.current) { 52.dp.roundToPx() }
     val thumb = cover(i, widthPx)
     val key = index.keyOf(i)
     val progress = index.progress[key]
-    val have = libraryLine(i, books)
+    val have = libraryLine(i, books, shelf)
     Row(
         Modifier
             .fillMaxWidth()
@@ -236,25 +266,25 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>) {
 }
 
 @Composable
-private fun OnlineGrid(items: List<OnlineIndex.Item>, books: List<Book>) {
+private fun OnlineGrid(items: List<OnlineIndex.Item>, books: List<Book>, shelf: ShelfHave?) {
     val index = ThorApp.instance.online
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = gridColumns(maxWidth.value)
         val cellPx = with(LocalDensity.current) { ((maxWidth - LibraryGap * (cols - 1)) / cols).roundToPx() }
         FillGrid(cols) {
-            items(items, key = { index.keyOf(it) }) { i -> OnlineTile(i, books, cellPx) }
+            items(items, key = { index.keyOf(it) }) { i -> OnlineTile(i, books, shelf, cellPx) }
         }
     }
 }
 
 /** A cover with its title under it; a series opens, a book downloads (tap). */
 @Composable
-private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, cellPx: Int) {
+private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?, cellPx: Int) {
     val index = ThorApp.instance.online
     val thumb = cover(i, cellPx)
     val key = index.keyOf(i)
     val progress = index.progress[key]
-    val have = libraryLine(i, books)
+    val have = libraryLine(i, books, shelf)
     Column(
         Modifier
             .fillMaxWidth()

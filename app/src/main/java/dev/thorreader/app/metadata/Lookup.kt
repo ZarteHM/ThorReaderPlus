@@ -76,9 +76,12 @@ class MetadataLookup(private val app: ThorApp) {
                     Log.w(TAG, "Lookup for book $id failed: ${t.message}")
                 }
                 showProgress()
-                // "Look up all books again" is done: ask about the unsure ones.
-                if (collecting && synchronized(waiting) { waiting.isEmpty() }) {
-                    collecting = false
+                // "Look up all books again" is done: ask about the unsure ones. Checked and
+                // cleared under the same lock [enqueue] sets it under (no lost window).
+                val allDone = synchronized(waiting) {
+                    (collecting && waiting.isEmpty()).also { if (it) collecting = false }
+                }
+                if (allDone) {
                     val ids = synchronized(unsure) { unsure.toList().also { unsure.clear() } }
                     if (ids.isNotEmpty()) {
                         Log.i(TAG, "Look up all again: ${ids.size} unsure match(es) to choose")
@@ -95,9 +98,15 @@ class MetadataLookup(private val app: ThorApp) {
         }
     }
 
-    fun enqueue(ids: List<Long>, reason: String) {
+    /** [collect]: "Look up all books again" - gather the unsure matches until the queue is empty. */
+    fun enqueue(ids: List<Long>, reason: String, collect: Boolean = false) {
         if (ids.isEmpty()) return
-        val added = synchronized(waiting) { ids.filter { waiting.add(it) } }
+        val added = synchronized(waiting) {
+            // Set together with the books being added: the worker can't find the queue empty
+            // (and close the collection) between the two.
+            if (collect) collecting = true
+            ids.filter { waiting.add(it) }
+        }
         if (added.isEmpty()) return
         Log.i(TAG, "Lookup queued ${added.size} book(s) ($reason)")
         added.forEach { queue.trySend(it) }
@@ -125,24 +134,27 @@ class MetadataLookup(private val app: ThorApp) {
         app.scope.launch(dev.thorreader.app.Background.dispatcher) {
             val all = app.db.books().all()
             synchronized(unsure) { unsure.clear() }
-            collecting = true
             all.forEach { app.db.books().setLookupState(it.id, "pending", it.needsReview, it.lookupAt) }
-            enqueue(all.map { it.id }, "look up all again")
+            enqueue(all.map { it.id }, "look up all again", collect = true)
         }
     }
 
     /** The reader picked [c] for [book] in the "Choose the right match" window. */
-    suspend fun applyChoice(book: Book, c: Candidate) = applyMatch(book, c, useCache = true)
+    suspend fun applyChoice(book: Book, c: Candidate) = applyMatch(book, c, useCache = true, volumeOnline = true)
 
     /** "None of these": stop asking about [book] (its own info stays). */
     suspend fun dismissMatch(book: Book) {
         app.db.books().saveMeta(book.copy(lookupState = "nomatch", needsReview = false, lookupAt = System.currentTimeMillis()))
     }
 
-    /** Fill [book] from [c] (details, its volume, cover) and save it. */
-    private suspend fun applyMatch(book: Book, c: Candidate, useCache: Boolean) {
+    /**
+     * Fill [book] from [c] (details, its volume, cover) and save it. [volumeOnline]: also look
+     * the manga volume itself up on Open Library - only when the reader asked for this one book
+     * (Refresh info, the match chooser), not in the automatic pass over many books.
+     */
+    private suspend fun applyMatch(book: Book, c: Candidate, useCache: Boolean, volumeOnline: Boolean) {
         val dao = app.db.books()
-        val full = withVolume(book, complete(c, useCache = useCache), useCache = useCache)
+        val full = withVolume(book, complete(c, useCache = useCache), useCache = useCache, online = volumeOnline)
         var updated = MetaApply.apply(book, full).copy(lookupState = "done", needsReview = false, lookupAt = System.currentTimeMillis())
         if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
         dao.saveMeta(updated)
@@ -217,7 +229,8 @@ class MetadataLookup(private val app: ThorApp) {
             )
             when {
                 result.source == "none" -> dao.saveMeta(book.copy(lookupState = result.note, needsReview = false, lookupAt = now))
-                confident -> applyMatch(book, best!!, useCache = !force)
+                // force: "Refresh info" for this one book (the volume's own info too).
+                confident -> applyMatch(book, best!!, useCache = !force, volumeOnline = force)
                 else -> {
                     dao.saveMeta(book.copy(lookupState = if (best == null) "nomatch" else "review", needsReview = true, lookupAt = now))
                     if (collecting) synchronized(unsure) { unsure += id }
@@ -390,32 +403,56 @@ class MetadataLookup(private val app: ThorApp) {
      * A manga volume ("Ghost in the Shell 1.5", "Blue Period v03"): the series sources only know
      * the series, so look the volume itself up on Open Library for its own year, cover, ISBN,
      * subtitle and story. Nothing found: the series' info is used as before.
+     *
+     * [online] false (the automatic pass over many books): no Open Library request at all, only
+     * the volume number. Per series, the name that found a volume is tried first next time and
+     * names that found nothing aren't searched again ([volumeNames]).
      */
-    suspend fun withVolume(b: Book, c: Candidate, useCache: Boolean = true): Candidate {
+    suspend fun withVolume(b: Book, c: Candidate, useCache: Boolean = true, online: Boolean = true): Candidate {
         if (c.source != "AniList" && c.source != "MangaUpdates") return c
         val q = MetaApply.queryFor(b)
-        val number = dev.thorreader.app.engine.MangaUnits.fromFileName(b.fileName)
-            ?.takeIf { it.kind == dev.thorreader.app.engine.MangaUnits.Kind.VOLUME }?.volume
-            ?: q.volume
-            ?: return c
+        val unit = dev.thorreader.app.engine.MangaUnits.fromFileName(b.fileName)
+        // A chapter ("Series v05 c047"): not volume 5, nothing to look up for it.
+        if (unit?.kind == dev.thorreader.app.engine.MangaUnits.Kind.CHAPTER) return c
+        val number = unit?.volume ?: q.volume ?: return c
+        // The series' start year is not this volume's: keep the book's own year (if any).
+        if (!online) return c.copy(volumeNumber = number, year = b.year)
         // Its main names first, then the other names it goes by ("Atelier of Witch Hat",
         // "L'Atelier des Sorciers"): Open Library often files a volume under one of those.
         val main = listOfNotNull(c.series, q.series, q.name)
         val names = (main + c.altNames).map { it.trim() }.filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
+        val seriesId = c.source + ":" + c.id
+        // "Refresh info" (no cache): every name is tried again.
+        val memo = synchronized(volumeNames) { volumeNames[seriesId] }?.let { if (useCache) it else it.copy(missed = emptySet()) } ?: VolumeNames()
+        val order = (listOfNotNull(memo.found?.takeIf { f -> names.any { it.equals(f, true) } }) + names)
+            .distinctBy { it.lowercase() }
+            .filter { it.lowercase() !in memo.missed }
         var hit: OpenLibraryVolumes.Hit? = null
-        for (n in names.take(MAX_VOLUME_SEARCHES)) {
+        val missed = HashSet(memo.missed)
+        var found = memo.found
+        for (n in order.take(MAX_VOLUME_SEARCHES)) {
             val url = OpenLibraryVolumes.search(n, number)
-            hit = runCatching { OpenLibraryVolumes.pick(http.request(url, url, useCache = useCache), names, number) }
-                .onFailure { Log.w(TAG, "Volume lookup failed: ${it.message}") }.getOrNull()
-            if (hit != null) break
+            val r = runCatching { OpenLibraryVolumes.pick(http.request(url, url, useCache = useCache), names, number) }
+                .onFailure { Log.w(TAG, "Volume lookup failed: ${it.message}") }
+            hit = r.getOrNull()
+            if (hit != null) {
+                found = n
+                break
+            }
+            if (r.isSuccess && !n.equals(memo.found, true)) missed += n.lowercase() // an answer without it (not an error)
+        }
+        synchronized(volumeNames) {
+            volumeNames[seriesId] = VolumeNames(found, missed)
+            if (volumeNames.size > 200) volumeNames.remove(volumeNames.keys.first())
         }
         if (hit == null) {
             Log.i(TAG, "Volume ${fmt(number)} of '${c.series}': not found on Open Library, series info only")
             // The series' start year is not this volume's: keep the book's own year (if any).
             return c.copy(volumeNumber = number, year = b.year)
         }
-        val story = hit.workKey?.let { k ->
+        // Its story only fills an empty description (see MetaApply.apply): not fetched otherwise.
+        val story = hit.workKey?.takeIf { b.description.isNullOrBlank() }?.let { k ->
             runCatching { OpenLibrary.description(http.request(OpenLibrary.work(k), OpenLibrary.work(k), useCache = useCache)) }.getOrNull()
         }
         Log.i(TAG, "Volume ${fmt(number)} of '${c.series}': '${hit.title}' (${hit.year ?: "?"}), story=${story != null}")
@@ -428,6 +465,10 @@ class MetadataLookup(private val app: ThorApp) {
             isbn = hit.isbn,
         )
     }
+
+    /** Per series (source:id): the name Open Library filed a volume under, and names that found none. */
+    private data class VolumeNames(val found: String? = null, val missed: Set<String> = emptySet())
+    private val volumeNames = LinkedHashMap<String, VolumeNames>()
 
     private suspend fun mangaUpdates(q: Query, useCache: Boolean): List<Candidate> =
         MangaUpdates.parse(http.request(MangaUpdates.SEARCH_URL, "mangaupdates:" + q.name, MangaUpdates.searchBody(q.name), useCache), q)

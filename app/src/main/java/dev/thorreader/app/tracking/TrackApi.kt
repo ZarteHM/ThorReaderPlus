@@ -98,8 +98,9 @@ object TrackApi {
         private const val URL = "https://graphql.anilist.co"
         private const val FIELDS = "id idMal title { romaji english native } synonyms chapters volumes startDate { year }"
 
-        fun authorizeUrl(clientId: String) =
-            "https://anilist.co/api/v2/oauth/authorize?client_id=${enc(clientId)}&response_type=token"
+        /** Implicit grant; [state] comes back in the #fragment next to the token and is checked. */
+        fun authorizeUrl(clientId: String, state: String) =
+            "https://anilist.co/api/v2/oauth/authorize?client_id=${enc(clientId)}&response_type=token&state=${enc(state)}"
 
         fun viewer(token: String): String =
             graphql(URL, token, "{ Viewer { id name } }").optJSONObject("Viewer")?.optString("name") ?: throw IOException("no account")

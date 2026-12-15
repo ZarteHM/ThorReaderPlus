@@ -112,6 +112,8 @@ class Downloads(private val app: ThorApp) {
         j.error = error.takeIf { j.state == State.FAILED }
         j.speed = 0
         j.endedAt = System.currentTimeMillis()
+        // A retry from this screen goes straight to Catalogs: the Online rows learn it worked here.
+        if (j.state == State.DONE) app.online.downloadDone(j.key)
         notifyNow()
     }
 
