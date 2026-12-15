@@ -152,7 +152,11 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                                         // The small screen shows it dimmed, with a hint.
                                         if (screen == Screen.BOTTOM) {
                                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
-                                            HouseBadge("⇄ Swipe up or press right to split", Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                                            // D-pad right swaps only in mode 1 (in mode 2 it turns the
+                                            // page); Y swaps in both. Swipe only if it's on in Settings.
+                                            val key = if (mode == ReadingMode.BOOK) "press right" else "press Y"
+                                            val hint = if (swipeUp != null) "⇄ Swipe up or $key to split" else "⇄ ${key.replaceFirstChar { it.uppercase() }} to split"
+                                            HouseBadge(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                                         }
                                     }
                                 }
@@ -562,7 +566,7 @@ private fun PageOverlays(session: ReaderSession, p: Pagination, unit: PageUnit, 
  * in-and-out pulse on tap/button (session.edgePulse).
  */
 @Composable
-private fun EdgeShadow(session: ReaderSession, edges: Set<Side>) {
+internal fun EdgeShadow(session: ReaderSession, edges: Set<Side>) {
     if (!ThorApp.instance.settings.edgeShadow) return // Settings: "Edge shadow at first/last page"
     val amount = remember { Animatable(0f) }
     var shownSide by remember { mutableStateOf(Side.RIGHT) }

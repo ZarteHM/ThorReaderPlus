@@ -1,10 +1,40 @@
 # Changelog
 
-## 0.3.1-plus.1 (Thor Reader Plus, on Thor Reader 0.3.1)
+## Next (not released yet)
 
-Everything from Thor Reader 0.3.1 (below), plus:
+Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
+the end).
 
-### Reading lists (Settings -> Reading lists)
+### Library
+- **Filters** pop-up on **Y** (also a "Filters · Y" chip): type, reading state, genre, needs
+  review; for the Online shelf also catalog, Suwayomi categories, series / books, in library.
+- **LB / RB** switch between Library, Completed and Online.
+- **Watched folders**: folders you added are kept up to date (checked when the app comes to the
+  front, at most every 15 minutes). A renamed or moved file keeps its reading place; a book you
+  removed stays removed.
+- Volumes like 1.5 and numbers filled in on import; comic files with a Manga / Manhwa / Manhua
+  genre count as manga.
+- "Mark as completed" / "Mark as unread" go back to the first page.
+- Spines drawn from the cover, a back cover for a whole series, printed-look spines.
+
+### Reading
+- **Reading mode per type** (Books, Manga, Comics), and **Endless scroll** (Top / Bottom modes).
+- Save a page as a picture from the reading menu; Select opens the menu.
+- Books made of double-page spreads are split; a whole spread is shown landscape.
+- A series opens on the volume you're reading, with the gamepad on Read.
+- The gamepad stays inside pop-ups.
+
+### Online
+- **Suwayomi** and other catalogs on your home network (plain http allowed only to local
+  addresses; a sign-in is only sent over http to an IP address).
+- **Online shelf**, Series info and a **Downloads** screen.
+- **Automatic downloads** (off by default): download the next volumes ahead, and remove finished
+  ones (asks before turning on; only for series that came from a catalog).
+- More book-info sources (Metron; MangaUpdates as a choice), per-volume info, a match chooser.
+- Fixed a crash when searching an OPDS catalog.
+- Settings tabs: Catalogs, Reading lists, Sync; LB / RB change tab.
+
+### Reading lists (Settings -> Online -> Reading lists)
 - **AniList** and **MyAnimeList** for manga: closing a volume or chapter moves your list to it
   ("Reading"; "Completed" after the last volume / chapter of a finished series).
 - **Hardcover** for books: pages read, then "Read" at the end.
@@ -17,15 +47,15 @@ Everything from Thor Reader 0.3.1 (below), plus:
   link can be changed.
 - Nothing is sent until you connect an account; tokens are kept in the Android Keystore.
 
-### Settings
-- The long Online tab is split into **Catalogs** (catalogs and automatic downloads),
-  **Reading lists** and **Sync**, in the same row as the other tabs.
-- **LB / RB** go to the previous / next tab.
-
-### Library
-- **LB / RB** switch between Library, Completed and Online.
-- Comic files whose genres say Manga, Manhwa or Manhua count as manga, so Mihon's downloads
-  group into one series again (a type chosen in Edit info still wins).
+### Review fixes
+- A reading-list sign-in is only taken when the app asked for it (no token can be planted).
+- Automatic removal never deletes without asking first, never touches series that didn't come
+  from a catalog, and doesn't run on start-up, on a setting change or on "Mark as completed".
+- No repeated downloads of the same chapter; no freezes with long series or big catalogs.
+- Endless scroll keeps your place, is sharp, and finishes the book at the end.
+- Book info no longer overwrites a chapter number or the book's own description; manga info
+  stays AniList-only unless you choose otherwise; fewer Open Library requests.
+- Landscape picture books stay whole; no background timer.
 
 ## 0.3.1 (Thor Reader 0.3.1)
 

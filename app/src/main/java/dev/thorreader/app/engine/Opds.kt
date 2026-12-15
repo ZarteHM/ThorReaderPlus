@@ -391,21 +391,54 @@ object Opds {
     )
 
     /**
-     * An address on the user's own network (home server: Suwayomi, Kavita, Komga…), where plain
-     * http is allowed for catalogs: localhost, private IPv4 ranges, Tailscale's range, .local /
-     * .lan / .home.arpa names, IPv6 local addresses. Nothing on the internet.
+     * An address that looks like the user's own network (home server: Suwayomi, Kavita, Komga…),
+     * where plain http is allowed for BROWSING a catalog: localhost, private IPv4 ranges,
+     * Tailscale's range, .local / .lan / .home.arpa names, IPv6 local addresses. Names like
+     * nas.lan are resolved by whichever Wi-Fi the device is on (a café's too), so they are only
+     * "probably" home: a sign-in is never sent to them over http (see [signInOverHttpAllowed]).
      */
     fun isLocalHost(host: String?): Boolean {
         val h = host?.lowercase()?.trim('[', ']')?.trimEnd('.') ?: return false
         if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
-        val v4 = h.split('.').takeIf { it.size == 4 }?.map { it.toIntOrNull() ?: return false }?.takeIf { p -> p.all { it in 0..255 } }
-        if (v4 != null) {
-            val (a, b) = v4[0] to v4[1]
-            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
-        }
-        if (':' in h) return h == "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")
-        return false
+        return isPrivateIp(h) || isTailscaleIp(h)
     }
+
+    private fun ipv4(host: String): List<Int>? = host.split('.').takeIf { it.size == 4 }?.map { p ->
+        // Plain decimal only ("010" could be read as octal elsewhere).
+        if (p.isEmpty() || p.length > 3 || !p.all(Char::isDigit) || (p.length > 1 && p[0] == '0')) return null
+        p.toInt().takeIf { it in 0..255 } ?: return null
+    }
+
+    /**
+     * An IP address written out (not a name) in a private / loopback / link-local range:
+     * 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7, fe80::/10.
+     */
+    fun isPrivateIp(host: String?): Boolean {
+        val h = host?.lowercase()?.trim('[', ']') ?: return false
+        ipv4(h)?.let { (a, b) ->
+            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254)
+        }
+        if (':' !in h || !h.all { it.isDigit() || it in 'a'..'f' || it == ':' || it == '%' || it == '.' }) return false
+        val first = h.substringBefore(':').padStart(4, '0')
+        return h == "::1" || first.startsWith("fc") || first.startsWith("fd") ||
+            (first.startsWith("fe") && first[2] in "89ab")
+    }
+
+    /** An IP address written out in 100.64.0.0/10 (Tailscale's addresses; also carrier NAT). */
+    fun isTailscaleIp(host: String?): Boolean {
+        val h = host?.lowercase()?.trim('[', ']') ?: return false
+        val v4 = ipv4(h) ?: return false
+        return v4[0] == 100 && v4[1] in 64..127
+    }
+
+    /**
+     * May a catalog's sign-in go to [host] over plain http? Only to an IP address on the user's
+     * own network, never to a name (nas.lan, *.local… are answered by whatever network the
+     * device is on), and to a 100.64/10 address only while Tailscale is up ([tailscaleUp]: its
+     * traffic is encrypted end to end; without it that range is the mobile carrier's).
+     */
+    fun signInOverHttpAllowed(host: String?, tailscaleUp: Boolean): Boolean =
+        isPrivateIp(host) || (tailscaleUp && isTailscaleIp(host))
 
     /** [href] relative to [base]. Search templates' {braces} aren't URI characters: kept aside. */
     fun resolve(base: String, href: String): String {

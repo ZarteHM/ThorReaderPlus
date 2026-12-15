@@ -69,6 +69,17 @@ class OnlineLogicTest {
     }
 
     @Test
+    fun missingVolumesInReadingOrderAndEarlierOnesHidden() {
+        fun e(t: String) = Opds.Entry("urn:suwayomi:chapter:$t", "⭕  $t", emptyList(), null, emptyList())
+        val mixed = listOf(e("Volume 14"), e("Volume 2"), e("Volume 10"), e("Chapter 40"), e("Volume 1.5"), e("Volume 1"))
+        assertEquals(listOf("Volume 1", "Volume 1.5", "Volume 2", "Volume 10", "Volume 14", "Chapter 40"), OnlineLogic.inReadingOrder(mixed).map { Opds.cleanTitle(it.title) })
+        // Has 11 and 13: 1 and 10 come before the first one and are hidden; 12 and 14 stay.
+        val owned = listOf(book("Volume 11", series = "S").copy(fileName = "S - Volume 11.cbz"), book("Volume 13", series = "S").copy(fileName = "S - Volume 13.cbz"))
+        val missing = listOf(e("Volume 1"), e("Volume 10"), e("Volume 12"), e("Volume 14"), e("Chapter 3"))
+        assertEquals(listOf("Volume 1", "Volume 10"), OnlineLogic.beforeOwned(missing, owned).map { Opds.cleanTitle(it.title) }.sorted())
+    }
+
+    @Test
     fun findsSuwayomisCategories() {
         val root = feed(nav("All Series", "http://h/library/series"), nav("Sources", "http://h/library/sources"), nav("Categories", "http://h/library/categories?lang=en"))
         assertEquals("http://h/library/categories?lang=en", OnlineLogic.categoriesFeed(root))

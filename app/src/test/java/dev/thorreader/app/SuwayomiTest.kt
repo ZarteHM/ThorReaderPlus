@@ -132,7 +132,7 @@ class SuwayomiTest {
         assertEquals("Some Manga – Édition Deluxe - Volume 6.cbz", Opds.fileName(e, s))
         val unit = MangaUnits.fromFileName("Some Manga – Édition Deluxe - Volume 6.cbz")!!
         assertEquals("Some Manga – Édition Deluxe", unit.series)
-        assertEquals(6f, unit.volume)
+        assertEquals(6f, unit.volume?.toFloat()) // volume: Int here, Float with decimal volumes
     }
 
     private fun <T> assertNotNullAndGet(v: T?): T {

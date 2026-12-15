@@ -92,52 +92,86 @@ class Tracking(private val app: ThorApp) {
         }
     }
 
-    private fun report(s: Service, msg: String) {
-        Log.i(TAG, "Tracking ${s.label}: $msg")
+    private fun report(s: Service, msg: String, log: String = msg) {
+        Log.i(TAG, "Tracking ${s.label}: $log")
         app.scope.launch(Dispatchers.Main) { status[s] = msg }
     }
 
     /** Opens the site's sign-in page in the browser; it comes back through [AuthActivity]. */
     fun connect(s: Service): String? {
         val id = clientId(s).ifBlank { return "Enter the app's Client ID first." }
+        val state = s.name.lowercase(Locale.US) + randomToken(24)
         val url = when (s) {
-            Service.ANILIST -> TrackApi.AniList.authorizeUrl(id)
+            Service.ANILIST -> TrackApi.AniList.authorizeUrl(id, state)
             Service.MAL -> {
                 val verifier = randomToken(64)
-                val state = "mal" + randomToken(16)
-                prefs.edit().putString("mal_verifier", verifier).putString("mal_state", state).apply()
+                prefs.edit().putString("mal_verifier", verifier).apply()
                 TrackApi.Mal.authorizeUrl(id, verifier, state)
             }
             Service.HARDCOVER -> return "Paste your Hardcover API token."
         }
+        // A one-time sign-in waiting for its answer: thorreaderplus://auth can be opened by any
+        // app or web page, so an answer is only taken while this is pending (and only once).
+        prefs.edit().putString("pending_service", s.name).putString("pending_state", state)
+            .putLong("pending_until", System.currentTimeMillis() + AuthCheck.PENDING_MS).commit()
         app.openWebPage(url)
         return null
     }
 
-    /** The browser came back to thorreaderplus://auth (AniList: #access_token=…, MyAnimeList: ?code=…&state=…). */
+    private fun clearPending() {
+        prefs.edit().remove("pending_service").remove("pending_state").remove("pending_until")
+            .remove("mal_verifier").remove("mal_state").commit()
+    }
+
+    /**
+     * The browser came back to thorreaderplus://auth (AniList: #access_token=…&state=…,
+     * MyAnimeList: ?code=…&state=…). Anything that doesn't answer the sign-in started in
+     * [connect] (other service, wrong state, too late, already used) is ignored.
+     */
+    @Synchronized
     fun authReturned(uri: Uri) {
         val fragment = uri.fragment.orEmpty().split('&').associate { it.substringBefore('=') to Uri.decode(it.substringAfter('=', "")) }
-        val access = fragment["access_token"]
-        val code = uri.getQueryParameter("code")
-        val state = uri.getQueryParameter("state")
+        val access = fragment["access_token"]?.takeIf { it.isNotBlank() }
+        val code = uri.getQueryParameter("code")?.takeIf { it.isNotBlank() }
+        val state = uri.getQueryParameter("state") ?: fragment["state"]
+        val error = uri.getQueryParameter("error") ?: fragment["error"]
+        val pendingService = prefs.getString("pending_service", null)
+        val pendingState = prefs.getString("pending_state", null)
+        val pendingUntil = prefs.getLong("pending_until", 0L)
+        val service = when {
+            access != null -> Service.ANILIST
+            code != null -> Service.MAL
+            error != null -> Service.entries.firstOrNull { it.name == pendingService }
+            else -> null
+        }
+        // AniList's implicit sign-in may not hand the state back: then the pending sign-in (one
+        // use, 10 minutes) is the guard, and a state that is there must match. MyAnimeList's must.
+        if (service == null || !AuthCheck.accepts(
+                pendingService, pendingState, pendingUntil, System.currentTimeMillis(),
+                service.name, state, stateRequired = service == Service.MAL,
+            )
+        ) {
+            Log.w(TAG, "Tracking: sign-in answer ignored (no sign-in waiting for it)")
+            return
+        }
+        val verifier = prefs.getString("mal_verifier", null)
+        clearPending() // one use only
         app.scope.launch {
             when {
+                error != null -> report(service, "Sign-in cancelled ($error).")
                 access != null -> signedIn(Service.ANILIST) {
+                    // Checked before it's stored: a bad token never replaces a working one.
+                    val name = TrackApi.AniList.viewer(access)
                     secrets.write("trk_ANILIST", access)
-                    TrackApi.AniList.viewer(access)
+                    name
                 }
-                code != null && state != null && state == prefs.getString("mal_state", null) -> signedIn(Service.MAL) {
-                    val verifier = prefs.getString("mal_verifier", null) ?: throw IOException("sign-in expired, try again")
+                code != null -> signedIn(Service.MAL) {
+                    if (verifier == null) throw IOException("sign-in expired, try again")
                     val t = TrackApi.Mal.exchange(clientId(Service.MAL), code, verifier)
+                    val name = TrackApi.Mal.me(t.access)
                     saveMal(t)
-                    prefs.edit().remove("mal_verifier").remove("mal_state").apply()
-                    TrackApi.Mal.me(t.access)
+                    name
                 }
-                uri.getQueryParameter("error") != null -> report(
-                    if (state?.startsWith("mal") == true) Service.MAL else Service.ANILIST,
-                    "Sign-in cancelled (${uri.getQueryParameter("error")}).",
-                )
-                else -> Log.w(TAG, "Tracking: sign-in answer not understood")
             }
         }
     }
@@ -163,13 +197,12 @@ class Tracking(private val app: ThorApp) {
             }
             "Connected as $name."
         } catch (e: IOException) {
-            secrets.write("trk_${s.name}", null)
+            // A new token is only stored once it worked: a connected account stays connected.
             "Couldn't connect: ${e.message}"
         } catch (e: org.json.JSONException) {
-            secrets.write("trk_${s.name}", null)
             "Couldn't connect: unexpected answer"
         }
-        report(s, msg)
+        report(s, msg, log = if (msg.startsWith("Connected as")) "connected" else msg) // no account name in the log
         return msg
     }
 
@@ -440,6 +473,23 @@ class Tracking(private val app: ThorApp) {
         val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
         val r = SecureRandom()
         return String(CharArray(n) { chars[r.nextInt(chars.length)] })
+    }
+
+    /** The rule for taking a sign-in answer (pure, for tests). */
+    object AuthCheck {
+        /** How long a started sign-in waits for its answer. */
+        const val PENDING_MS = 10 * 60_000L
+
+        fun accepts(
+            pendingService: String?, pendingState: String?, pendingUntil: Long, now: Long,
+            service: String, returnedState: String?, stateRequired: Boolean,
+        ): Boolean {
+            if (pendingService == null || pendingState == null) return false
+            if (pendingService != service) return false
+            if (now > pendingUntil || pendingUntil - now > PENDING_MS) return false
+            if (returnedState == null) return !stateRequired
+            return java.security.MessageDigest.isEqual(returnedState.toByteArray(), pendingState.toByteArray())
+        }
     }
 
     companion object {

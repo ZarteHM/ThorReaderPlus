@@ -148,6 +148,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id))
+                    .forScroll(scroll, reflowable) // endless scroll: one full-width text page
             }
                 .distinctUntilChanged()
                 .collectLatest { cfg ->
@@ -276,10 +277,11 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /**
      * Reaching the last page marks the book completed (once; it stays completed until the user
      * marks it unread). Called only for page turns / jumps, never for merely opening or saving.
+     * [atEnd]: endless scroll reached the end of the book with an earlier page at the top.
      */
-    private fun checkCompleted() {
+    private fun checkCompleted(atEnd: Boolean = false) {
         val p = pagination ?: return
-        if (book.completedAt != null || !p.isLastView(viewIndex)) return
+        if (book.completedAt != null || !(atEnd || p.isLastView(viewIndex))) return
         val at = System.currentTimeMillis()
         book = book.copy(completedAt = at)
         val id = book.id
@@ -427,8 +429,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun cached(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float): Rendered? =
         if (unit is BlankUnit) null else cache.get(cacheKey(p, unit, slot, zoom))
 
-    /** Must be called on the main thread. */
-    suspend fun render(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float): Rendered? {
+    /** Must be called on the main thread. [keep] = false: not stored in the page cache. */
+    suspend fun render(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float, keep: Boolean = true): Rendered? {
         if (unit is BlankUnit) return null
         val eng = engine ?: return null
         val key = cacheKey(p, unit, slot, zoom)
@@ -446,7 +448,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             }.also { d -> d.invokeOnCompletion { main.post { if (inflight[key] === d) inflight.remove(key) } } }
         }
         val r = job.await()
-        if (r != null) cache.put(key, r)
+        if (r != null && keep) cache.put(key, r)
         return r
     }
 
@@ -461,7 +463,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         var saved = 0
         for ((i, u) in view.units.withIndex()) {
             if (u is BlankUnit) continue
-            val r = render(p, u, p.slotFor(view, i), 2f) ?: continue
+            // Not kept in the page cache: this big picture would push out the pages around.
+            val r = render(p, u, p.slotFor(view, i), 2f, keep = false) ?: continue
             val num = when (u) {
                 is FixedUnit -> "p${u.page + 1}" + when (u.part) { Part.LEFT -> "a"; Part.RIGHT -> "b"; Part.WHOLE -> "" }
                 else -> p.pageNumber(u)?.let { "p$it" } ?: "page"
@@ -503,6 +506,22 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             val p = pagination ?: return@launch
+            if (scrolling) {
+                // Endless scroll draws its own sizes: pre-render those only (pages at the book
+                // modes' sizes would push its pages out of the cache). Until the scrolling
+                // screen has said how wide it is, nothing (it asks again: scrollShown).
+                val w = scrollWidthPx
+                if (w <= 0) return@launch
+                val items = scrollItemsFor(p, w)
+                val cur = scrollItemFor(items, viewIndex)
+                for (k in scrollPrefetchOrder(cur, items.size)) {
+                    val it = items[k]
+                    render(p, it.unit, it.slot, 1f)?.bitmap?.prepareToDraw()
+                    if (!firstViewShown && k == cur) firstViewShown = true
+                }
+                if (items.isEmpty()) firstViewShown = true
+                return@launch
+            }
             // By VIEW, every page at its own slot size (the same mapping the screens use):
             // current, NEXT, previous, then ±2. Bounded by the LRU cache (pages are screen-sized).
             for (i in prefetchOrder(viewIndex, p.views.size)) {
@@ -566,6 +585,11 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val v = p.views.getOrNull(target) ?: return
         commitJob?.cancel()
         turnWaiting = false
+        if (scrolling) {
+            // Endless scroll: the list scrolls there itself (no turn, no book-size pages).
+            shownIndex = target
+            return
+        }
         if (viewReady(p, target)) {
             show(target, cause, stepsFrom)
             return
@@ -976,8 +1000,33 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** This book is read by scrolling (its own choice, else its type's: Settings). */
     var scroll by mutableStateOf(false)
 
-    /** Set by the scrolling screen: scroll by [delta] screens (instead of turning a page). */
-    var scrollHook: ((Int) -> Unit)? = null
+    /** Is the book shown scrolling right now (scroll chosen and a one-screen mode)? */
+    val scrolling: Boolean get() = scroll && !app.settings.mode.isBook
+
+    /**
+     * Set by the scrolling screen: scroll by [delta] screens (instead of turning a page).
+     * Returns false if the list can't move that way (its first / last page is in full view).
+     */
+    var scrollHook: ((Int) -> Boolean)? = null
+
+    /** Width of the scrolling screen in px (0 = not shown): the size its pages are drawn at. */
+    var scrollWidthPx = 0
+        private set
+    private var scrollMemo: Triple<Pagination, Int, List<ScrollItem>>? = null
+
+    /** The scrolling screen's pictures (the same list for it and for the pre-rendering). */
+    fun scrollItemsFor(p: Pagination, widthPx: Int): List<ScrollItem> {
+        scrollMemo?.let { (mp, mw, items) -> if (mp === p && mw == widthPx) return items }
+        return scrollItems(p, widthPx).also { scrollMemo = Triple(p, widthPx, it) }
+    }
+
+    /** The scrolling screen appeared ([widthPx]) or went away (0): pre-render for it / pages. */
+    fun scrollShown(widthPx: Int) {
+        if (widthPx == scrollWidthPx) return
+        scrollWidthPx = widthPx
+        if (widthPx == 0) scrollMemo = null
+        prefetch()
+    }
 
     /** The scrolling screen moved: view [i] is now at the top. */
     fun scrolledTo(i: Int) {
@@ -986,13 +1035,35 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (t == viewIndex) return
         viewIndex = t
         shownIndex = t
+        prefetch()
         scheduleSave()
         checkCompleted()
     }
 
+    /**
+     * The scrolling screen was scrolled to its very end (the last page in full view, even if
+     * it's shorter than the screen and never reaches the top): the book is finished.
+     */
+    fun scrolledToEnd() {
+        val p = pagination ?: return
+        if (!p.complete) return // the end of a partial layout isn't the end of the book
+        checkCompleted(atEnd = true)
+    }
+
     /** Turn [delta] views. Returns false if it couldn't move (edge of the book / not laid out). */
     private fun step(delta: Int, cause: TurnCause = TurnCause.NORMAL): Boolean {
-        if (scroll && !app.settings.mode.isBook) scrollHook?.let { it(delta); return true }
+        if (scrolling) {
+            val hook = scrollHook ?: return false
+            if (hook(delta)) return true
+            // The list can't go further: at the real end (start) of the book, the usual edge
+            // feedback, and trying to go on past the end = finished.
+            val p = pagination ?: return false
+            val edge = if (delta > 0) p.complete else p.startsAtBookStart
+            if (!edge) return false
+            if (delta > 0) checkCompleted(atEnd = true)
+            pulse(if (delta > 0) forwardSide else if (forwardSide == Side.RIGHT) Side.LEFT else Side.RIGHT)
+            return false
+        }
         val p = pagination ?: return false
         val t = viewIndex + delta
         return when {

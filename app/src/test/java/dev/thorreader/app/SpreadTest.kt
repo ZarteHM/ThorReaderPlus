@@ -32,6 +32,19 @@ class SpreadTest {
         val doubles = typicalRatio(listOf(0.7f, 1.38f, 1.38f, 1.4f, 1.38f))
         assertTrue(spreadDecision(1.38f, doubles, SplitWide.AUTO))
         assertFalse(spreadDecision(0.7f, doubles, SplitWide.AUTO))
+        assertEquals("its single page is the cover's shape", 0.7f, doubles, 0.01f)
+        // A landscape book (every page wide: a picture book, a strip collection): nothing is
+        // split on Auto.
+        val landscape = typicalRatio(listOf(1.33f, 1.33f, 1.4f, 1.33f))
+        assertFalse(spreadDecision(1.4f, landscape, SplitWide.AUTO))
+        assertFalse(spreadDecision(1.33f, landscape, SplitWide.AUTO))
+        val strips = typicalRatio(listOf(2.9f, 3.1f, 3.0f, 3.2f, 1.5f))
+        assertFalse(spreadDecision(3.2f, strips, SplitWide.AUTO))
+        assertFalse(spreadDecision(1.5f, strips, SplitWide.AUTO))
+        // A manga with as many spreads as single pages: the spreads are split.
+        val half = typicalRatio(listOf(0.7f, 1.4f, 0.7f, 1.4f, 0.69f, 1.41f))
+        assertTrue(spreadDecision(1.4f, half, SplitWide.AUTO))
+        assertFalse(spreadDecision(0.7f, half, SplitWide.AUTO))
         // Always / Never.
         assertTrue(spreadDecision(1.1f, manga, SplitWide.ALWAYS))
         assertTrue(spreadDecision(1.4f, doubles, SplitWide.ALWAYS))

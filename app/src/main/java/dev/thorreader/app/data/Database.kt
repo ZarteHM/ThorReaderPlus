@@ -154,9 +154,6 @@ interface BookDao {
     @Query("SELECT * FROM books")
     suspend fun all(): List<Book>
 
-    @Query("UPDATE books SET seriesNumber = :number WHERE id = :id")
-    suspend fun setSeriesNumber(id: Long, number: Float)
-
     /** An online series' info (Series info): its series name, and its author when one is given. */
     @Query("UPDATE books SET series = :series, author = COALESCE(NULLIF(:author, ''), author), editedFields = :edited WHERE id = :id")
     suspend fun setSeriesAndAuthor(id: Long, series: String, author: String?, edited: String?)
@@ -164,6 +161,13 @@ interface BookDao {
     /** A watched folder's file changed on disk: its new size, page count and cover. */
     @Query("UPDATE books SET sizeBytes = :size, pageCount = :pages, coverPath = :coverPath, layoutPages = 0 WHERE id = :id")
     suspend fun setFileInfo(id: Long, size: Long, pages: Int, coverPath: String?)
+
+    /** A watched folder's file renamed / moved: the same book (position, bookmark, edits kept) at its new place. */
+    @Query("UPDATE books SET uri = :uri, fileName = :fileName WHERE id = :id")
+    suspend fun setFile(id: Long, uri: String, fileName: String)
+
+    @Query("UPDATE books SET seriesNumber = :number WHERE id = :id")
+    suspend fun setSeriesNumber(id: Long, number: Float)
 
     /** A series found for a book that had none (never over one the book or the user gave it). */
     @Query("UPDATE books SET series = :series, seriesNumber = :number WHERE id = :id AND (series IS NULL OR series = '')")

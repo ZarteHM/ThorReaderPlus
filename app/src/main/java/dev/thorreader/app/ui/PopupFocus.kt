@@ -19,8 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 /**
- * For a pop-up drawn over the library (Settings, a catalog, a collection, Series info,
- * Downloads…): while it is open the gamepad's focus can't leave it for the library behind.
+ * For a pop-up drawn over the library (Settings, a catalog, a manga collection, Add author / series):
+ * while it is open the gamepad's focus can't leave it for the library behind.
  * [PopupFocusAnchor], inside it, takes the focus when it opens.
  */
 @OptIn(ExperimentalComposeUiApi::class)

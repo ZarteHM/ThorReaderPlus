@@ -56,17 +56,26 @@ object MetaApply {
         fun can(field: String) = !b.edited(field)
 
         val series = if (can("series") && c.series != null && (comic || b.series == null)) c.series else b.series
+        // A manga chapter file ("Series v05 c047" is chapter 47 of volume 5): never made a volume.
+        // (Western comics' "#12" issues keep their "Series #12" titles as before.)
+        val chapterFile = (b.isManga || c.isManga == true || b.rtl || b.typeOverride == "Manga") && dev.thorreader.app.engine.MangaUnits.fromFileName(
+            if (format == BookFormat.IMAGES) "${b.fileName}.dir" else b.fileName,
+        )?.kind == dev.thorreader.app.engine.MangaUnits.Kind.CHAPTER
+        val volumeNumber = c.volumeNumber.takeUnless { chapterFile }
         val number = when {
             !can("number") -> b.seriesNumber
-            // The volume found for this book: also fixes a number read wrongly from the file name.
-            c.volumeNumber != null -> c.volumeNumber
-            b.seriesNumber == null -> c.number
+            b.seriesNumber == null -> volumeNumber ?: c.number
+            // A number from an older import that the file name itself now reads otherwise
+            // ("Tome 1.5" once read as 5): the file name's volume. Never just the online one.
+            volumeNumber != null && volumeNumber == q.volume -> volumeNumber
             else -> b.seriesNumber
         }
         val title = when {
             !can("title") -> b.title
+            // A chapter file keeps its own title.
+            chapterFile -> b.title
             comic && fromName && series != null -> series + when {
-                c.volumeNumber != null -> ", Vol. ${formatNumber(c.volumeNumber)}" + (c.volumeTitle?.let { ": $it" } ?: "")
+                volumeNumber != null && volumeNumber == number -> ", Vol. ${formatNumber(volumeNumber)}" + (c.volumeTitle?.let { ": $it" } ?: "")
                 q.volume != null && q.issue != null -> " v${formatNumber(q.volume)} #${formatNumber(q.issue)}"
                 q.volume != null -> ", Vol. ${formatNumber(q.volume)}"
                 number != null -> " #${formatNumber(number)}"
@@ -77,12 +86,12 @@ object MetaApply {
         }
         val authors = if (can("authors") && c.authors.isNotEmpty() && (comic || b.author == null)) c.authors.joinToString(", ") else b.author
         val genres = if (can("genres")) Genres.join(Genres.split(b.genres) + c.genres) else b.genres
-        // This volume's own story beats the series' one (which an earlier lookup may have put there).
+        // Only fills a gap: the file's own description (ComicInfo / EPUB) is never replaced by an
+        // online one; for an empty one, this volume's own story before the series'.
         val description = when {
             !can("description") -> b.description
-            c.volumeDescription != null -> c.volumeDescription
-            b.description.isNullOrBlank() -> c.description
-            else -> b.description
+            !b.description.isNullOrBlank() -> b.description
+            else -> c.volumeDescription.takeUnless { chapterFile } ?: c.description
         }
         val manga = b.isManga || c.isManga == true
         return b.copy(
