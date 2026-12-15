@@ -104,16 +104,19 @@ class Catalogs(private val app: ThorApp) {
             return try {
                 at to feed(at, base)
             } catch (e: IOException) {
-                val bare = URL(base).path.trimEnd('/').isEmpty()
-                val alt = if (bare) base.trimEnd('/') + SUWAYOMI_PATH else throw e
-                runCatching { at.copy(url = alt).let { a -> a to feed(a, alt) } }.getOrNull() ?: throw e
+                if (URL(base).path.trimEnd('/').isNotEmpty()) throw e
+                // Suwayomi's OPDS path, then Calibre's / Calibre-Web's (/opds).
+                BARE_PATHS.firstNotNullOfOrNull { path ->
+                    val alt = base.trimEnd('/') + path
+                    runCatching { at.copy(url = alt).let { a -> a to feed(a, alt) } }.getOrNull()
+                } ?: throw e
             }
         }
         val feed = try {
             open(u).also { c = it.first }.second
         } catch (e: IOException) {
             // https:// typed for a server on the home network that only speaks plain http
-            // (Suwayomi, Kavita, Komga at home): try it over http before giving up.
+            // (Calibre, Suwayomi, Kavita, Komga at home): try it over http before giving up.
             val plain = if (u.startsWith("https://", ignoreCase = true) && Opds.isLocalHost(URL(u).host)) "http://" + u.substring(8) else null
             if (plain != null && c.user != null && c.password != null && !signInAllowed(plain)) return HTTP_SIGN_IN
             val r = plain?.let { p -> try { open(p) } catch (_: IOException) { null } }
@@ -579,6 +582,9 @@ class Catalogs(private val app: ThorApp) {
         private const val MAX_PAGE = 30L shl 20
         private const val MAX_PAGES = 2000
         const val SUWAYOMI_PATH = "/api/opds/v1.2"
+
+        /** Tried after a bare server address: Suwayomi, then Calibre / Calibre-Web. */
+        val BARE_PATHS = listOf(SUWAYOMI_PATH, "/opds")
     }
 }
 
