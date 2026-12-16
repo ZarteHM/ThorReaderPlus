@@ -381,10 +381,18 @@ class SortTest {
     }
 
     @Test
+    fun publishedNewestFirstThenUndated() {
+        fun b(t: String, y: Int?) = Book(uri = t, fileName = "$t.epub", format = "EPUB", sizeBytes = 1, title = t, year = y)
+        val books = listOf(b("Swann", 1913), b("Dune", 1965), b("Undated", null), b("Emma", 1815))
+        assertEquals(listOf("Dune", "Swann", "Emma", "Undated"), LibraryLogic.sort(books, SortOrder.PUBLISHED).map { it.title })
+        assertEquals(listOf("Emma", "Swann", "Dune", "Undated"), LibraryLogic.sort(books, SortOrder.PUBLISHED, ascending = true).map { it.title })
+    }
+
+    @Test
     fun theRowChips() {
         // Order and kinds of the one library row.
         assertEquals(
-            listOf("Recently read", "Recently added", "Progress", "Title", "Author", "Series", "Genre", "Type"),
+            listOf("Recently read", "Recently added", "Progress", "Title", "Published", "Author", "Series", "Genre", "Type"),
             LibraryChip.entries.map { it.label },
         )
         assertEquals(4, LibraryChip.entries.count { it.grouped })

@@ -55,6 +55,7 @@ object LibraryLogic {
             SortOrder.TITLE -> byTitle
             SortOrder.AUTHOR -> Comparator<Book> { a, b -> (a.author ?: "").compareTo(b.author ?: "", ignoreCase = true) }.then(seriesOrder)
             SortOrder.PROGRESS -> compareBy { if (it.completed) 1f else it.progress }
+            SortOrder.PUBLISHED -> compareBy<Book> { it.year }.then(seriesOrder)
         }
         val rest = if (order == SortOrder.RECENTLY_READ) compareByDescending<Book> { it.addedAt }.then(byTitle) else byTitle
         return has.sortedWith((if (ascending) asc else asc.reversed()).then(byTitle)) + none.sortedWith(rest)
@@ -63,6 +64,7 @@ object LibraryLogic {
     private fun hasValue(b: Book, order: SortOrder) = when (order) {
         SortOrder.RECENTLY_READ -> b.lastOpenedAt > 0
         SortOrder.AUTHOR -> !b.author.isNullOrBlank()
+        SortOrder.PUBLISHED -> b.year != null
         else -> true
     }
 

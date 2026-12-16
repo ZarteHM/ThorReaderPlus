@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.LibraryChip
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
@@ -101,6 +102,18 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun LibraryFilters(books: List<Book>) {
     val app = ThorApp.instance
     val f = app.libraryFilter
+    val settings = app.settings
+    // The order of the list - in a grouping (Author, Genre…), of the books inside each group.
+    // Tap the one in use again to reverse it.
+    // (A series keeps its volumes in order, so no sort there.)
+    val grouping = settings.libraryChip.takeIf { it.grouped }
+    if (grouping != LibraryChip.SERIES) Section(if (grouping != null) "Sort inside ${grouping.label}" else "Sort") {
+        LibraryChip.entries.filter { !it.grouped }.forEach { c ->
+            val active = if (grouping != null) settings.flatSort == c.sort else settings.libraryChip == c
+            val label = if (c == LibraryChip.PUBLISHED) "Publication date" else c.label
+            Chip(if (active) "$label ${if (settings.flatAsc) "↑" else "↓"}" else label, active) { settings.pickSort(c) }
+        }
+    }
     Section("Type") {
         LibraryLogic.TYPES.forEach { t ->
             val n = books.count { LibraryLogic.typeOf(it) == t }
