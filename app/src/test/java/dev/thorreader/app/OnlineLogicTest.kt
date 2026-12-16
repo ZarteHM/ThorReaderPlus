@@ -120,4 +120,32 @@ class OnlineLogicTest {
         assertFalse(OnlineLogic.isLetterIndex(listOf(nav("A", "https://h/a"), nav("Dune", "https://h/dune"))))
         assertEquals("https://h/all", OnlineLogic.allRow(listOf(nav("All", "https://h/all"), nav("A", "https://h/a"))))
     }
+
+    @Test
+    fun calibreSeriesTakesItsFirstVolumesCover() {
+        fun book(id: Int, title: String, summary: String) = Opds.Entry("b$id", title, emptyList(), summary, listOf(
+            Opds.Link("/get/book/$id.cbz", "http://opds-spec.org/acquisition", "application/x-cbz", null, null),
+            Opds.Link("/get/thumb/$id/Library", "http://opds-spec.org/thumbnail", "image/jpeg", null, null),
+        ))
+        val books = listOf(
+            book(5, "Berserk - Tome 05", "TAGS: MangaSÉRIES: Berserk [5]"),
+            book(1, "Berserk - Tome 01", "SÉRIES: Berserk [1]Guts, a mercenary…"),
+            book(2, "Berserk - Tome 02", "SÉRIES: Berserk [2]"),
+            book(9, "Donjon Bonus 1", "SÉRIES: Donjon Bonus [1]"),
+        )
+        val berserk = Opds.Entry("calibre:category:Berserk", "Berserk", emptyList(), "37 livres",
+            listOf(Opds.Link("/opds/category/x/y", null, "application/atom+xml;type=feed;profile=opds-catalog;kind=navigation", null, null)))
+        assertEquals("/get/thumb/1/Library", OnlineLogic.withFirstCover(berserk, books).thumbnail)
+        // No volume of it among the books: no picture, row unchanged.
+        val punpun = berserk.copy(id = "calibre:category:Punpun", title = "Punpun")
+        assertEquals(punpun, OnlineLogic.withFirstCover(punpun, books))
+    }
+
+    @Test
+    fun calibreThumbnailsAskedAtTheShownSize() {
+        assertEquals("http://h:32014/get/thumb/254/Library?sz=500x750", Opds.sizedThumbnail("http://h:32014/get/thumb/254/Library", 500))
+        assertEquals("http://h/get/thumb/1/L?library_id=L&sz=400x600", Opds.sizedThumbnail("http://h/get/thumb/1/L?library_id=L", 400))
+        assertEquals("http://h/get/thumb/1/L?sz=60x80", Opds.sizedThumbnail("http://h/get/thumb/1/L?sz=60x80", 400))
+        assertEquals("https://s/cover.jpg", Opds.sizedThumbnail("https://s/cover.jpg", 400))
+    }
 }
