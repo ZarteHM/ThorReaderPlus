@@ -101,4 +101,23 @@ class OnlineLogicTest {
         assertFalse(OnlineLogic.bookInLibrary(Opds.Entry("d2", "Dune", listOf("Someone Else"), null, emptyList()), books))
         assertFalse(OnlineLogic.bookInLibrary(Opds.Entry("e", "Emma", emptyList(), null, emptyList()), books))
     }
+
+    @Test
+    fun findsCalibresSeriesList() {
+        val all = "https://h/opds/navcatalog/4f6e6577657374"
+        // Calibre in French: the series row found by its fixed address, whatever its title.
+        val calibre = feed(nav("Par Le plus récent", all), nav("Par Séries", "https://h/opds/navcatalog/4e736572696573"))
+        assertEquals("https://h/opds/navcatalog/4e736572696573", OnlineLogic.seriesFeed(calibre, all))
+        // Calibre-Web: by its title.
+        assertEquals("https://h/opds/series", OnlineLogic.seriesFeed(feed(nav("Recently added Books", "https://h/opds/new"), nav("Series", "https://h/opds/series")), "https://h/opds/new"))
+        // Suwayomi: the "all" list already is the series.
+        assertNull(OnlineLogic.seriesFeed(feed(nav("All Series", "https://h/s")), "https://h/s"))
+    }
+
+    @Test
+    fun seriesListSplitByLetter() {
+        assertTrue(OnlineLogic.isLetterIndex(listOf(nav("A", "https://h/a"), nav("B", "https://h/b"))))
+        assertFalse(OnlineLogic.isLetterIndex(listOf(nav("A", "https://h/a"), nav("Dune", "https://h/dune"))))
+        assertEquals("https://h/all", OnlineLogic.allRow(listOf(nav("All", "https://h/all"), nav("A", "https://h/a"))))
+    }
 }
