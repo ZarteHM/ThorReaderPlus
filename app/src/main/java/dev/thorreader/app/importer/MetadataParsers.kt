@@ -32,6 +32,31 @@ class ExtractedMeta {
     var trustedGenres: Boolean = false
 }
 
+/**
+ * What the catalog the file came from says (see [dev.thorreader.app.engine.CatalogInfo]) wins
+ * over the file: it is what the user set in their own server (Calibre) and saw in the catalog.
+ * The file keeps what the catalog doesn't say.
+ */
+fun ExtractedMeta.takeFrom(info: dev.thorreader.app.engine.CatalogInfo) {
+    info.title?.let { title = it }
+    if (info.authors.isNotEmpty()) {
+        authors.clear()
+        authors += info.authors
+        artists.clear()
+    }
+    info.series?.let {
+        series = it
+        seriesNumber = info.number ?: seriesNumber
+    }
+    if (info.tags.isNotEmpty()) {
+        genres.clear()
+        genres += info.tags
+        trustedGenres = true
+    }
+    info.description?.let { description = it }
+    info.year?.let { year = it }
+}
+
 /** "978-0-7475-3269-9" or "urn:isbn:0747532699" -> digits, if it is an ISBN. */
 fun isbnOf(s: String): String? {
     val d = s.replace(Regex("(?i)urn:isbn:|isbn[: ]*"), "").replace(Regex("[^0-9Xx]"), "")

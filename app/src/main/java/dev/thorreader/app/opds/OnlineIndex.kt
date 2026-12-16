@@ -583,7 +583,7 @@ class OnlineIndex(private val app: ThorApp) {
             e.links.forEach { l ->
                 links.put(JSONObject().put("h", l.href).put("r", l.rel ?: "").put("t", l.type ?: "").put("n", l.title ?: "").put("c", l.pseCount ?: 0))
             }
-            arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links))
+            arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links).put("d", e.details ?: "").put("i", e.issued ?: ""))
         }
         val cats = JSONArray()
         categories[c.id].orEmpty().forEach { k -> cats.put(JSONObject().put("name", k.name).put("ids", JSONArray(k.ids.toList()))) }
@@ -607,6 +607,8 @@ class OnlineIndex(private val app: ThorApp) {
                     val l = ls.getJSONObject(k)
                     Opds.Link(l.getString("h"), l.optString("r").ifEmpty { null }, l.optString("t").ifEmpty { null }, l.optString("n").ifEmpty { null }, l.optInt("c").takeIf { it > 0 })
                 },
+                e.optString("d").ifEmpty { null },
+                e.optString("i").ifEmpty { null },
             )
         }
         entries[c.id] = list
@@ -629,8 +631,8 @@ class OnlineIndex(private val app: ThorApp) {
         /** Series whose cover is looked for in their own list, per refresh. */
         private const val MAX_COVER_LOOKUPS = 60
 
-        /** Saved lists of an older version are fetched again once (2: Calibre's series, 3: their covers). */
-        private const val CACHE_VERSION = 3
+        /** Saved lists of an older version are fetched again once (2: Calibre's series, 3: their covers, 4: books' details). */
+        private const val CACHE_VERSION = 4
 
         const val DONE = 2f
         private const val STALE_MS = 60L * 60 * 1000

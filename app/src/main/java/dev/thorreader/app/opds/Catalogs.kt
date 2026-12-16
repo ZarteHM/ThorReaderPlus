@@ -267,6 +267,7 @@ class Catalogs(private val app: ThorApp) {
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
                 prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
                 source?.let { recordSource(c, saved.toString(), it) }
+                dev.thorreader.app.engine.CatalogInfo.of(entry)?.let { app.importer.catalogInfo(saved.toString(), it) }
                 app.importer.importFiles(listOf(saved), after)
                 return@withContext null
             }
@@ -319,6 +320,7 @@ class Catalogs(private val app: ThorApp) {
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
             prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
             source?.let { recordSource(c, target.toString(), it) }
+            dev.thorreader.app.engine.CatalogInfo.of(entry)?.let { app.importer.catalogInfo(target.toString(), it) }
             app.importer.importFiles(listOf(target!!), after)
             null
         } catch (e: IOException) {

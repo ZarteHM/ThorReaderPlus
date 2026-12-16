@@ -27,6 +27,10 @@ object Opds {
         val authors: List<String>,
         val summary: String?,
         val links: List<Link>,
+        /** The entry's text one line per line (Calibre: "Series: Dune [1]", "Tags: …", then its comments). */
+        val details: String? = null,
+        /** When the book came out (dc:issued / dc:date), as the catalog writes it. */
+        val issued: String? = null,
     ) {
         /** Where this row leads, if it is a folder (another feed). */
         val navigation: Link?
@@ -118,6 +122,8 @@ object Opds {
                 authors = children(e, "author").mapNotNull { a -> text(a, "name")?.trim()?.ifEmpty { null } },
                 summary = (text(e, "summary") ?: text(e, "content"))?.let(::plain)?.ifEmpty { null },
                 links = children(e, "link").map { link(it, base) },
+                details = (children(e, "content").firstOrNull() ?: children(e, "summary").firstOrNull())?.let(::lines)?.ifEmpty { null },
+                issued = issuedOf((text(e, "issued") ?: text(e, "date"))?.trim()?.ifEmpty { null }, text(e, "published")?.trim()),
             )
         }
         return Feed(text(root, "title")?.trim() ?: "Catalog", withIds(entries), next, searchDesc, searchTemplate)
@@ -381,6 +387,44 @@ object Opds {
     }
 
     private fun text(parent: Element, name: String): String? = children(parent, name).firstOrNull()?.textContent
+
+    /**
+     * The publication date, unless it is only the day the book was added ([added], Atom's
+     * "published"): Calibre gives a book it knows no date for the day it was added.
+     */
+    fun issuedOf(date: String?, added: String?): String? {
+        date ?: return null
+        fun day(s: String?) = s?.let { Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(it.trim()) }?.destructured?.let { (y, m, d) ->
+            runCatching { java.time.LocalDate.of(y.toInt(), m.toInt(), d.toInt()).toEpochDay() }.getOrNull()
+        }
+        val a = day(added) ?: return date
+        val d = day(date) ?: return date
+        return date.takeIf { kotlin.math.abs(d - a) > 3 }
+    }
+
+    /** [e]'s text, one line per line break / paragraph (markup inside or escaped as text). */
+    private fun lines(e: Element): String {
+        val sb = StringBuilder()
+        fun walk(n: Node) {
+            when (n.nodeType) {
+                Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> sb.append(n.nodeValue)
+                Node.ELEMENT_NODE -> {
+                    val name = n.localName().lowercase()
+                    if (name == "br") sb.append('\n')
+                    var c = n.firstChild
+                    while (c != null) { walk(c); c = c.nextSibling }
+                    if (name in BLOCKS) sb.append('\n')
+                }
+            }
+        }
+        walk(e)
+        // Escaped HTML (type="html"): its own tags make the lines.
+        val raw = sb.toString().replace(Regex("<br\\s*/?>|</(p|div|li|h\\d)>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]*>"), " ")
+            .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+        return raw.lines().map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    private val BLOCKS = setOf("p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr")
 
     private fun link(e: Element, base: String) = Link(
         href = resolve(base, e.getAttribute("href")),
