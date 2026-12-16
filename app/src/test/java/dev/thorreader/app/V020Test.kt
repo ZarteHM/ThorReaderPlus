@@ -279,6 +279,8 @@ class V020Test {
         assertEquals(listOf("Tolkien, J. R. R."), LibraryLogic.authorsOf("Tolkien, J. R. R."))
         assertEquals(listOf("Neil Gaiman", "Terry Pratchett"), LibraryLogic.authorsOf("Neil Gaiman, Terry Pratchett"))
         assertEquals(listOf("A B", "C D"), LibraryLogic.authorsOf("A B & C D"))
+        assertEquals(listOf("Lewis Trondheim", "Frédéric Bézian", "Joann Sfar", "Walter"), LibraryLogic.authorsOf("Lewis Trondheim, Frédéric Bézian, Joann Sfar, Walter"))
+        assertEquals(listOf("Vince", "Lewis Trondheim"), LibraryLogic.authorsOf("Vince, Lewis Trondheim"))
     }
 
     @Test
