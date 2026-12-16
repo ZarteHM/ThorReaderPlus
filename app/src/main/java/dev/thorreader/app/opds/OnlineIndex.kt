@@ -296,6 +296,16 @@ class OnlineIndex(private val app: ThorApp) {
                 url = f.next?.takeIf { it != url }
                 pages++
             }
+            // Calibre / Calibre-Web list books, not series: their "By series" list adds the series
+            // (each opens in the catalog window). A failure there doesn't lose the books.
+            OnlineLogic.seriesFeed(root, all)?.let { href ->
+                runCatching { fetchSeries(c, href) }
+                    .onSuccess { list ->
+                        list.forEach { e -> if (seen.add(e.id + "|" + e.title)) got += e }
+                        entries[c.id] = got.toList()
+                    }
+                    .onFailure { Log.w(TAG, "Online: series of '${c.host}' not read: ${it.message}") }
+            }
             // Its categories too (a failure there doesn't lose the list).
             OnlineLogic.categoriesFeed(root)?.let { href ->
                 runCatching { fetchCategories(c, href) }
@@ -311,6 +321,33 @@ class OnlineIndex(private val app: ThorApp) {
         } finally {
             loading[c.id] = false
         }
+    }
+
+    /**
+     * The series rows of [c]'s series list at [href], every page; a list split by letter
+     * (Calibre past 100 series, Calibre-Web) is followed into its "All" row or each letter.
+     */
+    private suspend fun fetchSeries(c: Catalog, href: String): List<Opds.Entry> {
+        suspend fun pages(start: String): List<Opds.Entry> {
+            val out = ArrayList<Opds.Entry>()
+            var url: String? = start
+            var n = 0
+            while (url != null && n < MAX_PAGES && out.size < MAX_ITEMS) {
+                val f = app.catalogs.feed(c, url)
+                out += f.entries
+                url = f.next?.takeIf { it != url }
+                n++
+            }
+            return out
+        }
+        var rows = pages(href)
+        OnlineLogic.allRow(rows)?.let { rows = pages(it) }
+        if (OnlineLogic.isLetterIndex(rows)) {
+            rows = rows.take(MAX_LETTERS).flatMap { letter -> runCatching { pages(letter.navigation!!.href) }.getOrDefault(emptyList()) }
+        }
+        val series = rows.filter { it.navigation != null && !it.isBook }
+        Log.i(TAG, "Online: '${c.host}': ${series.size} series from its series list")
+        return series
     }
 
     /** Each category of [c] (from its list at [href]) with the ids of the series in it. */
@@ -560,6 +597,9 @@ class OnlineIndex(private val app: ThorApp) {
     }.onFailure { Log.w(TAG, "Online: couldn't read the saved list of '${c.host}'", it) }
 
     companion object {
+        /** Letters of a series list split by letter that are followed (A-Z, 0-9, others). */
+        const val MAX_LETTERS = 40
+
         const val DONE = 2f
         private const val STALE_MS = 60L * 60 * 1000
         private const val MAX_PAGES = 80

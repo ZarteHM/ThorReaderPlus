@@ -46,6 +46,34 @@ object OnlineLogic {
     fun categoriesFeed(root: Opds.Feed): String? =
         root.entries.firstOrNull { e -> e.navigation != null && Opds.cleanTitle(e.title).lowercase().trim() == "categories" }?.navigation?.href
 
+    /** Root rows that list a catalog's series (Calibre: "By Series" / "Par Séries"; Calibre-Web: "Series"). */
+    private val SERIES_FEED = Regex("""^(by |par |por |nach )?(séries|series|serie|série)$""")
+
+    /**
+     * Where a catalog lists its series, when its "all" list [all] holds books only (Calibre,
+     * Calibre-Web): those series are shown on the shelf too. Null when the "all" list already is
+     * the series (Suwayomi, Komga) or there is no such row.
+     */
+    fun seriesFeed(root: Opds.Feed, all: String?): String? {
+        val e = root.entries.firstOrNull { it.navigation?.href?.contains("/navcatalog/4e736572696573") == true } // Calibre, any language
+            ?: root.entries.firstOrNull { it.navigation != null && SERIES_FEED.matches(Opds.cleanTitle(it.title).lowercase().trim()) }
+            ?: return null
+        return e.navigation!!.href.takeIf { it != all }
+    }
+
+    /** "All" in a list split by letter (Calibre-Web's series): the whole list at once. */
+    private val ALL_ROW = Regex("""^(all|tous|toutes|tout)$""")
+
+    fun allRow(entries: List<Opds.Entry>): String? =
+        entries.firstOrNull { it.navigation != null && ALL_ROW.matches(Opds.cleanTitle(it.title).lowercase().trim()) }?.navigation?.href
+
+    /**
+     * A long list split by first letter ("A", "B"… Calibre does it past 100 series): every row is
+     * a folder named by one or two characters.
+     */
+    fun isLetterIndex(entries: List<Opds.Entry>): Boolean =
+        entries.isNotEmpty() && entries.all { it.navigation != null && Opds.cleanTitle(it.title).trim().length <= 2 }
+
     fun kindOf(e: Opds.Entry): Kind? = when {
         e.isBook -> Kind.BOOK
         e.navigation != null -> Kind.SERIES
