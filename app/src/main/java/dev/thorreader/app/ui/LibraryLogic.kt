@@ -72,14 +72,17 @@ object LibraryLogic {
     }
 
     /**
-     * Several authors are stored joined with ", ". Split only when every piece looks like a full
-     * name (has a space), so "Tolkien, J. R. R." stays one author.
+     * Several authors are stored joined with ", " (as typed in Edit info): each piece is one
+     * author, one-word names too ("Lewis Trondheim, Joann Sfar, Walter"). Only "Last, initials"
+     * stays one author ("Tolkien, J. R. R.").
      */
+    private val INITIALS = Regex("""(\p{L}\.\s*)+""")
+
     fun authorsOf(author: String?): List<String> {
         val a = author?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
         val parts = a.split(Regex("\\s*(?:;|&| and )\\s*")).flatMap { p ->
-            val commas = p.split(", ").map { it.trim() }.filter { it.isNotEmpty() }
-            if (commas.size > 1 && commas.all { it.contains(' ') }) commas else listOf(p.trim())
+            val commas = p.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (commas.size == 2 && INITIALS.matches(commas[1])) listOf(p.trim()) else commas
         }.filter { it.isNotEmpty() }
         return parts.distinct()
     }
