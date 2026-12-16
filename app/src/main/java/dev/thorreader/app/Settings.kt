@@ -72,7 +72,9 @@ enum class SortOrder(val label: String) {
     RECENTLY_ADDED("Recently added"),
     TITLE("Title"),
     AUTHOR("Author"),
-    PROGRESS("Progress");
+    PROGRESS("Progress"),
+    /** Publication year (Edit info's "Published"). */
+    PUBLISHED("Published");
 
     /** Starting direction: A→Z for text, newest / highest first for the rest. */
     val defaultAscending: Boolean get() = this == TITLE || this == AUTHOR
@@ -87,6 +89,8 @@ enum class LibraryChip(val label: String, val sort: SortOrder? = null, val view:
     RECENTLY_ADDED("Recently added", sort = SortOrder.RECENTLY_ADDED),
     PROGRESS("Progress", sort = SortOrder.PROGRESS),
     TITLE("Title", sort = SortOrder.TITLE),
+    /** Chosen in the Filters pop-up (Y); in the row only while it is the one in use. */
+    PUBLISHED("Published", sort = SortOrder.PUBLISHED),
     AUTHOR("Author", view = LibraryView.AUTHORS),
     SERIES("Series", view = LibraryView.SERIES),
     GENRE("Genre", view = LibraryView.GENRE),
@@ -434,6 +438,19 @@ class Settings(private val prefs: SharedPreferences) {
         }
         prefs.edit().putString("lib_chip", chip.name).putString("flat_sort", flatSort.name)
             .putBoolean("flat_asc", flatAsc).putBoolean("group_asc", groupAsc).apply()
+    }
+
+    /**
+     * A sort picked in the Filters pop-up (Y). In a grouping (Author, Genre…) it orders the books
+     * inside each group and the grouping stays; otherwise it is the same as tapping its chip.
+     * Picking the sort in use again reverses it.
+     */
+    fun pickSort(chip: LibraryChip) {
+        val sort = chip.sort ?: return
+        if (!libraryChip.grouped) return tapChip(chip)
+        flatAsc = if (sort == flatSort) !flatAsc else sort.defaultAscending
+        flatSort = sort
+        prefs.edit().putString("flat_sort", flatSort.name).putBoolean("flat_asc", flatAsc).apply()
     }
 
     // ---- Select button -----------------------------------------------------------------

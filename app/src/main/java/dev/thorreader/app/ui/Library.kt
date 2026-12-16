@@ -960,7 +960,7 @@ private fun LibraryRow(
     val current = settings.libraryChip
     val asc = settings.chipAscending
     val state = rememberLazyListState()
-    val chips = LibraryChip.entries
+    val chips = LibraryChip.entries.filter { it != LibraryChip.PUBLISHED || it == current }
     LaunchedEffect(current) {
         val i = chips.indexOf(current)
         val info = state.layoutInfo
