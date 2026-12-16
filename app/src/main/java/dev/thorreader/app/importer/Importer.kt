@@ -51,6 +51,14 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     /** [folder]: the folder it is in (a series folder of chapter files names the series). */
     private class Candidate(val uri: Uri, val name: String, val size: Long, val format: BookFormat? = null, val folder: String? = null)
 
+    /** What a catalog said of files downloaded from it, by uri: taken when they are added. */
+    private val catalogInfo = java.util.concurrent.ConcurrentHashMap<String, dev.thorreader.app.engine.CatalogInfo>()
+
+    /** Call before [importFiles] for a file downloaded from a catalog. */
+    fun catalogInfo(uri: String, info: dev.thorreader.app.engine.CatalogInfo) {
+        catalogInfo[uri] = info
+    }
+
     // ---- books the user removed from the library ---------------------------------------------------
 
     private val removedPrefs by lazy { context.getSharedPreferences("removed_books", Context.MODE_PRIVATE) }
@@ -338,6 +346,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     Log.w(TAG, "Metadata extraction failed for ${c.name}", t)
                     ExtractedMeta()
                 }
+                catalogInfo.remove(c.uri.toString())?.let { meta.takeFrom(it) }
                 coverPath = try {
                     saveCover(meta)
                 } catch (t: Throwable) {
