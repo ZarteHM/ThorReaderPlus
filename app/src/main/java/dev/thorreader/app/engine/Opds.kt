@@ -397,6 +397,15 @@ object Opds {
      * nas.lan are resolved by whichever Wi-Fi the device is on (a café's too), so they are only
      * "probably" home: a sign-in is never sent to them over http (see [signInOverHttpAllowed]).
      */
+    /**
+     * Calibre's thumbnails are 60 x 80 unless asked for a size ("?sz=WxH"): [url] asks for
+     * [widthPx] wide (2:3). Other servers' pictures are unchanged.
+     */
+    fun sizedThumbnail(url: String, widthPx: Int): String {
+        if (!url.contains("/get/thumb/") || Regex("""[?&]sz=""").containsMatchIn(url) || widthPx <= 0) return url
+        return url + (if ('?' in url) "&" else "?") + "sz=${widthPx}x${widthPx * 3 / 2}"
+    }
+
     fun isLocalHost(host: String?): Boolean {
         val h = host?.lowercase()?.trim('[', ']')?.trimEnd('.') ?: return false
         if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true

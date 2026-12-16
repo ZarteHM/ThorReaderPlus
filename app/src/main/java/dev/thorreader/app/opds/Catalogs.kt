@@ -192,7 +192,8 @@ class Catalogs(private val app: ThorApp) {
         return null
     }
 
-    suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
+    suspend fun thumbnail(c: Catalog, at: String, widthPx: Int): Bitmap? {
+        val url = Opds.sizedThumbnail(at, widthPx * 2)
         thumbs.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {

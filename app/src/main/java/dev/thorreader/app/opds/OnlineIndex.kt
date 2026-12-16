@@ -297,11 +297,23 @@ class OnlineIndex(private val app: ThorApp) {
                 pages++
             }
             // Calibre / Calibre-Web list books, not series: their "By series" list adds the series
-            // (each opens in the catalog window). A failure there doesn't lose the books.
+            // (each opens in the catalog window, with its first volume's cover). A failure there
+            // doesn't lose the books.
             OnlineLogic.seriesFeed(root, all)?.let { href ->
                 runCatching { fetchSeries(c, href) }
                     .onSuccess { list ->
-                        list.forEach { e -> if (seen.add(e.id + "|" + e.title)) got += e }
+                        val books = got.toList()
+                        // Series whose volumes have no file (not among the books): read from their own list.
+                        var looked = 0
+                        list.forEach { e ->
+                            if (!seen.add(e.id + "|" + e.title)) return@forEach
+                            var row = OnlineLogic.withFirstCover(e, books)
+                            val nav = row.navigation?.href
+                            if (row.thumbnail == null && nav != null && looked++ < MAX_COVER_LOOKUPS) {
+                                row = runCatching { OnlineLogic.withFirstCover(row, seriesVolumes(c, nav)) }.getOrDefault(row)
+                            }
+                            got += row
+                        }
                         entries[c.id] = got.toList()
                     }
                     .onFailure { Log.w(TAG, "Online: series of '${c.host}' not read: ${it.message}") }
@@ -348,6 +360,20 @@ class OnlineIndex(private val app: ThorApp) {
         val series = rows.filter { it.navigation != null && !it.isBook }
         Log.i(TAG, "Online: '${c.host}': ${series.size} series from its series list")
         return series
+    }
+
+    /** The rows of one series' list (a few pages: enough to find its first volume). */
+    private suspend fun seriesVolumes(c: Catalog, href: String): List<Opds.Entry> {
+        val out = ArrayList<Opds.Entry>()
+        var url: String? = href
+        var n = 0
+        while (url != null && n < 5) {
+            val f = app.catalogs.feed(c, url)
+            out += f.entries
+            url = f.next?.takeIf { it != url }
+            n++
+        }
+        return out
     }
 
     /** Each category of [c] (from its list at [href]) with the ids of the series in it. */
@@ -561,7 +587,7 @@ class OnlineIndex(private val app: ThorApp) {
         }
         val cats = JSONArray()
         categories[c.id].orEmpty().forEach { k -> cats.put(JSONObject().put("name", k.name).put("ids", JSONArray(k.ids.toList()))) }
-        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("items", arr).put("categories", cats).toString())
+        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("items", arr).put("categories", cats).put("v", CACHE_VERSION).toString())
     }.onFailure { Log.w(TAG, "Online: couldn't save the list of '${c.host}'", it) }
 
     private fun readCache(c: Catalog) = runCatching {
@@ -592,13 +618,19 @@ class OnlineIndex(private val app: ThorApp) {
             }
         }
         // Saved lists count as fresh for a while (no refetch on every start) - except one saved
-        // before categories were read, fetched again once to get them.
-        fetchedAt[c.id] = if (o.has("categories")) o.optLong("at") else 0L
+        // by an older version (before categories, or Calibre's series, were read): fetched again once.
+        fetchedAt[c.id] = if (o.optInt("v") >= CACHE_VERSION) o.optLong("at") else 0L
     }.onFailure { Log.w(TAG, "Online: couldn't read the saved list of '${c.host}'", it) }
 
     companion object {
         /** Letters of a series list split by letter that are followed (A-Z, 0-9, others). */
         const val MAX_LETTERS = 40
+
+        /** Series whose cover is looked for in their own list, per refresh. */
+        private const val MAX_COVER_LOOKUPS = 60
+
+        /** Saved lists of an older version are fetched again once (2: Calibre's series, 3: their covers). */
+        private const val CACHE_VERSION = 3
 
         const val DONE = 2f
         private const val STALE_MS = 60L * 60 * 1000

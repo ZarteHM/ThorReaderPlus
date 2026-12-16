@@ -61,6 +61,23 @@ object OnlineLogic {
         return e.navigation!!.href.takeIf { it != all }
     }
 
+    /**
+     * A series row of Calibre's "By series" list has no picture: it gets the cover of its first
+     * volume among [books] (with a file or not; Calibre writes "Series: Name [n]" in each book's summary, the label in
+     * the server's language). Unchanged when it has a picture or no volume of it is in [books].
+     */
+    fun withFirstCover(series: Opds.Entry, books: List<Opds.Entry>): Opds.Entry {
+        if (series.thumbnail != null) return series
+        val name = Opds.cleanTitle(series.title).trim().ifEmpty { return series }
+        val number = Regex(""":\s*""" + Regex.escape(name) + """\s*\[(\d+(?:[.,]\d+)?)]""", RegexOption.IGNORE_CASE)
+        val first = books.mapNotNull { b ->
+            val n = b.summary?.let { number.find(it) }?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull() ?: return@mapNotNull null
+            b to n
+        }.minByOrNull { it.second }?.first ?: return series
+        val pictures = first.links.filter { it.rel?.startsWith("http://opds-spec.org/image") == true || it.rel == "http://opds-spec.org/cover" || it.rel == "http://opds-spec.org/thumbnail" }
+        return if (pictures.isEmpty()) series else series.copy(links = series.links + pictures)
+    }
+
     /** "All" in a list split by letter (Calibre-Web's series): the whole list at once. */
     private val ALL_ROW = Regex("""^(all|tous|toutes|tout)$""")
 
