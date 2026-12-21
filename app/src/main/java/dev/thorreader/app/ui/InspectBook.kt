@@ -667,7 +667,7 @@ fun InspectInfo(s: InspectState) {
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0E0E))
+            .background(Ink.Base)
             .padding(20.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
     ) {
@@ -685,7 +685,7 @@ fun InspectInfo(s: InspectState) {
                     .padding(end = 12.dp)
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF2E2E2E))
+                    .background(Surface.Row)
                     .border(1.dp, HouseStyle.Hairline, CircleShape)
                     .focusClick(CircleShape) { app.resetInspectView("↺") },
                 contentAlignment = Alignment.Center,
@@ -718,9 +718,9 @@ fun InspectInfo(s: InspectState) {
             Text(it.joinToString(" · "), color = SubtleText, fontSize = 13.sp)
         }
         Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
-            Text(b.description ?: "No description.", color = Color(0xFFCCCCCC), fontSize = 15.sp, lineHeight = 22.sp)
+            Text(b.description ?: "No description.", color = Ink.Secondary, fontSize = 15.sp, lineHeight = 22.sp)
         }
-        Text(INSPECT_HINT, color = Color(0xFF777777), fontSize = 12.sp)
+        Text(INSPECT_HINT, color = Ink.Tertiary, fontSize = 12.sp)
     }
 }
 

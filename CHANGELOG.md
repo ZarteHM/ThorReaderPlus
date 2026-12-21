@@ -2,6 +2,14 @@
 
 ## Next (not released yet)
 
+### Look (Aurora redesign, part 1: colours and focus)
+- One set of colour, text, size and motion tokens for the whole app; no more hand-picked greys.
+- The gamepad focus is a white ring with a dark edge (it shows on white covers too), no longer
+  the theme colour; a tap shows a light press instead of the ripple.
+- Chosen chips (On / Off, filters, choices) are white with black text; the theme colour is kept
+  for the main button of each screen.
+- Green "done" marks and coloured series statuses are now white / grey.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

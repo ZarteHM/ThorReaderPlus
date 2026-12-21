@@ -153,7 +153,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                             modifier = Modifier.width(with(density) { shownW.toDp() }),
                         )
                     } else {
-                        Text("…", color = Color(0xFF666666), fontSize = 20.sp)
+                        Text("…", color = Ink.Disabled, fontSize = 20.sp)
                     }
                 }
             }

@@ -110,7 +110,7 @@ fun BatteryIndicator(b: BatteryState, modifier: Modifier = Modifier) {
                     lineTo(cx + u * 0.05f, cy - u * 0.15f)
                     close()
                 }
-                drawPath(bolt, Color(0xFF141414), style = Stroke(stroke * 1.4f))
+                drawPath(bolt, Ink.Base, style = Stroke(stroke * 1.4f))
                 drawPath(bolt, Accent)
             }
         }

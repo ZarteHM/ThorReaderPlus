@@ -57,9 +57,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
@@ -201,7 +199,7 @@ fun LibraryScreen() {
     val pill: @Composable () -> Unit = {
         LibraryPill(onAdd = { addOpen = true }) {
             if (addOpen) {
-                Popup(popupPositionProvider = BelowEnd, onDismissRequest = { addOpen = false }, properties = PopupProperties(focusable = true)) {
+                MenuPopup(BelowEnd, onDismiss = { addOpen = false }) {
                     AddPopup { addOpen = false }
                 }
             }
@@ -210,7 +208,7 @@ fun LibraryScreen() {
 
     Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF101010)).padding(16.dp),
+        Modifier.fillMaxSize().background(Ink.Base).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (loaded != null && books.isEmpty()) {
@@ -466,7 +464,7 @@ private fun CategoryList(
             if (onAdd != null) item(key = "+add") {
                 Text(
                     if (view == LibraryView.SERIES) "+ Add series" else "+ Add author",
-                    color = Color(0xFF777777),
+                    color = Ink.Tertiary,
                     fontSize = 14.sp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -485,7 +483,7 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
             .padding(3.dp),
     ) {
@@ -514,10 +512,14 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
 /** The search field the round search button expands into (title, author, series; live). */
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    var fieldFocused by remember { mutableStateOf(false) }
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF2E2E2E))
+            .background(Surface.Row)
+            .border(1.dp, Glass.Hairline, RoundedCornerShape(50))
+            // The field's focus ring goes around the whole pill, not tight around the text.
+            .auroraFocus(fieldFocused, RoundedCornerShape(50), fill = true)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -525,8 +527,8 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
         Spacer(Modifier.width(8.dp))
         // Typing happens on the bottom screen; the list here filters live as you type.
         TypingField(
-            query, onQuery, Modifier.weight(1f).padding(vertical = 8.dp),
-            hint = "Title, author or series", fontSize = 14, autoStart = true,
+            query, onQuery, Modifier.weight(1f).onFocusChanged { fieldFocused = it.isFocused }.padding(vertical = 8.dp),
+            hint = "Title, author or series", fontSize = 14, autoStart = true, ring = FocusRing.None,
         )
         Text(
             "✕",
@@ -551,7 +553,7 @@ private fun SeriesRow(item: MangaShelf.Item.Series) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1A1A1A))
+            .background(Surface.Row)
             .focusClick { app.collection = item.name }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -590,7 +592,7 @@ private fun BookRow(book: Book) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1A1A1A))
+            .background(Surface.Row)
             .focusClick { app.openBookAnimated(book.id) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -616,11 +618,11 @@ private fun BookRow(book: Book) {
                 book.series?.let { s -> s + (book.seriesNumber?.let { " #" + formatNumber(it) } ?: "") },
             ).joinToString("  ·  ")
             // Author: grey, semi-bold, between the title (17 sp) and the third line (13 sp). The library
-            // is always dark (#1A1A1A rows), where #B8B8B8 reads well; themes only colour the pages.
-            if (byline.isNotEmpty()) Text(byline, color = Color(0xFFB8B8B8), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // is always dark (Surface.Row rows), where Ink.Secondary reads well; themes only colour the pages.
+            if (byline.isNotEmpty()) Text(byline, color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = LibraryLogic.detailLine(book)
-            // A finished book shows "22 / 22" with the page in green; otherwise the bookmark colour.
-            val pageColor = if (line.completed) CompletedGreen else Color(app.settings.bookmarkColor)
+            // A finished book shows "22 / 22" with the page in white; otherwise the bookmark colour.
+            val pageColor = if (line.completed) Ink.Primary else Color(app.settings.bookmarkColor)
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     append(line.prefix)
@@ -631,7 +633,7 @@ private fun BookRow(book: Book) {
                     }
                     append(line.rest)
                 },
-                color = Color(0xFF888888), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Ink.Tertiary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         BookModeButton(book)
@@ -641,8 +643,6 @@ private fun BookRow(book: Book) {
 /** The completed star. */
 val Gold = Color(0xFFE8B84A)
 
-/** Page number of a completed book in the library ("22 / 22"). */
-val CompletedGreen = Color(0xFF5CBF6A)
 
 /** Square button showing the book's mode; opens the book's little popup. */
 @Composable
@@ -663,11 +663,7 @@ private fun BookModeButton(book: Book) {
             ModeIcon(mode, false, Modifier.size(32.dp, 26.dp))
         }
         if (open) {
-            Popup(
-                popupPositionProvider = BesideAnchor,
-                onDismissRequest = { open = false },
-                properties = PopupProperties(focusable = true),
-            ) {
+            MenuPopup(BesideAnchor, onDismiss = { open = false }) {
                 BookPopup(book, mode) { open = false }
             }
         }
@@ -702,7 +698,7 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
             .heightIn(max = maxHeight)
             .clip(HouseStyle.PanelShape)
             // Almost opaque: over the grid's bright covers the items must stay readable.
-            .background(Color(0xF7141414))
+            .background(PanelColor)
             .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -776,7 +772,7 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { initialFocus.requestFocus() } }
+    MenuPopupFocus(initialFocus)
 }
 
 /**
@@ -797,15 +793,10 @@ private fun PopupItem(
             .fillMaxWidth()
             .heightIn(min = HouseStyle.ItemMinHeight)
             .clip(RoundedCornerShape(10.dp))
-            .background(
-                when {
-                    focused -> HouseStyle.Focus
-                    selected -> Accent.copy(alpha = 0.15f)
-                    else -> Color.Transparent
-                }
-            )
+            .background(if (selected) Accent.copy(alpha = 0.15f) else Color.Transparent)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
+            .auroraFocus(focused, RoundedCornerShape(10.dp), fill = true)
             .onKeyEvent {
                 val activate = it.key == Key.ButtonA || it.key == Key.Enter || it.key == Key.DirectionCenter || it.key == Key.NumPadEnter
                 if (activate && it.type == KeyEventType.KeyUp) {
@@ -886,7 +877,7 @@ private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Color(0xFF262626))
+            .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, CircleShape)
             .focusClick(CircleShape, onClick),
         contentAlignment = Alignment.Center,
@@ -941,7 +932,7 @@ private fun AddPopup(close: () -> Unit) {
             }
         }) { PopupText("Get books from a catalog") }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    MenuPopupFocus(first)
 }
 
 /**
@@ -989,14 +980,14 @@ private fun LibraryRow(
 private fun RowChip(text: String, active: Boolean, onClick: () -> Unit) {
     Text(
         text,
-        color = if (active) Accent else SubtleText,
+        color = if (active) ChipColors.OnText else SubtleText,
         fontSize = 13.sp,
         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) Accent.copy(alpha = 0.14f) else Color.Transparent)
-            .focusClick(RoundedCornerShape(50), onClick)
+            .background(if (active) ChipColors.On else Color.Transparent)
+            .focusClick(RoundedCornerShape(50), if (active) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }

@@ -25,7 +25,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
@@ -63,8 +62,11 @@ private fun accentArgb(): Int = if (ThorApp.ready) ThorApp.instance.settings.acc
 
 /** Black or white text for a background colour (the one with the higher WCAG contrast). */
 fun onColorFor(argb: Int): Color = if (dev.thorreader.app.AccentMath.prefersDarkText(argb)) Color.Black else Color.White
-val PanelColor = Color(0xF0181818)
-val SubtleText = Color(0xFFAAAAAA)
+/** Opaque panels (the reader's pop-ups, the keyboard): [Glass.Opaque]. */
+val PanelColor get() = Glass.Opaque
+
+/** Secondary text: [Ink.Secondary]. */
+val SubtleText get() = Ink.Secondary
 
 /**
  * Lays [content] out with width and height swapped, then rotates it by [degrees] (+90 / -90)
@@ -85,8 +87,8 @@ fun RotatedBox(degrees: Float, modifier: Modifier = Modifier, content: @Composab
 /** Small drawing of the Thor showing which screens a mode uses and which page goes where. */
 @Composable
 fun ModeIcon(mode: ReadingMode, selected: Boolean, modifier: Modifier = Modifier.size(56.dp, 44.dp)) {
-    val on = if (selected) Accent else Color(0xFFDDDDDD)
-    val off = Color(0xFF555555)
+    val on = if (selected) Accent else Ink.Icon
+    val off = Ink.Disabled
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -139,8 +141,8 @@ fun ModeButton(mode: ReadingMode, selected: Boolean, width: Dp = 104.dp, onClick
         Modifier
             .width(width)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.18f).compositeOver(Color(0xFF262626)) else Color(0xFF262626))
-            .border(2.dp, if (selected) Accent else Color(0xFF3A3A3A), RoundedCornerShape(10.dp))
+            .background(if (selected) Accent.copy(alpha = 0.18f) else Surface.Row)
+            .border(2.dp, if (selected) Accent else Glass.Hairline, RoundedCornerShape(10.dp))
             .focusClick(RoundedCornerShape(10.dp), onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -172,7 +174,7 @@ fun ModeToastOverlay(modifier: Modifier = Modifier) {
             // Nearly solid in the corner: it sits over the page's first line for a moment.
             HouseBadge(
                 "Mode ${mode.number} · ${mode.title}",
-                Modifier.clip(HouseStyle.Shape).background(Color(0xF0181818)).border(1.dp, HouseStyle.Hairline, HouseStyle.Shape),
+                Modifier.clip(HouseStyle.Shape).background(PanelColor).border(1.dp, HouseStyle.Hairline, HouseStyle.Shape),
             ) {
                 ModeIcon(mode, true, Modifier.size(20.dp, 16.dp))
             }
@@ -180,18 +182,32 @@ fun ModeToastOverlay(modifier: Modifier = Modifier) {
     }
 }
 
-/** Simple pill button for menus. */
+/**
+ * Simple pill button for menus. Chosen ([selected]): [ChipColors], monochrome, never the accent.
+ * [primary]: the main action of its pop-up or row, the only solid accent.
+ */
 @Composable
-fun Chip(label: String, selected: Boolean = false, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
     Text(
         label,
-        color = if (selected) OnAccent else Color.White,
+        color = when {
+            primary -> OnAccent
+            selected -> ChipColors.OnText
+            else -> Ink.Primary
+        },
         fontSize = 14.sp,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        fontWeight = if (selected || primary) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) Accent else Color(0xFF2E2E2E))
-            .focusClick(RoundedCornerShape(50), onClick)
+            .background(
+                when {
+                    primary -> Accent
+                    selected -> ChipColors.On
+                    else -> Surface.Row
+                },
+            )
+            .border(1.dp, if (selected || primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(50))
+            .focusClick(RoundedCornerShape(50), if (selected && !primary) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
@@ -212,8 +228,8 @@ fun androidx.compose.foundation.layout.RowScope.ModeTile(mode: ReadingMode, sele
         Modifier
             .weight(1f)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.18f).compositeOver(Color(0xFF262626)) else Color(0xFF262626))
-            .border(2.dp, if (selected) Accent else Color(0xFF3A3A3A), RoundedCornerShape(10.dp))
+            .background(if (selected) Accent.copy(alpha = 0.18f) else Surface.Row)
+            .border(2.dp, if (selected) Accent else Glass.Hairline, RoundedCornerShape(10.dp))
             .focusClick(RoundedCornerShape(10.dp), onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

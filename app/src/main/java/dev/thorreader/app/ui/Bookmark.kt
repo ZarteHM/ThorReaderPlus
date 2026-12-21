@@ -236,8 +236,9 @@ private fun HueSlider(hue: Float, onChange: (Float) -> Unit) {
             .fillMaxWidth()
             .height(40.dp)
             .clip(RoundedCornerShape(50))
-            .border(2.dp, if (focused) Accent else HouseStyle.Hairline, RoundedCornerShape(50))
+            .border(2.dp, HouseStyle.Hairline, RoundedCornerShape(50))
             .onFocusChanged { focused = it.isFocused }
+            .auroraFocus(focused, RoundedCornerShape(50))
             .onKeyEvent {
                 val step = when (it.key) {
                     Key.DirectionLeft -> -10f

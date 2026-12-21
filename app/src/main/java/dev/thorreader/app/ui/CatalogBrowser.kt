@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -194,8 +195,10 @@ fun CatalogBrowser(c: Catalog) {
                             .weight(1f)
                             .heightIn(min = 40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF2A2A2A))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .background(Surface.Row)
+                            .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp)),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                         hint = "Search this catalog", onDone = ::search,
                     )
                     Chip("Search", query.isNotBlank()) { search() }
@@ -274,20 +277,20 @@ private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean = false, onOpen:
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .focusClick(RoundedCornerShape(10.dp), onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (e.thumbnail != null) {
-            Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+            Box(Modifier.size(40.dp, 58.dp).clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
                 thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
         }
         Column(Modifier.weight(1f)) {
             if (owned) {
-                Text("✓ " + Opds.cleanTitle(e.title) + "  ·  in library", color = CompletedGreen, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("✓ " + Opds.cleanTitle(e.title) + "  ·  in library", color = Ink.Primary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 Text(e.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -304,11 +307,11 @@ private fun UnavailableRow(e: Opds.Entry) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(Opds.cleanTitle(e.title), color = SubtleText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("Not available yet: download it in Suwayomi, or open it there once so its pages are counted.", color = Color(0xFF8A8A8A), fontSize = 12.sp)
+        Text("Not available yet: download it in Suwayomi, or open it there once so its pages are counted.", color = Ink.Tertiary, fontSize = 12.sp)
     }
 }
 
@@ -327,23 +330,23 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+        Box(Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
             thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (got) {
-                Text("✓ " + Opds.cleanTitle(e.title), color = CompletedGreen, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("✓ " + Opds.cleanTitle(e.title), color = Ink.Primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else {
                 Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (e.best == null) e.stream?.pseCount?.let { Text("$it pages, fetched one by one", color = SubtleText, fontSize = 12.sp) }
             if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            e.summary?.let { Text(it, color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            e.summary?.let { Text(it, color = Ink.Tertiary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             failed?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
         }
         val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (e.stream != null) "CBZ" else ""
@@ -351,7 +354,7 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
             progress != null && progress != DONE ->
                 Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
             got -> Chip("In library ✓", false) {}
-            else -> Chip("Download $fmt".trim(), true, onDownload)
+            else -> Chip("Download $fmt".trim(), primary = true, onClick = onDownload)
         }
     }
 }

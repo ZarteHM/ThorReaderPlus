@@ -178,14 +178,14 @@ private fun OnlineEmpty(text: String) {
 private fun OnlineChip(text: String, active: Boolean, onClick: () -> Unit) {
     Text(
         text,
-        color = if (active) Accent else SubtleText,
+        color = if (active) ChipColors.OnText else SubtleText,
         fontSize = 13.sp,
         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) Accent.copy(alpha = 0.14f) else Color.Transparent)
-            .focusClick(RoundedCornerShape(50), onClick)
+            .background(if (active) ChipColors.On else Color.Transparent)
+            .focusClick(RoundedCornerShape(50), if (active) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -230,13 +230,13 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1A1A1A))
+            .background(Surface.Row)
             .focusClick(RoundedCornerShape(10.dp)) { if (i.kind == Kind.SERIES) openSeries(i) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+        Box(Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
             thumb?.let { Image(it, i.entry.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -246,7 +246,7 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
                 listOf(by, (if (i.kind == Kind.SERIES) "Series" else "Book") + " · " + i.catalog.name).filter { it.isNotBlank() }.joinToString("  ·  "),
                 color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            have?.let { Text(it, color = CompletedGreen, fontSize = 12.sp) }
+            have?.let { Text(it, color = Ink.Primary, fontSize = 12.sp) }
             index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
         }
         when {
@@ -296,7 +296,7 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
                 }
             },
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF262626))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Surface.Track)) {
             thumb?.let { Image(it, i.entry.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (thumb == null) {
                 Text(Opds.cleanTitle(i.entry.title), color = SubtleText, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(6.dp))
@@ -310,9 +310,9 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
             }
             badge?.let {
                 Text(
-                    it, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    it, color = if (have != null || progress == OnlineIndex.DONE) ChipColors.OnText else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(50))
-                        .background(if (have != null || progress == OnlineIndex.DONE) CompletedGreen.copy(alpha = 0.9f) else Color(0xCC000000))
+                        .background(if (have != null || progress == OnlineIndex.DONE) ChipColors.On else Color(0xCC000000))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }

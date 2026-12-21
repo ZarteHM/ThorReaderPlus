@@ -89,9 +89,6 @@ fun rememberMangaCollection(series: String, books: List<Book>): Pair<MangaCollec
     return remember(owned, map) { MangaCollection.build(owned, map) } to loading
 }
 
-private val Ongoing = Color(0xFF5BC36B)
-private val Ended = Color(0xFFE5534B)
-private val Paused = Color(0xFFE0A84A)
 
 /** "Chapters 1– Ongoing" (green) or "Chapters 1–97 Completed" (red), and what the user has. */
 @Composable
@@ -118,12 +115,12 @@ fun CollectionInfoLine(c: MangaCollection.Collection, loading: Boolean) {
             Text("Chapters 1–", color = Color.White, fontSize = 15.sp)
             when (c.status) {
                 MangaSeriesMap.Status.ONGOING -> {
-                    Text("Ongoing", color = Ongoing, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Ongoing", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     last?.let { Text("   · newest Ch. $it", color = SubtleText, fontSize = 13.sp) }
                 }
-                MangaSeriesMap.Status.COMPLETED -> Text("${last ?: "?"} Completed", color = Ended, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                MangaSeriesMap.Status.HIATUS -> Text("On hiatus", color = Paused, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                MangaSeriesMap.Status.CANCELLED -> Text("${last ?: "?"} Cancelled", color = Ended, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                MangaSeriesMap.Status.COMPLETED -> Text("${last ?: "?"} Completed", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                MangaSeriesMap.Status.HIATUS -> Text("On hiatus", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                MangaSeriesMap.Status.CANCELLED -> Text("${last ?: "?"} Cancelled", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 null -> Text(if (loading) "looking up…" else (last ?: "?"), color = SubtleText, fontSize = 15.sp)
             }
         }
@@ -208,7 +205,7 @@ private fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
     val img by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, widthPx) }?.asImageBitmap(), path, widthPx) {
         value = path?.let { CoverThumbs.load(it, widthPx)?.asImageBitmap() }
     }
-    Box(modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF2A2A2A))) {
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
         img?.let { Image(it, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } ?: BookPlaceholder(book, Modifier.fillMaxSize())
     }
 }
@@ -221,11 +218,7 @@ private fun BookMenuButton(book: Book) {
     Box {
         Chip("⋯") { open = true }
         if (open) {
-            androidx.compose.ui.window.Popup(
-                popupPositionProvider = BesideAnchor,
-                onDismissRequest = { open = false },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-            ) {
+            MenuPopup(BesideAnchor, onDismiss = { open = false }) {
                 BookPopup(book, app.settings.modeFor(book)) { open = false }
             }
         }
@@ -280,7 +273,7 @@ fun CollectionList(
                     Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(if (book.id == highlight) Accent.copy(alpha = 0.16f) else Color(0xFF1E1E1E))
+                        .background(if (book.id == highlight) Accent.copy(alpha = 0.16f) else Surface.Row)
                         .border(if (book.id == highlight) 2.dp else 0.dp, if (book.id == highlight) Accent else Color.Transparent, shape)
                         .focusClick(shape) { onOpen(book) }
                         .padding(8.dp),
@@ -295,23 +288,23 @@ fun CollectionList(
                         if (book.completed) Text("Finished", color = Gold, fontSize = 12.sp)
                     }
                     if (withMenu) BookMenuButton(book)
-                    Box(if (i == start) Modifier.focusRequester(readFocus).onFocusChanged { readFocused = it.hasFocus } else Modifier) { Chip("Read", true) { onRead(book) } }
+                    Box(if (i == start) Modifier.focusRequester(readFocus).onFocusChanged { readFocused = it.hasFocus } else Modifier) { Chip("Read", primary = true) { onRead(book) } }
                 }
             } else {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0x14FFFFFF))
-                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(10.dp))
+                        .background(Surface.Row)
+                        .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(44.dp, 22.dp), contentAlignment = Alignment.Center) { Text("⋯", color = Color(0xFF6A6A6A), fontSize = 18.sp) }
+                    Box(Modifier.size(44.dp, 22.dp), contentAlignment = Alignment.Center) { Text("⋯", color = Ink.Disabled, fontSize = 18.sp) }
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Color(0xFF9A9A9A), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(sub, color = Color(0xFF6E6E6E), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = Ink.Secondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(sub, color = Ink.Disabled, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -374,8 +367,8 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
                                 translationX = -d.coerceIn(-1f, 1f) * 6.dp.toPx()
                             }
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (book != null) Color(0xFF222222) else Color(0xFF151515))
-                            .border(1.dp, if (book != null) Color(0x33FFFFFF) else Color(0x22FFFFFF), RoundedCornerShape(8.dp))
+                            .background(if (book != null) Surface.Track else Surface.RowOnBase)
+                            .border(1.dp, if (book != null) HouseStyle.Hairline else Glass.Hairline, RoundedCornerShape(8.dp))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 if (book != null) onOpen(book)
                             },
@@ -389,8 +382,8 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
                             )
                         } else {
                             Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(title, color = Color(0xFF8A8A8A), fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                Text(sub, color = Color(0xFF666666), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text(title, color = Ink.Tertiary, fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                Text(sub, color = Ink.Disabled, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -403,13 +396,13 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
             val book = ownedId(r)?.let { books[it] }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(title, color = if (book != null) Color.White else Color(0xFF9A9A9A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = if (book != null) Color.White else Ink.Secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(sub, color = SubtleText, fontSize = 13.sp)
                 }
                 if (book != null) {
                     BookMenuButton(book)
                     Chip("Inspect") { onOpen(book) }
-                    Box(Modifier.focusRequester(flowReadFocus).onFocusChanged { flowFocused = it.hasFocus }) { Chip("Read", true) { onRead(book) } }
+                    Box(Modifier.focusRequester(flowReadFocus).onFocusChanged { flowFocused = it.hasFocus }) { Chip("Read", primary = true) { onRead(book) } }
                 }
             }
         }
@@ -519,7 +512,7 @@ fun InspectCollectionTop(s: InspectState) {
     // start a Wikidata lookup for a manga name.
     val loadedAll by flow.collectAsState(initial = null)
     val all = loadedAll ?: run {
-        Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E)))
+        Box(Modifier.fillMaxSize().background(Ink.Base))
         return
     }
     val (c, loading) = rememberMangaCollection(series, all)
@@ -528,7 +521,7 @@ fun InspectCollectionTop(s: InspectState) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0E0E))
+            .background(Ink.Base)
             .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -541,7 +534,7 @@ fun InspectCollectionTop(s: InspectState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("On the bottom screen: ${unit?.label ?: s.book.title}", color = SubtleText, fontSize = 13.sp)
                     Chip("↺") { app.resetInspectView("↺") }
-                    Chip("Read", true) { app.readFromInspect() }
+                    Chip("Read", primary = true) { app.readFromInspect() }
                     Chip("✕") { app.closeInspect("X") }
                 }
             }
@@ -552,6 +545,6 @@ fun InspectCollectionTop(s: InspectState) {
             onRead = { b -> if (b.id == s.book.id) app.readFromInspect() else { app.switchInspect(b); app.readFromInspect() } },
             modifier = Modifier.weight(1f),
         )
-        Text((if (c.isBooks) "Tap a book" else "Tap a volume or chapter") + " to see it below · " + INSPECT_HINT, color = Color(0xFF777777), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text((if (c.isBooks) "Tap a book" else "Tap a volume or chapter") + " to see it below · " + INSPECT_HINT, color = Ink.Tertiary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

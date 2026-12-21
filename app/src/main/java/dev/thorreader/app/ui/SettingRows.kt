@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +36,7 @@ import dev.thorreader.app.engine.TurnStyle
 /** A small grey section title. */
 @Composable
 fun SectionTitle(title: String) {
-    Text(title.uppercase(), color = Color(0xFF888888), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Text(title.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 
 /** "Label ........ [On] [Off]". */
@@ -69,7 +70,7 @@ fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: B
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
             .padding(3.dp),
     ) {
@@ -85,7 +86,7 @@ fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: B
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val c = when {
-                    !enabled -> Color(0xFF666666)
+                    !enabled -> Ink.Disabled
                     on -> OnAccent
                     else -> Color.White
                 }
@@ -100,7 +101,7 @@ fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: B
 @Composable
 fun SpeedRow(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Speed", color = if (enabled) SubtleText else Color(0xFF666666), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("Speed", color = if (enabled) SubtleText else Ink.Disabled, fontSize = 13.sp, modifier = Modifier.weight(1f))
         SpeedSegments(labels, ms, selected, enabled, onSelect)
     }
 }
@@ -160,7 +161,7 @@ fun ButtonTurnCornerRow() {
 fun BookAnimRows() {
     OnOffRow("Open & close book", settings.bookAnim) { settings.updateBookAnim(it) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Style", color = if (settings.bookAnim) SubtleText else Color(0xFF666666), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("Style", color = if (settings.bookAnim) SubtleText else Ink.Disabled, fontSize = 13.sp, modifier = Modifier.weight(1f))
         dev.thorreader.app.BookAnimStyle.entries.forEach { st ->
             Chip(st.label, settings.bookAnimStyle == st) { if (settings.bookAnim) settings.updateBookAnimStyle(st) }
         }
@@ -196,10 +197,11 @@ fun LowBatteryRow() = OnOffRow("Simpler animation on low battery", settings.simp
 /** A tappable section header that folds its content ("▸ More" / "▾ More"). */
 @Composable
 fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).focusClick(RoundedCornerShape(8.dp), onToggle).padding(vertical = 6.dp, horizontal = 2.dp)) {
+    // Room for the focus ring on both sides; moved left by the same 8 dp, so the title stays in line.
+    Box(Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(8.dp)).focusClick(RoundedCornerShape(8.dp), onToggle).padding(vertical = 6.dp, horizontal = 10.dp)) {
         Text(
             (if (open) "▾  " else "▸  ") + title.uppercase(),
-            color = Color(0xFF888888), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
         )
     }
 }

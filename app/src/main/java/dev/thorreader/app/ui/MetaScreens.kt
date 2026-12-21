@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -114,7 +115,7 @@ private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) 
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF1E1E1E))
+            .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
             .padding(3.dp),
     ) {
@@ -161,8 +162,9 @@ internal fun Field(
                 .fillMaxWidth()
                 .heightIn(min = if (singleLine) 44.dp else 80.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF2A2A2A))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .background(Surface.Row),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             hint = hint.ifEmpty { label },
             kind = when {
                 number -> TypingSession.Kind.NUMBER
@@ -330,11 +332,11 @@ private fun BookInfoSection() {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1E1E1E))
+                .background(Surface.Row)
                 .focusClick(RoundedCornerShape(10.dp)) { open = true }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Text("▸  BOOK INFO  ·  key saved ✓", color = Color(0xFF999999), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("▸  BOOK INFO  ·  key saved ✓", color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         return
     }
@@ -369,7 +371,7 @@ private fun BookInfoSection() {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Chip(if (show) "Hide" else "Show") { show = !show }
-        Chip("Save key", true) {
+        Chip("Save key", primary = true) {
             app.lookup.secrets.comicVineKey = key
             settings.updateComicVineKeyOk(false)
             message = if (key.isEmpty()) "Key removed." else "Key saved. Comics without info will be looked up."
@@ -423,7 +425,7 @@ private fun MetronTokenBlock() {
     Field("API token", token, { token = it.trim(); message = null }, hidden = !show, hint = "Paste your Metron API token")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Chip(if (show) "Hide" else "Show") { show = !show }
-        Chip("Save token", true) {
+        Chip("Save token", primary = true) {
             app.lookup.secrets.metronToken = token
             message = if (token.isEmpty()) "Token removed." else "Token saved. Comics without info will be looked up."
             if (token.isNotEmpty()) scope.launch(Dispatchers.IO) {
@@ -456,7 +458,7 @@ private fun MetronTokenBlock() {
 
 @Composable
 internal fun SectionLabel(t: String) {
-    Text(t.uppercase(), color = Color(0xFF888888), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Text(t.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 
 /** One-time hint after importing comics without a ComicVine key. House style. */
@@ -598,7 +600,7 @@ private fun WatchedFoldersSection() {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Chip("+ Add folder") { host?.pickFolder() }
-        if (settings.watchedFolders.isNotEmpty()) Chip("Refresh now", true) { app.importer.refreshWatched("Refresh now", manual = true) }
+        if (settings.watchedFolders.isNotEmpty()) Chip("Refresh now", primary = true) { app.importer.refreshWatched("Refresh now", manual = true) }
     }
     app.importer.status?.let { HouseBadge(it) }
 }
@@ -687,7 +689,7 @@ private fun AutoDownloadSection() {
             color = HouseStyle.Warning, fontSize = 13.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Turn on", true) {
+            Chip("Turn on", primary = true) {
                 settings.updateRemoveFinished(keep)
                 settings.updateRemoveFromFolders(folders)
                 asking = null
@@ -735,7 +737,7 @@ private fun CatalogsSection() {
                 Text(c.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.host + if (c.user != null) " · signed in as ${c.user}" else "", color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Chip("Open", true) {
+            Chip("Open", primary = true) {
                 app.settingsOpen = false
                 app.browsing = c
             }
@@ -1028,7 +1030,7 @@ fun EditInfoPanel(book: Book) {
 
         // --- Save ---
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Save", true) {
+            Chip("Save", primary = true) {
                 val newGenres = Genres.join(genres.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() && Genres.isTag(it) })
                 val updated = book.copy(
                     title = title.trim().ifEmpty { book.title },
@@ -1121,13 +1123,13 @@ private fun CandidateRow(c: Candidate, selected: Boolean, onPick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.18f) else Color(0xFF1E1E1E))
+            .background(if (selected) Accent.copy(alpha = 0.18f) else Surface.Row)
             .focusClick(onClick = onPick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF333333))) {
+        Box(Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
             image?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f)) {

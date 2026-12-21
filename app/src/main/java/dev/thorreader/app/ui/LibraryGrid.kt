@@ -56,8 +56,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +140,8 @@ private fun SeriesTile(item: MangaShelf.Item.Series, cellPx: Int) {
                     else -> false
                 }
             }
-            .focusClick(shape) { app.collection = item.name },
+            // The ring is on the front cover, not around the whole stack.
+            .focusClick(shape, ring = FocusRing.None, fill = false) { app.collection = item.name },
         contentAlignment = Alignment.BottomStart,
     ) {
         // Back covers peek out up and to the right; the first volume / chapter in front.
@@ -159,7 +158,7 @@ private fun SeriesTile(item: MangaShelf.Item.Series, cellPx: Int) {
                         val r = c.boundsInWindow()
                         item.books.forEach { b -> app.coverBounds[b.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom) }
                     } else Modifier)
-                    .border(2.dp, if (focused && depth == 0) Accent else Color.Transparent, shape),
+                    .then(if (depth == 0) Modifier.auroraFocus(focused, shape) else Modifier),
             ) {
                 SeriesCover(stack[depth], cellPx)
                 if (depth > 0) Box(Modifier.fillMaxSize().background(Color(0x55000000)))
@@ -194,6 +193,8 @@ private fun GridCover(book: Book, cellPx: Int) {
     val app = ThorApp.instance
     var popup by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val shape = RoundedCornerShape(8.dp)
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book) // the user's own picture first
     val thumb by produceState<ImageBitmap?>(
@@ -217,7 +218,7 @@ private fun GridCover(book: Book, cellPx: Int) {
                 app.coverBounds[book.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom)
             }
             .onFocusChanged { focused = it.isFocused }
-            .border(2.dp, if (focused) Accent else Color.Transparent, shape)
+            .auroraFocus(focused, shape, pressed = pressed, pressOver = true)
             .onKeyEvent {
                 when {
                     it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { app.startInspect(book); true }
@@ -226,7 +227,7 @@ private fun GridCover(book: Book, cellPx: Int) {
                     else -> false
                 }
             }
-            .combinedClickable(onClick = { app.startInspect(book) }, onLongClick = { popup = true })
+            .combinedClickable(interactionSource = source, indication = null, onClick = { app.startInspect(book) }, onLongClick = { popup = true })
         Box(coverMod) {
             if (img != null) {
                 Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -251,7 +252,7 @@ private fun GridCover(book: Book, cellPx: Int) {
             )
         }
         if (popup) {
-            Popup(popupPositionProvider = BesideAnchor, onDismissRequest = { popup = false }, properties = PopupProperties(focusable = true)) {
+            MenuPopup(BesideAnchor, onDismiss = { popup = false }) {
                 BookPopup(book, app.settings.modeFor(book)) { popup = false }
             }
         }
@@ -263,7 +264,7 @@ private fun GridCover(book: Book, cellPx: Int) {
 
 /**
  * One pill with three icon buttons, divided by hairlines: view toggle | + | gear. The toggle
- * shows the view you'll switch TO. Each button is 52 × 48 dp; pressing shows the theme colour.
+ * shows the view you'll switch TO. Each button is 52 × 48 dp; pressing lights it (Surface.Pressed).
  */
 @Composable
 fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
@@ -272,7 +273,7 @@ fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF262626))
+            .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -304,18 +305,18 @@ private fun PillButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .size(52.dp, 48.dp)
-            .background(if (pressed) Accent.copy(alpha = 0.35f) else Color.Transparent)
+            .background(if (pressed) Surface.Pressed else Color.Transparent)
             .pillFocus(onClick, source),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
-/** Focusable for the d-pad (accent outline), A / Enter / tap activate it. */
+/** Focusable for the d-pad (the focus ring), A / Enter / tap activate it. */
 private fun Modifier.pillFocus(onClick: () -> Unit, source: MutableInteractionSource): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .onFocusChanged { focused = it.isFocused }
-        .border(2.dp, if (focused) Accent else Color.Transparent, RoundedCornerShape(50))
+        .auroraFocus(focused, RoundedCornerShape(50))
         .onKeyEvent {
             if (it.key == Key.ButtonA) {
                 if (it.type == KeyEventType.KeyUp) onClick()

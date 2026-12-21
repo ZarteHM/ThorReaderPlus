@@ -93,7 +93,7 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
                 color = HouseStyle.Subtle, fontSize = 12.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Chip("Save", true) {
+                Chip("Save", primary = true) {
                     index.setLink(c, onlineTitle, series.ifBlank { own }, author)
                     close()
                 }
@@ -169,7 +169,7 @@ fun OnlineMissing(series: String, books: List<Book>) {
                 if (showEarlier) open = true
             }
             if (missing.isNotEmpty()) Chip(if (open) "Hide" else "Show") { open = !open }
-            if (waiting.size > 1) Chip("Download all (${waiting.size})", true) { index.downloadChapters(item, waiting) }
+            if (waiting.size > 1) Chip("Download all (${waiting.size})", primary = true) { index.downloadChapters(item, waiting) }
         }
         if (open && missing.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 160.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -190,12 +190,12 @@ private fun MissingRow(item: OnlineIndex.Item, e: Opds.Entry) {
         value = e.thumbnail?.let { ThorApp.instance.catalogs.thumbnail(item.catalog, it, widthPx)?.asImageBitmap() }
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E1E1E)).padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Surface.Row).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (e.thumbnail != null) {
-            Box(Modifier.size(30.dp, 44.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF333333))) {
+            Box(Modifier.size(30.dp, 44.dp).clip(RoundedCornerShape(3.dp)).background(Surface.Track)) {
                 thumb?.let { Image(it, e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
         }
@@ -206,7 +206,7 @@ private fun MissingRow(item: OnlineIndex.Item, e: Opds.Entry) {
         when {
             index.queued[k] == true -> Text("Waiting…", color = SubtleText, fontSize = 13.sp)
             p != null && p != OnlineIndex.DONE -> Text(if (p <= 0f) "Downloading…" else "${(p * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
-            p == OnlineIndex.DONE -> Text("✓", color = CompletedGreen, fontSize = 15.sp)
+            p == OnlineIndex.DONE -> Text("✓", color = Ink.Primary, fontSize = 15.sp)
             else -> Chip("Download") { index.downloadChapters(item, listOf(e)) }
         }
     }

@@ -73,7 +73,7 @@ fun DownloadsPanel() {
 private fun DownloadRow(j: Downloads.Job) {
     val d = ThorApp.instance.downloads
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1E1E)).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface.Row).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -83,7 +83,7 @@ private fun DownloadRow(j: Downloads.Job) {
                     j.source + " · " + Downloads.statusLine(j),
                     color = when (j.state) {
                         State.FAILED -> HouseStyle.Warning
-                        State.DONE -> CompletedGreen
+                        State.DONE -> Ink.Primary
                         else -> SubtleText
                     },
                     fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -101,7 +101,7 @@ private fun DownloadRow(j: Downloads.Job) {
 /** A thin bar: [f] 0..1, or a short moving-less stripe when the size is unknown (f < 0). */
 @Composable
 private fun ProgressLine(f: Float) {
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color(0xFF333333))) {
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Surface.Track)) {
         Box(Modifier.fillMaxWidth(if (f < 0f) 0.15f else f.coerceAtLeast(0.01f)).height(4.dp).clip(RoundedCornerShape(50)).background(Accent))
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -115,6 +117,8 @@ fun ManagedRow(
     val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
     var collapsing by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     // The swipe handler (pointerInput) outlives recompositions: it reads the current values.
     val curRevealed by androidx.compose.runtime.rememberUpdatedState(revealed)
     val curOnReveal by androidx.compose.runtime.rememberUpdatedState(onReveal)
@@ -126,7 +130,7 @@ fun ManagedRow(
         }
     }
     AnimatedVisibility(visible = !collapsing, exit = shrinkVertically(tween(220)) + fadeOut(tween(200))) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF141414))) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface.Row)) {
             // Behind the row: the eye-with-a-line and the "Hide?" pill.
             if (canHide && (revealed || offset.value < -1f)) {
                 Row(
@@ -153,9 +157,9 @@ fun ManagedRow(
                     .offset { IntOffset(offset.value.roundToInt(), 0) }
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1A1A1A))
-                    .border(2.dp, if (focused) Accent else Color.Transparent, RoundedCornerShape(10.dp))
+                    .background(Surface.RowOnBase)
                     .onFocusChanged { focused = it.isFocused }
+                    .auroraFocus(focused, RoundedCornerShape(10.dp), fill = true, pressed = pressed)
                     .onKeyEvent {
                         when {
                             it.key == Key.ButtonX && canHide -> {
@@ -190,6 +194,7 @@ fun ManagedRow(
                         }
                     }
                     .combinedClickable(
+                        interactionSource = source, indication = null,
                         onClick = { if (anyRevealed) onReveal(false) else onOpen() },
                         onLongClick = if (canHide) ({ onReveal(true) }) else null,
                     )
@@ -271,7 +276,7 @@ fun HiddenItemsSection() {
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Show all $n hidden items again?", color = Color.White, fontSize = 14.sp)
-            Chip("Unhide all", true) { settings.unhideAll(); confirmAll = false }
+            Chip("Unhide all", primary = true) { settings.unhideAll(); confirmAll = false }
             Chip("Cancel") { confirmAll = false }
         }
     }
@@ -367,7 +372,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (on) Accent.copy(alpha = 0.14f) else Color(0xFF1E1E1E))
+                                    .background(if (on) Accent.copy(alpha = 0.14f) else Surface.Row)
                                     .focusClick { if (on) picked.remove(b.id) else picked.add(b.id) }
                                     .padding(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -409,7 +414,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                             if (conflictAt + 1 < conflicts.size) conflictAt++ else step = 2
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Chip("Move", true) { choose(Choice.MOVE) }
+                            Chip("Move", primary = true) { choose(Choice.MOVE) }
                             if (!isSeries) Chip("Add") { choose(Choice.ADD) }
                             Chip("Cancel") { choose(Choice.SKIP) }
                         }
@@ -481,8 +486,10 @@ private fun InputField(value: String, onChange: (String) -> Unit, hint: String, 
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF2A2A2A))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(Surface.Row)
+            .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp)),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         hint = hint,
         kind = if (number) TypingSession.Kind.NUMBER else TypingSession.Kind.TEXT,
         autoStart = autoFocus,

@@ -32,7 +32,6 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -50,13 +49,35 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * The house style, taken from the "▾ more – drag up" overflow badge: small, quiet, translucent.
  * Everything small (labels, status, toasts, running header, page numbers) uses [HouseBadge].
- * See PLAN.md "Visual style".
+ * The Aurora tokens below ([Ink], [Surface], [Glass], [Radius], [Space], [TypeScale], [Motion])
+ * sit next to it. See PLAN.md "Visual style".
  */
 object HouseStyle {
     val TextSize = 11.sp
@@ -74,12 +95,187 @@ object HouseStyle {
     val Hairline = Color(0x33FFFFFF)
     val ItemTextSize = 13.sp
     val ItemMinHeight = 40.dp
-    val Focus = Color(0x33FFFFFF)
-    val Warning = Color(0xFFFF8A80)
-    val Subtle = Color(0xB3FFFFFF)
+    val Focus get() = Surface.Focused
+    val Warning get() = Ink.Warning
+    val Subtle get() = Ink.Secondary
 
     /** Height reserved above/below reflowable text for the running header and page number. */
     val HeaderBand = 30.dp
+}
+
+/**
+ * Aurora colours as plain ARGB ints (no Android), so the unit tests can check their contrast.
+ * The Compose colours ([Ink], [Surface], [Glass], [Switch], [ChipColors]) are made from these.
+ */
+object AuroraArgb {
+    const val INK_BASE = 0xFF000000.toInt()
+    const val INK_PRIMARY = 0xFFFFFFFF.toInt()
+    const val INK_SECONDARY = 0xB8FFFFFF.toInt()
+    const val INK_TERTIARY = 0x99FFFFFF.toInt()
+    const val INK_DISABLED = 0x61FFFFFF
+    const val INK_ICON = 0xB3FFFFFF.toInt()
+    const val INK_WARNING = 0xFFFF8A80.toInt()
+
+    const val SURFACE_ROW = 0x0DFFFFFF
+    const val SURFACE_SELECTED = 0x2BFFFFFF
+    const val SURFACE_FOCUSED = 0x1FFFFFFF
+    const val SURFACE_PRESSED = 0x33FFFFFF
+    const val SURFACE_DIVIDER = 0x14FFFFFF
+    const val SURFACE_TRACK = 0x29FFFFFF
+
+    const val SWITCH_TRACK_ON = 0xD9FFFFFF.toInt()
+    const val SWITCH_THUMB_ON = 0xFF000000.toInt()
+    const val SWITCH_TRACK_OFF = 0x2EFFFFFF
+    const val SWITCH_THUMB_OFF = 0xB3FFFFFF.toInt()
+    const val CHIP_ON = 0xFFF2F2F2.toInt()
+    const val CHIP_ON_TEXT = 0xFF000000.toInt()
+
+    const val GLASS_TINT_TOP = 0x24FFFFFF
+    const val GLASS_TINT_BOTTOM = 0x08FFFFFF
+    const val GLASS_VEIL = 0x40000000
+    const val GLASS_HAIRLINE = 0x1AFFFFFF
+    const val GLASS_HIGHLIGHT = 0x38FFFFFF
+    const val GLASS_OPAQUE = 0xE6161616.toInt()
+    const val GLASS_WARM = 0xEB1E1A15.toInt()
+
+    /** The focus ring and the dark gap that keeps it visible on a white cover. */
+    const val FOCUS_RING = 0xFFFFFFFF.toInt()
+    const val FOCUS_GAP = 0x8C000000.toInt() // black at 55 %
+    const val FOCUS_HALO_ALPHA = 0.45f
+
+    /** [fg] drawn over the opaque [bg] (straight alpha), as an opaque colour. */
+    fun over(fg: Int, bg: Int): Int {
+        val a = ((fg ushr 24) and 0xFF) / 255f
+        fun ch(shift: Int): Int {
+            val f = (fg shr shift) and 0xFF
+            val b = (bg shr shift) and 0xFF
+            return (f * a + b * (1 - a)).roundToInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+}
+
+/** Text and icon colours ("ink") on the dark chrome. */
+object Ink {
+    val Base = Color(AuroraArgb.INK_BASE)
+    val Primary = Color(AuroraArgb.INK_PRIMARY)
+    val Secondary = Color(AuroraArgb.INK_SECONDARY)
+    val Tertiary = Color(AuroraArgb.INK_TERTIARY)
+    val Disabled = Color(AuroraArgb.INK_DISABLED)
+    val Icon = Color(AuroraArgb.INK_ICON)
+    val Warning = Color(AuroraArgb.INK_WARNING)
+}
+
+/** Translucent white layers for rows, tiles and controls, on glass or on the aurora. */
+object Surface {
+    /** Rows, tiles, keys and quiet buttons at rest. */
+    val Row = Color(AuroraArgb.SURFACE_ROW)
+    /** The chosen segment or tab. */
+    val Selected = Color(AuroraArgb.SURFACE_SELECTED)
+    /** A focused row or tile (with the ring). */
+    val Focused = Color(AuroraArgb.SURFACE_FOCUSED)
+    /** Touch press feedback. */
+    val Pressed = Color(AuroraArgb.SURFACE_PRESSED)
+    /** 1 dp separators in panels. */
+    val Divider = Color(AuroraArgb.SURFACE_DIVIDER)
+    /** Behind progress bars and sliders, and loading blocks. */
+    val Track = Color(AuroraArgb.SURFACE_TRACK)
+    /** [Row] already laid on black: for things that slide over or overlap others (swipe rows, stacked cards). */
+    val RowOnBase = Color(AuroraArgb.over(AuroraArgb.SURFACE_ROW, AuroraArgb.INK_BASE))
+}
+
+/** On / off switches: monochrome, never the accent. */
+object Switch {
+    val TrackOn = Color(AuroraArgb.SWITCH_TRACK_ON)
+    val ThumbOn = Color(AuroraArgb.SWITCH_THUMB_ON)
+    val TrackOff = Color(AuroraArgb.SWITCH_TRACK_OFF)
+    val ThumbOff = Color(AuroraArgb.SWITCH_THUMB_OFF)
+}
+
+/** A chosen chip (the spec's `Chip.On`; [Chip] is the composable): monochrome, never the accent. */
+object ChipColors {
+    val On = Color(AuroraArgb.CHIP_ON)
+    val OnText = Color(AuroraArgb.CHIP_ON_TEXT)
+}
+
+/** Frosted glass colours (the panel itself comes with the background, later). */
+object Glass {
+    val TintTop = Color(AuroraArgb.GLASS_TINT_TOP)
+    val TintBottom = Color(AuroraArgb.GLASS_TINT_BOTTOM)
+    val Veil = Color(AuroraArgb.GLASS_VEIL)
+    val Hairline = Color(AuroraArgb.GLASS_HAIRLINE)
+    val Highlight = Color(AuroraArgb.GLASS_HIGHLIGHT)
+    /** Over a page (Night, comics), the keyboard. */
+    val Opaque = Color(AuroraArgb.GLASS_OPAQUE)
+    /** Over a Paper or Sepia page. */
+    val Warm = Color(AuroraArgb.GLASS_WARM)
+}
+
+/** Corner radii. */
+object Radius {
+    val Cover = 6.dp
+    /** Covers under 64 dp wide. */
+    val CoverSmall = 4.dp
+    val Field = 12.dp
+    val Key = 10.dp
+    val Row = 14.dp
+    val Tile = 16.dp
+    /** Anchored menus. */
+    val Popup = 16.dp
+    /** Centred pop-ups, the reader menu. */
+    val Panel = 20.dp
+    /** Full-screen sheets (Settings, a catalog). */
+    val Sheet = 24.dp
+    val Pill = RoundedCornerShape(50)
+}
+
+/** Spacing steps. */
+object Space {
+    val XS = 4.dp
+    val S = 8.dp
+    val M = 12.dp
+    val L = 16.dp
+    val XL = 20.dp
+    val XXL = 24.dp
+    val XXXL = 32.dp
+}
+
+/** Text styles (system font, Roboto). Colours are left to the caller except where noted. */
+object TypeScale {
+    val TitleL = TextStyle(fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em)
+    val Title = TextStyle(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em)
+    val TitleS = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+    val Body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+    val Description = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, color = Ink.Secondary)
+    val Label = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val LabelS = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val Caption = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
+    /** Write the text in capitals yourself (`uppercase()`). */
+    val Overline = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.12.em, color = Ink.Tertiary)
+    val Button = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+    /** Merge with a size: pages, %, sizes, speeds (figures of equal width). */
+    val Number = TextStyle(fontFeatureSettings = "tnum")
+    val Badge = TextStyle(fontSize = HouseStyle.TextSize, fontWeight = HouseStyle.TextWeight)
+}
+
+/** Durations (ms) and curves. */
+object Motion {
+    const val Press = 120
+    const val Focus = 150
+    const val PopupIn = 220
+    const val PopupOut = 160
+    const val Sheet = 280
+    const val Content = 200
+    const val Palette = 600
+    const val FocusDebounce = 150
+    const val AmbientRun = 20_000
+    const val AmbientRise = 1_000
+    const val AmbientFall = 3_000
+    val Standard: Easing = FastOutSlowInEasing
+    val PopupInEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val PopupOutEasing: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val SheetEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val ContentEasing: Easing = LinearOutSlowInEasing
 }
 
 /** The house badge: one line of small white text on a translucent black pill. */
@@ -191,15 +387,134 @@ private fun PlaceholderCover(title: String, author: String?) {
     }
 }
 
+/** Where the focus ring sits on its shape (see [auroraFocus]). */
+enum class FocusRing {
+    /** 3 dp outside the shape, with a dark gap and the accent halo: only where nothing clips it. */
+    Outside,
+    /** Just inside the edge, between two dark lines: never clipped (lists, after a `clip`). */
+    Inside,
+    /** [Inside] for a light shape (a chosen chip): the ring on the edge, then a solid black line. */
+    InsideLight,
+    /** No ring (something else draws it, e.g. the front cover of a stack). */
+    None,
+}
+
 /**
- * Clickable that also works with the d-pad: focusable, a thin accent outline while focused,
- * and A / Enter / centre press activate it (as does a tap).
+ * The bands of the focus ring, in dp from the shape's edge (+ = outward): from, to and what
+ * colour. Pure numbers, unit-tested.
  */
-fun Modifier.focusClick(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier = composed {
+object FocusBands {
+    enum class Paint { Gap, SolidGap, Ring, Halo }
+    data class Band(val from: Float, val to: Float, val paint: Paint)
+
+    /** Drawn in this order (halo first, white ring last, on top). */
+    fun of(ring: FocusRing): List<Band> = when (ring) {
+        FocusRing.Outside -> OUTSIDE
+        FocusRing.Inside -> INSIDE
+        FocusRing.InsideLight -> INSIDE_LIGHT
+        FocusRing.None -> emptyList()
+    }
+
+    private val OUTSIDE = listOf(Band(5f, 9f, Paint.Halo), Band(0f, 3f, Paint.Gap), Band(3f, 5f, Paint.Ring))
+    private val INSIDE = listOf(Band(-1f, 0f, Paint.Gap), Band(-4f, -3f, Paint.Gap), Band(-3f, -1f, Paint.Ring))
+    private val INSIDE_LIGHT = listOf(Band(-4f, -2f, Paint.SolidGap), Band(-2f, 0f, Paint.Ring))
+}
+
+/**
+ * The Aurora focus look (PLAN.md "Visual style"): a 2 dp white ring with a dark gap (and, outside,
+ * an accent halo), [Surface.Focused] behind the content when [fill], [Surface.Pressed] while
+ * [pressed], and a 1.04 grow when [scale] (put it first in the chain then, before any `clip`).
+ * [pressOver] draws the press over the content, for a cover that would hide it.
+ * The ring shows only in the gamepad's input mode: after a touch it hides. It also hides behind an
+ * open [MenuPopup]. A drawn stroke, no blur; outlines are made once per size, nothing is allocated
+ * per frame.
+ */
+fun Modifier.auroraFocus(
+    focused: Boolean,
+    shape: Shape,
+    ring: FocusRing = FocusRing.Inside,
+    fill: Boolean = false,
+    pressed: Boolean = false,
+    scale: Boolean = false,
+    pressOver: Boolean = false,
+): Modifier = composed {
+    val inputMode = LocalInputModeManager.current
+    val inPopup = LocalMenuPopupByGamepad.current != null
+    val shown = focused && inputMode.inputMode == InputMode.Keyboard && (inPopup || !MenuPopups.anyOpen)
+    focusIndication(shown, shape, ring, fill, pressed, scale, pressOver)
+}
+
+/**
+ * [auroraFocus] without the input-mode check, for a highlight the app moves itself (the
+ * keyboard's d-pad key), which shows whatever the input mode.
+ */
+fun Modifier.focusIndication(
+    shown: Boolean,
+    shape: Shape,
+    ring: FocusRing = FocusRing.Inside,
+    fill: Boolean = false,
+    pressed: Boolean = false,
+    scale: Boolean = false,
+    pressOver: Boolean = false,
+): Modifier = composed {
+    val press = animateFloatAsState(if (pressed) 1f else 0f, tween(Motion.Press, easing = Motion.Standard), label = "press")
+    val grow = animateFloatAsState(if (scale && shown) 1.04f else 1f, tween(Motion.Focus, easing = Motion.Standard), label = "focus")
+    val bands = FocusBands.of(ring)
+    this
+        .then(if (scale) Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value } else Modifier)
+        .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            // One outline + stroke per band, made again only when the size changes.
+            val drawn = bands.map { b ->
+                val mid = (b.from + b.to) / 2f * density
+                val w = Size((size.width + 2 * mid).coerceAtLeast(0f), (size.height + 2 * mid).coerceAtLeast(0f))
+                Triple(Offset(-mid, -mid), shape.createOutline(w, layoutDirection, this), Stroke((b.to - b.from) * density)) to b.paint
+            }
+            onDrawWithContent {
+                if (fill && shown) drawOutline(outline, Surface.Focused)
+                val p = press.value
+                if (p > 0f && !pressOver) drawOutline(outline, Surface.Pressed, alpha = p)
+                drawContent()
+                if (p > 0f && pressOver) drawOutline(outline, Surface.Pressed, alpha = p)
+                if (shown) {
+                    for ((geo, paint) in drawn) {
+                        val color = when (paint) {
+                            FocusBands.Paint.Ring -> FocusRingColor
+                            FocusBands.Paint.Gap -> FocusGapColor
+                            FocusBands.Paint.SolidGap -> Ink.Base
+                            FocusBands.Paint.Halo -> Accent.copy(alpha = AuroraArgb.FOCUS_HALO_ALPHA)
+                        }
+                        translate(geo.first.x, geo.first.y) { drawOutline(geo.second, color, style = geo.third) }
+                    }
+                }
+            }
+        }
+}
+
+private val FocusRingColor = Color(AuroraArgb.FOCUS_RING)
+private val FocusGapColor = Color(AuroraArgb.FOCUS_GAP)
+
+/**
+ * Clickable that also works with the d-pad: focusable, the Aurora focus ring ([auroraFocus]) while
+ * focused, [Surface.Pressed] while pressed, and A / Enter / centre press activate it (as does a
+ * tap). [ring] is inside the shape by default: most of these sit after a `clip` or in a list.
+ */
+fun Modifier.focusClick(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier =
+    focusClick(shape, FocusRing.Inside, fill = true, onClick = onClick)
+
+/** [focusClick] with the ring placement ([ring]) and the focused fill ([fill]) chosen. */
+fun Modifier.focusClick(
+    shape: androidx.compose.ui.graphics.Shape,
+    ring: FocusRing,
+    fill: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     this
         .onFocusChanged { focused = it.isFocused }
-        .border(2.dp, if (focused) Accent else Color.Transparent, shape)
+        .auroraFocus(focused, shape, ring, fill, pressed)
         .onKeyEvent {
             if (it.key == Key.ButtonA) {
                 if (it.type == KeyEventType.KeyUp) onClick()
@@ -208,7 +523,7 @@ fun Modifier.focusClick(shape: androidx.compose.ui.graphics.Shape = RoundedCorne
                 false
             }
         }
-        .clickable(onClick = onClick)
+        .clickable(interactionSource = source, indication = null, onClick = onClick)
 }
 
 /** Which way a tutorial badge's little arrow points. */
