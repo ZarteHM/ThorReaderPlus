@@ -261,7 +261,8 @@ private fun RowScope.BigButton(label: String, primary: Boolean, modifier: Modifi
             .weight(1f)
             .height(64.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (primary) Accent else Color(0xFF3A3A3A))
+            .background(if (primary) Accent else Surface.Row)
+            .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(12.dp))
             .focusClick(RoundedCornerShape(12.dp), onClick)
             // The focus ring shows on the purple button too.
             .padding(3.dp),
@@ -411,7 +412,7 @@ private fun FontRow(label: String, screen: Screen, labelWidth: Int) {
 
 @Composable
 private fun Section(title: String) {
-    Text(title.uppercase(), color = Color(0xFF888888), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Text(title.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 
 @Composable

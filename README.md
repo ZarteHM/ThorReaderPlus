@@ -27,7 +27,7 @@
 > - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
 >   what is already in the library; filters per catalog, Series / Books, "Not in library".
 >   **Series info** gives an online series the series name and author its chapters take in the
->   library. Volumes already downloaded show a green ✓ and are never downloaded twice (tracked
+>   library. Volumes already downloaded show a ✓ and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
 >   the catalog has and the library doesn't ("Download all").
 > - **Automatic downloads** (Settings → Online): keep 1–5 volumes / chapters downloaded ahead of
@@ -50,6 +50,9 @@
 >   book whose mode you change yourself keeps its own.
 > - **Save page**: Select opens the reading menu, whose "Save page" puts the page(s) on screen
 >   in Pictures/Thor Reader.
+> - **Aurora look** (in progress): one set of colours and text styles everywhere, a white gamepad
+>   focus ring that shows on any cover, white chosen chips; the theme colour is kept for each
+>   screen's main button.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

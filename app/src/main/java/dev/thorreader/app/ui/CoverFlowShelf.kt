@@ -57,8 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.Book3D
@@ -229,7 +227,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                         rotationY = if (rtl) 90f - angle else -(90f - angle)
                         cameraDistance = camera
                     }
-                    .background(Color(0xFF3A3A40)),
+                    .background(Color(0xFF3A3A40)), // placeholder spine until the spine picture loads (like a generated cover)
             ) {
                 spine?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
                 Box(Modifier.fillMaxSize().background(Color(0x33000000))) // turned from the light
@@ -250,7 +248,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                         val r = c.boundsInWindow()
                         boundsFor.forEach { b -> app.coverBounds[b.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom) }
                     }
-                    .border(2.dp, if (focused) Accent else Color.Transparent),
+                    .auroraFocus(focused, androidx.compose.ui.graphics.RectangleShape),
             ) {
                 if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else BookPlaceholder(book, Modifier.fillMaxSize())
@@ -275,7 +273,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                 )
             }
             if (showPopup) {
-                Popup(popupPositionProvider = BesideAnchor, onDismissRequest = { showPopup = false }, properties = PopupProperties(focusable = true)) {
+                MenuPopup(BesideAnchor, onDismiss = { showPopup = false }) {
                     BookPopup(book, app.settings.modeFor(book)) { showPopup = false }
                 }
             }

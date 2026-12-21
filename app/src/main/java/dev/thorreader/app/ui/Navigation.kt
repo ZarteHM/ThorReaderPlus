@@ -1,6 +1,7 @@
 package dev.thorreader.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -222,8 +223,9 @@ private fun PadKey(label: String, primary: Boolean, onClick: () -> Unit) {
         Modifier
             .size(64.dp, 44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (primary) Accent else Color(0x33FFFFFF))
-            .clickable(onClick = onClick),
+            .background(if (primary) Accent else Surface.Row)
+            .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(12.dp))
+            .focusClick(RoundedCornerShape(12.dp), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (primary) OnAccent else Color.White, fontSize = 17.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal)

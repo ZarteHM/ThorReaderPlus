@@ -136,7 +136,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                 val a by animateFloatAsState(if (shown) 1f else 0f, tween(1500), label = "bottom hint")
                 if (a > 0f) Text(
                     "Choose a book on the top screen",
-                    color = Color(0xFF444444),
+                    color = Ink.Disabled,
                     fontSize = 16.sp,
                     modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = a },
                 )

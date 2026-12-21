@@ -277,28 +277,105 @@ page" always moves the right way physically.
 
 ## Visual style
 
-One house style everywhere, taken from the overflow badge ("▾ more – drag up") that tested well:
-small, quiet, translucent. Nothing bold or boxy unless it's a primary button.
-Tokens live in `ui/Style.kt` (`HouseStyle`) and the reusable component is `HouseBadge`:
+**Aurora** (redesign started 2026-12-21; L0 "tokens and focus" done). The chrome (library, book
+card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
+All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
+`AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
+by hand in `ui/` any more: use a token.
 
-| Token | Value |
+**The pill (unchanged):** `HouseStyle` + `HouseBadge` - 11 sp white text on black at 60 %
+(#99000000), full pill, 10 x 3 dp padding, 6 dp from the edges. Used for the overflow hint, page
+numbers over comics, progress, the mode badge, toasts. Books' running header and page numbers stay
+plain text in the book's font.
+
+| Today (before Aurora) | Aurora token |
 |---|---|
-| Text size | 11 sp |
-| Font / weight | system default, Normal |
-| Text colour | white (#FFFFFF) |
-| Background | black at 60% opacity (#99000000) |
-| Shape | full pill (50% corner radius) |
-| Padding | 10 dp horizontal, 3 dp vertical |
-| Gap from edges | 6 dp |
-| Larger surfaces (popups, menu panel) | same translucent black family (#E0141414), 14 dp corners, 1 dp hairline #33FFFFFF |
-| Interactive items in popups | 13 sp, same colours, ≥ 40 dp tall for touch |
-| Warning text | #FF8A80 |
-| Primary buttons (only) | solid accent #E0A050, bold |
+| `HouseStyle.TextSize / TextWeight / TextColor / Background / Shape / PaddingH / PaddingV / EdgeGap` | unchanged (the pill) |
+| `HouseStyle.PanelBackground #E0141414` | `GlassPanel` (lot L3); unchanged until then |
+| `HouseStyle.PanelShape 14 dp` | `Radius.Panel` 20 dp (centred) / `Radius.Popup` 16 dp (anchored), at L3 |
+| `HouseStyle.Hairline #33FFFFFF` | `Glass.Hairline #1AFFFFFF` (edges) / `Surface.Divider #14FFFFFF` (separators); `HouseStyle.Hairline` unchanged until L3 |
+| `HouseStyle.ItemTextSize 13 sp`, `ItemMinHeight 40 dp` | `TypeScale.Body` 14 sp, 44 dp items (screen lots) |
+| `HouseStyle.Focus #33FFFFFF` | now `Surface.Focused`, drawn by `auroraFocus` |
+| `HouseStyle.Subtle #B3FFFFFF`, `Common.SubtleText #AAAAAA` | now `Ink.Secondary #B8FFFFFF` |
+| `HouseStyle.Warning #FF8A80` | `Ink.Warning` (same) |
+| `Common.PanelColor #F0181818` | now `Glass.Opaque #E6161616` (GlassPanel at L3) |
+| `focusClick`: 2 dp accent border | `auroraFocus` (below) |
+| Hard-coded greys `#1A1A1A`, `#1E1E1E`, `#262626`, `#2E2E2E`, `#333333`, `#3A3A3A`, `#777777`, `#888888`... | `Ink.*` / `Surface.*` |
+| Green "done" (`CompletedGreen`), green / red / amber series status | white (`Ink.Primary`, `ChipColors.On`); status in `Ink.Secondary` |
 
-Used for: overflow hint, page numbers on comics/manga/PDF (over the art), background-layout
-progress pill, mode change label, status messages/toasts (importer, loading, errors), library
-mode popup. **Not** used for books' running header and page numbers: those are plain text in the
-book's own font (see above) so the page looks printed.
+**Colours**
+
+| Token | Value | Use |
+|---|---|---|
+| `Ink.Base` | #FF000000 | Screen background (OLED: black = pixels off) |
+| `Ink.Primary` | #FFFFFFFF | Titles, active text and icons |
+| `Ink.Secondary` | #B8FFFFFF (72 %) | Subtitles, author, values, help |
+| `Ink.Tertiary` | #99FFFFFF (60 %) | Gamepad hints, overlines, counters, section titles |
+| `Ink.Disabled` | #61FFFFFF (38 %) | Inactive things |
+| `Ink.Icon` | #B3FFFFFF (70 %) | Icons at rest |
+| `Ink.Warning` | #FFFF8A80 | Warnings, delete, failures |
+| `Surface.Row` | #0DFFFFFF (5 %) | Rows, tiles, keys, quiet buttons and fields at rest (quiet buttons, chips and fields add a 1 dp `Glass.Hairline`) |
+| `Surface.RowOnBase` | `Surface.Row` laid on black | Things that slide over or overlap others (swipe-to-hide rows, missing-volume cards) |
+| `Surface.Selected` | #2BFFFFFF (17 %) | Chosen segment or tab |
+| `Surface.Focused` | #1FFFFFFF (12 %) | Focused row or tile (with the ring) |
+| `Surface.Pressed` | #33FFFFFF (20 %) | Touch press (120 ms), replaces the ripple |
+| `Surface.Divider` | #14FFFFFF (8 %) | 1 dp separators |
+| `Surface.Track` | #29FFFFFF (16 %) | Progress / slider tracks, cover placeholders while loading |
+| `Switch.TrackOn / ThumbOn` | #D9FFFFFF / #FF000000 | Switch on: **monochrome, never the accent** |
+| `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
+| `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). The On / Off chips of `OnOffRow` use it too |
+| `Accent` | setting (cover palette at L2) | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
+| `Glass.*` | TintTop #24FFFFFF, TintBottom #08FFFFFF, Veil #40000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (panels at L3); `Glass.Opaque` is already the keyboard and `PanelColor` |
+
+Contrast: text <= 14 sp at least 4.5:1, larger text and icons 3:1, on the lightest possible
+background (luminance 0.06); `AuroraTokensTest` checks it.
+
+**Type** (`TypeScale`, system font): TitleL 28/32 Bold, Title 22/26 Bold, TitleS 17/22 Bold,
+Body 14/20, Description 14/21 (`Ink.Secondary`), Label 13/18 Medium, LabelS 12/16 Medium,
+Caption 11/14, Overline 11/14 Medium caps +0.12 em (`Ink.Tertiary`), Button 14/18 Bold, Number
+(`tnum`), Badge = the pill.
+
+**Radius**: Cover 6 (4 under 64 dp), Field 12, Key 10, Row 14, Tile 16, Popup 16, Panel 20,
+Sheet 24, Pill 50 %. **Space**: XS 4, S 8, M 12, L 16, XL 20, XXL 24, XXXL 32 dp.
+
+**Motion** (ms): Press 120, Focus 150, PopupIn 220 / PopupOut 160, Sheet 280, Content 200,
+Palette 600, FocusDebounce 150, AmbientRun 20 000 (rise 1 000, fall 3 000). Curves: Standard
+(FastOutSlowIn), PopupIn / Sheet `CubicBezier(0.2, 0, 0, 1)`, PopupOut `CubicBezier(0.4, 0, 1, 1)`,
+Content LinearOutSlowIn.
+
+**Focus** (`Modifier.auroraFocus(focused, shape, ring, fill, pressed, scale)`; `focusClick` calls
+it, so every screen changed at once):
+- A 2 dp **white** ring, never the accent alone. `FocusRing.Outside`: 3 dp outside the shape, the
+  gap filled with black at 55 %, and a 4 dp accent halo at 45 % from 5 to 9 dp (a stroke, no blur).
+  `FocusRing.Inside` (the default of `focusClick`): 1 to 3 dp inside the edge, between two 1 dp
+  black-55 % lines, so no `clip` or list can cut it and it shows on a white cover.
+  `FocusRing.InsideLight`: for a light shape (chosen chips), the ring on the edge, then 2 dp of
+  solid black.
+  `FocusRing.None`: something else draws it (the front cover of a series stack).
+- `fill`: `Surface.Focused` behind the content (rows, tiles; `focusClick` fills by default).
+- `pressed`: `Surface.Pressed`, faded in 120 ms. `focusClick` has no ripple any more. `pressOver`
+  draws it over the content (grid covers, which would hide it).
+- Text fields: the ring goes around the field's box. `TypingField` takes the space around the text
+  as `contentPadding`, never as padding in its `modifier`.
+- Small menus in their own window (a book's menu, "+"): `MenuPopup` + `MenuPopupFocus`
+  (`PopupFocus.kt`), not a bare `Popup`. A new window has its own input mode, which can start as
+  touch even when the gamepad opened it; these pass the opener's mode on, so the ring shows at once
+  (and not after a tap). The ring behind hides while such a menu is open.
+- `scale`: 1.04 in 150 ms; the modifier must come first in the chain then (before any `clip`).
+  Not on full-width rows.
+- The ring shows only in the gamepad's input mode (`LocalInputModeManager`); after a touch it hides.
+  `Modifier.focusIndication(shown, ...)` is the same drawing without that check, for highlights the
+  app moves itself (the keyboard's d-pad key).
+- Outlines and strokes are made once per size in `drawWithCache`; the press and grow animations are
+  read in the draw / layer phase, so nothing recomposes or allocates per frame.
+- L0 uses `Inside` everywhere: today most clickables sit after a `clip`, in clipped lists, or in a
+  grid with 8 dp gaps and no edge padding, where an outside ring and halo would be cut. `Outside` and
+  `scale` come with each screen's own lot (library L4 first), when the layouts give them room.
+
+**Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
+generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, the
+completed star `Gold` (until the icons and the library lot), and translucent black scrims / shadows
+over covers and pages (`#99000000` and friends).
 
 ## Milestones
 
@@ -432,7 +509,10 @@ Causes confirmed in code before fixing:
 - Edge feedback: `ReaderSession.step/atEdge/sideBlocked`, `edgePulse` / `edgePull`, `EdgeShadow`
   composable (quadratic curve + gradient), `ThorApp.tick()` (VIBRATE permission).
 - House style: `ui/Style.kt` (`HouseStyle`, `HouseBadge`, `HouseProgressBadge`, `BookCover` with
-  generated placeholder). Library popup: `ui/Library.kt` (`BookModeButton`, `BesideAnchor`,
+  generated placeholder; since Aurora L0 also the tokens `AuroraArgb`, `Ink`, `Surface`, `Switch`,
+  `ChipColors`, `Glass`, `Radius`, `Space`, `TypeScale`, `Motion`, and the focus look
+  `auroraFocus` / `focusIndication` / `FocusRing` / `FocusBands`, used by `focusClick`; see
+  "Visual style"). `Common.Chip(label, selected, primary)`: chosen = monochrome, primary = accent. Library popup: `ui/Library.kt` (`BookModeButton`, `BesideAnchor`,
   focusable `PopupItem` rows for d-pad + A).
 - Tests: `HeaderTest` (chapter header formats, header band, page numbers).
 

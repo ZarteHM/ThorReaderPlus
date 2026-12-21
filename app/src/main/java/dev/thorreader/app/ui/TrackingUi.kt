@@ -65,7 +65,7 @@ private fun ServiceRow(s: Service, devPage: String) {
             Text("Connected as $name", color = HouseStyle.Subtle, fontSize = 13.sp)
             Chip("Disconnect") { t.disconnect(s) }
         } else {
-            Chip("Connect", true) {
+            Chip("Connect", primary = true) {
                 t.setClientId(s, clientId)
                 message = t.connect(s)
             }
