@@ -416,6 +416,8 @@ it, so every screen changed at once):
   glass pop-up); `ambientStill()` what keeps it from starting (setting `ambient_motion`, system
   animations off, low battery). Nothing starts again by itself after a stop. App hidden or screen off:
   frozen at once. While reading there is no background, so a new palette applies with no frame.
+- Only backgrounds in a started window count (`attach` / `detach`, from `LifecycleStartEffect`). A stopped
+  window's frame clock is paused: when it was the one in `drive()`, `fade` stayed at 0 and every colour froze.
 - `phase`, `fade` and `accentShown` change with every frame: **read them only while drawing**.
 - `AmbientPainter` draws it: dithered platform gradients of radius 1, made once per palette and moved
   by the canvas (nothing allocated per frame); a fade lays the new picture over the old one.
@@ -635,6 +637,12 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   `retry` keeps the row (waiting) rather than add a new one at the top. `Downloads.JobList` (`DownloadsTest`): the rows
   without the app. A file's own row is given to `Catalogs.download` (`waiting`): cancelled meanwhile, it doesn't start.
 - `opds/CoverCache.kt`: covers by address with the width they were loaded for; a small one never serves a larger place.
+  `await`: until something else has loaded one of these addresses; the Online shelf uses it (`Catalogs.lateCover`)
+  after the server refused a cover. No request while waiting, one at most when a smaller picture came.
+  `coverLater`: that wait, plus one more try (`Catalogs.coverAgain`, 3 at a time) each time `OnlineIndex.returns`
+  changes: the app is on screen again, or the catalog's window closed. Offline, that try waits for the network.
+  The card on the bottom screen loads no picture of an online item, it only has the one its place on the shelf gave
+  it. A place that starts takes it back (`LiveCard.coverOf`), so the card can't show a cover the shelf hasn't got.
 - Presses held back: `SettleGuard` on the sheet, the panel and the shelf's "Download" (the list moved), `rememberTooSoon` on each button that changes in place.
 
 **Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
@@ -718,6 +726,10 @@ adb shell am start -n dev.thorreader.app/.MainActivity
 - `MainActivity.kt` — `MainActivity` (display 0; modes 1–3; Presentation only in 1/2; mode 4 ->
   starts `BottomActivity` on display 4 and finishes, else fallback) and `BottomActivity`
   (display 4, own taskAffinity; any other mode -> starts MainActivity on display 0, finishes).
+  `alreadyOpen()`: started by the icon's intent over our own MainActivity in the same task, it finishes at once and the
+  first one shows. Android stacks a second one when the first was started with another intent: by `BottomActivity`
+  when a mode 4 book closes, or by `adb shell am start -n` (seen on Android 13; its installer's "Open" and the
+  sign-in return didn't do it there). Not `launchMode`: `singleTask` would close a file picker left open over the app.
 - `BottomScreenPresentation.kt` — bottom screen in modes 1/2 and the mode-4 fallback.
 - (`OrientationSensor.kt` deleted in step 20: no sensors are used.)
 - `data/Database.kt` — Room `Book` entity (metadata, cover path, rtl, position) + DAO.

@@ -9,7 +9,6 @@ import android.graphics.Shader
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.thorreader.app.BackgroundMotion
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
@@ -48,7 +48,9 @@ import kotlin.math.roundToInt
  *
  * Frames are asked for only by [drive], while something moves ([AmbientMotion]): a 20 s drift after
  * a [trigger], a 600 ms fade to a new palette. Then it ends: no timer, nothing runs between two
- * calls. With no background on screen (reading) or the app hidden, colours change at once.
+ * calls. With no background on screen (reading) or the app hidden, colours change at once. Only a
+ * window on screen counts ([attach]): a stopped one gets no frames, so it must never be the one that
+ * asks for them.
  *
  * [busy]: a book is open or inspected, so the focus moving behind it doesn't count.
  * [hold]: why the background must not drift now (a pop-up, "Still"...), or null.
@@ -94,12 +96,21 @@ class Ambient(
     var runId by mutableIntStateOf(0)
         private set
 
+    /** One window's background. */
+    class Host {
+        /** Where it is on screen. */
+        var place: LayoutCoordinates? = null
+    }
+
     /** The background's place on screen, for the glass panels that show it again ([glassPanel]). */
-    var host: LayoutCoordinates? = null
+    val host: LayoutCoordinates? get() = hosts.lastOrNull()?.place
 
     private val motion = AmbientMotion().apply { settle(still); freeze() }
-    private var hosts = 0
+    private val hosts = ArrayList<Host>(2)
     private var visible = true
+
+    /** Why to drift once a background is on screen: the app is told it is back before its window is. */
+    private var late: String? = null
     private var driver: Any? = null
 
     private var shown: String? = null
@@ -146,7 +157,7 @@ class Ambient(
     }
 
     private fun change(p: CoverPalette) {
-        val fades = hosts > 0 && visible && animate()
+        val fades = hosts.isNotEmpty() && visible && animate()
         from = if (fades) AmbientMath.mix(from, palette, fade) else p
         palette = p
         accent = p.accent
@@ -159,7 +170,7 @@ class Ambient(
 
     /** Something changed on screen: drift for 20 s from now, unless something holds the background still. */
     fun trigger(reason: String) {
-        if (hosts == 0 || !visible || hold() != null) return
+        if (hosts.isEmpty() || !visible || hold() != null) return
         if (!motion.drifting) log("Ambient: run start ($reason)")
         motion.run()
         wake()
@@ -170,7 +181,7 @@ class Ambient(
         if (still == this.still) return
         this.still = still
         motion.settle(still)
-        if (hosts > 0 && visible && animate()) wake() else freeze()
+        if (hosts.isNotEmpty() && visible && animate()) wake() else freeze()
     }
 
     /** Slow down to a stop. Only a new [trigger] starts again. */
@@ -183,6 +194,7 @@ class Ambient(
     /** The app or the screens went away: freeze at once, with no last frames. */
     fun hidden(reason: String) {
         visible = false
+        late = null
         if (motion.running) log("Ambient: stopped ($reason)")
         freeze()
     }
@@ -190,20 +202,22 @@ class Ambient(
     /** On screen again; a [reason] also starts a drift. */
     fun shown(reason: String? = null) {
         visible = true
-        if (reason != null) trigger(reason)
+        if (reason == null) return
+        if (hosts.isEmpty()) late = reason else trigger(reason)
     }
 
-    /** A background is on screen (until [detach]). */
-    fun attach() {
-        hosts++
+    /** [host] is on screen, in a window that is not stopped (until [detach]). */
+    fun attach(host: Host) {
+        hosts += host
+        late?.let { trigger(it) }
+        late = null
     }
 
-    fun detach() {
-        hosts--
+    fun detach(host: Host) {
+        hosts -= host
         driver = null
-        if (hosts == 0) {
+        if (hosts.isEmpty()) {
             if (motion.running) log("Ambient: stopped (library left)")
-            host = null
             freeze()
         } else if (motion.active) {
             runId++ // the other window's background carries on
@@ -221,9 +235,9 @@ class Ambient(
         if (driver == null) runId++
     }
 
-    /** Asks for frames while something moves, then returns. Two backgrounds for a moment: the last one drives. */
-    suspend fun drive() {
-        if (!motion.active) return
+    /** Asks for [host]'s frames while something moves, then returns. Two backgrounds for a moment: the last one drives. */
+    suspend fun drive(host: Host) {
+        if (!motion.active || host !in hosts) return
         val me = Any()
         driver = me
         var last = -1L
@@ -256,12 +270,12 @@ class Ambient(
 @Composable
 fun AmbientBackground(modifier: Modifier = Modifier) {
     val app = ThorApp.instance
-    val ambient = app.ambient
-    AmbientDriver()
+    val host = remember { Ambient.Host() }
+    AmbientDriver(host)
     Spacer(
         modifier
             .fillMaxSize()
-            .onGloballyPositioned { ambient.host = it }
+            .onGloballyPositioned { host.place = it }
             .graphicsLayer {}
             .drawBehind { drawIntoCanvas { AmbientPainter.draw(it.nativeCanvas, size.width, size.height, app) } },
     )
@@ -269,18 +283,19 @@ fun AmbientBackground(modifier: Modifier = Modifier) {
 
 /** Gives [Ambient] its frames, and stops the drift as soon as something holds it ([ThorApp.ambientHold]). */
 @Composable
-private fun AmbientDriver() {
+private fun AmbientDriver(host: Ambient.Host) {
     val app = ThorApp.instance
     val ambient = app.ambient
-    DisposableEffect(Unit) {
-        ambient.attach()
-        onDispose { ambient.detach() }
+    // Not while its window is stopped, even if another one of the app is on screen.
+    LifecycleStartEffect(host) {
+        ambient.attach(host)
+        onStopOrDispose { ambient.detach(host) }
     }
     val hold = app.ambientHold()
     LaunchedEffect(hold) { if (hold != null) ambient.stop(hold) }
     val still = app.settings.backgroundMotion == BackgroundMotion.STILL
     LaunchedEffect(still) { ambient.settle(still) }
-    LaunchedEffect(ambient.runId) { ambient.drive() }
+    LaunchedEffect(ambient.runId) { ambient.drive(host) }
     LaunchedEffect(Unit) {
         // Back from a book: once its cover has landed.
         snapshotFlow { app.bookAnim }.first { it == null }

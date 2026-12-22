@@ -81,12 +81,15 @@ abstract class HostActivity : ComponentActivity(), HostActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (alreadyOpen()) {
+            Log.i(TAG, "${javaClass.simpleName} is already open in this task: showing that one")
+            finish()
+            return
+        }
         live.add(this)
-        app.askNotifications = { runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
         // Opened from the download notification: show the Downloads screen.
         if (intent?.getBooleanExtra(dev.thorreader.app.opds.Downloads.EXTRA_OPEN, false) == true) app.downloads.screenOpen = true
         window.prefer60Hz(display)
-        app.windows[screen] = window // for the book open / close snapshots
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             CompositionLocalProvider(LocalHost provides this) { PhysicalScreen(screen) }
@@ -124,6 +127,9 @@ abstract class HostActivity : ComponentActivity(), HostActions {
 
     override fun onStart() {
         super.onStart()
+        // Each time, not once: another copy may have had them meanwhile.
+        app.windows[screen] = window // for the book open / close snapshots
+        app.askNotifications = { runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
         app.refreshScreens()
         app.onHostStart(javaClass.simpleName)
     }
@@ -192,6 +198,9 @@ abstract class HostActivity : ComponentActivity(), HostActions {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
+
+    /** This one was started over another copy of itself, which should show instead. */
+    protected open fun alreadyOpen(): Boolean = false
 
     /** Called whenever the mode changes while this activity is visible. */
     protected abstract fun reconcile()

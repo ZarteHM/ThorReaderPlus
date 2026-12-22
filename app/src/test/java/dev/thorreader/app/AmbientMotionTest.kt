@@ -128,6 +128,7 @@ class AmbientMotionTest {
 
     private class Rig(val scope: CoroutineScope) {
         val clock = BroadcastFrameClock()
+        val host = Ambient.Host()
         var hold: String? = null
         var animations = true
         val log = ArrayList<String>()
@@ -141,7 +142,7 @@ class AmbientMotionTest {
             if (a.runId == seenRun) return
             seenRun = a.runId
             job?.cancelAndJoin()
-            job = scope.launch(clock, CoroutineStart.UNDISPATCHED) { a.drive() }
+            job = scope.launch(clock, CoroutineStart.UNDISPATCHED) { a.drive(host) }
         }
 
         /** Runs [seconds] of a 60 Hz screen; how many frames were asked for, and how many changed the picture. */
@@ -174,7 +175,7 @@ class AmbientMotionTest {
     @Test
     fun framesStopAfterARunAndNoneIsAskedForAtRest() = runBlocking {
         val r = Rig(this)
-        r.a.attach()
+        r.a.attach(r.host)
         assertEquals(0 to 0, r.play(2.0))
         r.a.trigger("library shown")
         val (_, changed) = r.play(25.0)
@@ -195,7 +196,7 @@ class AmbientMotionTest {
     @Test
     fun aPopUpStopsItAndOnlyANewTriggerStartsItAgain() = runBlocking {
         val r = Rig(this)
-        r.a.attach()
+        r.a.attach(r.host)
         r.a.trigger("library shown")
         r.play(5.0)
         r.hold = "pop-up"
@@ -215,7 +216,7 @@ class AmbientMotionTest {
     fun stillOnlyFades() = runBlocking {
         val r = Rig(this)
         r.hold = "Still"
-        r.a.attach()
+        r.a.attach(r.host)
         r.a.trigger("library shown")
         assertEquals(0 to 0, r.play(2.0))
         r.book(1)
@@ -234,7 +235,7 @@ class AmbientMotionTest {
         r.book(1) // no background on screen (a book is open)
         assertEquals(0 to 0, r.play(2.0))
         assertEquals(r.a.accent, r.a.accentShown)
-        r.a.attach()
+        r.a.attach(r.host)
         r.a.trigger("library shown")
         r.play(2.0)
         val at = r.a.phase
@@ -249,11 +250,11 @@ class AmbientMotionTest {
         r.a.shown("app shown")
         assertTrue(r.play(1.0).second > 0)
         // The library goes away (a book opens).
-        r.a.detach()
+        r.a.detach(r.host)
         r.play(0.1)
         assertEquals(0 to 0, r.play(2.0))
         // System animations off: the colours change at once.
-        r.a.attach()
+        r.a.attach(r.host)
         r.animations = false
         r.hold = "system animations off"
         r.book(3)
@@ -263,10 +264,57 @@ class AmbientMotionTest {
         Unit
     }
 
+    /** The app opened twice (Android's installer, then the home screen): the first copy is stopped, under the second. */
+    @Test
+    fun aStoppedWindowNeverKeepsTheColoursFromChanging() = runBlocking {
+        val r = Rig(this)
+        val stopped = Ambient.Host()
+        val paused = BroadcastFrameClock() // gives no frame, like a stopped window's
+        r.a.attach(stopped)
+        r.a.attach(r.host)
+        r.book(1)
+        r.play(0.1)
+        val first = launch(paused, CoroutineStart.UNDISPATCHED) { r.a.drive(stopped) } // the last to ask: it drives
+        r.a.detach(stopped)
+        r.play(1.0)
+        assertEquals(r.a.accent, r.a.accentShown)
+        r.book(2)
+        r.play(1.0)
+        assertEquals(1f, r.a.fade, 0f)
+        assertEquals(r.a.accent, r.a.accentShown)
+        // Asked again while stopped: it leaves the frames to the window on screen.
+        r.a.trigger("another book")
+        assertTrue(launch(paused, CoroutineStart.UNDISPATCHED) { r.a.drive(stopped) }.isCompleted)
+        r.book(3)
+        r.play(1.0)
+        assertEquals(1f, r.a.fade, 0f)
+        // The second copy goes, with a book open over the first: no fade that nobody would draw.
+        r.a.detach(r.host)
+        r.book(4)
+        assertEquals(r.a.accent, r.a.accentShown)
+        first.cancelAndJoin()
+        r.end()
+        Unit
+    }
+
+    @Test
+    fun comingBackDriftsOnceTheWindowIsOnScreen() = runBlocking {
+        val r = Rig(this)
+        r.a.attach(r.host)
+        r.a.detach(r.host) // the window stops, then the app is told
+        r.a.hidden("app hidden")
+        r.a.shown("app shown") // told before its window starts
+        assertEquals(0 to 0, r.play(1.0))
+        r.a.attach(r.host)
+        assertTrue(r.play(1.0).second > 0)
+        r.end()
+        Unit
+    }
+
     @Test
     fun aFadeInterruptedByAnotherGoesOnFromTheColoursShown() = runBlocking {
         val r = Rig(this)
-        r.a.attach()
+        r.a.attach(r.host)
         r.book(10)
         r.play(0.2)
         val shown = AmbientMath.mix(r.a.from, r.a.palette, r.a.fade)
@@ -283,7 +331,7 @@ class AmbientMotionTest {
     @Test
     fun choosingStillOrGentleMovesTheSpotsWithoutAJump() = runBlocking {
         val r = Rig(this)
-        r.a.attach()
+        r.a.attach(r.host)
         r.a.trigger("library shown")
         r.play(14.0) // well away from their own places
         r.hold = "pop-up" // Settings

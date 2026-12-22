@@ -80,11 +80,14 @@
 A reading app designed for the AYN Thor to read books, comics, and manga in whatever
 orientation you want.
 
-[<img src="docs/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.thorreader.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdylosama%2FThorReader%22%2C%22author%22%3A%22dylosama%22%2C%22name%22%3A%22Thor%20Reader%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)
+[<img src="docs/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.thorreader.app.plus%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FZarteHM%2FThorReaderPlus%22%2C%22author%22%3A%22ZarteHM%22%2C%22name%22%3A%22Thor%20Reader%2B%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)
 
-Get updates automatically with [Obtainium](https://github.com/ImranR98/Obtainium): tap the badge
-on the Thor (with Obtainium installed), or add `https://github.com/dylosama/ThorReader` in
-Obtainium and turn on "Include prereleases" (Thor Reader's releases are marked pre-release).
+Thor Reader+ looks for its own updates and installs them when you ask (**Settings → About**), so
+Obtainium is optional.
+If you prefer [Obtainium](https://github.com/ImranR98/Obtainium), tap the badge on the Thor (with
+Obtainium installed), or add `https://github.com/ZarteHM/ThorReaderPlus` in Obtainium and turn on
+"Include prereleases" (Thor Reader+'s releases are marked pre-release). The original app is at
+[dylosama/ThorReader](https://github.com/dylosama/ThorReader).
 
 Thor Reader is made for the **AYN Thor**, the dual-screen Android clamshell handheld. It uses both
 screens the way a book would: hold the Thor sideways and the two screens become the two pages
@@ -269,13 +272,13 @@ itself.
 ## Install
 
 1. On the Thor, open this repository's **Releases** page and download the latest
-   `ThorReader-x.y.z.apk` (or download it on a computer and copy it over).
+   `ThorReaderPlus-x.y.z.apk` (or download it on a computer and copy it over).
 2. Open the APK on the Thor. If Android asks, allow installing apps from that source
    (Settings › Apps › Special app access › Install unknown apps).
-3. Open **Thor Reader**, tap **+ Add files** or **+ Add folder**, and pick your books.
+3. Open **Thor Reader+**, tap **+ Add files** or **+ Add folder**, and pick your books.
    Files stay where they are; nothing is copied.
 
-Updates from Releases install over the previous version and keep your library.
+Updates install over the previous version and keep your library, from **Settings → About** or from Releases.
 
 ## Building from source
 
