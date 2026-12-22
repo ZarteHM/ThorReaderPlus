@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** A series' list is asked for once the card has stayed on it this long: running through the shelf asks for nothing. */
-private const val REST_MS = 800L
+internal const val REST_MS = 800L
 
 /**
  * The bottom screen's card of an item of the Online shelf: what the library has of it, and "Download all" for the
@@ -185,17 +185,24 @@ private fun CardOf(
 @Composable
 private fun Question(ask: OnlineAsk, stretch: Boolean, cancel: () -> Unit, yes: () -> Unit) {
     val app = ThorApp.instance
-    // A double tap on "Download all" answers nothing, and one here answers once.
-    val tooSoon = rememberTooSoon(ask)
-    var answered by remember(ask) { mutableStateOf(false) }
-    fun answer(what: () -> Unit) {
-        if (answered || app.card.locked || tooSoon()) return
-        answered = true
-        what()
-    }
+    val answer = rememberAnswer(ask)
     val button = Modifier.focusProperties { canFocus = false }
     Row(Modifier.offWhen { app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassButton("Cancel", if (stretch) button.weight(1f) else button) { answer(cancel) }
         PrimaryButton(ask.yes, if (stretch) button.weight(1f) else button, ThorIcons.Downloads) { answer(yes) }
+    }
+}
+
+/** For the buttons of a card's question [ask]: the double tap that brought it answers nothing, and one here answers once. */
+@Composable
+internal fun rememberAnswer(ask: Any): (() -> Unit) -> Unit {
+    val app = ThorApp.instance
+    val tooSoon = rememberTooSoon(ask)
+    var answered by remember(ask) { mutableStateOf(false) }
+    return { what ->
+        if (!answered && !app.card.locked && !tooSoon()) {
+            answered = true
+            what()
+        }
     }
 }

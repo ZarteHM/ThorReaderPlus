@@ -41,6 +41,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -138,7 +139,7 @@ object CardArt {
 
 /** A card with everything it needs: its text and its pictures always change together. */
 @Immutable
-private data class ShownCard(val content: CardContent, val art: CardArt.Art)
+private data class ShownCard(val content: CardContent, val art: CardArt.Art, val next: NextPlace? = null)
 
 /** The same for an item of the Online shelf. */
 @Immutable
@@ -183,7 +184,7 @@ fun LiveCardPanel() {
             contentKey = { if (it is ShownOnline) it.item.key else if (it is ShownNote) it else (it as? ShownCard)?.content?.book?.id },
         ) { shown ->
             when (shown) {
-                is ShownCard -> BookCard(shown.content, shown.art, active = false)
+                is ShownCard -> BookCard(shown.content, shown.art, active = false, shown.next)
                 is ShownOnline -> OnlineCard(shown.item, shown.art)
                 is ShownNote -> Column(
                     Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -212,12 +213,20 @@ private fun rememberLiveCard(): ShownCard? {
         }
         val key = withContext(Dispatchers.Default) { CardContent.seriesOf(book, MangaShelf.mangaSeriesIn(books)) }
         val art = CardArt.load(book, w, h)
+        // The catalog's series it is in, from the saved lists: the place for what comes next is kept from the start.
+        // Decided once, or as soon as these lists are read (the app is starting).
+        var offered: NextPlace? = null
+        var decided = key == null
         // Again when more is known of the series (its collection was opened, its list arrived).
-        snapshotFlow { seriesKey(key)?.let { app.mangaSeries.maps[it] to app.bookSeries.lists[it] } }.collectLatest { found ->
+        snapshotFlow { seriesKey(key)?.let { app.mangaSeries.maps[it] to app.bookSeries.lists[it] } to app.online.loadedFromDisk }.collectLatest { (found, saved) ->
+            if (!decided && saved) {
+                offered = withContext(Dispatchers.Default) { app.online.seriesFor(key!!, books)?.let { NextPlace(key, it) } }
+                decided = true
+            }
             val map = found?.first ?: key?.let { app.mangaSeries.known(it) }
             val content = withContext(Dispatchers.Default) { CardContent.of(book, books, map, found?.second) }
             if (value?.content?.book?.id != book.id) Log.i(TAG, "Book card: '${book.title}'")
-            value = ShownCard(content, art)
+            value = ShownCard(content, art, offered?.takeIf { content.numbered })
         }
     }
     return shown
@@ -271,10 +280,10 @@ private val Veil = Brush.verticalGradient(
 
 /**
  * A book's card. [active]: in Inspect, with its buttons and the whole description. The gamepad's buttons go to
- * [ThorApp.handleKey] either way: nothing here can take the focus.
+ * [ThorApp.handleKey] either way: nothing here can take the focus. [next]: a catalog has its series, see [NextRow].
  */
 @Composable
-private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean) = CardLayout(
+private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean, next: NextPlace? = null) = CardLayout(
     art.back, hints = active,
     cover = { w, h -> CardCover(art.cover, c.book.title, w, h) { BookPlaceholder(c.book, Modifier.fillMaxSize()) } },
     heading = { tall -> Heading(c.overline, c.title, c.subtitle, c.author, c.facts, tall) },
@@ -282,8 +291,20 @@ private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean) = CardLa
     actions = { stretch -> Actions(c, active, stretch) },
 ) { margin, tall ->
     val frieze = c.frieze
-    if (frieze != null) VolumeRow(frieze, margin, if (tall) 52.dp else 56.dp)
-    else Description(c.description, active, Modifier.padding(horizontal = margin))
+    val volume = if (tall) 52.dp else 56.dp
+    if (next == null) {
+        if (frieze != null) VolumeRow(frieze, margin, volume)
+        else Description(c.description, active, Modifier.padding(horizontal = margin))
+    } else Column {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            // Under a long heading the covers are smaller, so that both rows fit.
+            if (frieze != null) VolumeRow(frieze, margin, if (maxHeight < VOLUMES_MIN) 48.dp else volume)
+            else Description(c.description, active, Modifier.padding(horizontal = margin).padding(bottom = 8.dp))
+        }
+        Box(Modifier.padding(horizontal = margin).fillMaxWidth().height(NEXT_HEIGHT)) {
+            key(next.item.key) { NextRow(c.book, next) }
+        }
+    }
 }
 
 /**
@@ -433,6 +454,9 @@ internal fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
 
 /** Around the volume shown when the row opens: about as many before as after. */
 private const val VOLUMES_BEFORE = 3
+
+/** The row with 56 dp covers (134 dp) and 8 dp under it. */
+private val VOLUMES_MIN = 142.dp
 
 @Composable
 private fun VolumeRow(f: Frieze, margin: Dp, w: Dp) {

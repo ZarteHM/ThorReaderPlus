@@ -550,9 +550,9 @@ internal data class BesideAnchor(val gap: Int, val margin: Int) : PopupPositionP
     }
 }
 
-/** A book's own menu (X, holding it, or "..."), beside it. */
+/** A book's own menu (X, holding it, or "..."), beside it. [series]: the collection it is in, null if it has none or this opens from it. */
 @Composable
-internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
+internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: () -> Unit) {
     val app = ThorApp.instance
     var confirmRemove by remember { mutableStateOf(false) }
     val initialFocus = remember { FocusRequester() }
@@ -573,6 +573,10 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
                 MenuRow(ThorIcons.Info, "Inspect book", focusRequester = initialFocus) {
                     close()
                     app.inspectFromCollection(book)
+                }
+                if (series != null) MenuRow(ThorIcons.Contents, "Open series") {
+                    close()
+                    app.openCollection(series, book)
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),

@@ -201,10 +201,16 @@ internal data class SeriesPage(
         val item: ShelfItem, val label: String, val short: String?, val current: Boolean,
         /** Under the label: a novel's title ("" when the label is the title: its line is kept). Null: no such line. */
         val title: String? = null,
+        val spot: Spot? = null,
     ) : Part {
         override val key get() = item.key
         val book: Book get() = item.cover
     }
+
+    enum class Sort(val one: String, val many: String) { VOLUME("Vol.", "Vol."), CHAPTER("Ch.", "Ch."), BOOK("Book", "Books") }
+
+    /** A place in the series. */
+    data class Spot(val sort: Sort, val number: Float)
 
     /** A run the library doesn't have. */
     data class Gap(
@@ -234,8 +240,9 @@ internal data class SeriesPage(
     /**
      * Something a catalog has. [same]: two files with it are copies of one another (same number and same title).
      * [before]: numbered before the library's first of its kind. [twin]: the library has another file with its number.
+     * [spot]: what it fills in the series, for a chapter of a missing volume that volume; null: it has no number.
      */
-    class Get(val key: String, val entry: Opds.Entry, val same: String, val before: Boolean, val twin: Boolean = false)
+    class Get(val key: String, val entry: Opds.Entry, val same: String, val before: Boolean, val twin: Boolean = false, val spot: Spot? = null)
 
     /** What a catalog has that isn't in the library, in reading order; [before]: [OnlineLogic.beforeOwned]; [shared]: [OnlineLogic.shared]. */
     class Offer(
@@ -244,8 +251,8 @@ internal data class SeriesPage(
         /** The number of [e] says what it is: no other title has it, and it isn't a part or an extra. */
         fun isSure(e: Opds.Entry): Boolean = OnlineLogic.numberOf(e.title) !in shared && !OnlineLogic.isAside(e.title)
 
-        fun get(e: Opds.Entry, n: Float?, twin: Boolean = false): Get =
-            Get(keyOf(e), e, if (n != null) "${OnlineLogic.numberOf(e.title)?.first}:$n:${OnlineLogic.titleKey(e.title)}" else e.baseId, e in before, twin)
+        fun get(e: Opds.Entry, n: Float?, twin: Boolean = false, spot: Spot? = null): Get =
+            Get(keyOf(e), e, if (n != null) "${OnlineLogic.numberOf(e.title)?.first}:$n:${OnlineLogic.titleKey(e.title)}" else e.baseId, e in before, twin, spot)
     }
 
     /** What the grid shows: [parts], with what is folded away left out and what is in [open] unfolded. */
@@ -311,8 +318,8 @@ internal data class SeriesPage(
         private fun downloads(parts: List<Part>, showEarlier: Boolean): List<Get> =
             parts.filterIsInstance<Gap>().filter { showEarlier || it.earlier == null }.flatMap { it.gets }.filter { !it.twin && (showEarlier || !it.before) }
 
-        private fun volume(b: Book, now: Book?, label: String, short: String?, title: String? = null) =
-            Volume(ShelfItems.one(b), label, short, b.id == now?.id, title)
+        private fun volume(b: Book, now: Book?, label: String, short: String?, title: String? = null, spot: Spot? = null) =
+            Volume(ShelfItems.one(b), label, short, b.id == now?.id, title, spot)
 
         /**
          * The library's numbers ([have]) and the missing ones, as rows. [twins]: numbers of the library that a
@@ -377,10 +384,10 @@ internal data class SeriesPage(
                 val there = n?.let { s.volumes[it] }
                 when {
                     n == null -> others += offer!!.get(e, null)
-                    there == null -> gets.getOrPut(n) { ArrayList() } += offer!!.get(e, n)
+                    there == null -> gets.getOrPut(n) { ArrayList() } += offer!!.get(e, n, spot = Spot(Sort.BOOK, n))
                     own != null && !offer!!.isSure(e) -> {
                         twins += n
-                        gets.getOrPut(n) { ArrayList() } += offer.get(e, n, twin = true)
+                        gets.getOrPut(n) { ArrayList() } += offer.get(e, n, twin = true, Spot(Sort.BOOK, n))
                     }
                     // A number guessed from the title ("Dune: The Graphic Novel"): the same book only with the same title.
                     own != null || listOf(there.title, title(list, n)).any { it != null && BookSeriesList.norm(it) == BookSeriesList.norm(clean) } -> held += offer!!.get(e, n)
@@ -393,7 +400,7 @@ internal data class SeriesPage(
                 s.volumes.keys, SeriesRuns.absent(s.volumes.keys, s.total) + gets.keys, twins, parts,
                 at = { n ->
                     val b = s.volumes.getValue(n)
-                    "Book ${MangaUnits.fmt(n)}".let { listOf(volume(b, now, it, it, title(list, n) ?: b.title)) }
+                    "Book ${MangaUnits.fmt(n)}".let { listOf(volume(b, now, it, it, title(list, n) ?: b.title, Spot(Sort.BOOK, n))) }
                 },
             ) { n, more ->
                 val titles = n.mapNotNull { title(list, it) }
@@ -469,7 +476,7 @@ internal data class SeriesPage(
                     if (u!!.kind == MangaUnits.Kind.VOLUME) {
                         val there = n in s.volumes
                         if (sure && (there || (n == floor(n) && n.toInt() in s.covered))) held += offer.get(e, n) else {
-                            put(volumes, n, offer.get(e, n, twin = there))
+                            put(volumes, n, offer.get(e, n, twin = there, Spot(Sort.VOLUME, n)))
                             if (there) twinVolumes += n
                             if (sure) sureVolumes += n
                         }
@@ -480,9 +487,9 @@ internal data class SeriesPage(
                     val there = n in s.chapters
                     when {
                         (there && sure) || (home != null && home in s.volumes) -> held += offer.get(e, n)
-                        home != null && !there && s.volumes.isNotEmpty() -> put(inVolume, home, offer.get(e, n))
+                        home != null && !there && s.volumes.isNotEmpty() -> put(inVolume, home, offer.get(e, n, spot = Spot(Sort.VOLUME, home)))
                         else -> {
-                            put(chapters, n, offer.get(e, n, twin = there))
+                            put(chapters, n, offer.get(e, n, twin = there, Spot(Sort.CHAPTER, n)))
                             if (there) twinChapters += n
                             if (home != null) sureChapters += n
                         }
@@ -492,8 +499,8 @@ internal data class SeriesPage(
 
             private val going = map?.status == MangaSeriesMap.Status.ONGOING
 
-            private fun owned(b: Book, label: String): List<Volume> =
-                (listOf(b) + s.copies[b.id].orEmpty()).map { volume(it, now, label, label) }
+            private fun owned(b: Book, label: String, spot: Spot): List<Volume> =
+                (listOf(b) + s.copies[b.id].orEmpty()).map { volume(it, now, label, label, spot = spot) }
 
             private fun volumeGap(n: List<Float>, twins: List<Float>, first: Float?): Gap {
                 val inside = n.sumOf { v -> if (v == floor(v)) map?.volumes?.get(v.toInt()).orEmpty().count { it !in s.chapters } else 0 }
@@ -552,11 +559,11 @@ internal data class SeriesPage(
                 val firstChapter = s.chapters.keys.firstOrNull()
                 if (firstVolume != null) lay(
                     s.volumes.keys, SeriesRuns.absent(s.volumes.keys, s.total, s.covered) + volumes.keys + inVolume.keys, twinVolumes, parts,
-                    at = { owned(s.volumes.getValue(it), "Vol. ${MangaUnits.fmt(it)}") },
+                    at = { owned(s.volumes.getValue(it), "Vol. ${MangaUnits.fmt(it)}", Spot(Sort.VOLUME, it)) },
                 ) { n, twins -> volumeGap(n, twins, firstVolume) }
                 lay(
                     s.chapters.keys, absentChapters(), twinChapters, parts,
-                    at = { owned(s.chapters.getValue(it), "Ch. ${MangaUnits.fmt(it)}") },
+                    at = { owned(s.chapters.getValue(it), "Ch. ${MangaUnits.fmt(it)}", Spot(Sort.CHAPTER, it)) },
                 ) { n, twins -> chapterGap(n, twins, firstChapter) }
                 // The rest of a running series.
                 (parts.lastOrNull() as? Gap)?.takeIf { going && it.earlier == null }?.let {

@@ -52,6 +52,8 @@ data class ShelfItem(
     val finished: Boolean,
     /** The book, or the volume a series is at: what the bottom screen's card is about. */
     val now: Book = books.first(),
+    /** A single book: the series whose collection its menu opens; null: it has none. */
+    val collection: String? = null,
 ) {
     /** Whose cover it shows. */
     val cover: Book get() = books.first()
@@ -66,14 +68,18 @@ data class ShelfItem(
 }
 
 object ShelfItems {
-    /** [books] in their order; with [stack], a series with 2+ books is one item. */
-    fun of(books: List<Book>, stack: Boolean, about: SeriesAbout = SeriesAbout()): List<ShelfItem> =
-        if (!stack) books.map(::one) else MangaShelf.group(books).map {
+    /** [books] in their order; with [stack], a series with 2+ books is one item. [known]: the whole library's manga series. */
+    fun of(
+        books: List<Book>, stack: Boolean, about: SeriesAbout = SeriesAbout(), known: Set<String> = MangaShelf.mangaSeriesIn(books),
+    ): List<ShelfItem> {
+        fun one(b: Book) = ShelfItems.one(b).copy(collection = CardContent.seriesOf(b, known))
+        return if (!stack) books.map { one(it) } else MangaShelf.group(books).map {
             when (it) {
                 is MangaShelf.Item.One -> one(it.book)
                 is MangaShelf.Item.Series -> series(it.name, it.books, about)
             }
         }
+    }
 
     fun one(b: Book) = ShelfItem(
         key = "book:${b.id}", books = listOf(b), series = null, title = b.title,
@@ -200,7 +206,7 @@ data class ShelfContent(
                 query = q, total = q.books.size, completed = completed, onShelf = onShelf.size, found = matching.size,
                 review = review.map { it.id },
                 // Inside a series, its books one by one.
-                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about),
+                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about, MangaShelf.mangaSeriesIn(q.books)),
                 inItems = shown.size,
                 groups = if (q.view == LibraryView.ALL || q.category != null) emptyList()
                 else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden),
