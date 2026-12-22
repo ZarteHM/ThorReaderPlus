@@ -217,6 +217,31 @@ class OnlineIndex(private val app: ThorApp) {
             ?: series.firstOrNull { i ->
                 OnlineLogic.compact(Opds.cleanTitle(i.entry.title)) == k || OnlineLogic.compact(linkOf(i.catalog, i.entry.title)?.series) == k
             }
+            ?: bookSeries(name, k, all)
+    }
+
+    /**
+     * A catalog that lists books, not series (Calibre): the books it puts in the series [name] stand for a
+     * series of their own.
+     */
+    private fun bookSeries(name: String, key: String, all: List<Item>): Item? {
+        val first = all.firstOrNull { OnlineLogic.compact(it.entry.series) == key } ?: return null
+        return Item(first.catalog, Opds.Entry(BOOK_SERIES + key, name, emptyList(), null, emptyList()), OnlineLogic.Kind.SERIES)
+    }
+
+    /** The books of [item] ([bookSeries]) in the catalog's list, by number. */
+    private fun booksOf(item: Item, library: List<Book>): List<Opds.Entry> {
+        val key = item.entry.id.removePrefix(BOOK_SERIES)
+        val manga = dev.thorreader.app.ui.SeriesPage.isManga(item.entry.title, library) == true
+        return entries[item.catalog.id].orEmpty()
+            .filter { OnlineLogic.compact(it.series) == key }
+            .sortedBy { it.seriesNumber }
+            // Manga and comics are matched by the number in the title: it is added where there is none.
+            .map { e ->
+                val n = e.seriesNumber
+                if (!manga || n == null || OnlineLogic.unitOfTitle(e.title) != null) e
+                else e.copy(title = "Vol. ${dev.thorreader.app.engine.MangaUnits.fmt(n)} - ${e.title}")
+            }
     }
 
     /** The online series with that [OnlineLogic.sourceKey], among [all]. */
@@ -235,6 +260,10 @@ class OnlineIndex(private val app: ThorApp) {
     }
 
     private suspend fun askChapters(item: Item): List<Opds.Entry> {
+        if (item.entry.id.startsWith(BOOK_SERIES)) {
+            // Already in the catalog's list: nothing more to ask.
+            return booksOf(item, app.db.books().all()).also { listed[item.key] = Listed(System.currentTimeMillis(), it) }
+        }
         val got = ArrayList<Opds.Entry>()
         var url: String? = item.entry.navigation?.href ?: return emptyList()
         var pages = 0
@@ -690,7 +719,8 @@ class OnlineIndex(private val app: ThorApp) {
             e.links.forEach { l ->
                 links.put(JSONObject().put("h", l.href).put("r", l.rel ?: "").put("t", l.type ?: "").put("n", l.title ?: "").put("c", l.pseCount ?: 0))
             }
-            arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links))
+            arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links)
+                .putOpt("series", e.series).putOpt("seriesNumber", e.seriesNumber?.toDouble()))
         }
         val cats = JSONArray()
         categories[c.id].orEmpty().forEach { k -> cats.put(JSONObject().put("name", k.name).put("ids", JSONArray(k.ids.toList()))) }
@@ -714,6 +744,8 @@ class OnlineIndex(private val app: ThorApp) {
                     val l = ls.getJSONObject(k)
                     Opds.Link(l.getString("h"), l.optString("r").ifEmpty { null }, l.optString("t").ifEmpty { null }, l.optString("n").ifEmpty { null }, l.optInt("c").takeIf { it > 0 })
                 },
+                e.optString("series").ifEmpty { null },
+                e.optDouble("seriesNumber").takeIf { !it.isNaN() }?.toFloat(),
             )
         }
         entries[c.id] = list
@@ -738,6 +770,8 @@ class OnlineIndex(private val app: ThorApp) {
         /** In [errors]: it answers, but only has shelves. */
         const val NO_LIST = "No list of all its books"
         private const val MAX_LISTED = 24
+        /** The id of a series made of a catalog's books ([bookSeries]). */
+        private const val BOOK_SERIES = "book-series:"
         private const val STALE_MS = 60L * 60 * 1000
         private const val MAX_PAGES = 80
         private const val MAX_ITEMS = 5000

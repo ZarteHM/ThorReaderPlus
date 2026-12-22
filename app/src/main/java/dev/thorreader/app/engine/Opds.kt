@@ -27,6 +27,9 @@ object Opds {
         val authors: List<String>,
         val summary: String?,
         val links: List<Link>,
+        /** The series and number of a book, when the catalog says them (Calibre). */
+        val series: String? = null,
+        val seriesNumber: Float? = null,
     ) {
         /** Where this row leads, if it is a folder (another feed). */
         val navigation: Link?
@@ -112,12 +115,15 @@ object Opds {
             }
         }
         val entries = children(root, "entry").map { e ->
+            val series = calibreSeries(children(e, "content").firstOrNull())
             Entry(
                 id = text(e, "id")?.trim() ?: "",
                 title = text(e, "title")?.trim()?.ifEmpty { null } ?: "Untitled",
                 authors = children(e, "author").mapNotNull { a -> text(a, "name")?.trim()?.ifEmpty { null } },
                 summary = (text(e, "summary") ?: text(e, "content"))?.let(::plain)?.ifEmpty { null },
                 links = children(e, "link").map { link(it, base) },
+                series = series?.first,
+                seriesNumber = series?.second,
             )
         }
         return Feed(text(root, "title")?.trim() ?: "Catalog", withIds(entries), next, searchDesc, searchTemplate)
@@ -381,6 +387,34 @@ object Opds {
     }
 
     private fun text(parent: Element, name: String): String? = children(parent, name).firstOrNull()?.textContent
+
+    /**
+     * Calibre's content server writes a book's series as a line of its description, "SERIES: Dune [2]"
+     * (the word is in the server's language). Its labels are in capitals, so a description can't pass for one.
+     */
+    private val CALIBRE_SERIES = Regex("""^\s*[\p{Lu} ]{3,20}\s?:\s*(.+?)\s*\[(\d{1,4}(?:[.,]\d{1,2})?)]\s*$""")
+
+    private fun calibreSeries(content: Element?): Pair<String, Float>? {
+        content ?: return null
+        val text = StringBuilder()
+        fun walk(n: org.w3c.dom.Node) {
+            if (n is Element) {
+                if (n.localName() in setOf("br", "p", "div")) text.append('\n')
+                val kids = n.childNodes
+                for (i in 0 until kids.length) walk(kids.item(i))
+            } else if (n.nodeType == org.w3c.dom.Node.TEXT_NODE || n.nodeType == org.w3c.dom.Node.CDATA_SECTION_NODE) {
+                text.append(n.nodeValue)
+            }
+        }
+        walk(content)
+        // (A description sent as escaped HTML keeps its tags as text.)
+        for (line in text.toString().replace(Regex("<br\\s*/?>|</?(p|div)[^>]*>", RegexOption.IGNORE_CASE), "\n").lineSequence()) {
+            val m = CALIBRE_SERIES.find(line) ?: continue
+            val number = m.groupValues[2].replace(',', '.').toFloatOrNull() ?: continue
+            return m.groupValues[1] to number
+        }
+        return null
+    }
 
     private fun link(e: Element, base: String) = Link(
         href = resolve(base, e.getAttribute("href")),

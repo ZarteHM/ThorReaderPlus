@@ -106,9 +106,13 @@ class Catalogs(private val app: ThorApp) {
         } catch (e: IOException) {
             // Only the server's address (Suwayomi: http://192.168.1.20:4567): try its OPDS path.
             val bare = URL(u).path.trimEnd('/').isEmpty()
-            val alt = if (bare) u.trimEnd('/') + SUWAYOMI_PATH else null
-            val f = alt?.let { a -> runCatching { feed(c.copy(url = a), a) }.getOrNull() }
-                ?: return e.message ?: "Couldn't open that catalog."
+            var found: Pair<String, Opds.Feed>? = null
+            if (bare) for (path in listOf(SUWAYOMI_PATH, CALIBRE_PATH)) {
+                val a = u.trimEnd('/') + path
+                found = runCatching { a to feed(c.copy(url = a), a) }.getOrNull()
+                if (found != null) break
+            }
+            val (alt, f) = found ?: return e.message ?: "Couldn't open that catalog."
             c = c.copy(url = alt)
             f
         }
@@ -132,6 +136,9 @@ class Catalogs(private val app: ThorApp) {
     }
 
     // ---- network ---------------------------------------------------------------------------------
+
+    /** The last Digest challenge of each catalog that asks for one. */
+    private val digests = java.util.concurrent.ConcurrentHashMap<String, DigestAuth>()
 
     /** One feed page (OPDS 1 or 2). */
     suspend fun feed(c: Catalog, url: String): Opds.Feed = withContext(Dispatchers.IO) {
@@ -472,7 +479,8 @@ class Catalogs(private val app: ThorApp) {
     private fun open(c: Catalog, url: String, accept: String): Open {
         var u = secure(url, c)
         var withheld = false
-        repeat(6) {
+        var answered = false
+        repeat(8) {
             val conn = try {
                 (URL(u).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
@@ -482,8 +490,11 @@ class Catalogs(private val app: ThorApp) {
                     setRequestProperty("Accept", accept)
                     if (c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)) {
                         if (signInAllowed(u)) {
-                            val token = Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
-                            setRequestProperty("Authorization", "Basic $token")
+                            // Digest once the server has asked for it, Basic until then.
+                            val digest = digests[c.id]
+                            val token = if (digest != null) digest.header(c.user, c.password, this.url.file.ifEmpty { "/" })
+                            else "Basic " + Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
+                            setRequestProperty("Authorization", token)
                         } else {
                             withheld = true
                         }
@@ -520,7 +531,19 @@ class Catalogs(private val app: ThorApp) {
                     }
                 }
                 code == 401 || code == 403 -> {
+                    // A Digest server (Calibre): answer its challenge, once (again when its number has expired).
+                    val challenge = if (code == 401 && !answered && !withheld && c.user != null && c.password != null &&
+                        URL(u).host.equals(c.host, ignoreCase = true)
+                    ) {
+                        conn.headerFields.entries.filter { it.key.equals("WWW-Authenticate", ignoreCase = true) }
+                            .flatMap { it.value }.firstNotNullOfOrNull { DigestAuth.of(it) }
+                    } else null
                     conn.disconnect()
+                    if (challenge != null) {
+                        digests[c.id] = challenge
+                        answered = true
+                        return@repeat
+                    }
                     throw IOException(
                         when {
                             withheld -> HTTP_SIGN_IN
@@ -592,6 +615,7 @@ class Catalogs(private val app: ThorApp) {
             "Internet Archive" to "https://archive.org/services/opds",
         )
 
+        private const val CALIBRE_PATH = "/opds"
         const val HTTPS_ONLY = "Only https:// servers are supported (plain http:// only on your home network)."
         const val HTTP_SIGN_IN = "To sign in over http, use the server's IP address (for a Tailscale address, turn Tailscale on), or use https."
         const val ALREADY = "Already in your library."

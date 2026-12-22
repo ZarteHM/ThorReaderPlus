@@ -698,7 +698,8 @@ private fun CatalogsSection() {
                 }
             }
             HelpText(
-                "Calibre: Preferences → Sharing over the net, then use https://<address>/opds. Calibre-Web: https://<address>/opds. " +
+                "Calibre: Preferences → Sharing over the net, then its address on your network, e.g. http://192.168.1.20:8080 " +
+                    "(/opds is added for you). Calibre-Web: https://<address>/opds. " +
                     "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. " +
                     "Suwayomi: its address on your network, e.g. 192.168.1.20:4567 (the OPDS path is added for you). " +
                     "Plain http works only for servers on your own network; anything else needs https.",
