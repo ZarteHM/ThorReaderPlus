@@ -269,7 +269,7 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
                     if (i.kind == Kind.BOOK) ThorIcon(ThorIcons.Check, null, 16.dp)
                 }
             }
-            index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
+            index.failed[key]?.let { Text(it, color = Ink.WarningOnRow, fontSize = 12.sp, maxLines = 2) }
         }
         when {
             i.kind == Kind.SERIES -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,6 +353,6 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
             }
         }
         Text(Opds.cleanTitle(i.entry.title), color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))
-        index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 10.sp, maxLines = 2) }
+        index.failed[key]?.let { Text(it, color = Ink.WarningOnRow, fontSize = 10.sp, maxLines = 2) }
     }
 }

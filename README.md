@@ -62,6 +62,9 @@
 >   its series and a button to read (Settings → Library → "Book details on the bottom screen").
 >   The reading menu has quick tiles, a page slider with the chapters marked, which the gamepad can
 >   move, and the same page numbers everywhere; B closes an open part first, then the menu.
+>   Pop-ups keep their title and buttons on screen while the list scrolls, open with the gamepad on
+>   something harmless and never lose it; the built-in keyboard is black, with a strip that follows
+>   the cursor.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

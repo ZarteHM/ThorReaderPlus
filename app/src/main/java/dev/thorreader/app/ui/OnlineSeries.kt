@@ -3,6 +3,7 @@ package dev.thorreader.app.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.produceState
@@ -73,13 +74,23 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
     val inLibrary by produceState(0, books, onlineTitle) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { index.fromSeries(c, onlineTitle, books).size }
     }
-    OverlayPanel("Series info", onClose = ::close) {
+    OverlayPanel(
+        "Series info", onClose = ::close,
+        footer = {
+            GlassButton("Cancel") { close() }
+            Spacer(Modifier.weight(1f))
+            PrimaryButton("Save") {
+                index.setLink(c, onlineTitle, series.ifBlank { own }, author)
+                close()
+            }
+        },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 "On ${c.name}: $own" + if (inLibrary > 0) "  ·  $inLibrary in your library" else "",
                 color = HouseStyle.Subtle, fontSize = 13.sp,
             )
-            Field("Series name in your library", series, { series = it }, hint = own)
+            Field("Series name in your library", series, { series = it }, hint = own, modifier = Modifier.panelStart())
             if (suggestions.isNotEmpty()) {
                 Text("Or join a series you already have:", color = HouseStyle.Subtle, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -92,16 +103,9 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
                     "(and author), so they all land in the same collection.",
                 color = HouseStyle.Subtle, fontSize = 12.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Chip("Save", primary = true) {
-                    index.setLink(c, onlineTitle, series.ifBlank { own }, author)
-                    close()
-                }
-                if (link != null) Chip("Use the catalog's name") {
-                    index.setLink(c, onlineTitle, own, null)
-                    close()
-                }
-                Chip("Cancel") { close() }
+            if (link != null) Chip("Use the catalog's name", icon = ThorIcons.Refresh) {
+                index.setLink(c, onlineTitle, own, null)
+                close()
             }
         }
     }
@@ -159,7 +163,7 @@ fun OnlineMissing(series: String, books: List<Book>) {
                     missing.isEmpty() -> "You have everything ${item.catalog.name} has of this series."
                     else -> "${missing.size} more on ${item.catalog.name}"
                 },
-                color = if (error != null) HouseStyle.Warning else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = if (error != null) Ink.WarningOnRow else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -201,7 +205,7 @@ private fun MissingRow(item: OnlineIndex.Item, e: Opds.Entry) {
         }
         Column(Modifier.weight(1f)) {
             Text(Opds.cleanTitle(e.title), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            index.failed[k]?.let { Text(it, color = HouseStyle.Warning, fontSize = 11.sp, maxLines = 2) }
+            index.failed[k]?.let { Text(it, color = Ink.WarningOnRow, fontSize = 11.sp, maxLines = 2) }
         }
         when {
             index.queued[k] == true -> Text("Waiting…", color = SubtleText, fontSize = 13.sp)

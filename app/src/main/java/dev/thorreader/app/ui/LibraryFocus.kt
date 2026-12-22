@@ -62,6 +62,10 @@ internal class LibraryFocus {
     /** What kind of place has the gamepad (for the help line: only that reads it while composing). */
     var on by mutableStateOf(FocusOn.BOOK)
         private set
+
+    /** The same place as [last], for the help line while a row shows "Hide?" (read only then). */
+    var place by mutableStateOf<String?>(null)
+        private set
     private var asked: String? = null
     private var touched = false
     private var resume: String? = null
@@ -73,6 +77,7 @@ internal class LibraryFocus {
         if (covered && key != asked) return
         current = key
         last = key
+        place = key
         on = FocusOn.of(key)
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,11 +18,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -59,54 +58,6 @@ import kotlinx.coroutines.withContext
 const val COMICVINE_KEY_URL = "https://comicvine.gamespot.com/api"
 const val METRON_URL = "https://metron.cloud"
 
-/** A full-screen overlay panel in the house style (library only). */
-@Composable
-internal fun OverlayPanel(
-    title: String,
-    onClose: () -> Unit,
-    /** Stays put above the scrolling content (e.g. Settings' tabs). */
-    header: (@Composable () -> Unit)? = null,
-    /** A new key starts the content scrolled to the top (e.g. another tab). */
-    scrollKey: Any? = null,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .popupFocus()
-            .background(Color(0xCC000000))
-            .tapOnly { onClose() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
-                .tapOnly {},
-        ) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (header != null) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PopupFocusAnchor()
-                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Chip("Close", icon = ThorIcons.Close) { onClose() }
-                }
-                header?.invoke()
-            }
-            androidx.compose.runtime.key(scrollKey) {
-                Column(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { content() }
-            }
-        }
-    }
-}
-
 /** Settings' tabs: a segmented pill like the library's Library | Completed switch. */
 @Composable
 private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) {
@@ -125,6 +76,7 @@ private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) 
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier
+                    .then(if (selected) Modifier.panelStart() else Modifier)
                     .clip(RoundedCornerShape(50))
                     .accentFill(selected)
                     .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(t) }
@@ -150,13 +102,14 @@ internal fun Field(
     hidden: Boolean = false,
     hint: String = "",
     number: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
         // Typing happens on the bottom screen (keyboard there); this shows the text live.
         TypingField(
             value, onChange,
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = if (singleLine) 44.dp else 80.dp)
                 .clip(RoundedCornerShape(10.dp))
@@ -164,6 +117,7 @@ internal fun Field(
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             hint = hint.ifEmpty { label },
+            label = label,
             kind = when {
                 number -> TypingSession.Kind.NUMBER
                 hidden -> TypingSession.Kind.SECRET
@@ -185,7 +139,7 @@ fun SettingsPanel() {
     OverlayPanel(
         "Settings", onClose = { app.settingsOpen = false },
         header = { SettingsTabs(tab) { app.settingsTab = it } },
-        scrollKey = tab,
+        scrollKey = tab, maxWidth = 720.dp,
     ) {
         when (tab) {
             SettingsTab.GENERAL -> GeneralTab()
@@ -572,7 +526,7 @@ private fun SyncSection() {
             color = HouseStyle.Subtle, fontSize = 12.sp,
         )
     }
-    message?.let { Text(it, color = if (sync.signedIn) HouseStyle.Subtle else HouseStyle.Warning, fontSize = 13.sp) }
+    message?.let { Text(it, color = if (sync.signedIn) HouseStyle.Subtle else Ink.WarningOnRow, fontSize = 13.sp) }
 }
 
 // ---- Watched folders ---------------------------------------------------------------------------
@@ -683,13 +637,13 @@ private fun AutoDownloadSection() {
         if (settings.removeFromFolders) {
             Text(
                 "Finished volumes in your watched folders (Mihon's downloads…) are deleted from the folder too.",
-                color = HouseStyle.Warning, fontSize = 12.sp,
+                color = Ink.WarningOnRow, fontSize = 12.sp,
             )
         }
         if (app.online.folderDeleteRefused) {
             Text(
                 "A watched folder doesn't allow deleting yet: add it again with Add folder (same folder) and allow access.",
-                color = HouseStyle.Warning, fontSize = 12.sp,
+                color = Ink.WarningOnRow, fontSize = 12.sp,
             )
         }
     }
@@ -702,10 +656,12 @@ private fun AutoDownloadSection() {
                 "Finished volumes and chapters will be deleted for good (the file too), as soon as you move on from " +
                     "them" + (if (folders) ", in your watched folders too" else "") + ". They can't be brought back."
             },
-            color = HouseStyle.Warning, fontSize = 13.sp,
+            color = Ink.WarningOnRow, fontSize = 13.sp,
         )
+        val tooSoon = rememberTooSoon(keep, folders) // the chips above may have moved under the finger
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Chip("Turn on", primary = true) {
+                if (tooSoon()) return@Chip
                 settings.updateRemoveFinished(keep)
                 settings.updateRemoveFromFolders(folders)
                 asking = null
@@ -814,10 +770,36 @@ private fun CatalogsSection() {
             color = HouseStyle.Subtle, fontSize = 12.sp,
         )
     }
-    message?.let { Text(it, color = if (it == "Catalog added.") HouseStyle.Subtle else HouseStyle.Warning, fontSize = 13.sp) }
+    message?.let { Text(it, color = if (it == "Catalog added.") HouseStyle.Subtle else Ink.WarningOnRow, fontSize = 13.sp) }
 }
 
 // ---- Choose the right match ----------------------------------------------------------------------
+
+/**
+ * The matches found for the book on screen. An answer that comes after another search was started (Skip,
+ * "Search again") is dropped, and each list says whose it is: a match is never offered, nor saved, for another
+ * book. Unit-tested.
+ */
+internal class MatchSearch<T> {
+    class Found<T>(val book: Long, val list: List<T>, val error: String?)
+
+    private var turn = 0
+    private var found by mutableStateOf<Found<T>?>(null)
+
+    /** A search starts: what was found before goes away. The number is for [done]. */
+    fun start(): Int {
+        found = null
+        return ++turn
+    }
+
+    /** The answer of the search [number], unless a later one was started. */
+    fun done(number: Int, answer: Found<T>) {
+        if (number == turn) found = answer
+    }
+
+    /** What was found for [book], or null: still searching. */
+    fun of(book: Long): Found<T>? = found?.takeIf { it.book == book }
+}
 
 /**
  * The books the online lookup wasn't sure about, one after the other: pick the right result
@@ -829,7 +811,8 @@ fun ReviewPanel(ids: List<Long>) {
     val scope = rememberCoroutineScope()
     var index by remember(ids) { mutableStateOf(0) }
     var book by remember { mutableStateOf<Book?>(null) }
-    var candidates by remember { mutableStateOf<List<Candidate>?>(null) }
+    val matches = remember { MatchSearch<Candidate>() }
+    var searching by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -838,15 +821,25 @@ fun ReviewPanel(ids: List<Long>) {
     fun close() { app.lookup.reviewing = null }
     fun next() { index++ }
     fun search(b: Book, typed: String?) {
-        candidates = null
+        searching?.cancel()
         error = null
-        scope.launch {
-            candidates = withContext(Dispatchers.IO) {
-                runCatching { app.lookup.candidatesFor(b, typed) }
-                    .onFailure { error = "Search failed: ${it.message ?: "no connection?"}" }
-                    .getOrDefault(emptyList())
+        val number = matches.start()
+        searching = scope.launch {
+            val answer = withContext(Dispatchers.IO) {
+                runCatching { app.lookup.candidatesFor(b, typed) }.fold(
+                    { MatchSearch.Found(b.id, it, null) },
+                    { MatchSearch.Found(b.id, emptyList(), "Search failed: ${it.message ?: "no connection?"}") },
+                )
             }
+            matches.done(number, answer)
         }
+    }
+
+    // B closes this window, whatever is open under it.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val prev = app.libraryBack
+        app.libraryBack = { if (app.typing == null) close(); true }
+        onDispose { app.libraryBack = prev }
     }
 
     val id = ids.getOrNull(index)
@@ -866,34 +859,69 @@ fun ReviewPanel(ids: List<Long>) {
         search(b, null)
     }
 
-    OverlayPanel("Choose the right match", onClose = ::close) {
-        val b = book
+    val current = book
+    // A second press meant for the book before does nothing to this one.
+    val tooSoon = rememberTooSoon(current?.id)
+    fun ready(b: Book) = !busy && b.id == id && !tooSoon() // (another id: the next one is loading)
+    OverlayPanel(
+        "Choose the right match", onClose = ::close, scrollKey = current?.id,
+        header = {
+            Text(
+                "Book ${(index + 1).coerceAtMost(ids.size)} of ${ids.size}" + (if (chosen > 0) " · $chosen chosen" else ""),
+                color = Ink.Secondary, style = TypeScale.Caption,
+            )
+        },
+        footer = if (current == null) null else ({
+            GlassButton("None of these") {
+                if (!ready(current)) return@GlassButton
+                busy = true
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { app.lookup.dismissMatch(current) } }
+                    busy = false
+                    next()
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            PrimaryButton("Skip") { if (ready(current)) next() }
+        }),
+    ) {
+        val b = current
         if (b == null || id == null) {
-            Text("Loading…", color = HouseStyle.Subtle, fontSize = 14.sp)
+            Text("Loading…", color = Ink.Secondary, style = TypeScale.Body)
             return@OverlayPanel
         }
-        Text(
-            "Book ${index + 1} of ${ids.size}" + (if (chosen > 0) " · $chosen chosen" else ""),
-            color = HouseStyle.Subtle, fontSize = 13.sp,
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             BookCover(b, Modifier.size(72.dp, 104.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(b.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(b.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(b.fileName, color = HouseStyle.Subtle, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Not sure which one this is: pick it below.", color = HouseStyle.Warning, fontSize = 13.sp)
+                Text("Not sure which one this is: pick it below.", color = Ink.WarningOnRow, fontSize = 13.sp)
             }
         }
-        Field("Search for", name, { name = it }, hint = "Series or title")
+        // The gamepad starts here for each book, never on a match: A would take it. (Nor does it stay on
+        // "None of these" or "Skip" from the book before.)
+        var onField by remember { mutableStateOf(false) }
+        val panel = LocalPanelFocus.current
+        val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
+        androidx.compose.runtime.LaunchedEffect(b.id) {
+            if (panel != null && inputModes.inputMode == androidx.compose.ui.input.InputMode.Keyboard) grabFocus(panel.first, null) { onField }
+        }
+        Field(
+            "Search for", name, { name = it }, hint = "Series or title",
+            modifier = Modifier.onFocusChanged { onField = it.hasFocus }.panelStart(),
+        )
         Chip("Search again") { if (!busy) search(b, name) }
-        when (val list = candidates) {
-            null -> Text(error ?: "Searching…", color = if (error != null) HouseStyle.Warning else HouseStyle.Subtle, fontSize = 13.sp)
-            else -> if (list.isEmpty()) {
-                Text(error ?: "Nothing found. Try another name above.", color = HouseStyle.Subtle, fontSize = 13.sp)
-            } else {
-                list.forEach { c ->
+        val found = matches.of(b.id)
+        val justFound = rememberTooSoon(found)
+        when {
+            found == null -> Text("Searching…", color = HouseStyle.Subtle, fontSize = 13.sp)
+            found.list.isEmpty() ->
+                Text(found.error ?: "Nothing found. Try another name above.", color = if (found.error != null) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
+            else -> {
+                found.list.forEach { c ->
                     CandidateRow(c, selected = false) {
-                        if (busy) return@CandidateRow
+                        // (Asked again here: the matches on screen are this book's.)
+                        if (!ready(b) || justFound() || matches.of(b.id) !== found) return@CandidateRow
                         busy = true
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) { runCatching { app.lookup.applyChoice(b, c) }.isSuccess }
@@ -909,18 +937,8 @@ fun ReviewPanel(ids: List<Long>) {
                 }
             }
         }
+        error?.let { Text(it, color = Ink.WarningOnRow, fontSize = 13.sp) }
         if (busy) Text("Saving…", color = HouseStyle.Subtle, fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Skip") { if (!busy) next() }
-            Chip("None of these") {
-                if (busy) return@Chip
-                scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { app.lookup.dismissMatch(b) } }
-                    next()
-                }
-            }
-            Chip("Close") { close() }
-        }
         Text(
             "Skip keeps it in \"Needs review\" for later. None of these keeps the book's own info and stops asking.",
             color = HouseStyle.Subtle, fontSize = 12.sp,
@@ -931,6 +949,7 @@ fun ReviewPanel(ids: List<Long>) {
 // ---- Edit info ---------------------------------------------------------------------------------
 
 /** Edit a book's info by hand; edited fields are never changed by the online lookup. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditInfoPanel(book: Book) {
     val app = ThorApp.instance
@@ -950,7 +969,47 @@ fun EditInfoPanel(book: Book) {
 
     fun close() { app.editInfoBook = null }
 
-    OverlayPanel("Edit info", onClose = ::close) {
+    fun save() {
+        val newGenres = Genres.join(genres.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() && Genres.isTag(it) })
+        val updated = book.copy(
+            title = title.trim().ifEmpty { book.title },
+            author = authors.trim().ifEmpty { null },
+            series = series.trim().ifEmpty { null },
+            seriesNumber = number.toFloatOrNull(),
+            year = published.toIntOrNull()?.takeIf { it in 1000..2999 },
+            typeOverride = type,
+            genres = newGenres,
+            description = description.trim().ifEmpty { null },
+        )
+        // Remember which fields were changed by hand: the lookup leaves them alone.
+        val changed = buildList {
+            if (updated.title != book.title) add("title")
+            if (updated.author != book.author) add("authors")
+            if (updated.series != book.series) add("series")
+            if (updated.seriesNumber != book.seriesNumber) add("number")
+            if (updated.year != book.year) add("year")
+            if (updated.genres != book.genres) add("genres")
+            if (updated.description != book.description) add("description")
+            if (updated.typeOverride != book.typeOverride) add("type")
+        }
+        val edited = ((book.editedFields?.split(',').orEmpty()) + changed).filter { it.isNotEmpty() }.distinct().joinToString(",").ifEmpty { null }
+        val final = updated.copy(editedFields = edited, needsReview = false, lookupState = if (changed.isNotEmpty() || picked != null) "done" else book.lookupState)
+        // (The app's scope: closing this window must not stop the save.)
+        app.scope.launch(Dispatchers.IO) {
+            app.db.books().saveMeta(final)
+            android.util.Log.i(dev.thorreader.app.TAG, "Edit info saved for '${final.title}': edited ${changed.ifEmpty { listOf("nothing") }}")
+        }
+        close()
+    }
+
+    OverlayPanel(
+        "Edit info", onClose = ::close,
+        footer = {
+            GlassButton("Cancel") { close() }
+            Spacer(Modifier.weight(1f))
+            PrimaryButton("Save") { save() }
+        },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             BookCover(book, Modifier.size(72.dp, 104.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -965,14 +1024,15 @@ fun EditInfoPanel(book: Book) {
                     "off" -> "Online lookup is off"
                     else -> "From the file"
                 }
-                Text(source, color = if (book.needsReview) HouseStyle.Warning else HouseStyle.Subtle, fontSize = 13.sp)
+                Text(source, color = if (book.needsReview) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
                 listOfNotNull(book.publisher, book.year?.toString(), book.storyArc?.let { "Arc: $it" }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
                     Text(it, color = HouseStyle.Subtle, fontSize = 13.sp)
                 }
                 CustomCoverChoices(book)
             }
         }
-        Field("Title", title, { title = it })
+        // The gamepad starts here, not on the pictures above: those change at once.
+        Field("Title", title, { title = it }, modifier = Modifier.panelStart())
         Field("Authors (comma between names)", authors, { authors = it })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(3f)) { Field("Series", series, { series = it }) }
@@ -981,7 +1041,7 @@ fun EditInfoPanel(book: Book) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Type", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Automatic (${LibraryLogic.typeOf(book.copy(typeOverride = null))})", type == null) { type = null }
                 LibraryLogic.TYPES.forEach { t -> Chip(t, type == t) { type = t } }
             }
@@ -1043,42 +1103,6 @@ fun EditInfoPanel(book: Book) {
                 }
             }
         }
-
-        // --- Save ---
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Save", primary = true) {
-                val newGenres = Genres.join(genres.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() && Genres.isTag(it) })
-                val updated = book.copy(
-                    title = title.trim().ifEmpty { book.title },
-                    author = authors.trim().ifEmpty { null },
-                    series = series.trim().ifEmpty { null },
-                    seriesNumber = number.toFloatOrNull(),
-                    year = published.toIntOrNull()?.takeIf { it in 1000..2999 },
-                    typeOverride = type,
-                    genres = newGenres,
-                    description = description.trim().ifEmpty { null },
-                )
-                // Remember which fields were changed by hand: the lookup leaves them alone.
-                val changed = buildList {
-                    if (updated.title != book.title) add("title")
-                    if (updated.author != book.author) add("authors")
-                    if (updated.series != book.series) add("series")
-                    if (updated.seriesNumber != book.seriesNumber) add("number")
-                    if (updated.year != book.year) add("year")
-                    if (updated.genres != book.genres) add("genres")
-                    if (updated.description != book.description) add("description")
-                    if (updated.typeOverride != book.typeOverride) add("type")
-                }
-                val edited = ((book.editedFields?.split(',').orEmpty()) + changed).filter { it.isNotEmpty() }.distinct().joinToString(",").ifEmpty { null }
-                val final = updated.copy(editedFields = edited, needsReview = false, lookupState = if (changed.isNotEmpty() || picked != null) "done" else book.lookupState)
-                scope.launch(Dispatchers.IO) {
-                    app.db.books().saveMeta(final)
-                    android.util.Log.i(dev.thorreader.app.TAG, "Edit info saved for '${final.title}': edited ${changed.ifEmpty { listOf("nothing") }}")
-                }
-                close()
-            }
-            Chip("Cancel") { close() }
-        }
     }
 }
 
@@ -1094,7 +1118,7 @@ private fun CustomCoverChoices(book: Book) {
     val host = LocalHost.current ?: return
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf(false) }
-    androidx.compose.foundation.layout.FlowRow(
+    FlowRow(
         Modifier.padding(top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1126,7 +1150,7 @@ private fun CustomCoverChoices(book: Book) {
             if (forSeries) Chip("Series back", icon = ThorIcons.Refresh) { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
         }
     }
-    if (failed) Text("That file couldn't be opened as a picture.", color = HouseStyle.Warning, fontSize = 13.sp)
+    if (failed) Text("That file couldn't be opened as a picture.", color = Ink.WarningOnRow, fontSize = 13.sp)
 }
 
 @Composable
@@ -1135,12 +1159,16 @@ private fun CandidateRow(c: Candidate, selected: Boolean, onPick: () -> Unit) {
     val image by produceState<ImageBitmap?>(null, c.coverUrl) {
         value = c.coverUrl?.let { app.lookup.thumbnail(it)?.asImageBitmap() }
     }
+    var focused by remember { mutableStateOf(false) }
+    val quiet = if (selected || focusShown(focused)) Ink.OnFocus else Ink.Secondary
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.18f) else Surface.Row)
-            .focusClick(onClick = onPick)
+            .background(if (selected) Surface.Selected else Surface.Row)
+            .onFocusChanged { focused = it.isFocused }
+            // Chosen: only the ring. With the focused fill too, white text would be under 4.5:1.
+            .focusClick(RoundedCornerShape(10.dp), FocusRing.Inside, fill = !selected, onClick = onPick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1152,13 +1180,14 @@ private fun CandidateRow(c: Candidate, selected: Boolean, onPick: () -> Unit) {
             Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(c.year?.toString(), c.authors.take(2).joinToString(", ").ifEmpty { null }, c.publisher).joinToString(" · "),
-                color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = quiet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (selected) ThorIcon(ThorIcons.Check, "Chosen", 18.dp)
         Column(horizontalAlignment = Alignment.End) {
             HouseBadge(c.source)
             Spacer(Modifier.width(1.dp))
-            Text("match ${(c.score * 100).toInt()}%", color = SubtleText, fontSize = 11.sp)
+            Text("match ${(c.score * 100).toInt()}%", color = quiet, fontSize = 11.sp)
         }
     }
 }

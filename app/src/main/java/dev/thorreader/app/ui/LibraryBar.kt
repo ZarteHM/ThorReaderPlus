@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -288,7 +287,7 @@ private fun RowScope.SortRow(s: LibraryBarState) {
         val review = s.content.review
         if (review.isNotEmpty()) {
             BarChip(s.onReview, Modifier.libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
-                Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.Warning, style = TypeScale.Label, maxLines = 1)
+                Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.WarningOnRow, style = TypeScale.Label, maxLines = 1)
             }
             BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.libraryPlace(LibraryFocus.BAR + "matches")) { color ->
                 Text("Choose matches", color = color, style = TypeScale.Label, maxLines = 1)
@@ -325,7 +324,7 @@ private fun SortMenu(onChip: (LibraryChip) -> Unit) {
     val settings = ThorApp.instance.settings
     val current = settings.libraryChip
     val first = remember { FocusRequester() }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp - 24).coerceAtLeast(160).dp
+    val maxHeight = menuMaxHeight()
     Column(
         Modifier
             .width(260.dp)
@@ -338,11 +337,11 @@ private fun SortMenu(onChip: (LibraryChip) -> Unit) {
             if (grouped) PopupDivider()
             Text(
                 (if (grouped) "Group by" else "Sort by").uppercase(), style = TypeScale.Overline,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
             LibraryChip.entries.filter { it.grouped == grouped }.forEach { chip ->
                 val chosen = chip == current
-                PopupItem(Modifier.heightIn(min = 44.dp), focusRequester = first.takeIf { chosen }, onClick = { onChip(chip) }) {
+                PopupItem(focusRequester = first.takeIf { chosen }, onClick = { onChip(chip) }) {
                     Text(chip.label, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
                     if (chosen) {
                         SortIcon(settings.chipAscending, 18, Ink.Icon)
@@ -428,16 +427,51 @@ internal data class BelowAnchor(val end: Boolean, val gap: Int, val margin: Int)
 /** The help line at the bottom. Alone here: only this is composed again when the gamepad moves. */
 @Composable
 internal fun LibraryHints(
-    f: LibraryFocus, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean, modifier: Modifier,
-) = ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching), modifier)
+    f: LibraryFocus, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean,
+    /** The group showing "Hide?". */
+    revealed: String?,
+    modifier: Modifier,
+) {
+    val over = when {
+        MenuPopups.anyOpen -> HintsOver.MENU
+        revealed == null -> HintsOver.NOTHING
+        f.place == groupPlace(revealed) -> HintsOver.HIDE
+        else -> HintsOver.HIDE_ELSEWHERE
+    }
+    ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching, over), modifier)
+}
+
+/** What takes some of the gamepad's buttons for itself in the library. */
+internal enum class HintsOver {
+    NOTHING,
+    /** A small menu: a book's, "+", the sort. */
+    MENU,
+    /** "Hide?", on the row with the gamepad or on another one. */
+    HIDE, HIDE_ELSEWHERE,
+}
 
 /**
  * What the gamepad's buttons do, [on] being where it is: only what works there. [groups]: the list
- * of authors, series... ([canHide]: its entries can be hidden); [searching]: Y and LB / RB do nothing.
+ * of authors, series... ([canHide]: its entries can be hidden); [searching]: Y and LB / RB do nothing,
+ * as when something is open [over] the books.
  */
 internal fun libraryHints(
     on: FocusOn, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean,
+    over: HintsOver = HintsOver.NOTHING,
 ): List<PadHint> = buildList {
+    when (over) {
+        HintsOver.MENU -> {
+            add(PadHint(PadButton.A, "Select"))
+            add(PadHint(PadButton.B, "Close"))
+            return@buildList
+        }
+        HintsOver.HIDE -> {
+            add(PadHint(PadButton.A, "Hide"))
+            add(PadHint(PadButton.B, "Cancel"))
+            return@buildList
+        }
+        else -> Unit
+    }
     when {
         shelf == Shelf.ONLINE -> add(PadHint(PadButton.A, "Open"))
         on == FocusOn.BAR -> add(PadHint(PadButton.A, "Select"))
@@ -450,6 +484,10 @@ internal fun libraryHints(
             add(PadHint(PadButton.A, if (layout == LibraryLayout.LIST) "Read" else "Inspect"))
             add(PadHint(PadButton.X, "Options"))
         }
+    }
+    if (over == HintsOver.HIDE_ELSEWHERE) {
+        add(PadHint(PadButton.B, "Cancel"))
+        return@buildList
     }
     if (inGroup || searching) add(PadHint(PadButton.B, "Back"))
     if (!searching) {

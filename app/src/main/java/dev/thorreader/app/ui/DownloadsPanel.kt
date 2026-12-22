@@ -40,7 +40,8 @@ fun DownloadsPanel() {
     val waiting = jobs.count { it.state == State.QUEUED }
     val speed = running.sumOf { it.speed }
     OverlayPanel(
-        "Downloads", onClose = ::close,
+        // (Not on "Cancel all".)
+        "Downloads", onClose = ::close, maxWidth = 720.dp, startOnClose = true,
         header = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -82,7 +83,7 @@ private fun DownloadRow(j: Downloads.Job) {
                 Text(
                     j.source + " · " + Downloads.statusLine(j),
                     color = when (j.state) {
-                        State.FAILED -> HouseStyle.Warning
+                        State.FAILED -> Ink.WarningOnRow
                         State.DONE -> Ink.Primary
                         else -> SubtleText
                     },

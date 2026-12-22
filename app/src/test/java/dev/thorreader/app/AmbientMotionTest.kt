@@ -372,6 +372,17 @@ class AmbientMotionTest {
                 val glassRow = AuroraArgb.over(AuroraArgb.SURFACE_ROW, glass)
                 check("row on glass", glassRow, primary, secondary, tertiary)
                 check("focused row on glass", AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, glassRow), primary, secondary)
+                // Warnings and "Remove" in pop-ups; the focused one is on its fill.
+                check("warning on glass", glass, AuroraArgb.INK_WARNING_ON_ROW)
+                check("warning on glass", glassRow, AuroraArgb.INK_WARNING_ON_ROW)
+                check("focused warning on glass", AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, glassRow), AuroraArgb.INK_WARNING_ON_FOCUS)
+                // The chosen mode, a picked book, a chosen match: they get no focused fill, only the ring.
+                val chosen = AuroraArgb.over(AuroraArgb.SURFACE_SELECTED, glass)
+                check("chosen on glass", chosen, primary, AuroraArgb.INK_ON_FOCUS)
+                for (c in AccentMath.PRESETS) {
+                    val icon = AccentMath.contrast(AccentMath.readableOn(c, AuroraArgb.LIGHTEST_ROW), chosen)
+                    assertTrue("the chosen mode's drawing: $icon", icon >= 3.0)
+                }
                 lightest(glassRow)
             }
         }

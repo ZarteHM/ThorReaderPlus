@@ -144,7 +144,7 @@ internal fun inspectItem(item: ShelfItem) {
 @Composable
 internal fun ItemMenu(item: ShelfItem, open: Boolean, close: () -> Unit) {
     if (!open || item.series != null) return
-    MenuPopup(BesideAnchor, onDismiss = close) { BookPopup(item.cover, ThorApp.instance.settings.modeFor(item.cover), close) }
+    MenuPopup(besideAnchor(), onDismiss = close) { BookPopup(item.cover, ThorApp.instance.settings.modeFor(item.cover), close) }
 }
 
 /** Where the open / close animations lift the cover of [books] from and land it: this, on screen. */
