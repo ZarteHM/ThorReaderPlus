@@ -334,6 +334,13 @@ private fun RowScope.QuickTile(
             val on = session.isSwapped(settings.mode)
             Tile(ThorIcons.SwapScreens, "Swap screens", if (can && on) "On" else "Off", enabled = can) { session.toggleSwap(settings.mode, "menu") }
         }
+        ReaderTile.Panels -> {
+            val on = session.panels.on
+            Tile(ThorIcons.Read, "Panels (X)", if (on) "On" else "Off", enabled = !session.scrolling) {
+                session.panels.toggle()
+                app.menuScreen = null
+            }
+        }
         ReaderTile.TextSize -> {
             val top = settings.fontFor(Screen.TOP).toInt()
             val bottom = settings.fontFor(Screen.BOTTOM).toInt()

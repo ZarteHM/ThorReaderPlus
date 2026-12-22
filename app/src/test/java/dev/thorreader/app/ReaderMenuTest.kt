@@ -101,7 +101,7 @@ class ReaderMenuTest {
             assertEquals(book, ReaderTile.shown(reflowable = true, m))
             val comic = ReaderTile.shown(reflowable = false, m)
             assertEquals("a page on each screen: they can swap", m.isBook, ReaderTile.SwapScreens in comic)
-            assertEquals(book - ReaderTile.Theme - ReaderTile.TextSize, comic - ReaderTile.SwapScreens)
+            assertEquals(book - ReaderTile.Theme - ReaderTile.TextSize, comic - ReaderTile.SwapScreens - ReaderTile.Panels)
         }
         assertTrue(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), FixedUnit(1, Part.WHOLE)))))
         assertFalse(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), BlankUnit))))

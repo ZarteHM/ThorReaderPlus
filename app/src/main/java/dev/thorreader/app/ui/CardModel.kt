@@ -321,9 +321,11 @@ enum class BottomUse {
          */
         fun of(
             mode: ReadingMode, reading: Boolean, typing: Boolean, inspecting: Boolean, closing: Boolean, closingBook: Boolean,
-            card: Boolean, ready: Boolean, yielded: Boolean,
+            card: Boolean, ready: Boolean, yielded: Boolean, panels: Boolean = false,
         ): BottomUse = when {
             mode != ReadingMode.TOP || closingBook -> READER
+            // Panel by panel: the whole page goes on the bottom screen.
+            reading && panels -> READER
             reading -> FREE
             typing -> KEYBOARD
             inspecting -> CARD

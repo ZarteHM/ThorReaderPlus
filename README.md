@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Panel by panel** (X, comics and PDF): one panel at a time on the top screen, the whole page
+>   with that panel marked on the bottom one.
 > - **Backup and restore** (Settings → Backup): your places, bookmarks, book info, covers and
 >   settings in one file, without your books, passwords or sign-ins. The file is not encrypted.
 > - **Watched folders**: folders added with "Add folder" are re-scanned when the app comes back
