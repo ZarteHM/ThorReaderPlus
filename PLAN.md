@@ -277,8 +277,8 @@ page" always moves the right way physically.
 
 ## Visual style
 
-**Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons" and L2
-"cover colours" done). The chrome (library, book
+**Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
+"cover colours" and L3 "aurora and glass" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -292,14 +292,14 @@ plain text in the book's font.
 | Today (before Aurora) | Aurora token |
 |---|---|
 | `HouseStyle.TextSize / TextWeight / TextColor / Background / Shape / PaddingH / PaddingV / EdgeGap` | unchanged (the pill) |
-| `HouseStyle.PanelBackground #E0141414` | `GlassPanel` (lot L3); unchanged until then |
-| `HouseStyle.PanelShape 14 dp` | `Radius.Panel` 20 dp (centred) / `Radius.Popup` 16 dp (anchored), at L3 |
-| `HouseStyle.Hairline #33FFFFFF` | `Glass.Hairline #1AFFFFFF` (edges) / `Surface.Divider #14FFFFFF` (separators); `HouseStyle.Hairline` unchanged until L3 |
+| `HouseStyle.PanelBackground #E0141414` | gone: `Modifier.glassPanel` |
+| `HouseStyle.PanelShape 14 dp` | `Radius.Panel` 20 dp (centred) / `Radius.Popup` 16 dp (anchored) on glass panels; `PanelShape` stays for framed blocks |
+| `HouseStyle.Hairline #33FFFFFF` | `Glass.Hairline #1AFFFFFF` (edges) / `Surface.Divider #14FFFFFF` (separators); `HouseStyle.Hairline` still used outside the glass (screen lots) |
 | `HouseStyle.ItemTextSize 13 sp`, `ItemMinHeight 40 dp` | `TypeScale.Body` 14 sp, 44 dp items (screen lots) |
 | `HouseStyle.Focus #33FFFFFF` | now `Surface.Focused`, drawn by `auroraFocus` |
 | `HouseStyle.Subtle #B3FFFFFF`, `Common.SubtleText #AAAAAA` | now `Ink.Secondary #B8FFFFFF` |
 | `HouseStyle.Warning #FF8A80` | `Ink.Warning` (same) |
-| `Common.PanelColor #F0181818` | now `Glass.Opaque #E6161616` (GlassPanel at L3) |
+| `Common.PanelColor #F0181818` | now `Glass.Opaque #E6161616` (mode badge only) |
 | `focusClick`: 2 dp accent border | `auroraFocus` (below) |
 | Hard-coded greys `#1A1A1A`, `#1E1E1E`, `#262626`, `#2E2E2E`, `#333333`, `#3A3A3A`, `#777777`, `#888888`... | `Ink.*` / `Surface.*` |
 | Green "done" (`CompletedGreen`), green / red / amber series status | white (`Ink.Primary`, `ChipColors.On`); status in `Ink.Secondary` |
@@ -316,7 +316,7 @@ plain text in the book's font.
 | `Ink.Icon` | #B3FFFFFF (70 %) | Icons at rest |
 | `Ink.Warning` | #FFFF8A80 | Warnings, delete, failures |
 | `Surface.Row` | #0DFFFFFF (5 %) | Rows, tiles, keys, quiet buttons and fields at rest (quiet buttons, chips and fields add a 1 dp `Glass.Hairline`) |
-| `Surface.RowOnBase` | `Surface.Row` laid on black | Things that slide over or overlap others (swipe-to-hide rows, missing-volume cards) |
+| `Surface.RowOnBase` | `Surface.Row` laid on black | Things that slide over or overlap others (missing-volume cards) |
 | `Surface.Selected` | #2BFFFFFF (17 %) | Chosen segment or tab |
 | `Surface.Focused` | #1FFFFFFF (12 %) | Focused row or tile (with the ring) |
 | `Surface.Pressed` | #33FFFFFF (20 %) | Touch press (120 ms), replaces the ripple |
@@ -326,10 +326,11 @@ plain text in the book's font.
 | `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
 | `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). The On / Off chips of `OnOffRow` use it too |
 | `Accent` | the cover's ("From cover") or the fixed setting | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
-| `Glass.*` | TintTop #24FFFFFF, TintBottom #08FFFFFF, Veil #40000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (panels at L3); `Glass.Opaque` is already the keyboard and `PanelColor` |
+| `Glass.*` | TintTop #12FFFFFF, TintBottom #08FFFFFF, Veil #59000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (`glassPanel`, below); `Glass.Opaque` is also the keyboard and `PanelColor` |
 
 Contrast: text <= 14 sp at least 4.5:1, larger text and icons 3:1, on the lightest possible
-background (luminance 0.06); `AuroraTokensTest` checks it.
+background (luminance 0.06); `AuroraTokensTest` and `AmbientMotionTest` check it. Small text in the
+accent uses `AccentText` (lightened until it has 4.5:1 on `AuroraArgb.LIGHTEST_ROW`).
 
 **Type** (`TypeScale`, system font): TitleL 28/32 Bold, Title 22/26 Bold, TitleS 17/22 Bold,
 Body 14/20, Description 14/21 (`Ink.Secondary`), Label 13/18 Medium, LabelS 12/16 Medium,
@@ -340,7 +341,7 @@ Caption 11/14, Overline 11/14 Medium caps +0.12 em (`Ink.Tertiary`), Button 14/1
 Sheet 24, Pill 50 %. **Space**: XS 4, S 8, M 12, L 16, XL 20, XXL 24, XXXL 32 dp.
 
 **Motion** (ms): Press 120, Focus 150, PopupIn 220 / PopupOut 160, Sheet 280, Content 200,
-Palette 600, FocusDebounce 150, AmbientRun 20 000 (rise 1 000, fall 3 000). Curves: Standard
+Palette 600, FocusDebounce 150, AmbientRun 20 000 (rise 1 000, fall 3 000, AmbientStop 300). Curves: Standard
 (FastOutSlowIn), PopupIn / Sheet `CubicBezier(0.2, 0, 0, 1)`, PopupOut `CubicBezier(0.4, 0, 1, 1)`,
 Content LinearOutSlowIn.
 
@@ -374,7 +375,7 @@ it, so every screen changed at once):
   grid with 8 dp gaps and no edge padding, where an outside ring and halo would be cut. `Outside` and
   `scale` come with each screen's own lot (library L4 first), when the layouts give them room.
 
-**Colours from the cover** (L2; data only, the background that draws them is L3):
+**Colours from the cover** (L2):
 - `engine/CoverPalette.kt` (pure, `CoverPaletteTest`): 24 x 36 pixels -> OKLab, median cut into 8,
   3 k-means rounds -> `bg1`, `bg2`, `bg3` (lightness 0.30 / 0.38 / 0.28), `accent`, `accent2`, `mono`,
   `fallback`. The accent has at least 4.5:1 on black and 3:1 on `bg2`, whatever the cover (checked on
@@ -391,7 +392,37 @@ it, so every screen changed at once):
   library / collection / Online item. Log: `Ambient: palette '<title>' (...)`.
 - Setting `accent_from_cover`: on unless `accent_color` was already saved (it is only saved when a
   colour is picked), so an upgrade keeps a chosen colour and rewrites nothing. The Room database is
-  unchanged. The accent changes at once; the 600 ms fade is for the background (L3).
+  unchanged. `Accent` (read while composing) changes at
+  once; solid fills use `Modifier.accentFill()`, which reads `AccentShown` while drawing and so fades
+  in 600 ms with no recomposition.
+
+**Aurora background** (L3; `AmbientBackground`, behind the whole library):
+- `ui/AmbientMotion.kt` (pure, `AmbientMotionTest`): `AmbientMath` is the picture (three radial
+  spots on black, a dark veil: 30 % top, 36 % middle, 80 % bottom - a little darker than the design's
+  20 / 30, for the contrast), as shares of the box it is drawn in. That box is already turned for the
+  mode, so the light (`bg2`) is top right for the reader. `AmbientMotion` is the clock: `run`, `stop`
+  (300 ms), `freeze`, `startFade`, `step(seconds)`. The phase is kept between runs.
+- `ui/Ambient.kt`: `drive()` asks for frames (`withFrameNanos`, 30 updates a second at most) only while
+  the motion is `active`, then returns: **no frame at rest, no timer**. `runId` starts it again.
+  `trigger(reason)`: another palette, the library shown (after the closing animation), the app shown.
+  `ThorApp.ambientHold()` lists what stops it (book, book animation, Inspect, screen saver, typing, any
+  glass pop-up); `ambientStill()` what keeps it from starting (setting `ambient_motion`, system
+  animations off, low battery). Nothing starts again by itself after a stop. App hidden or screen off:
+  frozen at once. While reading there is no background, so a new palette applies with no frame.
+- `phase`, `fade` and `accentShown` change with every frame: **read them only while drawing**.
+- `AmbientPainter` draws it: dithered platform gradients of radius 1, made once per palette and moved
+  by the canvas (nothing allocated per frame); a fade lays the new picture over the old one.
+- Log: `Ambient: run start (<reason>)`, `run end after <n> s`, `stopped (<reason>)`.
+- Later: "Fluid", a third choice of Background.
+
+**Glass** (`ui/GlassPanel.kt`, `Modifier.glassPanel(kind, shape)` in place of clip + background +
+border; no blur): what is under, a tint lit from the top right (7 % to 3 %, 14 % in the design: too
+light for grey text), a 5 % grain, a thin edge and a brighter one at the top right.
+- `Frosted` (library pop-ups, Settings): draws the background again at the same place on screen, so it
+  hides everything in between. Works in a menu's own window and in the turned modes.
+- `Opaque` (typing preview), `Warm` (reading menu over Paper / Sepia), `AmbientOpaque` (reading menu
+  over Night, comics, PDF: the book's aurora, frozen, at 35 %).
+- An open glass pop-up stops the drift (`GlassPopups`). New pop-ups: use it, not a plain background.
 
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
@@ -491,7 +522,7 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   double-tap/pinch zoom for fixed pages), `ReaderMenu`, `Library` (incl. manga toggle),
   `Common` (RotatedBox, mode icons, mode toast, `Chip` / `IconChip`), `ThorIcons` (the icon set,
   `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`), `Ambient` (the
-  current book's colours), `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`).
+  current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`).
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

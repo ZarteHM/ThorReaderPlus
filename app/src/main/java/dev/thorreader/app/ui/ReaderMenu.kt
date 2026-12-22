@@ -90,9 +90,11 @@ fun ReaderMenu(session: ReaderSession) {
                 Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(HouseStyle.PanelBackground)
-                    .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(16.dp))
+                    // Warm glass over a Paper or Sepia page, else dark with a little of the book's colours.
+                    .glassPanel(
+                        if (session.reflowable && settings.theme != PageTheme.NIGHT) GlassKind.Warm else GlassKind.AmbientOpaque,
+                        RoundedCornerShape(Radius.Panel),
+                    )
                     .tapOnly {}
                     // The gamepad moves through the menu and can't leave it for the page behind.
                     .popupFocus()
@@ -118,7 +120,7 @@ fun ReaderMenu(session: ReaderSession) {
                         if (byline.isNotEmpty()) Text(byline, color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Books: already the chosen chapter name; PDFs: raw outline titles.
                         p?.labelAt(session.viewIndex)?.let { if (session.reflowable) it else ChapterTitle.format(it) }?.let {
-                            Text(it, color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(it, color = AccentText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         val pct = (session.progress * 100).toInt()
                         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(HouseStyle.Hairline)) {

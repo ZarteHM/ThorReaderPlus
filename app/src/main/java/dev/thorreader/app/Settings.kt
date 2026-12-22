@@ -600,6 +600,17 @@ class Settings(private val prefs: SharedPreferences) {
 
     // ---- animations (step 24) ----------------------------------------------------------------
 
+    /** The library's background: it drifts a while after a change, or never moves. */
+    var backgroundMotion by mutableStateOf(
+        runCatching { BackgroundMotion.valueOf(prefs.getString("ambient_motion", "GENTLE")!!) }.getOrDefault(BackgroundMotion.GENTLE),
+    )
+        private set
+
+    fun updateBackgroundMotion(m: BackgroundMotion) {
+        backgroundMotion = m
+        prefs.edit().putString("ambient_motion", m.name).apply()
+    }
+
     /** Open & close book speed. */
     var bookAnimSpeed by mutableStateOf(
         runCatching { AnimSpeed.valueOf(prefs.getString("book_anim_speed", "NORMAL")!!) }.getOrDefault(AnimSpeed.NORMAL),
@@ -813,6 +824,9 @@ enum class AnimSpeed(val label: String, val bookMs: Int, val swapMs: Int, val hi
     NORMAL("Normal", 800, 300, 1300),
     SLOW("Slow", 1200, 500, 1800),
 }
+
+/** The library's background: it drifts for a while after a change ([GENTLE]), or never moves. */
+enum class BackgroundMotion(val label: String) { GENTLE("Gentle"), STILL("Still") }
 
 /** Open & close book style: Hinge (book modes: centre, turn, travel to the hinge, open) or Classic. */
 enum class BookAnimStyle(val label: String) { HINGE("Hinge"), CLASSIC("Classic") }

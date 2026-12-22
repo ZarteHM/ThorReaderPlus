@@ -53,7 +53,9 @@
 > - **Aurora look** (in progress): one set of colours and text styles everywhere, a white gamepad
 >   focus ring that shows on any cover, white chosen chips; the theme colour is kept for each
 >   screen's main button. Its own line icons instead of emoji and text signs. That colour can come
->   from the book's cover (Settings → General → Theme colour → "From cover", the default).
+>   from the book's cover (Settings → General → Theme colour → "From cover", the default). The
+>   library's background shows the cover's colours and drifts gently for 20 seconds after you pick
+>   another book (Settings → Animations → Background: Gentle or Still); pop-ups are frosted glass.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

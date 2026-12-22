@@ -1,16 +1,35 @@
 package dev.thorreader.app.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import dev.thorreader.app.BackgroundMotion
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.CoverPalette
@@ -18,23 +37,64 @@ import dev.thorreader.app.io.CustomCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The colours of the book the app is about right now ([ThorApp.ambient]): the one with the
- * gamepad's focus, being inspected, or open. Only data: the moving background that draws it comes
- * with the next step of the redesign. Main thread only. While a palette is worked out the previous
- * one stays; nothing runs between two calls.
+ * gamepad's focus, being inspected, or open; and the slow drift of the background that shows them
+ * ([AmbientBackground]). Main thread only. While a palette is worked out the previous one stays.
+ *
+ * Frames are asked for only by [drive], while something moves ([AmbientMotion]): a 20 s drift after
+ * a [trigger], a 600 ms fade to a new palette. Then it ends: no timer, nothing runs between two
+ * calls. With no background on screen (reading) or the app hidden, colours change at once.
  *
  * [busy]: a book is open or inspected, so the focus moving behind it doesn't count.
+ * [hold]: why the background must not drift now (a pop-up, "Still"...), or null.
+ * [animate]: false when the system's animations are off: no fade either.
  */
-class Ambient(private val scope: CoroutineScope, private val busy: () -> Boolean, private val log: (String) -> Unit) {
+class Ambient(
+    private val scope: CoroutineScope,
+    private val busy: () -> Boolean,
+    private val log: (String) -> Unit,
+    private val hold: () -> String? = { null },
+    private val animate: () -> Boolean = { true },
+) {
+    /** The current book's palette (at once; the fade is in [from] and [fade]). */
     var palette by mutableStateOf(CoverPalette.NEUTRAL)
         private set
 
     /** The accent of [palette], on its own: what reads it redraws only when the accent changes. */
     var accent by mutableIntStateOf(CoverPalette.NEUTRAL.accent)
         private set
+
+    /** The palette fading out ([palette] itself when there is no fade). */
+    var from by mutableStateOf(CoverPalette.NEUTRAL)
+        private set
+
+    /** 0 = [from], 1 = [palette]. This and [phase] change with every frame: read them only while drawing. */
+    var fade by mutableFloatStateOf(1f)
+        private set
+
+    /** Where the drift is ([AmbientMotion.phase]). */
+    var phase by mutableFloatStateOf(0f)
+        private set
+
+    /** The accent as faded right now. Only while drawing, like [fade]. */
+    val accentShown: Int get() = if (fade >= 1f) accent else AmbientMath.mix(from.accent, accent, fade)
+
+    /** Changes when frames are needed again: [AmbientBackground] then calls [drive]. */
+    var runId by mutableIntStateOf(0)
+        private set
+
+    /** The background's place on screen, for the glass panels that show it again ([glassPanel]). */
+    var host: LayoutCoordinates? = null
+
+    private val motion = AmbientMotion()
+    private var hosts = 0
+    private var visible = true
+    private var driver: Any? = null
 
     private var shown: String? = null
     private var wanted: String? = null
@@ -71,9 +131,225 @@ class Ambient(private val scope: CoroutineScope, private val busy: () -> Boolean
             }
             val p = load()
             shown = key
-            palette = p
-            accent = p.accent
             log("Ambient: palette '$title' (${p.kind})")
+            if (p != palette) {
+                change(p)
+                trigger("another book")
+            }
+        }
+    }
+
+    private fun change(p: CoverPalette) {
+        val fades = hosts > 0 && visible && animate()
+        from = if (fades) AmbientMath.mix(from, palette, fade) else p
+        palette = p
+        accent = p.accent
+        fade = if (fades) 0f else 1f
+        if (fades) {
+            motion.startFade()
+            wake()
+        }
+    }
+
+    /** Something changed on screen: drift for 20 s from now, unless something holds the background still. */
+    fun trigger(reason: String) {
+        if (hosts == 0 || !visible || hold() != null) return
+        if (!motion.drifting) log("Ambient: run start ($reason)")
+        motion.run()
+        wake()
+    }
+
+    /** Slow down to a stop. Only a new [trigger] starts again. */
+    fun stop(reason: String) {
+        if (!motion.running) return
+        log("Ambient: stopped ($reason)")
+        motion.stop()
+    }
+
+    /** The app or the screens went away: freeze at once, with no last frames. */
+    fun hidden(reason: String) {
+        visible = false
+        if (motion.running) log("Ambient: stopped ($reason)")
+        settle()
+    }
+
+    /** On screen again; a [reason] also starts a drift. */
+    fun shown(reason: String? = null) {
+        visible = true
+        if (reason != null) trigger(reason)
+    }
+
+    /** A background is on screen (until [detach]). */
+    fun attach() {
+        hosts++
+    }
+
+    fun detach() {
+        hosts--
+        driver = null
+        if (hosts == 0) {
+            if (motion.running) log("Ambient: stopped (library left)")
+            host = null
+            settle()
+        } else if (motion.active) {
+            runId++ // the other window's background carries on
+        }
+    }
+
+    private fun settle() {
+        motion.freeze()
+        from = palette
+        fade = 1f
+    }
+
+    private fun wake() {
+        if (driver == null) runId++
+    }
+
+    /** Asks for frames while something moves, then returns. Two backgrounds for a moment: the last one drives. */
+    suspend fun drive() {
+        if (!motion.active) return
+        val me = Any()
+        driver = me
+        var last = -1L
+        try {
+            while (driver === me && motion.active) {
+                val now = withFrameNanos { it }
+                if (driver !== me) return
+                if (last >= 0 && now - last < AmbientMotion.MIN_FRAME_NS) continue
+                val moved = motion.drifting
+                val stopped = !motion.running
+                if (last >= 0) motion.step((now - last) / 1e9)
+                last = now
+                phase = motion.phase.toFloat()
+                fade = motion.fade
+                if (moved && !stopped && !motion.drifting) log("Ambient: run end after ${motion.ran.roundToInt()} s")
+            }
+            if (!motion.active) from = palette
+        } finally {
+            if (driver === me) driver = null
+        }
+    }
+}
+
+/**
+ * The aurora: the current book's three colours drifting slowly on black ([AmbientMath]), behind the
+ * whole library. In its own layer and read only while drawing: a frame of it redraws nothing else
+ * and recomposes nothing.
+ */
+@Composable
+fun AmbientBackground(modifier: Modifier = Modifier) {
+    val app = ThorApp.instance
+    val ambient = app.ambient
+    AmbientDriver()
+    Spacer(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { ambient.host = it }
+            .graphicsLayer {}
+            .drawBehind { drawIntoCanvas { AmbientPainter.draw(it.nativeCanvas, size.width, size.height, app) } },
+    )
+}
+
+/** Gives [Ambient] its frames, and stops the drift as soon as something holds it ([ThorApp.ambientHold]). */
+@Composable
+private fun AmbientDriver() {
+    val app = ThorApp.instance
+    val ambient = app.ambient
+    DisposableEffect(Unit) {
+        ambient.attach()
+        onDispose { ambient.detach() }
+    }
+    val hold = app.ambientHold()
+    LaunchedEffect(hold) { if (hold != null) ambient.stop(hold) }
+    LaunchedEffect(ambient.runId) { ambient.drive() }
+    LaunchedEffect(Unit) {
+        // Back from a book: once its cover has landed.
+        snapshotFlow { app.bookAnim }.first { it == null }
+        ambient.trigger("library shown")
+    }
+}
+
+/**
+ * Draws the aurora with dithered gradients (no visible steps in the dark parts). The shaders have a
+ * radius / height of 1 and are moved and scaled by the canvas: they are made once per palette, and
+ * a frame allocates nothing. Main thread only.
+ */
+internal object AmbientPainter {
+    private class Spots(val palette: CoverPalette) {
+        val paints = Array(AmbientMath.SPOTS) { i ->
+            val c = AmbientMath.color(i, palette)
+            Paint(Paint.DITHER_FLAG).apply { shader = RadialGradient(0f, 0f, 1f, c, c and 0xFFFFFF, Shader.TileMode.CLAMP) }
+        }
+    }
+
+    private var newer: Spots? = null
+    private var older: Spots? = null
+
+    private fun spots(p: CoverPalette): Spots {
+        newer?.let { if (it.palette == p) return it }
+        older?.let { if (it.palette == p) return it }
+        older = newer
+        return Spots(p).also { newer = it }
+    }
+
+    private val veil by lazy {
+        fun black(a: Float) = AmbientMath.faded(AuroraArgb.INK_BASE, a)
+        Paint(Paint.DITHER_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, 1f,
+                intArrayOf(black(AmbientMath.VEIL_TOP), black(AmbientMath.VEIL_MIDDLE), black(AmbientMath.VEIL_BOTTOM)),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+    }
+
+    /** The background as it is now, [w] x [h]. */
+    fun draw(c: Canvas, w: Float, h: Float, app: ThorApp) {
+        val a = app.ambient
+        val drift = if (app.settings.backgroundMotion == BackgroundMotion.STILL) 0f else 1f
+        val fade = a.fade
+        val phase = a.phase
+        c.save()
+        c.clipRect(0f, 0f, w, h)
+        if (fade < 1f) {
+            // The new picture over the old one: exactly the colours in between.
+            drawSpots(c, w, h, a.from, phase, drift)
+            c.saveLayerAlpha(0f, 0f, w, h, (fade * 255).toInt())
+            drawSpots(c, w, h, a.palette, phase, drift)
+            c.restore()
+        } else {
+            drawSpots(c, w, h, a.palette, phase, drift)
+        }
+        drawVeil(c, w, h)
+        c.restore()
+    }
+
+    /** The open book's aurora, frozen and see-through ([alpha]): the reader menu's glass. */
+    fun drawFrozen(c: Canvas, w: Float, h: Float, app: ThorApp, alpha: Float) {
+        c.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt())
+        drawSpots(c, w, h, app.ambient.palette, 0f, 0f)
+        drawVeil(c, w, h)
+        c.restore()
+    }
+
+    private fun drawVeil(c: Canvas, w: Float, h: Float) {
+        c.save()
+        c.scale(w, h)
+        c.drawRect(0f, 0f, 1f, 1f, veil)
+        c.restore()
+    }
+
+    private fun drawSpots(c: Canvas, w: Float, h: Float, p: CoverPalette, phase: Float, drift: Float) {
+        val paints = spots(p).paints
+        c.drawColor(AuroraArgb.INK_BASE)
+        for (i in 0 until AmbientMath.SPOTS) {
+            val r = AmbientMath.radius(i, phase, drift) * maxOf(w, h)
+            c.save()
+            c.translate(AmbientMath.x(i, phase, drift) * w, AmbientMath.y(i, phase, drift) * h)
+            c.scale(r, r)
+            c.drawRect(-1f, -1f, 1f, 1f, paints[i])
+            c.restore()
         }
     }
 }

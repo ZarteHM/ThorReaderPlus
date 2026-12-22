@@ -79,7 +79,7 @@ fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: B
                 Modifier
                     .width(78.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (on && enabled) Accent else Color.Transparent)
+                    .accentFill(on && enabled)
                     .focusClick(RoundedCornerShape(50), if (on && enabled) AccentRing else FocusRing.Inside) { if (enabled) onSelect(i) }
                     .padding(vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -108,6 +108,9 @@ fun SpeedRow(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolea
 // ---- the shared settings ----------------------------------------------------------------------
 
 private val settings get() = ThorApp.instance.settings
+
+@Composable
+fun BackgroundRow() = ChoiceRow("Background", dev.thorreader.app.BackgroundMotion.entries, settings.backgroundMotion, { it.label }) { settings.updateBackgroundMotion(it) }
 
 @Composable
 fun GridModeIconsRow() = OnOffRow("Mode icons on grid covers", settings.gridModeIcons) { settings.updateGridModeIcons(it) }

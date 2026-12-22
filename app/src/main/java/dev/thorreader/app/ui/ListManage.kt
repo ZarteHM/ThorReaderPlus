@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -131,10 +133,15 @@ fun ManagedRow(
     }
     AnimatedVisibility(visible = !collapsing, exit = shrinkVertically(tween(220)) + fadeOut(tween(200))) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface.Row)) {
-            // Behind the row: the eye-with-a-line and the "Hide?" pill.
-            if (canHide && (revealed || offset.value < -1f)) {
+            // Behind the row: the eye-with-a-line and the "Hide?" pill. Only where the row has slid
+            // away: rows are see-through (the background shows), so it would show under the name.
+            val sliding = canHide && (revealed || offset.value < -1f)
+            if (sliding) {
                 Row(
-                    Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .drawWithContent { clipRect(left = size.width + offset.value) { this@drawWithContent.drawContent() } }
+                        .padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -157,7 +164,7 @@ fun ManagedRow(
                     .offset { IntOffset(offset.value.roundToInt(), 0) }
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Surface.RowOnBase)
+                    .background(if (sliding) Surface.Row else Color.Transparent)
                     .onFocusChanged { focused = it.isFocused }
                     .auroraFocus(focused, RoundedCornerShape(10.dp), fill = true, pressed = pressed)
                     .onKeyEvent {
@@ -232,7 +239,7 @@ fun LibraryNotice(text: String, undo: (() -> Unit)?, modifier: Modifier = Modifi
         if (undo != null) {
             Text("·", color = HouseStyle.Subtle, fontSize = HouseStyle.ItemTextSize)
             Text(
-                "Undo", color = Accent, fontSize = HouseStyle.ItemTextSize, fontWeight = FontWeight.SemiBold,
+                "Undo", color = AccentText, fontSize = HouseStyle.ItemTextSize, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(HouseStyle.Shape).focusClick(HouseStyle.Shape, undo).padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
@@ -340,9 +347,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                 .padding(16.dp)
                 .widthIn(max = 720.dp)
                 .fillMaxWidth()
-                .clip(HouseStyle.PanelShape)
-                .background(HouseStyle.PanelBackground)
-                .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
                 .tapOnly {}
                 // Picking books: the panel takes the full height and the picker list fills it.
                 .then(if (step == 0) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
@@ -436,7 +441,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                             }
                         }
                         LibraryLogic.matchExisting(typed, existing)?.let {
-                            Text("'$it' already exists: the books will be added to it.", color = Accent, fontSize = 13.sp)
+                            Text("'$it' already exists: the books will be added to it.", color = AccentText, fontSize = 13.sp)
                         }
                         if (isSeries) {
                             Text("Number in the series (volume or issue)", color = SubtleText, fontSize = 12.sp)

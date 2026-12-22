@@ -89,8 +89,7 @@ object HouseStyle {
     val PaddingV = 3.dp
     val EdgeGap = 6.dp
 
-    /** Larger surfaces (popups, menu panel): same translucent family. */
-    val PanelBackground = Color(0xE0141414)
+    /** Framed blocks inside a page or panel (pop-ups and menus are [glassPanel]). */
     val PanelShape = RoundedCornerShape(14.dp)
     val Hairline = Color(0x33FFFFFF)
     val ItemTextSize = 13.sp
@@ -130,13 +129,16 @@ object AuroraArgb {
     const val CHIP_ON = 0xFFF2F2F2.toInt()
     const val CHIP_ON_TEXT = 0xFF000000.toInt()
 
-    const val GLASS_TINT_TOP = 0x24FFFFFF
+    const val GLASS_TINT_TOP = 0x12FFFFFF
     const val GLASS_TINT_BOTTOM = 0x08FFFFFF
-    const val GLASS_VEIL = 0x40000000
+    const val GLASS_VEIL = 0x59000000
     const val GLASS_HAIRLINE = 0x1AFFFFFF
     const val GLASS_HIGHLIGHT = 0x38FFFFFF
     const val GLASS_OPAQUE = 0xE6161616.toInt()
     const val GLASS_WARM = 0xEB1E1A15.toInt()
+
+    /** As light as a row can get over the background or a glass panel (`AmbientMotionTest`): what small accent text must read on. */
+    const val LIGHTEST_ROW = 0xFF505050.toInt()
 
     /** The focus ring and the dark gap that keeps it visible on a white cover. */
     const val FOCUS_RING = 0xFFFFFFFF.toInt()
@@ -198,7 +200,7 @@ object ChipColors {
     val OnText = Color(AuroraArgb.CHIP_ON_TEXT)
 }
 
-/** Frosted glass colours (the panel itself comes with the background, later). */
+/** Frosted glass colours; the panel itself is [glassPanel]. */
 object Glass {
     val TintTop = Color(AuroraArgb.GLASS_TINT_TOP)
     val TintBottom = Color(AuroraArgb.GLASS_TINT_BOTTOM)
@@ -271,6 +273,8 @@ object Motion {
     const val AmbientRun = 20_000
     const val AmbientRise = 1_000
     const val AmbientFall = 3_000
+    /** Slowing down when something else needs the attention (a pop-up, typing...). */
+    const val AmbientStop = 300
     val Standard: Easing = FastOutSlowInEasing
     val PopupInEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val PopupOutEasing: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
@@ -489,7 +493,7 @@ fun Modifier.focusIndication(
                             FocusBands.Paint.Ring -> FocusRingColor
                             FocusBands.Paint.Gap -> FocusGapColor
                             FocusBands.Paint.SolidGap -> Ink.Base
-                            FocusBands.Paint.Halo -> Accent.copy(alpha = AuroraArgb.FOCUS_HALO_ALPHA)
+                            FocusBands.Paint.Halo -> AccentShown.copy(alpha = AuroraArgb.FOCUS_HALO_ALPHA)
                         }
                         translate(geo.first.x, geo.first.y) { drawOutline(geo.second, color, style = geo.third) }
                     }

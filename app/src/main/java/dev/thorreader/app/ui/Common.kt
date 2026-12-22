@@ -23,6 +23,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +58,20 @@ val LocalHost = compositionLocalOf<HostActions?> { null }
  * colour chosen in Settings; a change applies everywhere at once. Text drawn on it uses [OnAccent].
  */
 val Accent: Color get() = Color(accentArgb())
+
+/** [Accent] while it fades to another book's (600 ms). Changes with every frame of the fade: only read it while drawing. */
+val AccentShown: Color
+    get() {
+        if (!ThorApp.ready) return Accent
+        val app = ThorApp.instance
+        return Color(if (app.settings.accentFromCover) app.ambient.accentShown else app.settings.accentColor)
+    }
+
+/** A solid accent background that fades with the cover's colour, without recomposing anything. */
+fun Modifier.accentFill(on: Boolean = true): Modifier = if (on) drawBehind { drawRect(AccentShown) } else this
+
+/** [Accent] for small text over the background or glass: lightened if it must be, to read there. */
+val AccentText: Color get() = Color(dev.thorreader.app.AccentMath.readableOn(accentArgb(), AuroraArgb.LIGHTEST_ROW))
 
 /** Black or white, whichever reads better on [Accent]. */
 val OnAccent: Color get() = onColorFor(accentArgb())
@@ -161,7 +176,7 @@ fun ModeButton(mode: ReadingMode, selected: Boolean, width: Dp = 104.dp, onClick
         ModeIcon(mode, selected)
         Text(
             "${mode.number}. ${mode.title}",
-            color = if (selected) Accent else Color.White,
+            color = if (selected) AccentText else Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -239,9 +254,10 @@ private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, co
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
+            .accentFill(primary)
             .background(
                 when {
-                    primary -> Accent
+                    primary -> Color.Transparent // [accentFill]
                     selected -> ChipColors.On
                     else -> Surface.Row
                 },
@@ -279,6 +295,6 @@ fun androidx.compose.foundation.layout.RowScope.ModeTile(mode: ReadingMode, sele
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ModeIcon(mode, selected, Modifier.size(40.dp, 32.dp))
-        Text(mode.shortLabel, color = if (selected) Accent else Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(mode.shortLabel, color = if (selected) AccentText else Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
     }
 }

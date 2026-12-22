@@ -204,8 +204,9 @@ fun LibraryScreen() {
     }
 
     Box(Modifier.fillMaxSize()) {
+    AmbientBackground()
     Column(
-        Modifier.fillMaxSize().background(Ink.Base).padding(16.dp),
+        Modifier.fillMaxSize().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (loaded != null && books.isEmpty()) {
@@ -500,7 +501,7 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) Accent else Color.Transparent)
+                    .accentFill(selected)
                     .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(s) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
@@ -578,7 +579,7 @@ private fun SeriesRow(item: MangaShelf.Item.Series) {
                 if (units.isEmpty()) "${item.books.size} books" else listOfNotNull(vols.takeIf { it > 0 }?.let { "$it volume${if (it == 1) "" else "s"}" }, chs.takeIf { it > 0 }?.let { "$it chapter${if (it == 1) "" else "s"}" }).joinToString(" · "),
                 color = SubtleText, fontSize = 13.sp,
             )
-            Text((if (units.isEmpty()) "Book series" else "Manga series") + " · tap for the collection", color = Accent, fontSize = 13.sp)
+            Text((if (units.isEmpty()) "Book series" else "Manga series") + " · tap for the collection", color = AccentText, fontSize = 13.sp)
         }
     }
 }
@@ -621,7 +622,7 @@ private fun BookRow(book: Book) {
             if (byline.isNotEmpty()) Text(byline, color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = LibraryLogic.detailLine(book)
             // A finished book shows "22 / 22" with the page in white; otherwise the bookmark colour.
-            val pageColor = if (line.completed) Ink.Primary else Color(app.settings.bookmarkColor)
+            val pageColor = if (line.completed) Ink.Primary else Color(dev.thorreader.app.AccentMath.readableOn(app.settings.bookmarkColor, AuroraArgb.LIGHTEST_ROW))
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     append(line.prefix)
@@ -632,7 +633,7 @@ private fun BookRow(book: Book) {
                     }
                     append(line.rest)
                 },
-                color = Ink.Tertiary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Ink.Secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         BookModeButton(book)
@@ -695,10 +696,8 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
         Modifier
             .width(250.dp)
             .heightIn(max = maxHeight)
-            .clip(HouseStyle.PanelShape)
-            // Almost opaque: over the grid's bright covers the items must stay readable.
-            .background(PanelColor)
-            .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+            // Opaque: over the grid's bright covers the items must stay readable.
+            .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -726,7 +725,7 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
                 },
             ) {
                 ModeIcon(m, m == mode, Modifier.size(24.dp, 19.dp))
-                PopupText("${m.number} · ${m.title}", color = if (m == mode) Accent else HouseStyle.TextColor)
+                PopupText("${m.number} · ${m.title}", color = if (m == mode) AccentText else HouseStyle.TextColor)
             }
         }
         // (No manga / right-to-left toggle here: manga is detected automatically, and the reading
@@ -861,7 +860,7 @@ private fun BigAddButton(label: String, onClick: () -> Unit) {
         Modifier
             .size(220.dp, 72.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Accent)
+            .accentFill()
             .focusClick(RoundedCornerShape(14.dp), AccentRing, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -901,9 +900,7 @@ private fun AddPopup(close: () -> Unit) {
     Column(
         Modifier
             .width(260.dp)
-            .clip(HouseStyle.PanelShape)
-            .background(HouseStyle.PanelBackground)
-            .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+            .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

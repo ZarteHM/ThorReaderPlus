@@ -264,7 +264,7 @@ fun ChapterList(session: ReaderSession, onJump: () -> Unit) {
                 Text(
                     title,
                     modifier = Modifier.weight(1f),
-                    color = if (i == current) Accent else HouseStyle.TextColor,
+                    color = if (i == current) AccentText else HouseStyle.TextColor,
                     fontSize = HouseStyle.ItemTextSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

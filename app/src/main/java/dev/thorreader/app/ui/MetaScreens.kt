@@ -83,9 +83,7 @@ internal fun OverlayPanel(
                 .padding(16.dp)
                 .widthIn(max = 720.dp)
                 .fillMaxWidth()
-                .clip(HouseStyle.PanelShape)
-                .background(HouseStyle.PanelBackground)
-                .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
                 .tapOnly {},
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (header != null) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +126,7 @@ private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) 
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) Accent else Color.Transparent)
+                    .accentFill(selected)
                     .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(t) }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
             )
@@ -266,6 +264,12 @@ private fun GeneralTab() {
 
 @Composable
 private fun AnimationsTab() {
+    SectionLabel("Background")
+    BackgroundRow()
+    Text(
+        "Gentle: the colours drift for about 20 seconds after you pick another book, then stay still. Still: they never move.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
     SectionLabel("Page turns")
     PageTurnStyleRow()
     PageTurnSpeedRow()
@@ -280,7 +284,7 @@ private fun AnimationsTab() {
     SectionLabel("Battery")
     LowBatteryRow()
     Text(
-        "Below 15 % (not charging), pages fade and books open with a quick fade.",
+        "Below 15 % (not charging), pages fade, books open with a quick fade and the background stays still.",
         color = HouseStyle.Subtle, fontSize = 13.sp,
     )
 }

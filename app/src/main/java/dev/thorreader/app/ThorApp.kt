@@ -93,7 +93,31 @@ class ThorApp : Application() {
     val palettes by lazy { dev.thorreader.app.ui.PaletteCache(this) }
 
     /** The colours of the book with the focus, inspected or open: the accent "From cover". */
-    val ambient by lazy { dev.thorreader.app.ui.Ambient(scope, busy = { session != null || inspecting != null }) { Log.i(TAG, it) } }
+    val ambient by lazy {
+        dev.thorreader.app.ui.Ambient(
+            scope, busy = { session != null || inspecting != null }, log = { Log.i(TAG, it) },
+            hold = { ambientHold() ?: ambientStill() }, animate = { android.animation.ValueAnimator.areAnimatorsEnabled() },
+        )
+    }
+
+    /** What stops the background's drift right now, or null. */
+    fun ambientHold(): String? = when {
+        session != null -> "book open"
+        bookAnim != null -> "book opening or closing"
+        inspecting != null -> "Inspect"
+        saverStage != 0 -> "screen saver"
+        typing != null -> "typing"
+        dev.thorreader.app.ui.GlassPopups.open > 0 -> "pop-up"
+        else -> null
+    }
+
+    /** Why the background must not start to drift at all, or null. Asked only when it is about to. */
+    private fun ambientStill(): String? = when {
+        settings.backgroundMotion == BackgroundMotion.STILL -> "Still"
+        !android.animation.ValueAnimator.areAnimatorsEnabled() -> "system animations off"
+        batteryLow() -> "low battery"
+        else -> null
+    }
 
     var screens by mutableStateOf(ScreenMetrics.DEFAULT)
         private set
@@ -1070,6 +1094,7 @@ class ThorApp : Application() {
             saverJob = null
             restartScreenSaver()
             onReturn("$who started again")
+            ambient.shown("app shown")
             refreshFoldersIfDue("app visible again")
         }
     }
@@ -1078,6 +1103,7 @@ class ThorApp : Application() {
         startedActivities = (startedActivities - 1).coerceAtLeast(0)
         if (startedActivities > 0) return
         Background.setVisible(false) // background work pauses until we're visible again
+        ambient.hidden("app hidden")
         if (SystemClock.uptimeMillis() - lastModeChangeAt < HANDOVER_GUARD_MS) {
             Log.i(TAG, "$who stopped during a mode change: not leaving")
             return
@@ -1090,6 +1116,7 @@ class ThorApp : Application() {
             when (intent.action) {
                 android.content.Intent.ACTION_SCREEN_OFF -> {
                     Background.setScreenOn(false) // no work while the screen is off
+                    ambient.hidden("screen off")
                     onLeave("screen off")
                 }
                 android.content.Intent.ACTION_SCREEN_ON -> {
@@ -1098,7 +1125,10 @@ class ThorApp : Application() {
                     saverJob?.cancel()
                     saverJob = null
                     restartScreenSaver()
-                    if (startedActivities > 0) onReturn("screen on")
+                    if (startedActivities > 0) {
+                        ambient.shown()
+                        onReturn("screen on")
+                    }
                 }
             }
         }

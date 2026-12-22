@@ -102,7 +102,7 @@ private fun DownloadRow(j: Downloads.Job) {
 @Composable
 private fun ProgressLine(f: Float) {
     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Surface.Track)) {
-        Box(Modifier.fillMaxWidth(if (f < 0f) 0.15f else f.coerceAtLeast(0.01f)).height(4.dp).clip(RoundedCornerShape(50)).background(Accent))
+        Box(Modifier.fillMaxWidth(if (f < 0f) 0.15f else f.coerceAtLeast(0.01f)).height(4.dp).clip(RoundedCornerShape(50)).accentFill())
     }
 }
 
