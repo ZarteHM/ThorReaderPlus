@@ -2216,3 +2216,11 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   apply at the next start, books still waiting in `files/restore/`). Screen: `ui/BackupUi.kt`.
 - Applied synchronously in `ThorApp.onCreate`, before anything reads the preferences.
 - Unit-tested: the file and the rules. The save / restore round trip has not been run on a device.
+
+## Panel by panel (T17)
+
+- `engine/PanelDetector.kt` is pure (`PanelDetectorTest`): XY cuts along white or black gutters;
+  fewer than 2 panels = the whole page. `engine/PanelMode.kt` holds the state (in `ReaderSession`).
+- `ui/PanelReader.kt` draws both screens the right way up; keys in `ThorApp.handlePanelKey`. In the
+  Top screen mode the bottom screen is taken only while panels are on (`BottomUse.of`).
+- Not offered for reflowable books or while scrolling. Not yet tried on real comics or a Thor.

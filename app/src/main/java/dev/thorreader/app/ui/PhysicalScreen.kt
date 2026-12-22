@@ -34,7 +34,7 @@ fun PhysicalScreen(screen: Screen) {
     val mode = app.settings.mode
     val active = when (screen) {
         Screen.TOP -> mode != ReadingMode.BOTTOM
-        Screen.BOTTOM -> mode != ReadingMode.TOP
+        Screen.BOTTOM -> mode != ReadingMode.TOP || app.session?.panels?.on == true
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Burn-in protection: everything sits a pixel or two off and drifts slowly (BurnIn).

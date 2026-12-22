@@ -1515,6 +1515,7 @@ class ThorApp : Application() {
                 }
             }
         }
+        if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
         // Settings: LB / RB go to the previous / next tab - not while a pop-up is open on top of
         // it (a catalog, Series info, Downloads…): the tab behind must not change unseen.
         if (s == null && settingsOpen && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
@@ -1596,6 +1597,44 @@ class ThorApp : Application() {
                 }
                 turn?.let { startRepeating(code, it) }
             }
+        }
+        return true
+    }
+
+    /**
+     * X turns panel-by-panel reading on and off (comics, not while scrolling). While it is on, the
+     * pictures are the right way up, so the d-pad is read as it is; B goes back to whole pages.
+     */
+    private fun handlePanelKey(s: ReaderSession, e: KeyEvent): Boolean {
+        val code = e.keyCode
+        val pressed = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
+        val panels = s.panels
+        if (code == KeyEvent.KEYCODE_BUTTON_X) {
+            if (s.reflowable || s.scrolling) return false
+            if (pressed) panels.toggle()
+            return true
+        }
+        if (!panels.on) return false
+        // On release, so that the release can't also close the book.
+        if (code == KeyEvent.KEYCODE_BUTTON_B) {
+            if (e.action == KeyEvent.ACTION_UP) panels.toggle()
+            return true
+        }
+        val rtl = s.book.rtl
+        val delta = when (code) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> 1
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (rtl) -1 else 1
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (rtl) 1 else -1
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> {
+                val right = code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2
+                val t = ShoulderButtons.turn(right, settings.mode, rtl, settings.mangaShoulderSwap(s.book.id, s.book.series))
+                if (t == Turn.NEXT || t == (if (rtl) Turn.PAGE_LEFT else Turn.PAGE_RIGHT)) 1 else -1
+            }
+            else -> return false
+        }
+        if (pressed) startRepeating(code) {
+            panels.step(delta, s.viewIndex) { if (delta > 0) s.forward(TurnCause.BUTTON) else s.back(TurnCause.BUTTON) }
         }
         return true
     }

@@ -143,7 +143,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
                 snapshotFlow {
                     listOf(
                         app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
-                        app.session != null, app.settings.bookCard, app.card.ready, app.cardYield.yielded,
+                        app.session != null, app.session?.panels?.on, app.settings.bookCard, app.card.ready, app.cardYield.yielded,
                     )
                 }.collect { reconcile() }
             }

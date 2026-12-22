@@ -70,7 +70,7 @@ class MainActivity : HostActivity() {
             BottomUse.of(
                 mode, reading = app.session != null, typing = app.typing != null, inspecting = app.inspecting != null,
                 closing = closing != null, closingBook = closing?.mode?.isBook == true,
-                card = setting, ready = app.card.ready, yielded = app.cardYield.yielded,
+                card = setting, ready = app.card.ready, yielded = app.cardYield.yielded, panels = app.session?.panels?.on == true,
             ),
         )
     }

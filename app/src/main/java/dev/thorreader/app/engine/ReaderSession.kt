@@ -66,6 +66,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     var viewIndex by mutableIntStateOf(0)
         private set
 
+    /** Reading panel by panel (comics). */
+    val panels = PanelMode()
+
     /** Edge feedback: a quick pulse (tap/button) ... */
     var edgePulse by mutableStateOf<EdgePulse?>(null)
         private set

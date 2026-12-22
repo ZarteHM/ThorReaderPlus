@@ -2,6 +2,13 @@
 
 ## Next (not released yet)
 
+### Panel by panel
+- Comics and PDF: press X (or "Panels" in the reader menu) to read one panel at a time, large on the
+  top screen, with the whole page and the panel marked on the bottom one. A or the d-pad go on, B
+  goes back to whole pages. Hold the Thor normally.
+- Panels are found by the plain strips between them; a page with slanted or overlapping panels is
+  shown whole.
+
 ### Calibre
 - Calibre's default sign-in (Digest) works: nothing to change in Calibre's preferences.
 - The server's address is enough (`http://192.168.1.20:8080`): `/opds` is added for you.
