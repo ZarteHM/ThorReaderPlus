@@ -5,10 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -73,47 +73,64 @@ fun rememberBattery(): BatteryState? {
     return state
 }
 
+/** Where the charge is drawn inside [ThorIcons.Battery], on its 24 x 24 grid. Pure, unit-tested. */
+object BatteryFill {
+    const val LEFT = 4.5f
+    const val TOP = 9.5f
+    const val HEIGHT = 5f
+    /** A full battery: as far from the outline on the right as on the left. */
+    const val FULL_WIDTH = 13f
+
+    /** The bar's width for [percent]; a battery that isn't empty always shows a little. */
+    fun width(percent: Int): Float = if (percent <= 0) 0f else (FULL_WIDTH * percent.coerceAtMost(100) / 100f).coerceAtLeast(1f)
+}
+
 /**
- * "▭ 84%": an outline battery whose fill shows the charge (a lightning bolt while charging),
- * then the percentage, a little smaller and lighter than the clock. Muted colour; the warning
- * colour below 20% when not charging.
+ * [ThorIcons.Battery] filled to [level] (0..100), with a lightning bolt while [charging]. The
+ * shapes are made again only when the size or the level changes.
+ */
+@Composable
+fun BatteryIcon(level: Int, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, charging: Boolean = false) {
+    ThorIcon(
+        ThorIcons.Battery, if (charging) "Charging" else null, size, tint,
+        modifier.drawWithCache {
+            val u = this.size.minDimension / 24f
+            val fill = Size(BatteryFill.width(level) * u, BatteryFill.HEIGHT * u)
+            // A small bolt in the middle of the body, dark-edged so it shows over the fill.
+            val bolt = if (!charging) null else Path().apply {
+                val cx = 11f * u
+                val cy = 12f * u
+                val b = 5f * u
+                moveTo(cx + b * 0.15f, cy - b)
+                lineTo(cx - b * 0.55f, cy + b * 0.15f)
+                lineTo(cx - b * 0.05f, cy + b * 0.15f)
+                lineTo(cx - b * 0.2f, cy + b)
+                lineTo(cx + b * 0.55f, cy - b * 0.15f)
+                lineTo(cx + b * 0.05f, cy - b * 0.15f)
+                close()
+            }
+            val edge = Stroke(2.2f * u)
+            onDrawWithContent {
+                drawContent()
+                drawRoundRect(tint, Offset(BatteryFill.LEFT * u, BatteryFill.TOP * u), fill, CornerRadius(u))
+                if (bolt != null) {
+                    drawPath(bolt, Ink.Base, style = edge)
+                    drawPath(bolt, Accent)
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The battery icon, then the percentage, a little smaller and lighter than the clock. Muted
+ * colour; the warning colour below 20% when not charging.
  */
 @Composable
 fun BatteryIndicator(b: BatteryState, modifier: Modifier = Modifier) {
     val color = if (b.low) HouseStyle.Warning else SubtleText
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.size(30.dp, 16.dp)) {
-            val stroke = 1.6.dp.toPx()
-            val nubW = 2.5.dp.toPx()
-            val bodyW = size.width - nubW - stroke / 2
-            val h = size.height - stroke
-            val r = CornerRadius(3.dp.toPx())
-            // Outline body + the little nub on the right.
-            drawRoundRect(color, Offset(stroke / 2, stroke / 2), Size(bodyW - stroke / 2, h), r, style = Stroke(stroke))
-            drawRoundRect(color, Offset(bodyW + stroke / 2, size.height * 0.3f), Size(nubW, size.height * 0.4f), CornerRadius(1.dp.toPx()))
-            // Fill: the charge level.
-            val pad = stroke * 1.6f
-            val fillMax = bodyW - stroke / 2 - 2 * pad + stroke / 2
-            val fillW = (fillMax * b.percent / 100f).coerceAtLeast(if (b.percent > 0) stroke else 0f)
-            drawRoundRect(color.copy(alpha = 0.75f), Offset(stroke / 2 + pad, stroke / 2 + pad), Size(fillW, h - 2 * pad), CornerRadius(1.5.dp.toPx()))
-            if (b.charging) {
-                // A small lightning bolt in the middle, dark-edged so it shows over the fill.
-                val cx = (stroke / 2 + bodyW) / 2
-                val cy = size.height / 2
-                val u = size.height * 0.36f
-                val bolt = Path().apply {
-                    moveTo(cx + u * 0.15f, cy - u)
-                    lineTo(cx - u * 0.55f, cy + u * 0.15f)
-                    lineTo(cx - u * 0.05f, cy + u * 0.15f)
-                    lineTo(cx - u * 0.2f, cy + u)
-                    lineTo(cx + u * 0.55f, cy - u * 0.15f)
-                    lineTo(cx + u * 0.05f, cy - u * 0.15f)
-                    close()
-                }
-                drawPath(bolt, Ink.Base, style = Stroke(stroke * 1.4f))
-                drawPath(bolt, Accent)
-            }
-        }
+        BatteryIcon(b.percent, color, charging = b.charging)
         Text("${b.percent}%", color = color, fontSize = 17.sp, fontWeight = FontWeight.Light)
     }
 }

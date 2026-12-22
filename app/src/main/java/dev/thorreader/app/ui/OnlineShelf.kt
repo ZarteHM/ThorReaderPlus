@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -119,7 +120,7 @@ fun OnlineShelf(query: String, books: List<Book>) {
             item { OnlineChip("Series", Kind.SERIES in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.flip(Kind.SERIES)) } }
             item { OnlineChip("Books", Kind.BOOK in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.flip(Kind.BOOK)) } }
             item { OnlineChip("Not in library", f.inLibrary == false) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == false) null else false) } }
-            item { OnlineChip("↻ Refresh", false) { index.refresh(force = true) } }
+            item { OnlineChip("Refresh", false, ThorIcons.Refresh) { index.refresh(force = true) } }
             item {
                 val n = app.downloads.active.size
                 OnlineChip(if (n > 0) "Downloads ($n)" else "Downloads", false) { app.downloads.screenOpen = true }
@@ -175,19 +176,20 @@ private fun OnlineEmpty(text: String) {
 }
 
 @Composable
-private fun OnlineChip(text: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        color = if (active) ChipColors.OnText else SubtleText,
-        fontSize = 13.sp,
-        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-        maxLines = 1,
-        modifier = Modifier
+private fun OnlineChip(text: String, active: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    val color = if (active) ChipColors.OnText else SubtleText
+    Row(
+        Modifier
             .clip(RoundedCornerShape(50))
             .background(if (active) ChipColors.On else Color.Transparent)
             .focusClick(RoundedCornerShape(50), if (active) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        icon?.let { ThorIcon(it, null, 16.dp, color) }
+        Text(text, color = color, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+    }
 }
 
 @Composable
@@ -199,14 +201,14 @@ private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
     return bmp
 }
 
-/** What the library has of it: "3 in library", "In library ✓", or nothing. */
+/** What the library has of it: "3 in library", "In library" (a book, shown with a check), or nothing. */
 @Composable
 private fun libraryLine(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?): String? {
     // Downloaded from this catalog and still in the library (whatever its title became).
     val recorded by produceState(false, i.entry.id, books.size) {
         value = i.kind == Kind.BOOK && ThorApp.instance.catalogs.inLibrary(i.catalog, i.entry)
     }
-    return if (recorded) "In library ✓" else plainLibraryLine(i, shelf)
+    return if (recorded) "In library" else plainLibraryLine(i, shelf)
 }
 
 /** A lookup in [shelf] (worked out once for the whole shelf), nothing computed here. */
@@ -214,7 +216,7 @@ private fun plainLibraryLine(i: OnlineIndex.Item, shelf: ShelfHave?): String? {
     val key = ThorApp.instance.online.keyOf(i)
     return when (i.kind) {
         Kind.SERIES -> shelf?.counts?.get(key)?.let { n -> "$n in library" + (alias(i)?.let { " · as \"$it\"" } ?: "") }
-        Kind.BOOK -> if (shelf != null && key in shelf.owned) "In library ✓" else null
+        Kind.BOOK -> if (shelf != null && key in shelf.owned) "In library" else null
     }
 }
 
@@ -246,7 +248,12 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
                 listOf(by, (if (i.kind == Kind.SERIES) "Series" else "Book") + " · " + i.catalog.name).filter { it.isNotBlank() }.joinToString("  ·  "),
                 color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            have?.let { Text(it, color = Ink.Primary, fontSize = 12.sp) }
+            have?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(it, color = Ink.Primary, fontSize = 12.sp)
+                    if (i.kind == Kind.BOOK) ThorIcon(ThorIcons.Check, null, 16.dp)
+                }
+            }
             index.failed[key]?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
         }
         when {
@@ -256,7 +263,7 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
             }
             progress != null && progress != OnlineIndex.DONE ->
                 Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
-            progress == OnlineIndex.DONE || have != null -> Chip("In library ✓", false) {}
+            progress == OnlineIndex.DONE || have != null -> Chip("In library", trailing = ThorIcons.Check) {}
             else -> {
                 val fmt = i.entry.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (i.entry.stream != null) "CBZ" else ""
                 Chip("Download $fmt".trim(), true) { index.download(i) }
@@ -301,20 +308,31 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
             if (thumb == null) {
                 Text(Opds.cleanTitle(i.entry.title), color = SubtleText, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(6.dp))
             }
-            val badge = when {
-                progress != null && progress != OnlineIndex.DONE -> if (progress < 0f) "…" else "${(progress * 100).toInt()} %"
-                progress == OnlineIndex.DONE -> "✓"
-                have != null -> if (i.kind == Kind.SERIES) have.substringBefore(' ') + " ✓" else "✓"
-                i.kind == Kind.SERIES -> null
-                else -> "↓"
+            val running = progress != null && progress != OnlineIndex.DONE
+            val done = progress == OnlineIndex.DONE || have != null
+            val text = when {
+                running -> if (progress!! < 0f) "…" else "${(progress * 100).toInt()} %"
+                i.kind == Kind.SERIES -> have?.substringBefore(' ')
+                else -> null
             }
-            badge?.let {
-                Text(
-                    it, color = if (have != null || progress == OnlineIndex.DONE) ChipColors.OnText else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(50))
-                        .background(if (have != null || progress == OnlineIndex.DONE) ChipColors.On else Color(0xCC000000))
+            val icon = when {
+                running -> null
+                done -> ThorIcons.Check
+                i.kind == Kind.SERIES -> null
+                else -> ThorIcons.Download
+            }
+            if (text != null || icon != null) {
+                val color = if (done) ChipColors.OnText else Color.White
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(50))
+                        .background(if (done) ChipColors.On else Color(0xCC000000))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    text?.let { Text(it, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                    icon?.let { ThorIcon(it, if (done) "In library" else "Download", 12.dp, color) }
+                }
             }
         }
         Text(Opds.cleanTitle(i.entry.title), color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))

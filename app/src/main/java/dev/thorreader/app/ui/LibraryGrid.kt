@@ -3,7 +3,6 @@ package dev.thorreader.app.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,7 +40,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -263,13 +262,14 @@ private fun GridCover(book: Book, cellPx: Int) {
 // ---- the top-right pill ---------------------------------------------------------------------------
 
 /**
- * One pill with three icon buttons, divided by hairlines: view toggle | + | gear. The toggle
- * shows the view you'll switch TO. Each button is 52 × 48 dp; pressing lights it (Surface.Pressed).
+ * One pill with three icon buttons, divided by hairlines: view | add | settings. The first shows
+ * the current view and switches to the next. Each button is 52 by 48 dp; pressing lights it
+ * (Surface.Pressed).
  */
 @Composable
 fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
     val app = ThorApp.instance
-    val next = app.settings.libraryLayout.next
+    val layout = app.settings.libraryLayout
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
@@ -277,21 +277,22 @@ fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
             .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // List -> Grid -> Cover flow -> List; the icon is the view it switches to.
-        PillButton(onClick = { app.settings.updateLibraryLayout(next) }) {
-            when (next) {
-                dev.thorreader.app.LibraryLayout.LIST -> ListIcon()
-                dev.thorreader.app.LibraryLayout.GRID -> GridIcon()
-                dev.thorreader.app.LibraryLayout.FLOW -> FlowIcon()
-            }
-        }
+        // List -> Grid -> Cover flow -> List.
+        PillButton(
+            when (layout) {
+                dev.thorreader.app.LibraryLayout.LIST -> ThorIcons.ViewList
+                dev.thorreader.app.LibraryLayout.GRID -> ThorIcons.ViewGrid
+                dev.thorreader.app.LibraryLayout.FLOW -> ThorIcons.ViewFlow
+            },
+            "View: ${layout.label}. Switch to ${layout.next.label}",
+        ) { app.settings.updateLibraryLayout(layout.next) }
         PillDivider()
         Box {
-            PillButton(onClick = onAdd) { Text("+", color = Color.White, fontSize = 24.sp) }
+            PillButton(ThorIcons.Add, "Add", onAdd)
             addPopup()
         }
         PillDivider()
-        PillButton(onClick = { app.settingsOpen = true }) { Text("⚙", color = Color.White, fontSize = 20.sp) }
+        PillButton(ThorIcons.Settings, "Settings") { app.settingsOpen = true }
     }
 }
 
@@ -299,16 +300,18 @@ fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
 private fun PillDivider() = Box(Modifier.width(1.dp).height(26.dp).background(HouseStyle.Hairline))
 
 @Composable
-private fun PillButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun PillButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
             .size(52.dp, 48.dp)
             .background(if (pressed) Surface.Pressed else Color.Transparent)
+            .onFocusChanged { focused = it.isFocused }
             .pillFocus(onClick, source),
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) { ThorIcon(icon, description, 22.dp, if (focused || pressed) Ink.Primary else Ink.Icon) }
 }
 
 /** Focusable for the d-pad (the focus ring), A / Enter / tap activate it. */
@@ -325,49 +328,3 @@ private fun Modifier.pillFocus(onClick: () -> Unit, source: MutableInteractionSo
         }
         .clickable(interactionSource = source, indication = null, onClick = onClick)
 }
-
-/** Four small squares: "show as a grid". */
-@Composable
-private fun GridIcon() {
-    Canvas(Modifier.size(20.dp)) {
-        val g = size.width * 0.14f
-        val s = (size.width - g) / 2f
-        for (i in 0..1) for (j in 0..1) {
-            drawRoundRect(Color.White, Offset(i * (s + g), j * (s + g)), androidx.compose.ui.geometry.Size(s, s), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-        }
-    }
-}
-
-/** Three books standing turned (a spine and a slanted cover each): "show as a cover flow". */
-@Composable
-private fun FlowIcon() {
-    Canvas(Modifier.size(22.dp, 20.dp)) {
-        val bw = size.width / 3f
-        for (i in 0..2) {
-            val x = i * bw
-            // The spine: a narrow upright strip.
-            drawRect(Color.White.copy(alpha = 0.55f), Offset(x, size.height * 0.08f), androidx.compose.ui.geometry.Size(bw * 0.28f, size.height * 0.84f))
-            // The cover, turned away: a slanted quad going back from the spine.
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(x + bw * 0.3f, size.height * 0.08f)
-                lineTo(x + bw * 0.88f, size.height * 0.2f)
-                lineTo(x + bw * 0.88f, size.height * 0.8f)
-                lineTo(x + bw * 0.3f, size.height * 0.92f)
-                close()
-            }
-            drawPath(p, Color.White)
-        }
-    }
-}
-
-/** Three lines: "show as a list". */
-@Composable
-private fun ListIcon() {
-    Canvas(Modifier.size(20.dp)) {
-        for (i in 0..2) {
-            val y = size.height * (0.2f + i * 0.3f)
-            drawLine(Color.White, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.5.dp.toPx())
-        }
-    }
-}
-

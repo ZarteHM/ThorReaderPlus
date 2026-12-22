@@ -249,7 +249,7 @@ fun HiddenItemsSection() {
     var confirmAll by remember { mutableStateOf(false) }
     val n = settings.hiddenCount
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("${if (open) "▾" else "▸"} Hidden items ($n)", open) { open = !open }
+        Chip("Hidden items ($n)", open, icon = ThorIcons.ChevronDown, iconModifier = Modifier.folded(open)) { open = !open }
     }
     if (!open) return
     if (n == 0) {
@@ -355,7 +355,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                     "Add $what · " + listOf("Pick books", "Books that already have one", "Name")[step],
                     color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                 )
-                Chip("✕ Cancel") { onDone(null) }
+                Chip("Cancel", icon = ThorIcons.Close) { onDone(null) }
             }
             when (step) {
                 // ---- 1. pick books ----
@@ -384,7 +384,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                                     val sub = listOfNotNull(b.author, b.series?.let { s -> s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "") }).joinToString("  ·  ")
                                     if (sub.isNotEmpty()) Text(sub, color = SubtleText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(if (on) "✓" else "", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                                Box(Modifier.width(22.dp)) { if (on) ThorIcon(ThorIcons.Check, "Picked", 20.dp, Accent) }
                             }
                         }
                     }

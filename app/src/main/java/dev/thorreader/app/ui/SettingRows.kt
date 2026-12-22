@@ -3,7 +3,6 @@ package dev.thorreader.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -194,14 +193,16 @@ fun EdgeShadowRow() = OnOffRow("Edge shadow at first/last page", settings.edgeSh
 @Composable
 fun LowBatteryRow() = OnOffRow("Simpler animation on low battery", settings.simplerTurnOnLowBattery) { settings.updateSimplerTurnOnLowBattery(it) }
 
-/** A tappable section header that folds its content ("▸ More" / "▾ More"). */
+/** A tappable section header that folds its content (the arrow points right when closed, down when open). */
 @Composable
 fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit) {
     // Room for the focus ring on both sides; moved left by the same 8 dp, so the title stays in line.
-    Box(Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(8.dp)).focusClick(RoundedCornerShape(8.dp), onToggle).padding(vertical = 6.dp, horizontal = 10.dp)) {
-        Text(
-            (if (open) "▾  " else "▸  ") + title.uppercase(),
-            color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-        )
+    Row(
+        Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(8.dp)).focusClick(RoundedCornerShape(8.dp), onToggle).padding(vertical = 6.dp, horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Tertiary, Modifier.folded(open))
+        Text(title.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     }
 }

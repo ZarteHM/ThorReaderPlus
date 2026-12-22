@@ -628,7 +628,9 @@ private fun OverflowHints(scroll: Float, maxScroll: Float, background: Color) {
                 Modifier.fillMaxWidth().height(fade).align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = 0.9f))))
             )
-            HouseBadge("▾ more – drag up", Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap))
+            HouseBadge("more – drag up", Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap)) {
+                ThorIcon(ThorIcons.ChevronDown, null, 12.dp)
+            }
         }
     }
 }

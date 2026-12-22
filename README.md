@@ -27,7 +27,7 @@
 > - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
 >   what is already in the library; filters per catalog, Series / Books, "Not in library".
 >   **Series info** gives an online series the series name and author its chapters take in the
->   library. Volumes already downloaded show a ✓ and are never downloaded twice (tracked
+>   library. Volumes already downloaded show a check and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
 >   the catalog has and the library doesn't ("Download all").
 > - **Automatic downloads** (Settings → Online): keep 1–5 volumes / chapters downloaded ahead of
@@ -52,7 +52,7 @@
 >   in Pictures/Thor Reader.
 > - **Aurora look** (in progress): one set of colours and text styles everywhere, a white gamepad
 >   focus ring that shows on any cover, white chosen chips; the theme colour is kept for each
->   screen's main button.
+>   screen's main button. Its own line icons instead of emoji and text signs.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
@@ -158,13 +158,13 @@ Thor Reader fills in missing book details - authors, series, genres, a descripti
 whether something is a book, manga or comic - by looking them up online. Only these details
 are looked up; your books never leave the device and their files are never changed. You can
 correct anything with **Edit info** (in a book's popup in the library); what you change by
-hand is never overwritten. Turn it off in **Settings** (the ⚙ in the library).
+hand is never overwritten. Turn it off in **Settings** (the sliders icon in the library).
 
 - **Manga** (AniList) and **books** (Open Library) work automatically, no account needed.
   Japanese manga found this way read right-to-left automatically (unless you set a direction).
 - **Comics** (ComicVine) need a free ComicVine API key, and every person needs their own:
   ComicVine limits how often one key may be used, so a key can't be shared or built into the app.
-  1. In the library, tap ⚙ (Settings), then **Get a free key**. This opens
+  1. In the library, tap the sliders icon (Settings), then **Get a free key**. This opens
      https://comicvine.gamespot.com/api in the browser.
   2. Create a free account, then copy the key shown on that page.
   3. Paste it into **ComicVine key**, tap **Save key**, then **Test key** ("Key works").

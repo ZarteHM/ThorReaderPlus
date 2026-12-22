@@ -611,7 +611,7 @@ fun InspectOverlay(
                 .focusClick(CircleShape) { app.closeInspect("X") },
             contentAlignment = Alignment.Center,
         ) {
-            Text("✕", color = Color.White, fontSize = 20.sp)
+            ThorIcon(ThorIcons.Close, "Close", 22.dp)
         }
     }
 }
@@ -679,7 +679,7 @@ fun InspectInfo(s: InspectState) {
                     Text(sr + (b.seriesNumber?.let { " #" + dev.thorreader.app.importer.formatNumber(it) } ?: ""), color = Accent, fontSize = 14.sp)
                 }
             }
-            // ↺: back to the front view (also the Y button).
+            // Reset view: back to the front view (also the Y button).
             Box(
                 Modifier
                     .padding(end = 12.dp)
@@ -687,10 +687,10 @@ fun InspectInfo(s: InspectState) {
                     .clip(CircleShape)
                     .background(Surface.Row)
                     .border(1.dp, HouseStyle.Hairline, CircleShape)
-                    .focusClick(CircleShape) { app.resetInspectView("↺") },
+                    .focusClick(CircleShape) { app.resetInspectView("button") },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("↺", color = Color.White, fontSize = 22.sp)
+                ThorIcon(ThorIcons.Refresh, "Reset view", 22.dp)
             }
             // "Read": opens the book with the normal open animation, from the 3D book.
             Box(
@@ -725,4 +725,4 @@ fun InspectInfo(s: InspectState) {
 }
 
 /** The help line under Inspect's details (bottom screen). */
-const val INSPECT_HINT = "Tap the book to read · Drag to spin · Pinch to zoom · ↺ or Y resets · B or ✕ closes"
+const val INSPECT_HINT = "Tap the book to read · Drag to spin · Pinch to zoom · Y resets the view · B closes"
