@@ -313,12 +313,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** View index the bookmark is on (for "Go to bookmark"), or null. */
     val bookmarkView: Int? get() = bookmark?.let { a -> pagination?.findView(a) }
 
-    /** Page number to show for the bookmark. */
+    /** The bookmark's page number; null when it isn't known yet (still laying out). */
     val bookmarkPage: Int?
         get() {
             val p = pagination ?: return null
             val v = bookmarkView ?: return null
-            return p.pageNumberOfView(v) ?: (v + 1)
+            return p.pageNumberOfView(v)
         }
 
     /** Bookmark unit [unitIndex] (reading order) of the current view. Moves an existing one. */
@@ -1121,6 +1121,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             scrubPos = viewIndex
         }
         if (screen != null) {
+            app.stopRepeating() // a button held to turn pages doesn't go on behind the bar
             scrubScreen = screen
             app.menuScreen = null
         }
@@ -1203,13 +1204,13 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         Log.i(TAG, "Back to position before the jump")
     }
 
-    /** Page number to show on the back pill. */
+    /** The page [jumpBack] goes to; null when its number isn't known yet (still laying out). */
     val backPage: Int?
         get() {
             val p = pagination ?: return null
             val a = backTarget ?: return null
             val v = p.findView(a)
-            return p.pageNumberOfView(v) ?: (v + 1)
+            return p.pageNumberOfView(v)
         }
 
     /** A jump within the last 2 minutes: the menu still offers "Back to page N". */

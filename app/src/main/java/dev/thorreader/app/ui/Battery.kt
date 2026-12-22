@@ -24,10 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** Battery level 0..100 and whether it's charging. */
 data class BatteryState(val percent: Int, val charging: Boolean) {
@@ -122,15 +120,12 @@ fun BatteryIcon(level: Int, tint: Color, modifier: Modifier = Modifier, size: Dp
     )
 }
 
-/**
- * The battery icon, then the percentage, a little smaller and lighter than the clock. Muted
- * colour; the warning colour below 20% when not charging.
- */
+/** The battery icon, then the percentage: quiet, like the clock next to it; the warning colour below 20% when not charging. */
 @Composable
 fun BatteryIndicator(b: BatteryState, modifier: Modifier = Modifier) {
-    val color = if (b.low) HouseStyle.Warning else SubtleText
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BatteryIcon(b.percent, color, charging = b.charging)
-        Text("${b.percent}%", color = color, fontSize = 17.sp, fontWeight = FontWeight.Light)
+    val color = if (b.low) HouseStyle.Warning else Ink.Tertiary
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        BatteryIcon(b.percent, color, size = 16.dp, charging = b.charging)
+        Text("${b.percent}%", color = color, style = TypeScale.Caption.merge(TypeScale.Number))
     }
 }

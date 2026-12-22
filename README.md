@@ -60,6 +60,8 @@
 >   the current book's details under the cover flow, and a gamepad help line; closing a pop-up puts
 >   the gamepad back where it was. The bottom screen shows the card of the book you're on, with
 >   its series and a button to read (Settings → Library → "Book details on the bottom screen").
+>   The reading menu has quick tiles, a page slider with the chapters marked, which the gamepad can
+>   move, and the same page numbers everywhere; B closes an open part first, then the menu.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

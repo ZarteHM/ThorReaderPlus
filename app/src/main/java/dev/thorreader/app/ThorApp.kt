@@ -141,7 +141,10 @@ class ThorApp : Application() {
     var menuScreen: Screen?
         get() = menuScreenState.value
         set(value) {
-            if (value != null && menuScreenState.value == null) session?.finishTurnNow("menu opened")
+            if (value != null && menuScreenState.value == null) {
+                stopRepeating() // a button held to turn pages doesn't go on behind the menu
+                session?.finishTurnNow("menu opened")
+            }
             menuScreenState.value = value
             if (value != null) tutorialDone(TutorialStep.OPEN_MENU)
         }
@@ -171,7 +174,7 @@ class ThorApp : Application() {
         }.onFailure { Log.w(TAG, "No browser to open $url") }
     }
 
-    /** Set by the reader menu while its colour picker is open (Back/B closes it first). */
+    /** Set by the open reader menu: closes what is open in it (Back / B does that first); false if nothing was. */
     var menuBack: (() -> Boolean)? = null
 
     /** The last B press was used by the library (so its key-up is swallowed too). */
@@ -657,6 +660,7 @@ class ThorApp : Application() {
     fun closeBookAnimated(reason: String) {
         val s = session ?: return
         if (bookAnim != null || bookAnimStarting) return
+        stopRepeating()
         if (!settings.bookAnim) return closeBook(reason)
         bookAnimStarting = true // a double press of B closes once
         scope.launch {
@@ -1093,6 +1097,7 @@ class ThorApp : Application() {
 
     /** A button while the screens are black only wakes them (its release is swallowed too). */
     fun screenSaverTakesKey(e: KeyEvent): Boolean {
+        stopIfReleased(e)
         if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return false
         if (e.action == KeyEvent.ACTION_DOWN && saverStage == SAVER_DIM) {
             wakeFromSaver("button") // only dimmed: the button still turns the page
@@ -1376,30 +1381,6 @@ class ThorApp : Application() {
 
     // ---- buttons --------------------------------------------------------------------------
 
-    private enum class Dir { LEFT, RIGHT, UP, DOWN }
-
-    /** The direction a d-pad button physically points while the device is held for [mode]. */
-    private fun physical(code: Int, mode: ReadingMode): Dir? {
-        val pressed = when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> Dir.LEFT
-            KeyEvent.KEYCODE_DPAD_RIGHT -> Dir.RIGHT
-            KeyEvent.KEYCODE_DPAD_UP -> Dir.UP
-            KeyEvent.KEYCODE_DPAD_DOWN -> Dir.DOWN
-            else -> return null
-        }
-        return when (mode) {
-            // Turned counter-clockwise: the device's "up" now points left, "down" points right.
-            ReadingMode.BOOK -> when (pressed) {
-                Dir.UP -> Dir.LEFT; Dir.DOWN -> Dir.RIGHT; Dir.LEFT -> Dir.DOWN; Dir.RIGHT -> Dir.UP
-            }
-            // Turned clockwise: "up" points right, "down" points left.
-            ReadingMode.BOOK_REVERSED -> when (pressed) {
-                Dir.UP -> Dir.RIGHT; Dir.DOWN -> Dir.LEFT; Dir.LEFT -> Dir.UP; Dir.RIGHT -> Dir.DOWN
-            }
-            else -> pressed
-        }
-    }
-
     private val handledKeys = setOf(
         KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_Y,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -1409,16 +1390,16 @@ class ThorApp : Application() {
 
     // Held buttons flip continuously: one turn at once, then after a pause faster and faster.
     private var repeatJob: Job? = null
-    private var repeatKey = 0
+    private val held = HeldButton()
 
     private fun startRepeating(code: Int, action: () -> Boolean) {
         repeatJob?.cancel()
-        repeatKey = code
+        held.press(code)
         if (!action()) return
         repeatJob = scope.launch {
             delay(REPEAT_FIRST_DELAY_MS)
             var interval = REPEAT_START_MS
-            while (true) {
+            while (held.isHeld(code)) {
                 // Held button: continuous flipping uses a fast slide, never the slow curl.
                 val s = session
                 s?.repeatingTurns = true
@@ -1431,13 +1412,20 @@ class ThorApp : Application() {
     }
 
     fun stopRepeating() {
+        held.clear()
         repeatJob?.cancel()
         repeatJob = null
+    }
+
+    /** Before anything can take [e]: letting go of the held button always stops the pages. */
+    private fun stopIfReleased(e: KeyEvent) {
+        if (e.action == KeyEvent.ACTION_UP && held.release(e.keyCode)) stopRepeating()
     }
 
     /** Hardware buttons from either screen. Returns true if consumed. */
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
+        stopIfReleased(e)
         if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
         if (bookAnim != null || bookAnimStarting) {
@@ -1456,7 +1444,7 @@ class ThorApp : Application() {
         val s = session
         if (s != null && s.scrubScreen != null) return handleScrubKey(s, e)
         // Reader menu open: the d-pad and A move through the menu instead of turning pages, and
-        // B closes the colour picker first, then the menu.
+        // B closes what is open in it first (number pad, chapters...), then the menu.
         if (s != null && menuScreen != null) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -1467,6 +1455,9 @@ class ThorApp : Application() {
                     w.superDispatchKeyEvent(e)
                     return true
                 }
+                // On the menu's page slider: 10 pages. Anywhere else in it they turn the page, as below.
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 ->
+                    if (windows[menuScreen]?.superDispatchKeyEvent(e) == true) return true
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && menuBack?.invoke() != true) menuScreen = null
                     return true
@@ -1511,10 +1502,6 @@ class ThorApp : Application() {
         // In the library only Select is ours; the d-pad keeps its normal focus behaviour.
         if (code != KeyEvent.KEYCODE_BUTTON_SELECT && (s == null || code !in handledKeys)) return false
         if (code !in handledKeys) return false
-        if (e.action == KeyEvent.ACTION_UP) {
-            if (code == repeatKey) stopRepeating()
-            return true
-        }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true // we do our own repeat
         when (code) {
             // Modes belong to books now: in the library Select does nothing.
@@ -1539,7 +1526,7 @@ class ThorApp : Application() {
                     return true
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    val dir = physical(code, settings.mode)
+                    val dir = DPad.physical(code, settings.mode)
                     Log.i(TAG, "D-pad RIGHT (code $code): mode ${settings.mode.number}, ${if (r.reflowable) "book" else "fixed-layout"} -> page turn (${dir?.name?.lowercase()} side)")
                 }
                 val turn: (() -> Boolean)? = when (code) {
@@ -1548,7 +1535,7 @@ class ThorApp : Application() {
                     -> shoulderAction(r, code)
                     KeyEvent.KEYCODE_PAGE_DOWN -> { { r.forward(TurnCause.BUTTON) } }
                     KeyEvent.KEYCODE_PAGE_UP -> { { r.back(TurnCause.BUTTON) } }
-                    else -> when (physical(code, settings.mode)) {
+                    else -> when (DPad.physical(code, settings.mode)) {
                         Dir.RIGHT -> { { r.physicalRight(TurnCause.BUTTON) } }
                         Dir.LEFT -> { { r.physicalLeft(TurnCause.BUTTON) } }
                         Dir.DOWN -> { { r.forward(TurnCause.BUTTON) } }
@@ -1592,15 +1579,11 @@ class ThorApp : Application() {
      */
     private fun handleScrubKey(s: ReaderSession, e: KeyEvent): Boolean {
         val code = e.keyCode
-        if (e.action == KeyEvent.ACTION_UP) {
-            if (code == repeatKey) stopRepeating()
-            return true
-        }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true
         val step: Int? = when (code) {
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> 10
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> -10
-            else -> when (physical(code, settings.mode)) {
+            else -> when (DPad.physical(code, settings.mode)) {
                 Dir.RIGHT, Dir.DOWN -> 1
                 Dir.LEFT, Dir.UP -> -1
                 null -> null

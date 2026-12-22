@@ -165,10 +165,13 @@ page" always moves the right way physically.
   "Page N of M · chapter" label; pages follow live (throttled to ~10 updates/s). Letting go jumps
   there; tapping outside or B cancels and returns. D-pad left/right = 1 page, shoulders = 10
   pages (physical direction, so RTL runs right-to-left), A = confirm, B = cancel.
+  (Look changed by Aurora L7: "p. N", chapter, "of M" on a glass bar; see "Visual style", Reader menu.)
 - **Holding** a page-turn button or the d-pad flips continuously: one turn at once, then after
   450 ms every 320 ms, speeding up ×0.85 per turn down to 60 ms; stops on release, at the edge of
-  the book, on focus loss/pause, mode change or closing the book. (System key-repeat is ignored.)
-- **Reader menu**: full-width progress slider (same live label), -10 / -1 / +1 / +10 (mirrored in
+  the book, on focus loss/pause, mode change, opening the menu or the scrubber, or closing the book.
+  (System key-repeat is ignored.) The release is looked at before anything can take it (`HeldButton`,
+  `ThorApp.stopIfReleased`).
+- **Reader menu**: full-width progress slider, -10 / -1 / +1 / +10 (views, not pages; mirrored in
   RTL: +10 +1 … -1 -10), "Go to page" number pad (PDF/comics: real page numbers; books: this
   layout's page numbers, available once fully laid out), "Chapters" list (TOC / running-header
   names) with the current chapter highlighted.
@@ -177,7 +180,7 @@ page" always moves the right way physically.
   the original place. Positions are stored as Anchors (location in the book), never page numbers.
 - Code: `ReaderSession` (beginScrub/scrubTo/scrubPhysical/endScrub, jumpTo/jumpBy/jumpToPage/
   jumpBack, backTarget), `Pagination` (pageCount, viewOfPage, pageNumberOfView, chapters),
-  `ui/Navigation.kt` (ScrubTrack, ScrubberBar, BackPill, NumberPad, ChapterList),
+  `ui/Navigation.kt` (ScrubTrack, ScrubberBar, BackPill, PageSteps, JumpChips, NumberPad, ChapterList),
   `ThorApp.startRepeating/handleScrubKey`.
 
 ### v0.2.0 (step 11)
@@ -278,7 +281,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass", L4 "library" and L5 "book card and Inspect" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect" and L7 "reader" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -424,7 +427,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `Frosted` (library pop-ups, Settings): draws the background again at the same place on screen, so it
   hides everything in between. Works in a menu's own window and in the turned modes.
 - `Opaque` (typing preview), `Warm` (reading menu over Paper / Sepia), `AmbientOpaque` (reading menu
-  over Night, comics, PDF: the book's aurora, frozen, at 35 %).
+  over Night, comics, PDF: the book's aurora, frozen, at 35 %). `readerGlass` picks between the last two.
 - An open glass pop-up stops the drift (`GlassPopups`). New pop-ups: use it, not a plain background.
 
 **Library** (L4; the screen is `ui/Library.kt`):
@@ -482,6 +485,27 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   only lights it (`WakeTouch`).
 - In the Book modes the same card is drawn by `PhysicalScreen`, turned; see the note on mode 3 above.
 - Not checked on the Thor yet: system bars and touch with a window that has no focus, the app detection.
+
+**Reader menu** (L7; nothing new shows on the page while reading):
+- `ui/ReaderMenuModel.kt` is pure (`ReaderMenuTest`): `ReaderPanes` (which pane is open, and B),
+  `ReaderTile.shown` (which tiles), `PagePlace` (page numbers), `ScrubMath` (slider, chapter marks,
+  buttons), `ChapterSteps`, `readerGlass` and `readerVeil` (black 40 % under the warm glass, else 50 %).
+  `ui/ReaderMenu.kt` draws the menu; the slider, the number pad and the chapters are in `ui/Navigation.kt`.
+- **One pane at a time**, under the tiles; the bookmark colour picker, under its own row, counts as one.
+  `ThorApp.menuBack` closes it and gives the focus back to its opener; it answers false when none was open, and
+  B then closes the menu. The gamepad's focus goes into a pane when it opens (not after a tap).
+- **One solid accent**: "Return to reading", or "Go" while the number pad is open (then the other is glass).
+- **Page numbers**: always `Pagination.pageNumberOfView` / `pageCount`, through `placeOf`. Never
+  `viewIndex + 1`: a view can show two pages (that was "Page 2 of 90" against "Page 3 of 176"). While
+  laying out the numbers aren't known: a percentage, and `backPage` / `bookmarkPage` are null.
+- **Slider**: in the menu it takes the focus. Left / right (`DPad.physical`, as the Thor is held) = 1 view,
+  shoulders = 10; letting go jumps, and so does closing the menu with the button held. `handleKey` offers the shoulders to the menu first; anywhere but on
+  the slider they turn the page as before. Its paths and brushes are made once per size; moving it doesn't
+  recompose the cover or the settings.
+- In the turned modes the d-pad only reaches rows that are composed, so `ChapterList` always keeps one more row in
+  view after the focused one (`KeepRingInView`).
+- A chosen tile (`Surface.Selected`) gets no focused fill, only the ring: with both, white text is under 4.5:1.
+- The rows of "Reading" and "More" are the shared `SettingRows.kt`: their new look comes with L9.
 
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +

@@ -192,10 +192,7 @@ private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modif
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     Spacer(
         modifier.drawWithCache {
-            val app = ThorApp.instance
-            val p = app.ambient.palette
-            val end = if (app.settings.accentFromCover) Color(p.accent) else Color(app.settings.accentColor)
-            val start = if (app.settings.accentFromCover) Color(p.accent2) else end.copy(alpha = 0.6f)
+            val (start, end) = progressColors()
             val w = size.width * fraction.coerceIn(0f, 1f)
             val fill = Brush.horizontalGradient(listOf(start, end), 0f, w.coerceAtLeast(1f))
             val round = CornerRadius(size.height / 2f)
@@ -205,6 +202,14 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
             }
         },
     )
+}
+
+/** The two ends of a progress line's gradient: the cover's two accents, or the fixed one fading in. */
+internal fun progressColors(): Pair<Color, Color> {
+    val app = ThorApp.instance
+    if (app.settings.accentFromCover) return app.ambient.palette.let { Color(it.accent2) to Color(it.accent) }
+    val end = Color(app.settings.accentColor)
+    return end.copy(alpha = 0.6f) to end
 }
 
 /** A finished book's mark on its cover. */
