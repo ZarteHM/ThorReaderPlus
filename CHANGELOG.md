@@ -10,6 +10,14 @@
   for the main button of each screen.
 - Green "done" marks and coloured series statuses are now white / grey.
 
+### Look (Aurora redesign, part 2: icons)
+- The app's own set of 37 line icons replaces the emoji and text signs on buttons, chips and marks.
+  Buttons with only an icon have a spoken name for screen readers.
+- The library's view button shows the current view (List, Grid, Cover flow), no longer the next one.
+- New battery icon in the reading menu; a full battery fills it completely.
+- Fixed: the library search drew a tight outline that could cut the first letter; the whole search
+  pill is outlined while you type.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

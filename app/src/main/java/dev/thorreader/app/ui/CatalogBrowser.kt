@@ -176,13 +176,13 @@ fun CatalogBrowser(c: Catalog) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PopupFocusAnchor()
-                if (stack.size > 1) Chip("‹ Back") { stack.removeAt(stack.size - 1) }
+                if (stack.size > 1) Chip("Back", icon = ThorIcons.Back) { stack.removeAt(stack.size - 1) }
                 Column(Modifier.weight(1f)) {
                     Text(page.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(c.name + " · " + c.host, color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 seriesTitle?.let { t -> Chip("Series info") { app.seriesInfo = c to t } }
-                Chip("✕ Close") { close() }
+                Chip("Close", icon = ThorIcons.Close) { close() }
             }
             template?.let { t ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -264,7 +264,7 @@ fun CatalogBrowser(c: Catalog) {
 
 private const val DONE = 2f
 
-/** [owned]: a chapter already in the library - a green ✓ in place of Suwayomi's red ⭕. */
+/** [owned]: a chapter already in the library - a check in place of Suwayomi's red circle. */
 @Composable
 private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean = false, onOpen: () -> Unit) {
     val app = ThorApp.instance
@@ -290,7 +290,10 @@ private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean = false, onOpen:
         }
         Column(Modifier.weight(1f)) {
             if (owned) {
-                Text("✓ " + Opds.cleanTitle(e.title) + "  ·  in library", color = Ink.Primary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThorIcon(ThorIcons.Check, null, 18.dp)
+                    Text(Opds.cleanTitle(e.title) + "  ·  in library", color = Ink.Primary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             } else {
                 Text(e.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -340,7 +343,10 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (got) {
-                Text("✓ " + Opds.cleanTitle(e.title), color = Ink.Primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThorIcon(ThorIcons.Check, null, 18.dp)
+                    Text(Opds.cleanTitle(e.title), color = Ink.Primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             } else {
                 Text(e.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -353,7 +359,7 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
         when {
             progress != null && progress != DONE ->
                 Text(if (progress < 0f) "Downloading…" else "Downloading ${(progress * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
-            got -> Chip("In library ✓", false) {}
+            got -> Chip("In library", trailing = ThorIcons.Check) {}
             else -> Chip("Download $fmt".trim(), primary = true, onClick = onDownload)
         }
     }

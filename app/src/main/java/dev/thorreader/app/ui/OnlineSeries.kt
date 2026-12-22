@@ -206,7 +206,7 @@ private fun MissingRow(item: OnlineIndex.Item, e: Opds.Entry) {
         when {
             index.queued[k] == true -> Text("Waiting…", color = SubtleText, fontSize = 13.sp)
             p != null && p != OnlineIndex.DONE -> Text(if (p <= 0f) "Downloading…" else "${(p * 100).toInt()} %", color = SubtleText, fontSize = 13.sp)
-            p == OnlineIndex.DONE -> Text("✓", color = Ink.Primary, fontSize = 15.sp)
+            p == OnlineIndex.DONE -> ThorIcon(ThorIcons.Check, "Downloaded", 18.dp)
             else -> Chip("Download") { index.downloadChapters(item, listOf(e)) }
         }
     }

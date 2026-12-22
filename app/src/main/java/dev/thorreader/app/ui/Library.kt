@@ -82,11 +82,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
  * The library (always on the top screen, mode 3; the real bookshelf is milestone 3).
@@ -250,7 +247,7 @@ fun LibraryScreen() {
                             settings.updateShelf(it)
                             category = null
                         }
-                        RoundIcon(onClick = { searchOpen = true }) { MagnifierIcon() }
+                        RoundIcon(ThorIcons.Search, "Search") { searchOpen = true }
                     }
                 }
             }
@@ -293,14 +290,14 @@ fun LibraryScreen() {
             cat != null -> {
                 val inCat = LibraryLogic.booksIn(matching, view, cat, sort, asc)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Chip("←") { category = null }
+                    IconChip(ThorIcons.Back, "Back") { category = null }
                     Spacer(Modifier.width(10.dp))
                     // The group's name as a small header.
                     Text(cat, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Text("  ${inCat.size} ${if (inCat.size == 1) "book" else "books"}", color = SubtleText, fontSize = 13.sp)
                 }
-                // Its last book was removed or moved (Edit info): say so; "←" goes back to the groups.
-                if (inCat.isEmpty()) EmptyMessage(if (q.isNotEmpty() || reviewOnly) "Nothing here matches." else "No books here any more.\nTap ← to go back.")
+                // Its last book was removed or moved (Edit info): say so; Back goes back to the groups.
+                if (inCat.isEmpty()) EmptyMessage(if (q.isNotEmpty() || reviewOnly) "Nothing here matches." else "No books here any more.\nB or the back button goes back.")
                 else BookList(inCat, app.tutorialShows(TutorialStep.OPEN_BOOK), stackSeries = view != LibraryView.SERIES)
             }
             else -> CategoryList(
@@ -409,7 +406,7 @@ fun ShowLandingBook(items: List<MangaShelf.Item>, reveal: suspend (Int) -> Unit)
 /**
  * The Author / Series / Genre / Type list: "Frank Herbert · 1" rows. Author, Series and Genre
  * entries can be hidden (swipe left, hold, or X); Type can't. Author and Series end with a faint
- * "+ Add author/series" line, and tapping the empty space below the list does the same.
+ * "Add author/series" line, and tapping the empty space below the list does the same.
  */
 @Composable
 private fun CategoryList(
@@ -462,16 +459,18 @@ private fun CategoryList(
                 )
             }
             if (onAdd != null) item(key = "+add") {
-                Text(
-                    if (view == LibraryView.SERIES) "+ Add series" else "+ Add author",
-                    color = Ink.Tertiary,
-                    fontSize = 14.sp,
-                    modifier = Modifier
+                Row(
+                    Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .focusClick { if (revealed != null) onReveal(null) else onAdd() }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThorIcon(ThorIcons.Add, null, 16.dp, Ink.Tertiary)
+                    Text(if (view == LibraryView.SERIES) "Add series" else "Add author", color = Ink.Tertiary, fontSize = 14.sp)
+                }
             }
         }
     }
@@ -513,32 +512,30 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     var fieldFocused by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
     Row(
         modifier
             .clip(RoundedCornerShape(50))
             .background(Surface.Row)
-            .border(1.dp, Glass.Hairline, RoundedCornerShape(50))
-            // The field's focus ring goes around the whole pill, not tight around the text.
+            // The outline while typing and the focus ring go around the whole pill, not tight around the text.
+            .border(1.dp, if (typing) TypingOutline else Glass.Hairline, RoundedCornerShape(50))
             .auroraFocus(fieldFocused, RoundedCornerShape(50), fill = true)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("🔍", fontSize = 14.sp)
+        ThorIcon(ThorIcons.Search, null, 18.dp, Ink.Icon)
         Spacer(Modifier.width(8.dp))
         // Typing happens on the bottom screen; the list here filters live as you type.
         TypingField(
             query, onQuery, Modifier.weight(1f).onFocusChanged { fieldFocused = it.isFocused }.padding(vertical = 8.dp),
-            hint = "Title, author or series", fontSize = 14, autoStart = true, ring = FocusRing.None,
+            hint = "Title, author or series", fontSize = 14, autoStart = true, ring = FocusRing.None, onTyping = { typing = it },
         )
-        Text(
-            "✕",
-            color = SubtleText,
-            fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(50)).focusClick(RoundedCornerShape(50)) {
+        Box(
+            Modifier.clip(RoundedCornerShape(50)).focusClick(RoundedCornerShape(50)) {
                 ThorApp.instance.stopTyping("search closed")
                 onClose()
             }.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+        ) { ThorIcon(ThorIcons.Close, "Close search", 18.dp, Ink.Icon) }
     }
 }
 
@@ -710,7 +707,7 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
     ) {
         PopupItem(onClick = {
             close()
-            // From a collection's ⋯: like its own Inspect, close it and inspect within the series.
+            // From a collection's More button: like its own Inspect, close it and inspect within the series.
             val series = app.collection
             app.collection = null
             app.startInspect(book, series)
@@ -872,31 +869,21 @@ private fun BigAddButton(label: String, onClick: () -> Unit) {
 
 /** Round icon button of the top bar (house style: quiet, translucent, hairline). */
 @Composable
-private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
             .background(Surface.Row)
             .border(1.dp, HouseStyle.Hairline, CircleShape)
+            .onFocusChanged { focused = it.isFocused }
             .focusClick(CircleShape, onClick),
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) { ThorIcon(icon, description, 22.dp, if (focused) Ink.Primary else Ink.Icon) }
 }
 
-/** A simple drawn magnifier (crisp at any size, matches the other white icons). */
-@Composable
-internal fun MagnifierIcon() {
-    Canvas(Modifier.size(20.dp)) {
-        val r = size.minDimension * 0.32f
-        val c = Offset(size.width * 0.42f, size.height * 0.42f)
-        drawCircle(Color.White, r, c, style = Stroke(width = size.minDimension * 0.1f))
-        val d = r * 0.72f
-        drawLine(Color.White, Offset(c.x + d, c.y + d), Offset(size.width * 0.9f, size.height * 0.9f), strokeWidth = size.minDimension * 0.12f, cap = StrokeCap.Round)
-    }
-}
-
-/** The "+" popup: right-aligned under its button. */
+/** The Add popup: right-aligned under its button. */
 private object BelowEnd : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))

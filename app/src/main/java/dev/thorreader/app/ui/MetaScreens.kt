@@ -92,7 +92,7 @@ internal fun OverlayPanel(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PopupFocusAnchor()
                     Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Chip("✕ Close") { onClose() }
+                    Chip("Close", icon = ThorIcons.Close) { onClose() }
                 }
                 header?.invoke()
             }
@@ -303,8 +303,8 @@ private fun LibraryTab() {
 }
 
 /**
- * Book info: online lookup and the ComicVine key. Collapsed to one line ("Book info · key saved
- * ✓") once a key is saved and has tested OK; tap to expand. Expanded when there is no key.
+ * Book info: online lookup and the ComicVine key. Collapsed to one line ("Book info · key saved"
+ * and a check) once a key is saved and has tested OK; tap to expand. Expanded when there is no key.
  */
 @Composable
 private fun BookInfoSection() {
@@ -328,15 +328,19 @@ private fun BookInfoSection() {
         }
     }
     if (collapsible && !open) {
-        Box(
+        Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(Surface.Row)
                 .focusClick(RoundedCornerShape(10.dp)) { open = true }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("▸  BOOK INFO  ·  key saved ✓", color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Tertiary, Modifier.folded(open = false))
+            Text("BOOK INFO  ·  key saved", color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            ThorIcon(ThorIcons.Check, null, 16.dp, Ink.Tertiary)
         }
         return
     }
@@ -481,7 +485,7 @@ fun ComicVineHint() {
         )
         Chip("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
         Chip("Settings") { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
-        Chip("✕") { app.lookup.showKeyHint = false }
+        IconChip(ThorIcons.Close, "Close") { app.lookup.showKeyHint = false }
     }
 }
 
@@ -599,7 +603,7 @@ private fun WatchedFoldersSection() {
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip("+ Add folder") { host?.pickFolder() }
+        Chip("Add folder", icon = ThorIcons.Add) { host?.pickFolder() }
         if (settings.watchedFolders.isNotEmpty()) Chip("Refresh now", primary = true) { app.importer.refreshWatched("Refresh now", manual = true) }
     }
     app.importer.status?.let { HouseBadge(it) }
@@ -750,7 +754,7 @@ private fun CatalogsSection() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Free:", color = HouseStyle.Subtle, fontSize = 13.sp)
             free.forEach { (label, u) ->
-                Chip("+ $label") {
+                Chip(label, icon = ThorIcons.Add) {
                     if (busy) return@Chip
                     busy = true
                     message = null
@@ -763,7 +767,7 @@ private fun CatalogsSection() {
         }
     }
     if (!adding) {
-        Chip("+ Add a catalog") { adding = true }
+        Chip("Add a catalog", icon = ThorIcons.Add) { adding = true }
     } else {
         Field("Name (optional)", name, { name = it }, hint = "e.g. My Calibre")
         Field("Catalog address", url, { url = it }, hint = "https://your-server/opds")
@@ -1068,7 +1072,7 @@ fun EditInfoPanel(book: Book) {
 
 /**
  * Your own pictures for the front cover, spine and back cover, picked from internal storage or
- * the SD card (a ✓ when one is set; ↺ goes back to the original cover / the default spine or
+ * the SD card (a check when one is set; Original / Default goes back to the original cover / the default spine or
  * back). Applied at once, independent of Save / Cancel. Spine and back show in Inspect.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1086,13 +1090,13 @@ private fun CustomCoverChoices(book: Book) {
         Text("Pictures:", color = HouseStyle.Subtle, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically))
         dev.thorreader.app.io.CustomCovers.Part.entries.forEach { part ->
             val custom = dev.thorreader.app.io.CustomCovers.has(book.id, part)
-            Chip(if (custom) "${part.label} ✓" else part.label, custom) {
+            Chip(part.label, custom, trailing = if (custom) ThorIcons.Check else null) {
                 host.pickImage { uri ->
                     scope.launch { failed = !dev.thorreader.app.io.CustomCovers.set(app, book.id, part, uri) }
                 }
             }
             if (custom) {
-                Chip(if (part == dev.thorreader.app.io.CustomCovers.Part.FRONT) "↺ Original" else "↺ Default") {
+                Chip(if (part == dev.thorreader.app.io.CustomCovers.Part.FRONT) "Original" else "Default", icon = ThorIcons.Refresh) {
                     dev.thorreader.app.io.CustomCovers.reset(book.id, part)
                 }
             }
@@ -1102,12 +1106,12 @@ private fun CustomCoverChoices(book: Book) {
         if (series != null) {
             val back = dev.thorreader.app.io.CustomCovers.Part.BACK
             val forSeries = dev.thorreader.app.io.CustomCovers.seriesFile(series, back) != null
-            Chip(if (forSeries) "Back for whole series ✓" else "Back for whole series", forSeries) {
+            Chip("Back for whole series", forSeries, trailing = if (forSeries) ThorIcons.Check else null) {
                 host.pickImage { uri ->
                     scope.launch { failed = !dev.thorreader.app.io.CustomCovers.setForSeries(app, series, back, uri) }
                 }
             }
-            if (forSeries) Chip("↺ Series back") { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
+            if (forSeries) Chip("Series back", icon = ThorIcons.Refresh) { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
         }
     }
     if (failed) Text("That file couldn't be opened as a picture.", color = HouseStyle.Warning, fontSize = 13.sp)

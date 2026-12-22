@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -210,19 +217,34 @@ private fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
     }
 }
 
-/** "⋯": the book's own library menu (opens in, edit info, refresh, remove), beside the button. */
+/** The More button: the book's own library menu (opens in, edit info, refresh, remove), beside the button. */
 @Composable
 private fun BookMenuButton(book: Book) {
     val app = ThorApp.instance
     var open by remember { mutableStateOf(false) }
     Box {
-        Chip("⋯") { open = true }
+        IconChip(ThorIcons.More, "More options") { open = true }
         if (open) {
             MenuPopup(BesideAnchor, onDismiss = { open = false }) {
                 BookPopup(book, app.settings.modeFor(book)) { open = false }
             }
         }
     }
+}
+
+/** A dashed cover, for volumes that aren't in the library. */
+@Composable
+private fun AbsentCover(modifier: Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val line = 1.dp.toPx()
+            val dash = 3.dp.toPx()
+            val stroke = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+            val corner = CornerRadius(Radius.CoverSmall.toPx())
+            val box = Size(size.width - line, size.height - line)
+            onDrawBehind { drawRoundRect(Ink.Disabled, Offset(line / 2, line / 2), box, corner, style = stroke) }
+        },
+    )
 }
 
 /** The list: owned volumes / chapters (cover, range, Read), the gaps dimmed. */
@@ -234,7 +256,7 @@ fun CollectionList(
     onOpen: (Book) -> Unit,
     onRead: (Book) -> Unit,
     modifier: Modifier = Modifier,
-    /** The book's own menu (Remove, Edit info, Opens in…) behind a "⋯" on each row; off in Inspect. */
+    /** The book's own menu (Remove, Edit info, Opens in…) behind a More button on each row; off in Inspect. */
     withMenu: Boolean = false,
     /** Which collection this is (the series): the gamepad lands on Read once per opening. */
     identity: Any? = null,
@@ -301,7 +323,7 @@ fun CollectionList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(44.dp, 22.dp), contentAlignment = Alignment.Center) { Text("⋯", color = Ink.Disabled, fontSize = 18.sp) }
+                    Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { AbsentCover(Modifier.size(20.dp, 30.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(title, color = Ink.Secondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(sub, color = Ink.Disabled, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -443,7 +465,7 @@ fun CollectionScreen(series: String, all: List<Book>) {
         app.libraryBack = {
             when {
                 app.typing != null -> Unit
-                // Edit info (from a row's ⋯) or Settings is on top of the collection: close that first.
+                // Edit info (from a row's More button) or Settings is on top of the collection: close that first.
                 app.editInfoBook != null -> app.editInfoBook = null
                 app.settingsOpen -> app.settingsOpen = false
                 else -> close()
@@ -488,7 +510,7 @@ fun CollectionScreen(series: String, all: List<Book>) {
                 }
                 Chip("Cover flow", showFlow) { flow = true }
                 Chip("List", !showFlow) { flow = false }
-                Chip("✕ Close") { close() }
+                Chip("Close", icon = ThorIcons.Close) { close() }
             }
             if (showFlow) {
                 CoverFlow(c, byId, ::inspect, ::read)
@@ -533,9 +555,9 @@ fun InspectCollectionTop(s: InspectState) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("On the bottom screen: ${unit?.label ?: s.book.title}", color = SubtleText, fontSize = 13.sp)
-                    Chip("↺") { app.resetInspectView("↺") }
+                    IconChip(ThorIcons.Refresh, "Reset view") { app.resetInspectView("button") }
                     Chip("Read", primary = true) { app.readFromInspect() }
-                    Chip("✕") { app.closeInspect("X") }
+                    IconChip(ThorIcons.Close, "Close") { app.closeInspect("X") }
                 }
             }
         }

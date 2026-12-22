@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -185,19 +188,44 @@ fun ModeToastOverlay(modifier: Modifier = Modifier) {
 /**
  * Simple pill button for menus. Chosen ([selected]): [ChipColors], monochrome, never the accent.
  * [primary]: the main action of its pop-up or row, the only solid accent.
+ * [icon] goes before the label ([iconModifier] turns it), [trailing] after it; both only decorate.
  */
 @Composable
-fun Chip(label: String, selected: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
-    Text(
-        label,
-        color = when {
-            primary -> OnAccent
-            selected -> ChipColors.OnText
-            else -> Ink.Primary
-        },
-        fontSize = 14.sp,
-        fontWeight = if (selected || primary) FontWeight.Bold else FontWeight.Normal,
-        modifier = Modifier
+fun Chip(
+    label: String,
+    selected: Boolean = false,
+    primary: Boolean = false,
+    icon: ImageVector? = null,
+    iconModifier: Modifier = Modifier,
+    trailing: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val color = when {
+        primary -> OnAccent
+        selected -> ChipColors.OnText
+        else -> Ink.Primary
+    }
+    ChipBox(selected, primary, onClick) {
+        // 16 dp: no taller than the label, so chips with and without an icon line up.
+        icon?.let { ThorIcon(it, null, 16.dp, color, iconModifier) }
+        Text(label, color = color, fontSize = 14.sp, fontWeight = if (selected || primary) FontWeight.Bold else FontWeight.Normal)
+        trailing?.let { ThorIcon(it, null, 16.dp, color) }
+    }
+}
+
+/** A [Chip] with only an icon; [description] says what it does. */
+@Composable
+fun IconChip(icon: ImageVector, description: String, onClick: () -> Unit) {
+    ChipBox(selected = false, primary = false, onClick) {
+        ThorIcon(icon, description, 18.dp)
+    }
+}
+
+/** The pill of [Chip] and [IconChip]. */
+@Composable
+private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
             .clip(RoundedCornerShape(50))
             .background(
                 when {
@@ -209,6 +237,9 @@ fun Chip(label: String, selected: Boolean = false, primary: Boolean = false, onC
             .border(1.dp, if (selected || primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(50))
             .focusClick(RoundedCornerShape(50), if (selected && !primary) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = content,
     )
 }
 

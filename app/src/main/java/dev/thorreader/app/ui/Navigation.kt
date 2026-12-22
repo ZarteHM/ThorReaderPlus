@@ -154,16 +154,17 @@ fun ScrubberBar(session: ReaderSession) {
     }
 }
 
-/** "↩ Back to page N" for a few seconds after any jump. */
+/** "Back to page N" for a few seconds after any jump. */
 @Composable
 fun BackPill(session: ReaderSession, modifier: Modifier = Modifier) {
     if (!session.backPillVisible || session.scrubbing) return
     val page = session.backPage ?: return
     HouseBadge(
-        "↩ Back to page $page",
+        "Back to page $page",
         modifier
             .clip(HouseStyle.Shape)
             .clickable { session.jumpBack() },
+        leading = { ThorIcon(ThorIcons.Back, null, 12.dp) },
     )
 }
 

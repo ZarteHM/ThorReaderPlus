@@ -74,7 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The house style, taken from the "▾ more – drag up" overflow badge: small, quiet, translucent.
+ * The house style, taken from the "more – drag up" overflow badge: small, quiet, translucent.
  * Everything small (labels, status, toasts, running header, page numbers) uses [HouseBadge].
  * The Aurora tokens below ([Ink], [Surface], [Glass], [Radius], [Space], [TypeScale], [Motion])
  * sit next to it. See PLAN.md "Visual style".

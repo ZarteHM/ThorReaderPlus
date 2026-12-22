@@ -277,7 +277,7 @@ page" always moves the right way physically.
 
 ## Visual style
 
-**Aurora** (redesign started 2026-12-21; L0 "tokens and focus" done). The chrome (library, book
+**Aurora** (redesign started 2026-12-21; L0 "tokens and focus" and L1 "icons" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -372,9 +372,26 @@ it, so every screen changed at once):
   grid with 8 dp gaps and no edge padding, where an outside ring and halo would be cut. `Outside` and
   `scale` come with each screen's own lot (library L4 first), when the layouts give them room.
 
+**Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
+- 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
+  light fill, `f` fill. Each `ImageVector` is built once, at first use. `ThorIconsTest` checks that
+  every path stays on the grid.
+- Show them with `ThorIcon(icon, description, size, tint)`. Sizes: 24 tiles, 22 bars, 20 rows, 18
+  icon-only chips, 16 in text chips (no taller than the label), 12 inside the 11 sp pill.
+- Tint: `Ink.Icon` at rest, `Ink.Primary` when active or focused, else the colour of the text beside it.
+- `description` (English) when the icon stands alone; null next to a text that says the same.
+- `Modifier.mirrored`: `Back` pointing right (keyboard). `Modifier.folded(open)`: `ChevronDown` turned
+  right while closed. Never auto-mirrored: right-to-left books turn their pages, not the app's arrows.
+- `Chip(icon =, trailing =)` puts one beside the label; `IconChip` is a chip with only an icon.
+- `BatteryIcon(level)` (`Battery.kt`): the outline icon plus a fill drawn from the level.
+- `ui/Aurora.kt`: `PadGlyph` (a drawn gamepad button) and `ControllerHints` (the help line, only while
+  the gamepad is in use). Ready, first used by the screen lots (library L4, then book card L5).
+- Still text: the keyboard's key signs (delete, shift, enter), the sort direction arrows, the list
+  rows' "›", the swap sign on spreads and the completed star (their screens' own lots).
+
 **Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
 generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, the
-completed star `Gold` (until the icons and the library lot), and translucent black scrims / shadows
+completed star `Gold` (until the library lot), and translucent black scrims / shadows
 over covers and pages (`#99000000` and friends).
 
 ## Milestones
@@ -451,7 +468,8 @@ adb shell am start -n dev.thorreader.app/.MainActivity
 - `ui/` — `PhysicalScreen` (what each screen shows per mode, rotation), `Reader` (page slots:
   one gesture handler for tap halves, press-and-hold menu ring, swipe, overflow scroll,
   double-tap/pinch zoom for fixed pages), `ReaderMenu`, `Library` (incl. manga toggle),
-  `Common` (RotatedBox, mode icons, mode toast).
+  `Common` (RotatedBox, mode icons, mode toast, `Chip` / `IconChip`), `ThorIcons` (the icon set,
+  `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`).
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread
@@ -842,7 +860,7 @@ Fix:
   it re-paginates). Every page's ratio and decision is logged once per book and mode (debug).
 
 ### Last 0.2 changes (still versionName 0.2.0, versionCode 3)
-- Reader menu: battery next to the clock - "17:36 │ ▭ 84%": thin divider, outline battery icon
+- Reader menu: battery next to the clock - "17:36 │ 84%": thin divider, `BatteryIcon`
   (fill = charge, lightning bolt while charging), percentage smaller/lighter than the time;
   warning colour below 20% when not charging. `ui/Battery.kt`: the level comes from the sticky
   ACTION_BATTERY_CHANGED intent when the menu opens, and the receiver is registered only while
@@ -1136,7 +1154,8 @@ style next to the existing motion, now called Classic.)
 ### Library grid view and the top-right pill (still v0.3.0)
 - Top right: one pill (house style) with three buttons split by hairlines: view toggle | + | gear,
   each 52 x 48 dp, theme-colour highlight while pressed, d-pad left/right moves inside it. The
-  toggle shows the view you'll switch TO (grid icon in list view, list icon in grid view). Inspect
+  toggle shows the current view and switches to the next (since Aurora L1; before, it showed the
+  view you'd switch TO). Inspect
   covers it with its round X, as before. `LibraryPill` in LibraryGrid.kt.
 - Grid view (`BookGrid`, shared `FillGrid` in FillList.kt): covers only, own aspect ratio, 8 dp
   rounded corners, soft shadow, placeholder cover when none; 7 columns on the top screen
@@ -1176,7 +1195,7 @@ ThorReader-0.3.0.apk and publish (tag only when asked).
   touch slop and lifted within 300 ms; anything else is a spin as before. Double-tap reset is
   gone: reset is a small round ↺ button next to Read on the bottom screen, and Y. Buttons:
   A = Read, B = close, Y = reset, d-pad turns. Hint: "Tap the book to read · Drag to spin ·
-  Pinch to zoom · ↺ or Y resets · B or ✕ closes".
+  Pinch to zoom · Y resets the view · B closes".
 - Book popup (row mode button and grid long-press): never taller than the screen (max height =
   screen minus margins); its items scroll (touch and d-pad - the focused item is scrolled into
   view); "Remove from library" (and its confirmation) is pinned below the scrolling part. The

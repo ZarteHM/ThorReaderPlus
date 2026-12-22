@@ -137,11 +137,11 @@ fun ReaderMenu(session: ReaderSession) {
                 SavePageRow(session)
                 // Pages or endless scroll, for this book (Top / Bottom screen modes).
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Chip("📖 Pages", !session.scroll) {
+                    Chip("Pages", !session.scroll, icon = ThorIcons.Read) {
                         session.scroll = false
                         app.settings.setBookScroll(session.book.id, false)
                     }
-                    Chip("↕ Scroll", session.scroll) {
+                    Chip("Scroll", session.scroll, icon = ThorIcons.ViewList) {
                         session.scroll = true
                         app.settings.setBookScroll(session.book.id, true)
                     }
@@ -174,7 +174,7 @@ fun ReaderMenu(session: ReaderSession) {
                 if (p != null) {
                     if (session.recentJump) {
                         session.backPage?.let { page ->
-                            Chip("↩ Back to page $page") {
+                            Chip("Back to page $page", icon = ThorIcons.Back) {
                                 session.jumpBack()
                                 app.menuScreen = null
                             }
@@ -293,7 +293,7 @@ private fun BookmarkControls(session: ReaderSession) {
     val twoPages = view.units.size == 2 && view.units.none { it is BlankUnit }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip(if (here) "🔖 Bookmark: On" else "🔖 Bookmark: Off", here) {
+            Chip(if (here) "Bookmark: On" else "Bookmark: Off", here, icon = ThorIcons.Bookmark) {
                 when {
                     here -> session.clearBookmark("menu toggle")
                     twoPages -> asking = !asking
@@ -331,7 +331,7 @@ private fun SavePageRow(session: ReaderSession) {
     var busy by remember { mutableStateOf(false) }
     val two = session.pagination?.let { p -> p.views.getOrNull(session.viewIndex)?.units?.count { it !is BlankUnit } } ?: 1
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip(if (busy) "Saving…" else if (two > 1) "💾 Save pages" else "💾 Save page") {
+        Chip(if (busy) "Saving…" else if (two > 1) "Save pages" else "Save page", icon = ThorIcons.SavePage) {
             if (busy) return@Chip
             busy = true
             scope.launch {

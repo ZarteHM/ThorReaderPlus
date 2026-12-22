@@ -106,7 +106,7 @@ private fun ProgressLine(f: Float) {
     }
 }
 
-/** The library's top-bar badge while something downloads: "↓ 2 · 45 % · 3.1 MB/s" (tap: Downloads). */
+/** The library's top-bar badge while something downloads: the icon, "2 · 45 % · 3.1 MB/s" (tap: Downloads). */
 @Composable
 fun DownloadsBadge(modifier: Modifier = Modifier) {
     val d = ThorApp.instance.downloads
@@ -117,11 +117,11 @@ fun DownloadsBadge(modifier: Modifier = Modifier) {
     val pct = if (withSize.isNotEmpty()) (withSize.sumOf { it.bytes } * 100 / withSize.sumOf { it.total }).toInt() else null
     val speed = running.sumOf { it.speed }
     val text = listOfNotNull(
-        "↓ ${running.size + waiting}",
+        "${running.size + waiting}",
         pct?.let { "$it %" },
         speed.takeIf { it > 0 }?.let { "${Downloads.size(it)}/s" },
     ).joinToString(" · ")
     Box(modifier.clip(RoundedCornerShape(50)).focusClick(RoundedCornerShape(50)) { d.screenOpen = true }) {
-        HouseProgressBadge(text)
+        HouseBadge(text) { ThorIcon(ThorIcons.Downloads, "Downloads", 12.dp) }
     }
 }

@@ -130,15 +130,15 @@ class TypingSession(
     }
 }
 
-/** A key of the built-in keyboard. */
+/** A key of the built-in keyboard. The two cursor keys show an icon; the label is its description. */
 sealed class Key(val label: String, val weight: Float = 1f) {
     class Char(val c: String) : Key(c)
     data object Space : Key("space", 4f)
     data object Back : Key("⌫", 1.5f)
     data object Enter : Key("↵", 1.5f)
     data object Shift : Key("⇧", 1.5f)
-    data object Left : Key("◀")
-    data object Right : Key("▶")
+    data object Left : Key("Cursor left")
+    data object Right : Key("Cursor right")
     data object ToSymbols : Key("?123", 1.5f)
     data object ToLetters : Key("ABC", 1.5f)
     data object Done : Key("Done", 2f)
@@ -191,7 +191,8 @@ object Keyboard {
  * typing on the bottom screen, and it shows the text live (with a caret while being edited).
  * [modifier] is the field's box (size, background) and [shape] its shape: the focus ring follows
  * them. The space around the text goes in [contentPadding], so the ring never crosses the text.
- * [ring] is None when a bigger box around the field draws the ring itself.
+ * [ring] is None when a bigger box around the field draws the ring itself; that box then also shows
+ * that the field is being typed in ([onTyping]), with [TypingOutline].
  */
 @Composable
 fun TypingField(
@@ -207,6 +208,7 @@ fun TypingField(
     shape: Shape = RoundedCornerShape(8.dp),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     ring: FocusRing = FocusRing.Inside,
+    onTyping: (Boolean) -> Unit = {},
 ) {
     val app = ThorApp.instance
     val session = app.typing
@@ -218,11 +220,14 @@ fun TypingField(
         app.startTyping(s)
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (autoStart) start() }
+    val curOnTyping by androidx.compose.runtime.rememberUpdatedState(onTyping)
+    androidx.compose.runtime.LaunchedEffect(active) { curOnTyping(active) }
+    val outlined = active && ring != FocusRing.None
     val shown = if (active) session!!.text else value
     Box(
         modifier
             .typingArea()
-            .border(if (active) 1.dp else 0.dp, if (active) TypingOutline else Color.Transparent, shape)
+            .border(if (outlined) 1.dp else 0.dp, if (outlined) TypingOutline else Color.Transparent, shape)
             .focusClick(shape, ring, fill = ring != FocusRing.None) { if (!active) start() }
             .padding(contentPadding),
     ) {
@@ -359,14 +364,22 @@ private fun RowScope.KeyButton(k: Key, highlighted: Boolean, onPress: () -> Unit
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            k.label,
-            color = if (k == Key.Done) OnAccent else Color.White,
-            fontSize = if (k is Key.Char) 22.sp else 16.sp,
-            fontWeight = if (k == Key.Done) FontWeight.Bold else FontWeight.Normal,
-        )
+        when (k) {
+            Key.Left -> ThorIcon(ThorIcons.Back, k.label, 22.dp)
+            Key.Right -> ThorIcon(ThorIcons.Back, k.label, 22.dp, modifier = Modifier.mirrored)
+            else -> Text(
+                k.label,
+                color = if (k == Key.Done) OnAccent else Color.White,
+                fontSize = when (k) {
+                    is Key.Char -> 22.sp
+                    Key.Back, Key.Enter, Key.Shift -> 18.sp // the key signs stay text
+                    else -> 16.sp
+                },
+                fontWeight = if (k == Key.Done) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
     }
 }
 
 /** The outline of the field being typed in: white at 40 % (not the accent). */
-private val TypingOutline = Ink.Primary.copy(alpha = 0.4f)
+internal val TypingOutline = Ink.Primary.copy(alpha = 0.4f)
