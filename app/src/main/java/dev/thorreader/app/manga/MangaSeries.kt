@@ -62,6 +62,12 @@ class MangaSeries(private val app: ThorApp) {
         return maps[key] ?: withContext(Dispatchers.IO) { readCache(key) }?.first
     }
 
+    /** [map] would not go online for [series]: it was looked up already, even if nothing was found. */
+    suspend fun looked(series: String): Boolean {
+        val key = seriesKey(series) ?: return true
+        return maps.containsKey(key) || withContext(Dispatchers.IO) { readCache(key) }?.second == false
+    }
+
     private fun lookUp(series: String): MangaSeriesMap? {
         val volumes = wikipedia(series)
         val (status, total) = aniList(series)

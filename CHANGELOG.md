@@ -175,6 +175,17 @@ the end).
 - **A catalog** opens in a sheet over the whole library, with where you are in it at the top. Going up a folder is
   instant, and the gamepad is back on the folder you came from; in a new folder it starts on the first row. "Load more"
   goes on from the first new row. Press a book to read its description. A tap outside no longer closes it.
+- **Inside a series** of Suwayomi, Calibre or Calibre-Web, a catalog lists volumes and chapters first to last, by number
+  (1, 2, 10, 10.5, 11); Suwayomi sent the newest first. The whole series is read before it shows, so a long one takes a
+  little longer to open: "Loading… 300 so far". What has no number is at the end, and so are extras and side stories.
+  If the connection stops halfway, a line at the top says that only part of the series is here, with "Try again".
+  Other folders and searches keep the server's order.
+- **What comes next** on the bottom screen: when a catalog has more of the series, the card of a book in your library
+  says so, "Next: Vol. 3–4, 7–9", "5 files on Komga", with a button to download them. It counts from the book shown, and
+  asks first for more than one file. It asks your catalog only, once you stay on a book. If it can't tell which chapters
+  you already have in your volumes, it says so and has "Open series" instead. Series of a Calibre catalog aren't found yet.
+- **"Open series"** in a book's menu (X) opens its series, also when you have only one book of it: with the gamepad, the
+  next volumes are one press down.
 - **Downloads**: covers, one line per file ("12.4 MB of 30.0 MB · 1.2 MB/s", and only what is known: "about" when the
   size is a guess), one round button to cancel or retry. A retried file keeps its place. "Cancel all" and "Clear
   finished" are at the bottom. A double press no longer answers the button that has just changed.

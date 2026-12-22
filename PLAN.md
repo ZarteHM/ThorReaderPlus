@@ -474,7 +474,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   `MainActivity.showBottom` keeps one window; the old one goes once the new one has drawn (300 ms at most).
 - The window can't take the focus (`FLAG_NOT_FOCUSABLE`): the gamepad stays on the top screen.
 - Text and pictures are ready before the card changes: never the cover of another book. The blur is done
-  once per book on the CPU (48 x 72), not live. The card of a book never goes online (`MangaSeries.known`); the online one asks its catalog only, see L10.
+  once per book on the CPU (48 x 72), not live. The card of a book looks nothing up (`MangaSeries.known`); its "Next" row and the online card ask their catalog only, see L10.
 - The 45 s are counted by the card itself, so not when it isn't shown. Black = nothing composed.
 - Another app becomes active on the bottom screen while the library or a Top screen book shows
   (`onTopResumedActivityChanged`): the card stays away (`CardYield`, pure). Android doesn't say which app, so
@@ -603,11 +603,34 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   volumes would count as missing. The collection still looks it up.
 - `OnlineAsk`: the question before the card's "Download all (N)", N > 1. Its files are those of when it opened; it closes
   when the item, the button (N too), `card.locked` or `cardDark` changes. The collection's button has no question.
+- **"Next" row** (`ui/NextRow.kt`; `ui/NextModel.kt` is pure, `NextUpTest`): at the bottom of a library book's card, what
+  the catalog has after that book. `NextUp.of` takes it from `SeriesPage.parts`, so it is a part of what the collection
+  offers; the ranges are the numbers of the files themselves (`SeriesPage.Get.spot`), not `Gap.range`. One sort at a time.
+  Volumes owned, only chapters on offer and no chapter list: `unsure`, no number, "Open series"; other words once the
+  list was looked up in vain (`MangaSeries.looked`: memory or disk) or when looking up online is off.
+  From a volume, chapters start after the last one listed for the volumes so far: one that isn't on the list (10.5) is
+  laid after all the volumes. A volume owned from there on that the list doesn't have (just out): `unsure` too. `before`
+  and `earlier` don't count here: they start from the library's first chapter. From a chapter, all higher chapters, also those in a missing volume's row.
+- Its place (44 dp) is kept from the saved lists (`OnlineIndex.seriesFor`) when the card is made (`ShownCard.next`), so
+  nothing moves when the catalog answers; no series there = the card as before. Same 800 ms, one-hour memory and
+  `Unreached` as the online card. `NextAsk` is its question (`rememberAnswer` is shared with the online card's).
+- `seriesFor` only knows series, and a Calibre list is book by book: no "Next" row there, and nothing in the collection.
+- "Open series" (`ThorApp.openCollection`, `ShelfItem.collection`): in a single book's menu, not in the collection's.
 - `OnlineIndex.Unreached`: a catalog that didn't answer isn't asked again by the card until "Try again", Refresh, the
   network or a list that came. A `Refused` (HTTP 404...) only counts for that series.
 - `LiveCard.listed` / `note` (`CardKeepsUp`): the card's item is always one of the shelf's list, else a short text.
 - `ui/CatalogBrowser.kt`: a stack of `BrowsePage`s that keep their rows, scroll and place, so going up asks for nothing.
   Its downloads are in `OnlineIndex.progress` too: closing and opening it again still shows them.
+- `engine/SeriesFeed.kt` (`SeriesFeedTest`): the order inside a series, known by its address only. Read in the servers'
+  source: Suwayomi (2.1 and later) sorts by its setting `opdsChapterSortOrder`, newest first by default, and takes
+  `sort=number_asc`, kept in its "next" links; it is the source's order, so the app sorts by number too. Calibre and
+  Calibre-Web sort by series index, in any order when it is the same; it is in each book's description ("SERIES: Name
+  [2]"), and if one book has none their order is kept. Komga and Kavita sort a series themselves. `CatalogBrowser` reads
+  all parts of a series (40 at a time, then "Load more") before it shows it. A custom series column of Calibre isn't
+  recognised. Extras ("Extra 1", "Side Story 2") go after the chapters; this is only here, not in `MangaUnits`.
+  `SeriesFeed.read` stops at a "next" link already read. While it reads, the gamepad waits on a "Loading…" button that
+  does nothing (Back and Close can both close the catalog). `BrowsePage.cut`: a series that stopped halfway; its row at
+  the top has the only "Try again", the button at the end stays "Load more". "Download all" and the collection still use `OnlineLogic.inReadingOrder`.
 - `ui/DownloadsPanel.kt`: `Downloads.rowLine` says only what is known; `Job.estimated` = a size guessed page by page.
   `retry` keeps the row (waiting) rather than add a new one at the top. `Downloads.JobList` (`DownloadsTest`): the rows
   without the app. A file's own row is given to `Catalogs.download` (`waiting`): cancelled meanwhile, it doesn't start.
@@ -720,7 +743,7 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`), `Ambient` (the
   current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`),
   `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details), `OnlineModel` / `OnlineShelf` /
-  `OnlineCard` (the catalogs' items and their card), `CatalogBrowser`, `DownloadsPanel`.
+  `OnlineCard` (the catalogs' items and their card), `NextModel` / `NextRow` (what comes after the card's book), `CatalogBrowser`, `DownloadsPanel`.
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

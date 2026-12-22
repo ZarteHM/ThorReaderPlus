@@ -23,14 +23,17 @@
 > - **Suwayomi**: add a Suwayomi server as a catalog by its address on your network (e.g.
 >   `192.168.1.20:4567`, the OPDS path is added for you). Chapters download as CBZ named
 >   "Series - Chapter", also those Suwayomi hasn't downloaded itself (fetched page by page, without
->   touching its reading progress). Plain http is allowed for catalogs on your own network only.
+>   touching its reading progress), and a series lists them first to last. Plain http is allowed for
+>   catalogs on your own network only.
 > - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
 >   what is already in the library; filters per catalog, Series / Books, "Not in library".
 >   **Series info** gives an online series the series name and author its chapters take in the
 >   library. Volumes already downloaded show a check and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
 >   the catalog has and the library doesn't ("Download all"), and so does the card on the bottom
->   screen for the online series with the focus. Offline, the shelf shows what was found last time.
+>   screen for the online series with the focus. The card of a book of your library says which
+>   volumes come next in your catalog and downloads them; "Open series" in a book's menu does the
+>   same for the gamepad. Offline, the shelf shows what was found last time.
 > - **Automatic downloads** (Settings → Catalogs): keep 1–5 volumes / chapters downloaded ahead of
 >   where you are, from your catalog, whatever folder your volumes come from; remove finished ones
 >   (all, all but the last, all but the last 2) - catalog downloads only, or watched folders too

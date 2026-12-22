@@ -87,7 +87,7 @@ class ThorApp : Application() {
     /** The manga or book series whose collection is open over the library (its name), or null. */
     var collection by mutableStateOf<String?>(null)
 
-    /** The book the collection about to open starts on (Inspect goes back to it), else where the series is at. */
+    /** The book the collection about to open starts on (Inspect goes back to it, "Open series"), else where the series is at. */
     var collectionAt: Long? = null
 
     val scope = MainScope()
@@ -571,6 +571,13 @@ class ThorApp : Application() {
         val series = collection
         collection = null
         startInspect(book, series, back = series)
+    }
+
+    /** The collection of [series], starting on [book]. Already open: nothing. */
+    fun openCollection(series: String, book: Book) {
+        if (collection == series) return
+        collectionAt = book.id
+        collection = series
     }
 
     /** Manga collection (Inspect): show another volume / chapter of the series as the 3D book. */

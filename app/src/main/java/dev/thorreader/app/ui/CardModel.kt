@@ -127,6 +127,8 @@ data class CardContent(
     val action: String,
     val description: String?,
     val frieze: Frieze?,
+    /** It has a place in its series: others can come after it. */
+    val numbered: Boolean = false,
 ) {
     companion object {
         /**
@@ -155,6 +157,7 @@ data class CardContent(
                 },
                 description = b.description?.trim()?.ifEmpty { null },
                 frieze = if (series == null || books.isEmpty()) null else Frieze.of(b, series, books, map, list, known),
+                numbered = series != null && (MangaShelf.unitOf(b, known) != null || Frieze.numberOf(b, list) != null),
             )
         }
 
