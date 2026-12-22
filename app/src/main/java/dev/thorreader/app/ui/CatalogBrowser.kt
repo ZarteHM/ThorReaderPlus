@@ -167,9 +167,7 @@ fun CatalogBrowser(c: Catalog) {
                 .padding(16.dp)
                 .widthIn(max = 820.dp)
                 .fillMaxWidth()
-                .clip(HouseStyle.PanelShape)
-                .background(HouseStyle.PanelBackground)
-                .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
                 .tapOnly {}
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

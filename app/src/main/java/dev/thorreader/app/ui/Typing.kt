@@ -302,9 +302,7 @@ fun PreviewStrip(s: TypingSession) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(HouseStyle.PanelShape)
-            .background(HouseStyle.PanelBackground)
-            .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+            .glassPanel(GlassKind.Opaque, HouseStyle.PanelShape, popup = false)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

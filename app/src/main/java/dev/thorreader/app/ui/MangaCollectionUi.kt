@@ -500,9 +500,7 @@ fun CollectionScreen(series: String, all: List<Book>) {
                 .padding(16.dp)
                 .widthIn(max = 900.dp)
                 .fillMaxWidth()
-                .clip(HouseStyle.PanelShape)
-                .background(HouseStyle.PanelBackground)
-                .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
+                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
                 .tapOnly {}
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

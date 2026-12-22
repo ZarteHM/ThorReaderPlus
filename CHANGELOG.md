@@ -25,6 +25,19 @@
 - If you had already picked a theme colour, it stays; choose "From cover" to try the new one.
 - The colours are worked out in the background and saved, once per cover.
 
+### Look (Aurora redesign, part 4: aurora and glass)
+- The library's background shows the colours of the book you're on: three soft lights on black, the
+  brightest at the top right. They fade to the next book's colours.
+- **Background** (Settings → Animations): *Gentle* (default) drifts for about 20 seconds after you
+  pick another book, then stays still; *Still* never moves. It also stops for a pop-up, typing,
+  Inspect, an open book, the screen saver and when the app is hidden, and stays still on a low
+  battery or when Android's animations are off.
+- Pop-ups, Settings and the reading menu are frosted glass. Over the library they are fully opaque:
+  nothing behind shows through (a book's menu let the text under it show). Over a Paper or Sepia
+  page the reading menu is warm grey, else dark with a little of the book's colours.
+- Small text in the theme colour is lightened when it wouldn't read on the new background.
+- Fixed: the bookmark colours ran off the edge in the narrow modes; they go on two lines.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

@@ -696,7 +696,7 @@ fun InspectInfo(s: InspectState) {
             Box(
                 Modifier
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                    .background(Accent)
+                    .accentFill()
                     .focusClick(androidx.compose.foundation.shape.RoundedCornerShape(12.dp), AccentRing) { app.readFromInspect() }
                     .padding(horizontal = 28.dp, vertical = 14.dp),
             ) {

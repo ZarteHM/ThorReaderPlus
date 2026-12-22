@@ -36,6 +36,19 @@ object AccentMath {
     /** Should text on [argb] be black (true) or white (false)? Whichever contrasts more. */
     fun prefersDarkText(argb: Int): Boolean = contrast(argb, 0xFF000000.toInt()) >= contrast(argb, 0xFFFFFFFF.toInt())
 
+    /** [argb], lightened towards white just enough for small text (4.5:1) on [background]. */
+    fun readableOn(argb: Int, background: Int): Int {
+        for (step in 0..20) {
+            fun ch(shift: Int): Int {
+                val v = (argb shr shift) and 0xFF
+                return (v + (255 - v) * step / 20) shl shift
+            }
+            val c = (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+            if (contrast(c, background) >= 4.5) return c
+        }
+        return 0xFFFFFFFF.toInt()
+    }
+
     /** A custom theme colour from a hue (0..360): saturated but not neon, readable on dark. */
     fun fromHue(hue: Float): Int {
         val h = ((hue % 360f) + 360f) % 360f

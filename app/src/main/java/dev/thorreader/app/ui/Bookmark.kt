@@ -166,6 +166,7 @@ private fun RoundSwatch(
  * Minimal bookmark colour picker: 8 presets, a "Custom" swatch that reveals a hue slider, and
  * a live preview of the ribbon on Paper, Sepia and Night pages. One colour for all books.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookmarkColorPicker() {
     val settings = ThorApp.instance.settings
@@ -186,7 +187,8 @@ fun BookmarkColorPicker() {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // On two lines where the nine don't fit (the sideways and Bottom screen modes).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Settings.BOOKMARK_PRESETS.forEach { c ->
                 ColorSwatch(Color(c), selected = !custom && c == current) {
                     custom = false
