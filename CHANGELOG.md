@@ -2,6 +2,12 @@
 
 ## Next (not released yet)
 
+### Calibre
+- Calibre's default sign-in (Digest) works: nothing to change in Calibre's preferences.
+- The server's address is enough (`http://192.168.1.20:8080`): `/opds` is added for you.
+- Book series: the card of a book says which come next in your Calibre and downloads them; the series'
+  collection offers the ones your library doesn't have.
+
 ### Backup
 - **Settings → Backup**, a new tab: save your places, bookmarks, series, book info, your own covers and
   settings to one file, and restore it after removing the app or on another console.

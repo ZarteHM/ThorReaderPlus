@@ -380,11 +380,14 @@ internal data class SeriesPage(
             for (e in offer?.missing.orEmpty().distinctBy { it.baseId }) {
                 val clean = Opds.cleanTitle(e.title)
                 val own = OnlineLogic.unitOfTitle(e.title)?.takeIf { it.kind == MangaUnits.Kind.VOLUME }?.volume
-                val n = own ?: list?.numberOfTitle(clean)?.toFloat()
+                // A number the catalog states (Calibre) says which book it is: no guess from the title.
+                val said = e.seriesNumber
+                val n = said ?: own ?: list?.numberOfTitle(clean)?.toFloat()
                 val there = n?.let { s.volumes[it] }
                 when {
                     n == null -> others += offer!!.get(e, null)
                     there == null -> gets.getOrPut(n) { ArrayList() } += offer!!.get(e, n, spot = Spot(Sort.BOOK, n))
+                    said != null -> held += offer!!.get(e, n)
                     own != null && !offer!!.isSure(e) -> {
                         twins += n
                         gets.getOrPut(n) { ArrayList() } += offer.get(e, n, twin = true, Spot(Sort.BOOK, n))
