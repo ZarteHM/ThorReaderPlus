@@ -1,8 +1,6 @@
 package dev.thorreader.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,12 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.tracking.Service
 import dev.thorreader.app.tracking.TrackApi
@@ -32,12 +26,11 @@ import kotlinx.coroutines.launch
 internal fun TrackingSection() {
     val app = ThorApp.instance
     val t = app.tracking
-    SectionLabel("Reading lists")
-    Text(
+    SectionLabel("Reading lists", first = true)
+    HelpText(
         "Keep your lists up to date by themselves: when you close a manga volume or chapter, AniList and MyAnimeList " +
             "move to it (\"Reading\", then \"Completed\" at the end of the series); a book moves on Hardcover. " +
             "Lists only ever go forward. Nothing is sent until you connect an account.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     ServiceRow(Service.ANILIST, Tracking.ANILIST_DEV_PAGE)
     ServiceRow(Service.MAL, Tracking.MAL_DEV_PAGE)
@@ -46,8 +39,8 @@ internal fun TrackingSection() {
         OnOffRow("Update my lists when I close a book", t.enabled) { t.updateEnabled(it) }
         LinksList()
         if (t.activity.isNotEmpty()) {
-            Text("Recent updates", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
-            t.activity.take(6).forEach { Text("• $it", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            SectionLabel("Recent updates")
+            t.activity.take(6).forEach { Text("• $it", Modifier.padding(horizontal = SettingPad), color = Ink.Primary, style = HelpStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -59,32 +52,35 @@ private fun ServiceRow(s: Service, devPage: String) {
     var clientId by remember { mutableStateOf(t.clientId(s)) }
     var message by remember { mutableStateOf<String?>(null) }
     val name = t.accounts[s]
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(s.label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        if (name != null) {
-            Text("Connected as $name", color = HouseStyle.Subtle, fontSize = 13.sp)
-            Chip("Disconnect") { t.disconnect(s) }
-        } else {
-            Chip("Connect", primary = true) {
+    val step = rememberStep(name != null)
+    StepColumn(step) {
+        if (name != null) ConnectedRow(s, name, step.start)
+        else EntryRow(s.label) {
+            GlassButton("Connect", step.start) {
                 t.setClientId(s, clientId)
                 message = t.connect(s)
             }
         }
-    }
-    if (name == null) {
         // Only needed when this build has no id of its own: create a free "app" on the site.
-        if (t.builtInClientId(s).isBlank()) {
-            Field("${s.label} Client ID", clientId, { clientId = it; t.setClientId(s, it) })
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip("Create one") { app.openWebPage(devPage) }
-                Text(
-                    "Create an app on the site (type \"other\" / \"android\"), redirect URL ${TrackApi.REDIRECT}, then paste its Client ID here.",
-                    color = HouseStyle.Subtle, fontSize = 12.sp,
-                )
-            }
+        if (name == null && t.builtInClientId(s).isBlank()) {
+            Field("${s.label} Client ID", clientId, { clientId = it; t.setClientId(s, it) }, setting = true)
+            HelpText("Create an app on the site (type \"other\" / \"android\"), redirect URL ${TrackApi.REDIRECT}, then paste its Client ID here.")
+            GlassButton("Create one") { app.openWebPage(devPage) }
         }
+        (message ?: t.status[s])?.let { HelpText(it) }
     }
-    (message ?: t.status[s])?.let { Text(it, color = HouseStyle.Subtle, fontSize = 13.sp) }
+}
+
+/** A connected account. "Disconnect" asks first, in its place. */
+@Composable
+private fun ConnectedRow(s: Service, name: String, start: Modifier) {
+    val t = ThorApp.instance.tracking
+    AskFirst(
+        "Disconnect ${s.label}?", "Its list is no longer updated. What is already on it stays; connect again any time.", "Disconnect",
+        onYes = { t.disconnect(s) },
+    ) { button, ask ->
+        EntryRow(s.label, "Connected as $name") { GlassButton("Disconnect", button.then(start), onClick = ask) }
+    }
 }
 
 @Composable
@@ -96,30 +92,28 @@ private fun HardcoverRow() {
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val name = t.accounts[s]
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(s.label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        if (name != null) {
-            Text("Connected as $name", color = HouseStyle.Subtle, fontSize = 13.sp)
-            Chip("Disconnect") { t.disconnect(s) }
-        }
-    }
-    if (name == null) {
-        Field("Hardcover API token", token, { token = it }, hidden = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Chip(if (busy) "Checking…" else "Connect", true) {
-                if (busy) return@Chip
-                busy = true
-                scope.launch {
-                    t.saveHardcoverToken(token)
-                    if (t.connected(s)) token = ""
-                    busy = false
+    val step = rememberStep(name != null)
+    StepColumn(step) {
+        if (name != null) ConnectedRow(s, name, step.start)
+        else {
+            EntryRow(s.label)
+            Field("Hardcover API token", token, { token = it }, hidden = true, setting = true)
+            HelpText("On hardcover.app: Settings → API, copy the token, then Paste it here.")
+            ButtonRow {
+                GlassButton(if (busy) "Checking…" else "Connect", step.start) {
+                    if (busy) return@GlassButton
+                    busy = true
+                    scope.launch {
+                        t.saveHardcoverToken(token)
+                        if (t.connected(s)) token = ""
+                        busy = false
+                    }
                 }
+                GlassButton("Get my token") { app.openWebPage(TrackApi.Hardcover.TOKEN_PAGE) }
             }
-            Chip("Get my token") { app.openWebPage(TrackApi.Hardcover.TOKEN_PAGE) }
         }
-        Text("On hardcover.app: Settings → API, copy the token, then Paste it here.", color = HouseStyle.Subtle, fontSize = 12.sp)
+        t.status[s]?.let { HelpText(it) }
     }
-    t.status[s]?.let { Text(it, color = HouseStyle.Subtle, fontSize = 13.sp) }
 }
 
 /** Every series / book met so far, with the work it is linked to on each connected site. */
@@ -134,34 +128,32 @@ private fun LinksList() {
         t.servicesFor(key).filter { t.connected(it) }.map { Triple(key, name, it) }
     }
     if (rows.isEmpty()) {
-        Text("Your series and books show here after you read them.", color = HouseStyle.Subtle, fontSize = 13.sp)
+        HelpText("Your series and books show here after you read them.")
         return
     }
     val toLink = rows.filter { (k, _, s) -> t.link(s, k) == null && t.missing(s, k) }
-    Text(
-        if (toLink.isEmpty()) "Linked series and books" else "Linked series and books · ${toLink.size} to link",
-        color = if (toLink.isEmpty()) HouseStyle.Subtle else Ink.WarningOnRow, fontSize = HouseStyle.TextSize,
-    )
+    SectionLabel("Linked series and books")
+    if (toLink.isNotEmpty()) HelpText("${toLink.size} to link", Ink.WarningOnRow)
     // The ones waiting for a choice first.
     (toLink + (rows - toLink.toSet())).forEach { (key, name, s) ->
         val link = t.link(s, key)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
+        androidx.compose.runtime.key(key, s) {
+            val open = editing == s to key
+            val step = rememberStep(open)
+            StepColumn(step) {
+                EntryRow(
+                    name,
                     "${s.label}: " + when {
                         link == null && t.missing(s, key) -> "not found for sure, choose it"
                         link == null -> "linked on the next update"
                         link.id == Tracking.NOT_TRACKED -> "not tracked"
                         else -> link.title
                     },
-                    color = if (link == null && t.missing(s, key)) Ink.WarningOnRow else HouseStyle.Subtle,
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                    if (link == null && t.missing(s, key)) Ink.WarningOnRow else Ink.Secondary,
+                ) { GlassButton(if (link == null) "Choose" else "Change", step.start) { editing = if (open) null else s to key } }
+                if (open) LinkPicker(s, key, name) { editing = null }
             }
-            Chip(if (link == null) "Choose" else "Change") { editing = if (editing == s to key) null else s to key }
         }
-        if (editing == s to key) LinkPicker(s, key, name) { editing = null }
     }
 }
 
@@ -182,14 +174,15 @@ private fun LinkPicker(s: Service, key: String, name: String, done: () -> Unit) 
     }
     // Suggestions straight away: the series' name and its shorter forms, closest first.
     LaunchedEffect(s, key) { go() }
-    Field("Search ${s.label}", term, { term = it })
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip(if (busy) "Searching…" else "Search", true) { go() }
-        Chip("Don't track") { t.setLink(s, key, null); done() }
-        if (t.link(s, key) != null) Chip("Find again later") { t.unlink(s, key); done() }
+    BackLevel(done)
+    Field("Search ${s.label}", term, { term = it }, setting = true)
+    ButtonRow {
+        GlassButton(if (busy) "Searching…" else "Search") { go() }
+        GlassButton("Don't track") { t.setLink(s, key, null); done() }
+        if (t.link(s, key) != null) GlassButton("Find again later") { t.unlink(s, key); done() }
     }
     results?.let { list ->
-        if (list.isEmpty()) Text("Nothing found.", color = HouseStyle.Subtle, fontSize = 13.sp)
+        if (list.isEmpty()) HelpText("Nothing found.")
         list.forEach { w ->
             val extra = listOfNotNull(
                 w.year?.toString(),
@@ -198,13 +191,7 @@ private fun LinkPicker(s: Service, key: String, name: String, done: () -> Unit) 
                 w.chapters?.let { "$it ch." },
                 w.pages?.let { "$it p." },
             ).joinToString(" · ")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(w.title, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (extra.isNotEmpty()) Text(extra, color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1)
-                }
-                Chip("This one") { t.setLink(s, key, w); done() }
-            }
+            EntryRow(w.title, extra.ifEmpty { null }) { GlassButton("This one") { t.setLink(s, key, w); done() } }
         }
     }
 }

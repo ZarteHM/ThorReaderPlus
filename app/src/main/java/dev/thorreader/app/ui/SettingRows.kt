@@ -1,23 +1,41 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.AnimSpeed
@@ -32,78 +50,181 @@ import dev.thorreader.app.engine.TurnStyle
  * appears in both has the same name, the same controls and the same relative order.
  */
 
-/** A small grey section title. */
-@Composable
-fun SectionTitle(title: String) {
-    Text(title.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-}
+/** The box a setting sits in, the space at its sides, and the one between two of them. */
+internal val SettingShape = RoundedCornerShape(Radius.Row)
+internal val SettingPad = 14.dp
+internal val SettingGap = 8.dp
 
-/** "Label ........ [On] [Off]". */
+/** Help under a setting. */
+internal val HelpStyle = TypeScale.Caption.copy(fontSize = 12.5.sp, lineHeight = 17.sp)
+
+/** The edge of the chosen segment. */
+private val ChosenEdge = Color.White.copy(alpha = 0.3f)
+
+/** A small grey title over a group of settings. */
 @Composable
-fun OnOffRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Chip("On", on) { onChange(true) }
-        Chip("Off", !on) { onChange(false) }
+fun SectionTitle(title: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Row(
+        modifier.padding(horizontal = SettingPad).semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        icon?.let { ThorIcon(it, null, 16.dp, Ink.Tertiary) }
+        Text(title.uppercase(), style = TypeScale.Overline)
     }
 }
 
-/** "Label" then a row of chips, one of them selected. */
-@OptIn(ExperimentalLayoutApi::class)
+/** What a setting does, under it. */
 @Composable
-fun <T> ChoiceRow(label: String, choices: List<T>, selected: T?, name: (T) -> String, onSelect: (T) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = Color.White, fontSize = 14.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.forEach { c -> Chip(name(c), c == selected) { onSelect(c) } }
+fun HelpText(text: String, color: Color = Ink.Secondary) {
+    Text(text, Modifier.widthIn(max = 560.dp).padding(horizontal = SettingPad), color = color, style = HelpStyle)
+}
+
+/** "Label ........ (switch)": pressing the row anywhere turns it on or off. */
+@Composable
+fun OnOffRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .focusClick(SettingShape) { onChange(!on) }
+            .semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(on)
+            }
+            .background(Surface.Row, SettingShape)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = SettingPad, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+        SwitchMark(on)
+    }
+}
+
+@Composable
+private fun SwitchMark(on: Boolean) {
+    val at = animateFloatAsState(if (on) 1f else 0f, tween(Motion.Focus, easing = Motion.Standard), label = "switch")
+    Canvas(Modifier.size(36.dp, 20.dp)) {
+        val x = at.value
+        val half = size.height / 2
+        drawRoundRect(lerp(Switch.TrackOff, Switch.TrackOn, x), cornerRadius = CornerRadius(half))
+        drawCircle(lerp(Switch.ThumbOff, Switch.ThumbOn, x), 7.dp.toPx(), Offset(half + (size.width - 2 * half) * x, half))
+    }
+}
+
+/**
+ * Where a [ChoiceRow]'s segments go, from their widths in px: [beside] the label when they are few and
+ * fit there, else under it, on as many [lines] as they need. Pure, unit-tested.
+ */
+internal class SegmentPlan private constructor(val beside: Boolean, val lines: List<List<Int>>) {
+    companion object {
+        const val MAX_BESIDE = 4
+
+        fun of(label: Int, segments: List<Int>, width: Int, gap: Int, between: Int): SegmentPlan {
+            val row = segments.sum() + gap * (segments.size - 1)
+            if (segments.size <= MAX_BESIDE && label + between + row <= width) return SegmentPlan(true, listOf(segments.indices.toList()))
+            val lines = ArrayList<MutableList<Int>>()
+            var x = 0
+            segments.forEachIndexed { i, w ->
+                if (lines.isEmpty() || x + gap + w > width) {
+                    lines += mutableListOf(i)
+                    x = w
+                } else {
+                    lines.last() += i
+                    x += gap + w
+                }
+            }
+            return SegmentPlan(false, lines)
         }
     }
 }
 
 /**
- * A small segmented "Fast · Normal · Slow" control with the duration in ms under the
- * selected one.
+ * A label and its choices as glass segments, one of them chosen (the lighter one, never the accent).
+ * [note]: a small line under the label. Not [enabled]: greyed and does nothing, but the gamepad can
+ * still go through it. [start]: for the chosen segment ([StepFocus.start]).
  */
 @Composable
-fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Surface.Row)
-            .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
-            .padding(3.dp),
-    ) {
-        labels.forEachIndexed { i, l ->
-            val on = i == selected
-            Column(
-                Modifier
-                    .width(78.dp)
-                    .clip(RoundedCornerShape(50))
-                    .accentFill(on && enabled)
-                    .focusClick(RoundedCornerShape(50), if (on && enabled) AccentRing else FocusRing.Inside) { if (enabled) onSelect(i) }
-                    .padding(vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val c = when {
-                    !enabled -> Ink.Disabled
-                    on -> OnAccent
-                    else -> Color.White
+fun <T> ChoiceRow(
+    label: String, choices: List<T>, selected: T?, name: (T) -> String,
+    note: String? = null, icon: ImageVector? = null, enabled: Boolean = true, start: Modifier = Modifier,
+    onSelect: (T) -> Unit,
+) {
+    Layout(
+        content = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                icon?.let { ThorIcon(it, null, 20.dp, Ink.Icon) }
+                Column {
+                    Text(label, color = if (enabled) Ink.Primary else Ink.Disabled, style = TypeScale.Body)
+                    if (note != null) Text(note, color = if (enabled) Ink.Secondary else Ink.Disabled, style = HelpStyle.merge(TypeScale.Number))
                 }
-                Text(l, color = c, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                if (on) Text("${ms[i]} ms", color = c.copy(alpha = 0.8f), fontSize = 10.sp)
+            }
+            choices.forEach { c -> Segment(name(c), c == selected, enabled, if (c == selected) start else Modifier) { onSelect(c) } }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Surface.Row, SettingShape)
+            .padding(horizontal = SettingPad, vertical = 6.dp)
+            .selectableGroup(),
+    ) { all, constraints ->
+        val width = constraints.maxWidth
+        val gap = 6.dp.roundToPx()
+        val between = 12.dp.roundToPx()
+        val segments = all.drop(1).map { it.measure(Constraints(maxWidth = width)) }
+        val plan = SegmentPlan.of(all[0].maxIntrinsicWidth(Constraints.Infinity), segments.map { it.width }, width, gap, between)
+        val line = segments.maxOfOrNull { it.height } ?: 0
+        if (plan.beside) {
+            val row = segments.sumOf { it.width } + gap * (segments.size - 1)
+            val head = all[0].measure(Constraints(maxWidth = width - row - between))
+            val h = maxOf(head.height, line, 40.dp.roundToPx())
+            layout(width, h) {
+                head.place(0, (h - head.height) / 2)
+                var x = width - row
+                segments.forEach { it.place(x, (h - it.height) / 2); x += it.width + gap }
+            }
+        } else {
+            val head = all[0].measure(Constraints(maxWidth = width))
+            val top = head.height + 8.dp.roundToPx()
+            layout(width, top + line * plan.lines.size) {
+                head.place(0, 4.dp.roundToPx())
+                plan.lines.forEachIndexed { n, indices ->
+                    var x = 0
+                    indices.forEach { i -> segments[i].place(x, top + n * line); x += segments[i].width + gap }
+                }
             }
         }
     }
 }
 
-/** "Speed" + segments, indented under its toggle. */
+/** One choice: 36 dp high, 40 to the finger. */
 @Composable
-fun SpeedRow(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Speed", color = if (enabled) SubtleText else Ink.Disabled, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        SpeedSegments(labels, ms, selected, enabled, onSelect)
+private fun Segment(label: String, chosen: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    TapTarget(
+        { if (enabled) onClick() },
+        modifier.panelPlace().semantics {
+            role = Role.RadioButton
+            this.selected = chosen
+        },
+    ) { focused, pressed ->
+        Box(
+            Modifier
+                .heightIn(min = 36.dp)
+                .background(if (chosen) Surface.Selected else Surface.Row, Radius.Pill)
+                .border(1.dp, if (chosen) ChosenEdge else Glass.Hairline, Radius.Pill)
+                // (Chosen: only the ring. With the focused fill too, white text would be under 4.5:1.)
+                .auroraFocus(focused, Radius.Pill, fill = !chosen, pressed = pressed)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val color = if (!enabled) Ink.Disabled else if (chosen || focusShown(focused)) Ink.Primary else Ink.Secondary
+            Text(label, color = color, style = TypeScale.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
+
+/** Fast / Normal / Slow, with the time it takes ([ms], for each) under the name. */
+@Composable
+private fun SpeedRow(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) =
+    ChoiceRow("Speed", labels.indices.toList(), selected, { labels[it] }, note = "${ms[selected]} ms", enabled = enabled, onSelect = onSelect)
 
 // ---- the shared settings ----------------------------------------------------------------------
 
@@ -142,7 +263,7 @@ fun SelectButtonRow() = OnOffRow("Select button changes mode", settings.selectCy
 fun ModeBadgeRow() = OnOffRow("Mode badge when the mode changes", settings.modeBadge) { settings.updateModeBadge(it) }
 
 @Composable
-fun SwipeSwapRow() =OnOffRow("Swap screens (comics): swipe up", settings.swipeSwap) { settings.updateSwipeSwap(it) }
+fun SwipeSwapRow() = OnOffRow("Swap screens (comics): swipe up", settings.swipeSwap) { settings.updateSwipeSwap(it) }
 
 @Composable
 fun PageTurnStyleRow() = ChoiceRow("Page turn", TurnStyle.entries, settings.turnStyle, { it.label }) { settings.updateTurnStyle(it) }
@@ -154,33 +275,25 @@ fun PageTurnSpeedRow() = SpeedRow(
 ) { settings.updateTurnSpeed(TurnSpeed.entries[it]) }
 
 @Composable
-fun ButtonTurnCornerRow() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Button turn corner", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Chip("Bottom", settings.buttonTurnCornerBottom) { settings.updateButtonTurnCornerBottom(true) }
-        Chip("Top", !settings.buttonTurnCornerBottom) { settings.updateButtonTurnCornerBottom(false) }
-    }
-}
+fun ButtonTurnCornerRow() = ChoiceRow(
+    "Button turn corner", listOf(true, false), settings.buttonTurnCornerBottom, { if (it) "Bottom" else "Top" },
+) { settings.updateButtonTurnCornerBottom(it) }
 
 @Composable
 fun BookAnimRows() {
     OnOffRow("Open & close book", settings.bookAnim) { settings.updateBookAnim(it) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Style", color = if (settings.bookAnim) SubtleText else Ink.Disabled, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        dev.thorreader.app.BookAnimStyle.entries.forEach { st ->
-            Chip(st.label, settings.bookAnimStyle == st) { if (settings.bookAnim) settings.updateBookAnimStyle(st) }
-        }
+    ChoiceRow("Style", dev.thorreader.app.BookAnimStyle.entries, settings.bookAnimStyle, { it.label }, enabled = settings.bookAnim) {
+        settings.updateBookAnimStyle(it)
     }
     val hinge = settings.bookAnimStyle == dev.thorreader.app.BookAnimStyle.HINGE
     SpeedRow(
         AnimSpeed.entries.map { it.label }, AnimSpeed.entries.map { if (hinge) it.hingeMs else it.bookMs }, AnimSpeed.entries.indexOf(settings.bookAnimSpeed),
         enabled = settings.bookAnim,
     ) { settings.updateBookAnimSpeed(AnimSpeed.entries[it]) }
-    Text(
+    HelpText(
         if (hinge) "Hinge (Modes 1 and 2): the cover turns sideways, moves to the hinge and opens across both screens. " +
             "Modes 3 and 4 open as Classic (${settings.bookAnimSpeed.bookMs} ms)."
         else "Classic: the cover lifts out and swings open in place.",
-        color = SubtleText, fontSize = 12.sp,
     )
 }
 
@@ -199,16 +312,22 @@ fun EdgeShadowRow() = OnOffRow("Edge shadow at first/last page", settings.edgeSh
 @Composable
 fun LowBatteryRow() = OnOffRow("Simpler animation on low battery", settings.simplerTurnOnLowBattery) { settings.updateSimplerTurnOnLowBattery(it) }
 
-/** A tappable section header that folds its content (the arrow points right when closed, down when open). */
+/** A section's title that folds what is under it (the arrow points right when closed, down when open). */
 @Composable
-fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit) {
-    // Room for the focus ring on both sides; moved left by the same 8 dp, so the title stays in line.
+fun FoldHeader(title: String, open: Boolean, modifier: Modifier = Modifier, trailing: ImageVector? = null, onToggle: () -> Unit) {
     Row(
-        Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(8.dp)).focusClick(RoundedCornerShape(8.dp), onToggle).padding(vertical = 6.dp, horizontal = 10.dp),
+        modifier
+            .fillMaxWidth()
+            .focusClick(SettingShape, onToggle)
+            .semantics { stateDescription = if (open) "Open" else "Closed" }
+            .heightIn(min = 44.dp)
+            .padding(horizontal = SettingPad, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Tertiary, Modifier.folded(open))
-        Text(title.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(open))
+        // (Lighter than a plain title: it can have the focus.)
+        Text(title.uppercase(), color = Ink.Secondary, style = TypeScale.Overline)
+        trailing?.let { ThorIcon(it, null, 16.dp, Ink.Icon) }
     }
 }

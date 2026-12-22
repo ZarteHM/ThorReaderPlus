@@ -256,38 +256,40 @@ fun LibraryNotice(text: String, undo: (() -> Unit)?, modifier: Modifier = Modifi
 fun HiddenItemsSection() {
     val settings = ThorApp.instance.settings
     var open by remember { mutableStateOf(false) }
-    var confirmAll by remember { mutableStateOf(false) }
     val n = settings.hiddenCount
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("Hidden items ($n)", open, icon = ThorIcons.ChevronDown, iconModifier = Modifier.folded(open)) { open = !open }
-    }
-    if (!open) return
-    if (n == 0) {
-        Text("Nothing is hidden. Swipe left on a name in the Author, Series or Genre list (or hold it) to hide it.", color = HouseStyle.Subtle, fontSize = 13.sp)
-        return
-    }
-    listOf(
-        "Authors" to LibraryView.AUTHORS,
-        "Series" to LibraryView.SERIES,
-        "Genres" to LibraryView.GENRE,
-    ).forEach { (title, view) ->
-        val items = settings.hiddenFor(view).sortedWith { a, b -> dev.thorreader.app.io.NaturalOrder.compare(a, b) }
-        if (items.isEmpty()) return@forEach
-        Text(title, color = HouseStyle.Subtle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        items.forEach { name ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Chip("Unhide") { settings.unhide(view, name) }
+    // The gamepad goes on with the next name; none left: the title.
+    var at by remember { mutableStateOf(0) }
+    val step = rememberStep(n)
+    StepColumn(step) {
+        FoldHeader("Hidden items ($n)", open, if (n == 0) step.start else Modifier) { open = !open }
+        if (!open) return@StepColumn
+        if (n == 0) {
+            HelpText("Nothing is hidden. Swipe left on a name in the Author, Series or Genre list (or hold it) to hide it.")
+            return@StepColumn
+        }
+        var i = 0
+        listOf(
+            "Authors" to LibraryView.AUTHORS,
+            "Series" to LibraryView.SERIES,
+            "Genres" to LibraryView.GENRE,
+        ).forEach { (title, view) ->
+            val items = settings.hiddenFor(view).sortedWith { a, b -> dev.thorreader.app.io.NaturalOrder.compare(a, b) }
+            if (items.isEmpty()) return@forEach
+            HelpText(title)
+            items.forEach { name ->
+                val here = i++
+                androidx.compose.runtime.key(view, name) {
+                    EntryRow(name) {
+                        GlassButton("Unhide", if (here == at.coerceAtMost(n - 1)) step.start else Modifier) {
+                            at = here
+                            settings.unhide(view, name)
+                        }
+                    }
+                }
             }
         }
-    }
-    if (!confirmAll) {
-        Chip("Unhide all") { confirmAll = true }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Show all $n hidden items again?", color = Color.White, fontSize = 14.sp)
-            Chip("Unhide all", primary = true) { settings.unhideAll(); confirmAll = false }
-            Chip("Cancel") { confirmAll = false }
+        AskFirst("Show all $n hidden items again?", null, "Unhide all", { settings.unhideAll() }, warning = false) { button, ask ->
+            GlassButton("Unhide all", button, onClick = ask)
         }
     }
 }

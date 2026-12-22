@@ -474,7 +474,7 @@ fun CollectionScreen(series: String, all: List<Book>) {
                 app.typing != null -> Unit
                 // Edit info (from a row's More button) or Settings is on top of the collection: close that first.
                 app.editInfoBook != null -> app.editInfoBook = null
-                app.settingsOpen -> app.settingsOpen = false
+                app.settingsOpen -> app.backInSettings()
                 else -> close()
             }
             true
