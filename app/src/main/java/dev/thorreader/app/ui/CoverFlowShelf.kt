@@ -191,8 +191,11 @@ internal fun BookFlow(items: List<ShelfItem>, frame: LibraryFrame, modifier: Mod
 private fun NowBlock(current: FlowCurrent, frame: LibraryFrame) {
     val item = current.item
     // Moved by touch too, the app takes its colours (with the gamepad: the same request twice, once done).
-    LaunchedEffect(item?.key, item?.let { dev.thorreader.app.io.CustomCovers.frontPath(it.cover) }) {
-        item?.let { ThorApp.instance.ambient.show(it.cover, focus = true) }
+    LaunchedEffect(item?.key, item?.now?.id, item?.let { dev.thorreader.app.io.CustomCovers.frontPath(it.cover) }) {
+        item?.let {
+            ThorApp.instance.ambient.show(it.cover, focus = true)
+            ThorApp.instance.card.follow(it.now.id)
+        }
     }
     Column(Modifier.height(LibraryFrame.FLOW_BLOCK.dp).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (item == null) return@Column

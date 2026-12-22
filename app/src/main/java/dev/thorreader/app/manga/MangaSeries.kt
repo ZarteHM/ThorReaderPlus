@@ -56,6 +56,12 @@ class MangaSeries(private val app: ThorApp) {
         }
     }
 
+    /** What is already known of [series], in memory or on disk (even a little old). Never goes online. */
+    suspend fun known(series: String): MangaSeriesMap? {
+        val key = seriesKey(series) ?: return null
+        return maps[key] ?: withContext(Dispatchers.IO) { readCache(key) }?.first
+    }
+
     private fun lookUp(series: String): MangaSeriesMap? {
         val volumes = wikipedia(series)
         val (status, total) = aniList(series)

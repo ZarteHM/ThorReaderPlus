@@ -572,6 +572,15 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("grid_mode_icons", show).apply()
     }
 
+    /** Top screen mode: the bottom screen shows the card of the library's book (default on); off = it stays free. */
+    var bookCard by mutableStateOf(prefs.getBoolean("book_card", true))
+        private set
+
+    fun updateBookCard(show: Boolean) {
+        bookCard = show
+        prefs.edit().putBoolean("book_card", show).apply()
+    }
+
     // ---- theme colour (step 24) -----------------------------------------------------------
 
     /** The fixed accent colour (ARGB), used while [accentFromCover] is off. Read by `ui.Accent`. */

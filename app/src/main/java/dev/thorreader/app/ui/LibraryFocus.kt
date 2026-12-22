@@ -296,7 +296,10 @@ internal fun ShelfArrival(items: List<ShelfItem>, recent: Boolean, onArrive: (Sh
         if (!f.go(items[item].key)) {
             // Touch in use: nothing has the focus, but the gamepad will start there.
             f.mark(items[item].key)
-            if (f.fresh) app.ambient.show(items[item].cover, focus = true)
+            if (f.fresh) {
+                app.ambient.show(items[item].cover, focus = true)
+                app.card.follow(items[item].now.id)
+            }
         }
         app.closedBookId = null
         f.arrived()

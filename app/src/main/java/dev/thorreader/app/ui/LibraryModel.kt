@@ -47,6 +47,8 @@ data class ShelfItem(
     val progress: Float?,
     /** Finished (a series: all of it). */
     val finished: Boolean,
+    /** The book, or the volume a series is at: what the bottom screen's card is about. */
+    val now: Book = books.first(),
 ) {
     /** Whose cover it shows. */
     val cover: Book get() = books.first()
@@ -84,7 +86,7 @@ object ShelfItems {
             key = "series:$name", books = books, series = name, title = name,
             byline = line(books.firstNotNullOfOrNull { it.author?.takeIf(String::isNotBlank) }, counts(books.size, vols, units.size - vols)),
             nowLine = nowLine(now), count = badge(books.size, vols, units.size - vols),
-            progress = progressOf(now), finished = books.all { it.completed },
+            progress = progressOf(now), finished = books.all { it.completed }, now = now,
         )
     }
 

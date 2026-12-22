@@ -78,32 +78,34 @@ internal const val PLACE_FIELD = LibraryFocus.BAR + "field"
 internal const val PLACE_CLOSE_SEARCH = LibraryFocus.BAR + "close-search"
 internal const val PLACE_BACK = LibraryFocus.BAR + "back"
 internal const val PLACE_SETTINGS = LibraryFocus.BAR + "settings"
+internal const val PLACE_CARD = LibraryFocus.BAR + "card"
 internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
 
 @Composable
 internal fun LibraryBar(s: LibraryBarState) {
     val margin = s.frame.margin.dp
+    val recall = cardCanComeBack(s.shelf)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         // --- line 1 ---
         Row(Modifier.fillMaxWidth().padding(horizontal = margin).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.frame.wide) {
-                if (s.searchOpen) {
-                    Spacer(Modifier.weight(1f))
-                    SearchField(s, Modifier.width(searchWidth(400f).dp))
-                } else {
+                if (s.searchOpen) Spacer(Modifier.weight(1f)) else {
                     ShelfTabs(s)
                     // Online has no second line: what is going on shows here.
                     Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                         if (s.shelf == Shelf.ONLINE) LibraryStatus(null)
                     }
-                    SearchButton(s)
                 }
+                // First of the buttons, against the free space: the others stay where they are.
+                if (recall) CardButton()
+                if (s.searchOpen) SearchField(s, Modifier.width(searchWidth(400f).dp)) else SearchButton(s)
                 Spacer(Modifier.width(6.dp))
                 ViewButtons(s)
                 Spacer(Modifier.width(6.dp))
             } else {
                 ShelfTabs(s)
                 Spacer(Modifier.weight(1f))
+                if (recall) CardButton()
             }
             SettingsButton()
         }
@@ -204,6 +206,26 @@ private fun ShelfTabs(s: LibraryBarState) {
 @Composable
 private fun SearchButton(s: LibraryBarState) =
     RoundIconButton(ThorIcons.Search, "Search", Modifier.libraryPlace(PLACE_SEARCH)) { s.onSearch(true) }
+
+/**
+ * The card has left the bottom screen to another app: the bar has a button to bring it back (not on
+ * the Online shelf, which has no card). When the button goes while the gamepad is on it, the gamepad
+ * goes to Settings, like for any button of the bar that has gone.
+ */
+@Composable
+private fun cardCanComeBack(shelf: Shelf): Boolean {
+    val app = ThorApp.instance
+    val places = LocalLibraryFocus.current
+    val offered = shelf != Shelf.ONLINE && app.cardYield.offered(app.settings.mode, app.settings.bookCard)
+    // Looked at now: the button is still there until this composition is applied.
+    val lost = remember(offered) { !offered && places != null && !places.covered && places.current == PLACE_CARD }
+    LaunchedEffect(offered) { if (lost) places?.go(PLACE_SETTINGS) }
+    return offered
+}
+
+@Composable
+private fun CardButton() =
+    RoundIconButton(ThorIcons.Info, "Show book details", Modifier.padding(end = 6.dp).libraryPlace(PLACE_CARD)) { ThorApp.instance.cardYield.recall() }
 
 @Composable
 internal fun SettingsButton() =

@@ -1,19 +1,24 @@
 package dev.thorreader.app
 
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import dev.thorreader.app.ui.BottomUse
+import dev.thorreader.app.ui.CardYield
+import dev.thorreader.app.ui.TypingSession
 
 /**
  * Lives on the TOP screen (display 0). Hosts modes 1, 2 and 3.
- * Modes 1/2 also show the bottom screen through a Presentation; mode 3 releases the bottom
- * screen completely. For mode 4 it hands over to [BottomActivity] on the bottom display and
- * finishes, so the top screen is free — or, if Android refuses, falls back to a black top
- * screen with the reader on a Presentation.
+ * Modes 1/2 also show the bottom screen through a Presentation; reading in mode 3 releases the
+ * bottom screen completely, and its library shows the book card there ([BottomUse]). For mode 4 it
+ * hands over to [BottomActivity] on the bottom display and finishes, so the top screen is free —
+ * or, if Android refuses, falls back to a black top screen with the reader on a Presentation.
  */
 class MainActivity : HostActivity() {
 
     override val screen = Screen.TOP
-    private var presentation: BottomScreenPresentation? = null
     private var bottomLaunched = false
 
     override fun reconcile() {
@@ -33,9 +38,7 @@ class MainActivity : HostActivity() {
             }
             val bottom = app.bottomDisplay()
             if (bottom != null && launchOnDisplay(BottomActivity::class.java, bottom.displayId)) {
-                dismissPresentation()
-                dismissInspect() // opened from Inspect: the reader has the bottom screen now
-
+                releaseBottom("the reader is there now")
                 bottomLaunched = true
                 if (app.bookAnim == null) finish()
                 return
@@ -45,121 +48,117 @@ class MainActivity : HostActivity() {
             return
         }
         bottomLaunched = false
+        val setting = app.settings.bookCard
+        app.cardYield.setting(setting)
         // BOTTOM here = fallback. A book closing from Modes 1/2 keeps the bottom screen until done.
-        val needBottom = mode.isBook || mode == ReadingMode.BOTTOM || app.bookAnim?.let { it.mode.isBook && !it.open } == true
-        if (needBottom) showPresentation() else dismissPresentation()
-        // Typing in the library (Mode 3): the keyboard takes over the bottom screen, only while typing.
-        val t = app.typing
-        if (t != null && mode == ReadingMode.TOP && app.session == null) showTyping(t) else dismissTyping()
-        // Inspect book: the book's details take over the bottom screen, only while inspecting.
-        val ins = app.inspecting
-        if (ins != null && mode == ReadingMode.TOP && app.session == null && t == null) {
-            showInspect(ins)
-        } else {
-            // A book opened from Inspect: keep Inspect on the bottom screen until the reader's
-            // window there has drawn its first frame, else the launcher shows through for a frame.
-            val p = presentation
-            if (inspectPresentation != null && p != null && !p.drawn && !handoverTimedOut) {
-                if (!waitingForReader) {
-                    waitingForReader = true
-                    p.afterFirstFrame { finishInspectHandover() }
-                    window.decorView.postDelayed({ handoverTimedOut = true; finishInspectHandover() }, 300) // never wait longer
-                }
-            } else {
-                dismissInspect()
-            }
+        val closing = app.bookAnim?.takeIf { !it.open }
+        showBottom(
+            BottomUse.of(
+                mode, reading = app.session != null, typing = app.typing != null, inspecting = app.inspecting != null,
+                closing = closing != null, closingBook = closing?.mode?.isBook == true,
+                card = setting, ready = app.card.ready, yielded = app.cardYield.yielded,
+            ),
+        )
+    }
+
+    // ---- our window on the bottom screen -------------------------------------------------------
+
+    private var bottomUse = BottomUse.FREE
+    private var bottomWindow: BottomWindow? = null
+    private var typingFor: TypingSession? = null
+
+    /** Windows that stay up until the one that takes over has drawn, else the launcher shows through for a frame. */
+    private val leaving = ArrayList<BottomWindow>()
+
+    private fun showBottom(use: BottomUse) {
+        if (use == BottomUse.FREE) return releaseBottom("nothing to show there")
+        val display = app.bottomDisplay() ?: return releaseBottom("no bottom display found")
+        val typing = app.typing.takeIf { use == BottomUse.KEYBOARD }
+        val old = bottomWindow
+        // The same again: it follows the app's state itself (no blink when switching books).
+        if (old != null && old.isShowing && use == bottomUse && typing === typingFor && old.display.displayId == display.displayId) return
+        val next = when {
+            typing != null -> TypingPresentation(this, display, typing)
+            use == BottomUse.CARD -> PreviewPresentation(this, display) { cardTouchedAt = it }
+            else -> BottomScreenPresentation(this, display)
         }
-    }
-
-    private var waitingForReader = false
-    private var handoverTimedOut = false
-
-    private fun finishInspectHandover() {
-        if (!waitingForReader && !handoverTimedOut) return
-        waitingForReader = false
-        reconcile() // still right to close Inspect? (it re-checks everything)
-    }
-
-    private var inspectPresentation: InspectPresentation? = null
-
-    private fun showInspect(s: dev.thorreader.app.ui.InspectState) {
-        // Already showing: it follows app.inspecting itself (no blink when switching books).
-        if (inspectPresentation?.isShowing == true) return
-        dismissInspect()
-        val display = app.bottomDisplay() ?: return
         try {
-            inspectPresentation = InspectPresentation(this, display, s).also { it.show() }
+            next.show()
         } catch (e: WindowManager.InvalidDisplayException) {
-            Log.e(TAG, "Could not show the book details on display ${display.displayId}", e)
+            Log.e(TAG, "Could not show $use on display ${display.displayId}", e)
+            return releaseBottom("window refused")
+        } catch (e: WindowManager.BadTokenException) {
+            Log.e(TAG, "Could not show $use on display ${display.displayId}", e)
+            return releaseBottom("window refused")
+        }
+        Log.i(TAG, "Bottom screen: $use on display ${display.displayId}")
+        bottomUse = use
+        bottomWindow = next
+        typingFor = typing
+        if (old != null) {
+            leaving += old
+            next.afterFirstFrame { retire(old) }
+            window.decorView.postDelayed({ retire(old) }, HANDOVER_MS) // never wait longer
         }
     }
 
-    private fun dismissInspect() {
-        waitingForReader = false
-        handoverTimedOut = false
-        inspectPresentation?.let {
+    private fun retire(w: BottomWindow) {
+        if (leaving.remove(w)) w.dismiss()
+    }
+
+    private fun releaseBottom(why: String) {
+        leaving.forEach { it.dismiss() }
+        leaving.clear()
+        bottomWindow?.let {
             it.dismiss()
-            Log.i(TAG, "Bottom screen released (book details closed)")
+            Log.i(TAG, "Bottom screen released ($why)")
         }
-        inspectPresentation = null
-    }
-
-    private var typingPresentation: TypingPresentation? = null
-    private var typingFor: dev.thorreader.app.ui.TypingSession? = null
-
-    private fun showTyping(s: dev.thorreader.app.ui.TypingSession) {
-        if (typingPresentation?.isShowing == true && typingFor === s) return
-        dismissTyping()
-        val display = app.bottomDisplay() ?: return
-        try {
-            typingPresentation = TypingPresentation(this, display, s).also { it.show() }
-            typingFor = s
-        } catch (e: WindowManager.InvalidDisplayException) {
-            Log.e(TAG, "Could not show the keyboard on display ${display.displayId}", e)
-        }
-    }
-
-    private fun dismissTyping() {
-        typingPresentation?.let {
-            it.dismiss()
-            Log.i(TAG, "Bottom screen released (keyboard closed)")
-        }
-        typingPresentation = null
+        bottomWindow = null
         typingFor = null
+        bottomUse = BottomUse.FREE
     }
 
-    private fun showPresentation() {
-        val display = app.bottomDisplay() ?: run {
-            Log.w(TAG, "No bottom display found")
-            return
-        }
-        val current = presentation
-        if (current != null && current.isShowing && current.display.displayId == display.displayId) return
-        dismissPresentation()
-        try {
-            presentation = BottomScreenPresentation(this, display).also { it.show() }
-            Log.i(TAG, "Bottom screen: Presentation shown on display ${display.displayId}")
-        } catch (e: WindowManager.InvalidDisplayException) {
-            Log.e(TAG, "Could not show Presentation on display ${display.displayId}", e)
-            presentation = null
-        }
+    // ---- another app on the bottom screen ------------------------------------------------------
+
+    private var activeApp = false
+    private var cardTouchedAt = 0L
+
+    /**
+     * Another app has become the active one. If this one is still on its screen a moment later, the
+     * other is on the bottom screen: the book card leaves it there ([CardYield] decides).
+     */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        activeApp = isTopResumedActivity
+        if (isTopResumedActivity || app.cardYield.yielded) return
+        val since = SystemClock.uptimeMillis()
+        val before = bottomUse
+        window.decorView.postDelayed({
+            val here = !isFinishing && awake() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!app.cardYield.yielded && app.cardYield.left(since, before, bottomUse, here, activeApp, cardTouchedAt)) {
+                Log.i(TAG, "Another app is active on the bottom screen: the book card leaves it there")
+            }
+        }, CardYield.CHECK_MS)
     }
 
-    private fun dismissPresentation() {
-        presentation?.let {
-            it.dismiss()
-            Log.i(TAG, "Bottom screen released (Presentation dismissed)")
-        }
-        presentation = null
+    /** The screens are on (they go off before [onStop] when the lid closes or the power button is pressed). */
+    private fun awake(): Boolean = getSystemService(PowerManager::class.java).isInteractive
+
+    override fun onStart() {
+        app.cardYield.started()
+        super.onStart()
     }
 
     override fun onStop() {
-        dismissPresentation()
+        app.cardYield.stopped(awake())
         app.stopTyping("app hidden")
         app.inspecting?.let { app.endInspect(it) } // no frames while hidden: end at once
-        dismissInspect()
-        dismissTyping()
+        releaseBottom("app hidden")
         super.onStop()
+    }
+
+    private companion object {
+        const val HANDOVER_MS = 300L
     }
 }
 

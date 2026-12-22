@@ -207,7 +207,7 @@ private fun rowKeys(rows: List<MangaCollection.Row>): List<String> {
 
 /** A small cover for [book] (about [widthPx] wide), the user's own picture first. */
 @Composable
-private fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
+internal fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book)
     val img by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, widthPx) }?.asImageBitmap(), path, widthPx) {
         value = path?.let { CoverThumbs.load(it, widthPx)?.asImageBitmap() }
@@ -234,7 +234,7 @@ private fun BookMenuButton(book: Book) {
 
 /** A dashed cover, for volumes that aren't in the library. */
 @Composable
-private fun AbsentCover(modifier: Modifier) {
+internal fun AbsentCover(modifier: Modifier) {
     Spacer(
         modifier.drawWithCache {
             val line = 1.dp.toPx()
@@ -419,7 +419,10 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
             val book = ownedId(r)?.let { books[it] }
             // The app's colours follow the middle one (swiped, or moved to with the d-pad).
             LaunchedEffect(book?.id, book?.let { dev.thorreader.app.io.CustomCovers.frontPath(it) }) {
-                book?.let { ThorApp.instance.ambient.show(it, focus = true) }
+                book?.let {
+                    ThorApp.instance.ambient.show(it, focus = true)
+                    ThorApp.instance.card.follow(it.id)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(horizontalAlignment = Alignment.End) {
@@ -570,6 +573,6 @@ fun InspectCollectionTop(s: InspectState) {
             onRead = { b -> if (b.id == s.book.id) app.readFromInspect() else { app.switchInspect(b); app.readFromInspect() } },
             modifier = Modifier.weight(1f),
         )
-        Text((if (c.isBooks) "Tap a book" else "Tap a volume or chapter") + " to see it below · " + INSPECT_HINT, color = Ink.Tertiary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        InspectHints(if (c.isBooks) "Tap a book to see it below" else "Tap a volume or chapter to see it below")
     }
 }

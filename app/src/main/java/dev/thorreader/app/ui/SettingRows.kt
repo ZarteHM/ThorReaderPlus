@@ -116,6 +116,9 @@ fun BackgroundRow() = ChoiceRow("Background", dev.thorreader.app.BackgroundMotio
 fun GridModeIconsRow() = OnOffRow("Mode icons on grid covers", settings.gridModeIcons) { settings.updateGridModeIcons(it) }
 
 @Composable
+fun BookCardRow() = OnOffRow("Book details on the bottom screen", settings.bookCard) { settings.updateBookCard(it) }
+
+@Composable
 fun HeaderRow() = OnOffRow("Header & page number", settings.showHeader) { settings.updateShowHeader(it) }
 
 @Composable

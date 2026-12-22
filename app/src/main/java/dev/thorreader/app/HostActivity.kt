@@ -106,7 +106,12 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         })
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                snapshotFlow { listOf(app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged) }.collect { reconcile() }
+                snapshotFlow {
+                    listOf(
+                        app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
+                        app.session != null, app.settings.bookCard, app.card.ready, app.cardYield.yielded,
+                    )
+                }.collect { reconcile() }
             }
         }
         lifecycleScope.launch {

@@ -58,7 +58,8 @@
 >   another book (Settings → Animations → Background: Gentle or Still); pop-ups are frosted glass.
 >   The library has a new bar with one sort menu, an even grid of covers with titles and progress,
 >   the current book's details under the cover flow, and a gamepad help line; closing a pop-up puts
->   the gamepad back where it was.
+>   the gamepad back where it was. The bottom screen shows the card of the book you're on, with
+>   its series and a button to read (Settings → Library → "Book details on the bottom screen").
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
