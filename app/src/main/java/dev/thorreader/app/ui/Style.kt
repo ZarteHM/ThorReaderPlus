@@ -149,6 +149,12 @@ object AuroraArgb {
     /** [INK_WARNING], lightened to read as small text on any row (4.5:1 on [LIGHTEST_ROW]). */
     val INK_WARNING_ON_ROW: Int = dev.thorreader.app.AccentMath.readableOn(INK_WARNING, LIGHTEST_ROW)
 
+    /** The same on a row with the focus ([SURFACE_FOCUSED]), lighter still. */
+    val INK_WARNING_ON_FOCUS: Int = dev.thorreader.app.AccentMath.readableOn(INK_WARNING, over(SURFACE_FOCUSED, LIGHTEST_ROW))
+
+    /** What darkens the library behind a pop-up in its centre: black at 40 %. */
+    const val POPUP_VEIL = 0x66000000
+
     /** [fg] drawn over the opaque [bg] (straight alpha), as an opaque colour. */
     fun over(fg: Int, bg: Int): Int {
         val a = ((fg ushr 24) and 0xFF) / 255f
@@ -172,8 +178,10 @@ object Ink {
     /** [Secondary] and [Tertiary] small text while its row has the focus: the lighter row needs a lighter ink (4.5:1). */
     val OnFocus = Color(AuroraArgb.INK_ON_FOCUS)
     val Warning = Color(AuroraArgb.INK_WARNING)
-    /** [Warning] as small text on a row or in a pane of the reader menu. */
+    /** [Warning] as small text on glass, on a row or in a pane of the reader menu. */
     val WarningOnRow = Color(AuroraArgb.INK_WARNING_ON_ROW)
+    /** [WarningOnRow] while its row has the focus. */
+    val WarningOnFocus = Color(AuroraArgb.INK_WARNING_ON_FOCUS)
 }
 
 /** Translucent white layers for rows, tiles and controls, on glass or on the aurora. */
@@ -219,6 +227,8 @@ object Glass {
     val Opaque = Color(AuroraArgb.GLASS_OPAQUE)
     /** Over a Paper or Sepia page. */
     val Warm = Color(AuroraArgb.GLASS_WARM)
+    /** Behind a pop-up in the centre of the library. (Over a page: [readerVeil].) */
+    val PopupVeil = Color(AuroraArgb.POPUP_VEIL)
 }
 
 /** Corner radii. */
@@ -536,6 +546,7 @@ fun Modifier.focusClick(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     this
+        .panelPlace()
         .onFocusChanged { focused = it.isFocused }
         .auroraFocus(focused, shape, ring, fill, pressed, scale)
         .onKeyEvent {

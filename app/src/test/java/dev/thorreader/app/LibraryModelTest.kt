@@ -10,6 +10,7 @@ import dev.thorreader.app.ui.BelowAnchor
 import dev.thorreader.app.ui.FlowProbe
 import dev.thorreader.app.ui.FocusOn
 import dev.thorreader.app.ui.FocusScroll
+import dev.thorreader.app.ui.HintsOver
 import dev.thorreader.app.ui.LibraryFilter
 import dev.thorreader.app.ui.LibraryFocus
 import dev.thorreader.app.ui.LibraryFrame
@@ -264,6 +265,19 @@ class LibraryModelTest {
         assertEquals("Select, Back", text(hints(LibraryFocus.BAR + "field", searching = true)))
         assertEquals("Open, Filters, Shelves", text(hints("online:x", shelf = Shelf.ONLINE)))
         assertEquals(listOf(PadButton.LB, PadButton.RB), hints("book:1").last().buttons)
+    }
+
+    @Test
+    fun theHelpLineFollowsWhatIsOpen() {
+        fun text(on: String, over: HintsOver, groups: Boolean = true) =
+            libraryHints(FocusOn.of(on), Shelf.LIBRARY, LibraryLayout.GRID, groups, false, true, false, over).joinToString { it.buttons.joinToString("") + " " + it.label }
+        // A book's menu, "+", the sort: Y and LB / RB do nothing.
+        assertEquals("A Select, B Close", text("book:1", HintsOver.MENU, groups = false))
+        assertEquals("A Select, B Close", text(LibraryFocus.BAR + "sort", HintsOver.MENU))
+        // "Hide?": A hides on its row; on another one it opens that one, and X asks there.
+        assertEquals("A Hide, B Cancel", text("group:Dune", HintsOver.HIDE))
+        assertEquals("A Open, X Hide, B Cancel", text("group:Emma", HintsOver.HIDE_ELSEWHERE))
+        assertEquals("A Select, B Cancel", text(LibraryFocus.BAR + "sort", HintsOver.HIDE_ELSEWHERE))
     }
 
     // ---- the gamepad's place ----

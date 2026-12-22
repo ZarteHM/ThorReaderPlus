@@ -26,9 +26,9 @@ class V030FixesTest {
     fun thePopupStaysOnScreenNearTheEdges() {
         val window = IntSize(1920, 1080)
         val popup = IntSize(575, 900)
-        fun place(anchor: IntRect) = BesideAnchor.calculatePosition(anchor, window, LayoutDirection.Ltr, popup)
+        fun place(anchor: IntRect) = BesideAnchor(gap = 18, margin = 28).calculatePosition(anchor, window, LayoutDirection.Ltr, popup)
         fun onScreen(p: androidx.compose.ui.unit.IntOffset) =
-            p.x >= 0 && p.y >= 0 && p.x + popup.width <= window.width && p.y + popup.height <= window.height
+            p.x >= 28 && p.y >= 28 && p.x + popup.width <= window.width - 28 && p.y + popup.height <= window.height - 28
         // The last list row's mode button (bottom right): opens to the left and upwards.
         val lastRow = place(IntRect(1745, 940, 1865, 1060))
         assertTrue("$lastRow", onScreen(lastRow))
@@ -38,20 +38,26 @@ class V030FixesTest {
         // Near the top: level with the button.
         val top = place(IntRect(1745, 300, 1865, 420))
         assertTrue(onScreen(top))
-        assertTrue(top.y == 16 || top.y == 300 || top.y <= 300)
+        assertTrue(top.y <= 300)
     }
 
     @Test
     fun thePopupScrollsKeepsRemovePinnedAndHasNoMangaToggle() {
         val f = listOf(File("src/main/java/dev/thorreader/app/ui/Library.kt"), File("app/src/main/java/dev/thorreader/app/ui/Library.kt")).first { it.exists() }
-        val popup = f.readText().replace("\r", "").substringAfter("internal fun BookPopup(").substringBefore("\n}\n")
+        val code = f.readText().replace("\r", "")
+        val popup = code.substringAfter("internal fun BookPopup(").substringBefore("\n}\n")
         assertFalse("manga", popup.contains("Manga (right-to-left)\""))
         assertFalse("direction", popup.contains("setReadingDirection"))
         assertTrue("a height limit", popup.contains("heightIn(max = maxHeight)"))
         val scroll = popup.indexOf("verticalScroll(")
-        val remove = popup.lastIndexOf("\"Remove from library\"") // the button (a comment mentions it earlier)
+        val remove = popup.indexOf("RemoveRow(")
         val pinned = popup.indexOf("// Pinned:")
         assertTrue("scroll=$scroll pinned=$pinned remove=$remove len=${popup.length}", scroll in 0 until pinned)
         assertTrue("Remove comes after the scrolling part", pinned < remove)
+        assertTrue("and nothing else removes the book", popup.indexOf("app.removeBook(") > remove)
+        // It asks first: the row only opens the question, where the gamepad is put on Cancel.
+        val row = code.substringAfter("private fun RemoveRow(").substringBefore("\n}\n")
+        assertTrue("\"Remove from library\", start, warning = true) { onAsk(true) }" in row)
+        assertTrue("PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text(\"Cancel\"" in row)
     }
 }

@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
@@ -72,55 +76,71 @@ fun FiltersPanel(shelf: Shelf, books: List<Book>) {
         app.libraryBack = { if (app.typing == null) close(); true }
         onDispose { app.libraryBack = prev }
     }
-    OverlayPanel("Filters", onClose = ::close, header = {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val n = if (shelf == Shelf.ONLINE) app.onlineFilter.count else app.libraryFilter.count
-            Text(
-                if (n == 0) "Nothing filtered. Y opens and closes this." else "$n filter${if (n > 1) "s" else ""} on. Y opens and closes this.",
-                color = HouseStyle.Subtle, fontSize = 13.sp, modifier = androidx.compose.ui.Modifier.weight(1f),
-            )
-            if (n > 0) Chip("Clear all") {
+    val n = if (shelf == Shelf.ONLINE) app.onlineFilter.count else app.libraryFilter.count
+    OverlayPanel(
+        "Filters", onClose = ::close,
+        header = { Text(filtersOn(n), color = Ink.Secondary, style = TypeScale.Caption) },
+        footer = {
+            GlassButton("Clear all", enabled = n > 0) {
                 if (shelf == Shelf.ONLINE) app.onlineFilter = OnlineFilter() else app.libraryFilter = LibraryFilter()
             }
-        }
-    }) {
+            Spacer(Modifier.weight(1f))
+            // Y closes this too: said while the gamepad is in use, like the help lines.
+            val pad = app.gamepadUsed && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+            PrimaryButton("Done", pad = PadButton.Y.takeIf { pad }) { close() }
+        },
+    ) {
         if (shelf == Shelf.ONLINE) OnlineFilters() else LibraryFilters(books)
     }
 }
+
+/** "2 filters on". */
+internal fun filtersOn(n: Int): String = if (n == 0) "Nothing filtered" else "$n filter${if (n > 1) "s" else ""} on"
+
+/** A filter; [start]: the first one, where the gamepad starts. */
+@Composable
+private fun FilterChip(label: String, on: Boolean, start: Boolean = false, onClick: () -> Unit) =
+    Chip(label, on, modifier = (if (start) Modifier.panelStart() else Modifier).heightIn(min = 36.dp), onClick = onClick)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(title)
+        Text(title.uppercase(), style = TypeScale.Overline)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
+}
+
+/** How many of [books] each filter has. */
+private class FilterCounts(books: List<Book>) {
+    val types = books.groupingBy { LibraryLogic.typeOf(it) }.eachCount()
+    val states = books.groupingBy { LibraryFilter.stateOf(it) }.eachCount()
+
+    /** Genres the library has, most books first. */
+    val genres = books.flatMap { LibraryFilter.genresOf(it) }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
+    val review = books.count { it.needsReview }
 }
 
 @Composable
 private fun LibraryFilters(books: List<Book>) {
     val app = ThorApp.instance
     val f = app.libraryFilter
+    val counts = remember(books) { FilterCounts(books) } // not again for every chip pressed
     Section("Type") {
-        LibraryLogic.TYPES.forEach { t ->
-            val n = books.count { LibraryLogic.typeOf(it) == t }
-            Chip("$t  $n", t in f.types) { app.libraryFilter = f.copy(types = f.types.toggle(t)) }
+        LibraryLogic.TYPES.forEachIndexed { i, t ->
+            FilterChip("$t  ${counts.types[t] ?: 0}", t in f.types, start = i == 0) { app.libraryFilter = f.copy(types = f.types.toggle(t)) }
         }
     }
     Section("Reading") {
         ReadState.entries.forEach { s ->
-            val n = books.count { LibraryFilter.stateOf(it) == s }
-            Chip("${s.label}  $n", s in f.states) { app.libraryFilter = f.copy(states = f.states.toggle(s)) }
+            FilterChip("${s.label}  ${counts.states[s] ?: 0}", s in f.states) { app.libraryFilter = f.copy(states = f.states.toggle(s)) }
         }
     }
-    // Genres the library has, most books first.
-    val genres = books.flatMap { LibraryFilter.genresOf(it) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-    if (genres.isNotEmpty()) Section("Genre") {
-        genres.forEach { (g, n) -> Chip("$g  $n", g in f.genres) { app.libraryFilter = f.copy(genres = f.genres.toggle(g)) } }
+    if (counts.genres.isNotEmpty()) Section("Genre") {
+        counts.genres.forEach { (g, n) -> FilterChip("$g  $n", g in f.genres) { app.libraryFilter = f.copy(genres = f.genres.toggle(g)) } }
     }
-    val review = books.count { it.needsReview }
-    if (review > 0 || f.needsReview) Section("Info") {
-        Chip("Needs review  $review", f.needsReview) { app.libraryFilter = f.copy(needsReview = !f.needsReview) }
+    if (counts.review > 0 || f.needsReview) Section("Info") {
+        FilterChip("Needs review  ${counts.review}", f.needsReview) { app.libraryFilter = f.copy(needsReview = !f.needsReview) }
     }
 }
 
@@ -130,26 +150,28 @@ private fun OnlineFilters() {
     val index = app.online
     val f = app.onlineFilter
     val all = index.items()
-    if (app.catalogs.list.size > 1) Section("Catalog") {
-        app.catalogs.list.forEach { c ->
-            Chip("${c.name}  ${all.count { it.catalog.id == c.id }}", c.id in f.catalogs) { app.onlineFilter = f.copy(catalogs = f.catalogs.toggle(c.id)) }
+    // The first section shown has the start.
+    val catalogs = app.catalogs.list.size > 1
+    if (catalogs) Section("Catalog") {
+        app.catalogs.list.forEachIndexed { i, c ->
+            FilterChip("${c.name}  ${all.count { it.catalog.id == c.id }}", c.id in f.catalogs, start = i == 0) { app.onlineFilter = f.copy(catalogs = f.catalogs.toggle(c.id)) }
         }
     }
     // The catalogs' own categories (Suwayomi's, the same as Mihon's).
     val cats = app.catalogs.list.flatMap { c -> index.categories[c.id].orEmpty().map { c to it } }
     if (cats.isNotEmpty()) Section("Category") {
-        cats.forEach { (c, k) ->
+        cats.forEachIndexed { i, (c, k) ->
             val key = "${c.id}|${k.name}"
             val n = all.count { it.catalog.id == c.id && it.entry.id in k.ids }
-            Chip("${k.name}  $n", key in f.categories) { app.onlineFilter = f.copy(categories = f.categories.toggle(key)) }
+            FilterChip("${k.name}  $n", key in f.categories, start = !catalogs && i == 0) { app.onlineFilter = f.copy(categories = f.categories.toggle(key)) }
         }
     }
     Section("Kind") {
-        Chip("Series", OnlineLogic.Kind.SERIES in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.SERIES)) }
-        Chip("Books", OnlineLogic.Kind.BOOK in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.BOOK)) }
+        FilterChip("Series", OnlineLogic.Kind.SERIES in f.kinds, start = !catalogs && cats.isEmpty()) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.SERIES)) }
+        FilterChip("Books", OnlineLogic.Kind.BOOK in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.BOOK)) }
     }
     Section("Library") {
-        Chip("In library", f.inLibrary == true) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == true) null else true) }
-        Chip("Not in library", f.inLibrary == false) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == false) null else false) }
+        FilterChip("In library", f.inLibrary == true) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == true) null else true) }
+        FilterChip("Not in library", f.inLibrary == false) { app.onlineFilter = f.copy(inLibrary = if (f.inLibrary == false) null else false) }
     }
 }

@@ -152,22 +152,26 @@ fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier =
     }
 }
 
-/** The main button of a screen: its only solid accent. [pad]: the gamepad button that does the same. */
+/**
+ * The main button of a screen: its only solid accent. [pad]: the gamepad button that does the same.
+ * Not [enabled]: dimmed and does nothing, but the gamepad can still stand on it (the focus isn't lost).
+ */
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, pad: PadButton? = null, onClick: () -> Unit) =
-    BigButton(label, icon, primary = true, modifier, pad, onClick)
+fun PrimaryButton(
+    label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, pad: PadButton? = null, enabled: Boolean = true, onClick: () -> Unit,
+) = BigButton(label, icon, primary = enabled, modifier, pad, enabled, onClick)
 
 /** A quiet glass button, next to or under the main one. */
 @Composable
-fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) =
-    BigButton(label, icon, primary = false, modifier, onClick = onClick)
+fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) =
+    BigButton(label, icon, primary = false, modifier, null, enabled, onClick)
 
 @Composable
-private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, pad: PadButton? = null, onClick: () -> Unit) {
-    val color = if (primary) OnAccent else Ink.Primary
+private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, pad: PadButton?, enabled: Boolean, onClick: () -> Unit) {
+    val color = if (!enabled) Ink.Disabled else if (primary) OnAccent else Ink.Primary
     Row(
         modifier
-            .focusClick(Radius.Pill, FocusRing.Outside, scale = true, onClick = onClick)
+            .focusClick(Radius.Pill, FocusRing.Outside, scale = true) { if (enabled) onClick() }
             .clip(Radius.Pill)
             .accentFill(primary)
             .background(if (primary) Color.Transparent else Surface.Row)

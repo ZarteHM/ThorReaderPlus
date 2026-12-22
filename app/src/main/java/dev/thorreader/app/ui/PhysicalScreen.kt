@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +46,9 @@ fun PhysicalScreen(screen: Screen) {
         ) {
             if (active) {
                 if (mode.isBook) {
-                    RotatedBox(mode.contentRotation) { ScreenBody(screen, mode) }
+                    CompositionLocalProvider(LocalScreenTurn provides mode.contentRotation) {
+                        RotatedBox(mode.contentRotation) { ScreenBody(screen, mode) }
+                    }
                 } else {
                     ScreenBody(screen, mode)
                 }

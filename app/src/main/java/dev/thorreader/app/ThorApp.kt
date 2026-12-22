@@ -923,7 +923,7 @@ class ThorApp : Application() {
             KeyEvent.KEYCODE_DPAD_LEFT -> s.moveHighlight(0, -1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> s.moveHighlight(0, 1)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                val k = s.highlighted() ?: return true
+                val k = s.padKey() ?: return true
                 tick()
                 if (!s.press(k)) stopTyping("Done (A)")
             }

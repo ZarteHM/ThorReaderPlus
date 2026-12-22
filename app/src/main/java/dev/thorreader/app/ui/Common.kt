@@ -220,6 +220,7 @@ fun Chip(
     icon: ImageVector? = null,
     iconModifier: Modifier = Modifier,
     trailing: ImageVector? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val color = when {
@@ -227,7 +228,7 @@ fun Chip(
         selected -> ChipColors.OnText
         else -> Ink.Primary
     }
-    ChipBox(selected, primary, onClick) {
+    ChipBox(selected, primary, onClick, modifier) {
         // 16 dp: no taller than the label, so chips with and without an icon line up.
         icon?.let { ThorIcon(it, null, 16.dp, color, iconModifier) }
         Text(label, color = color, fontSize = 14.sp, fontWeight = if (selected || primary) FontWeight.Bold else FontWeight.Normal)
@@ -245,14 +246,14 @@ fun IconChip(icon: ImageVector, description: String, onClick: () -> Unit) {
 
 /** The pill of [Chip] and [IconChip]. */
 @Composable
-private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val ring = when {
         primary -> AccentRing
         selected -> FocusRing.InsideLight
         else -> FocusRing.Inside
     }
     Row(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(50))
             .accentFill(primary)
             .background(

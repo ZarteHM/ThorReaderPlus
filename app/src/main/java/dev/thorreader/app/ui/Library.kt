@@ -1,6 +1,7 @@
 package dev.thorreader.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,12 +47,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -212,7 +217,7 @@ fun LibraryScreen() {
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.inspecting != null || addFlow
 
     // Things to fill in are open: the card's buttons are off meanwhile.
-    val filling = app.settingsOpen || app.editInfoBook != null || app.lookup.reviewing != null || addFlow
+    val filling = app.settingsOpen || app.editInfoBook != null || app.seriesInfo != null || app.lookup.reviewing != null || addFlow
     DisposableEffect(filling) {
         app.card.locked = filling
         onDispose { app.card.locked = false }
@@ -296,9 +301,10 @@ fun LibraryScreen() {
             }
         }
     }
-    if (c != null && books.isNotEmpty()) LibraryHints(
+    // (Not behind a pop-up in the centre: these buttons do something else there.)
+    if (c != null && books.isNotEmpty() && !popupOver) LibraryHints(
         places, shelf, settings.libraryLayout, groups = view != LibraryView.ALL && category == null, inGroup = category != null,
-        canHide = view != LibraryView.TYPE, searching = searchOpen,
+        canHide = view != LibraryView.TYPE, searching = searchOpen, revealed = revealed,
         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
     )
     // "Hidden · Undo" / result of Add author/series, for about 4 s.
@@ -507,171 +513,211 @@ private fun BookRow(item: ShelfItem) {
     }
 }
 
-/** The completed star. */
+/** The completed star (collections). */
 val Gold = Color(0xFFE8B84A)
 
+/**
+ * A menu to the right of its button or cover (to the left if there isn't room), 8 dp away, never nearer
+ * than 12 dp to the screen's edge.
+ */
+@Composable
+internal fun besideAnchor(): PopupPositionProvider {
+    val density = LocalDensity.current
+    return remember(density) { with(density) { BesideAnchor(gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx()) } }
+}
 
-/** Places the popup to the right of its button (to the left if there isn't room), kept on screen. */
-internal object BesideAnchor : PopupPositionProvider {
+/**
+ * Level with what it opens from, but moved up as far as needed so that all of it stays on screen (last
+ * row, last grid row). Pixels.
+ */
+internal data class BesideAnchor(val gap: Int, val margin: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        // Beside the button (right, else left); level with it, but shifted up as far as needed so
-        // the whole popup stays on screen (last row, last grid row), with a small margin.
-        val gap = 12
-        val margin = 16
         var x = anchorBounds.right + gap
         if (x + popupContentSize.width > windowSize.width - margin) x = anchorBounds.left - gap - popupContentSize.width
         x = x.coerceIn(margin, (windowSize.width - margin - popupContentSize.width).coerceAtLeast(margin))
-        val y = anchorBounds.top.coerceAtMost(windowSize.height - margin - popupContentSize.height).coerceAtLeast(margin.coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0))
+        val y = anchorBounds.top.coerceAtMost(windowSize.height - margin - popupContentSize.height).coerceAtLeast(margin)
         return IntOffset(x, y)
     }
 }
 
+/** A book's own menu (X, holding it, or "..."), beside it. */
 @Composable
 internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
     val app = ThorApp.instance
     var confirmRemove by remember { mutableStateOf(false) }
     val initialFocus = remember { FocusRequester() }
     // Never taller than the screen: the items scroll, "Remove from library" stays pinned below.
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 32).coerceAtLeast(160).dp
+    val maxHeight = menuMaxHeight()
+    val scroll = rememberScrollState()
     Column(
         Modifier
-            .width(250.dp)
+            .width(320.dp)
             .heightIn(max = maxHeight)
             // Opaque: over the grid's bright covers the items must stay readable.
             .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-    // Scrolls by touch; with the d-pad the focused item is brought into view.
-    Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        PopupItem(onClick = {
-            close()
-            // From a collection's More button: like its own Inspect, close it and inspect within the series.
-            val series = app.collection
-            app.collection = null
-            app.startInspect(book, series)
-        }) { PopupText("Inspect book") }
-        PopupDivider()
-        PopupLabel("Opens in")
-        ReadingMode.entries.forEach { m ->
-            PopupItem(
-                selected = m == mode,
-                focusRequester = if (m == mode) initialFocus else null,
-                onClick = {
-                    app.setBookMode(book, m)
+        // Scrolls by touch; with the d-pad the focused item is brought into view.
+        KeepRingInView(before = ScrollFade, after = ScrollFade) {
+            Column(Modifier.weight(1f, fill = false).scrollFade(scroll).verticalScroll(scroll)) {
+                MenuRow(ThorIcons.Info, "Inspect book", focusRequester = initialFocus) {
                     close()
-                },
-            ) {
-                ModeIcon(m, m == mode, Modifier.size(24.dp, 19.dp))
-                PopupText("${m.number} · ${m.title}", color = if (m == mode) AccentText else HouseStyle.TextColor)
+                    // From a collection's More button: like its own Inspect, close it and inspect within the series.
+                    val series = app.collection
+                    app.collection = null
+                    app.startInspect(book, series)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ThorIcon(ThorIcons.Mode, null, 20.dp, Ink.Icon)
+                    Text("Opens in", color = Ink.Primary, style = TypeScale.Body)
+                }
+                Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReadingMode.entries.forEach { m ->
+                        ModeTile(m, m == mode) {
+                            app.setBookMode(book, m)
+                            close()
+                        }
+                    }
+                }
+                // (No manga / right-to-left toggle here: manga is detected automatically, and the reading
+                // direction is in the reader menu's More.)
+                MenuRow(ThorIcons.Edit, "Edit info", trailing = { if (book.needsReview) HouseBadge("Needs review", color = Ink.Warning) }) {
+                    app.editInfoBook = book
+                    close()
+                }
+                MenuRow(ThorIcons.Refresh, "Refresh info") {
+                    app.lookup.refresh(book)
+                    close()
+                }
+                MenuRow(ThorIcons.Completed, if (book.completed) "Mark as unread" else "Mark as completed") {
+                    app.setCompleted(book, !book.completed)
+                    close()
+                }
             }
         }
-        // (No manga / right-to-left toggle here: manga is detected automatically, and the reading
-        // direction is in the reader menu's More.)
-        PopupDivider()
-        PopupItem(onClick = {
-            app.editInfoBook = book
-            close()
-        }) {
-            PopupText("Edit info", Modifier.weight(1f))
-            if (book.needsReview) HouseBadge("Needs review", color = HouseStyle.Warning)
-        }
-        PopupItem(onClick = {
-            app.lookup.refresh(book)
-            close()
-        }) { PopupText("Refresh info") }
-        PopupDivider()
-        PopupItem(onClick = {
-            app.setCompleted(book, !book.completed)
-            close()
-        }) {
-            if (book.completed) PopupText("Mark as unread") else {
-                PopupText("Mark as completed", Modifier.weight(1f))
-                Text("★", color = Gold, fontSize = HouseStyle.ItemTextSize)
-            }
-        }
-    }
         // Pinned: always visible, whatever the scroll.
         PopupDivider()
-        if (!confirmRemove) {
-            PopupItem(onClick = { confirmRemove = true }) {
-                PopupText("Remove from library", color = HouseStyle.Warning)
-            }
-        } else {
-            PopupLabel("Remove \"${book.title}\"? The file itself stays on your device.")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PopupItem(Modifier.weight(1f), onClick = { confirmRemove = false }) { PopupText("Cancel") }
-                PopupItem(Modifier.weight(1f), onClick = {
-                    app.removeBook(book)
-                    close()
-                }) { PopupText("Remove", color = HouseStyle.Warning) }
-            }
+        RemoveRow(book, confirmRemove, { confirmRemove = it }) {
+            app.removeBook(book)
+            close()
         }
     }
     MenuPopupFocus(initialFocus)
+    MenuPopupBack(confirmRemove) { confirmRemove = false }
+}
+
+/**
+ * "Remove from library"; once pressed, the question takes its place, with the gamepad on "Cancel".
+ * Cancel or B: back on the row.
+ */
+@Composable
+private fun RemoveRow(book: Book, asking: Boolean, onAsk: (Boolean) -> Unit, onRemove: () -> Unit) {
+    val place = remember { FocusRequester() }
+    var there by remember { mutableStateOf(false) }
+    val before = remember { mutableStateOf(asking) }
+    val inputModes = LocalInputModeManager.current
+    LaunchedEffect(asking) {
+        // What had the focus has gone. (Not after a tap: that would put the gamepad's ring on.)
+        if (before.value != asking && inputModes.inputMode == InputMode.Keyboard) {
+            there = false // the row that has gone may not have said so
+            grabFocus(place, null) { there }
+        }
+        before.value = asking
+    }
+    // "Remove" comes where the row was: the second tap of a double tap must not answer it.
+    val tooSoon = rememberTooSoon(asking)
+    val start = Modifier.onFocusChanged { there = it.isFocused }.focusRequester(place)
+    if (!asking) {
+        MenuRow(ThorIcons.Trash, "Remove from library", start, warning = true) { onAsk(true) }
+        return
+    }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text("Remove \"${book.title}\"?", color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("The file itself stays on your device.", color = Ink.Secondary, style = TypeScale.Caption)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text("Cancel", color = Ink.Primary, style = TypeScale.Label) }
+        PopupItem(Modifier.weight(1f), onClick = { if (!tooSoon()) onRemove() }, quiet = true) { focused ->
+            Text("Remove", color = if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.Label)
+        }
+    }
+}
+
+/** One action of a menu: its icon and name; [warning]: it takes something away. */
+@Composable
+internal fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    warning: Boolean = false,
+    trailing: @Composable () -> Unit = {},
+    onClick: () -> Unit,
+) = PopupItem(modifier, focusRequester, onClick = onClick) { focused ->
+    val color = if (!warning) Ink.Primary else if (focused) Ink.WarningOnFocus else Ink.WarningOnRow
+    ThorIcon(icon, null, 20.dp, if (warning || focused) color else Ink.Icon)
+    Text(label, color = color, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    trailing()
 }
 
 /**
  * One popup row. Always focusable, so the d-pad moves between rows; A / Enter / centre press
- * activates it, as does a tap.
+ * activates it, as does a tap. [content] is told when it shows the focus. [quiet]: a glass button,
+ * its label in the middle.
  */
 @Composable
 internal fun PopupItem(
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
     focusRequester: FocusRequester? = null,
+    quiet: Boolean = false,
     onClick: () -> Unit,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable RowScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val click by rememberUpdatedState(onClick)
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = HouseStyle.ItemMinHeight)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.15f) else Color.Transparent)
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(if (quiet) Surface.Row else Color.Transparent)
+            .border(1.dp, if (quiet) Glass.Hairline else Color.Transparent, shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .auroraFocus(focused, RoundedCornerShape(10.dp), fill = true)
+            .auroraFocus(focused, shape, fill = true, pressed = pressed)
             .onKeyEvent {
                 val activate = it.key == Key.ButtonA || it.key == Key.Enter || it.key == Key.DirectionCenter || it.key == Key.NumPadEnter
                 if (activate && it.type == KeyEventType.KeyUp) {
-                    onClick()
+                    click()
                     true
                 } else {
                     activate // swallow the key-down too
                 }
             }
             .focusable()
-            .pointerInput(onClick) { detectTapGestures { onClick() } }
-            .padding(horizontal = 10.dp),
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        try { tryAwaitRelease() } finally { pressed = false }
+                    },
+                    onTap = { click() },
+                )
+            }
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
-}
-
-@Composable
-private fun PopupText(text: String, modifier: Modifier = Modifier, color: Color = HouseStyle.TextColor) {
-    Text(text, modifier = modifier, color = color, fontSize = HouseStyle.ItemTextSize, fontWeight = HouseStyle.TextWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun PopupLabel(text: String) {
-    Text(
-        text,
-        color = HouseStyle.Subtle,
-        fontSize = HouseStyle.TextSize,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-    )
+        horizontalArrangement = Arrangement.spacedBy(12.dp, if (quiet) Alignment.CenterHorizontally else Alignment.Start),
+    ) { content(focusShown(focused)) }
 }
 
 @Composable
 internal fun PopupDivider() {
-    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(HouseStyle.Hairline))
+    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Surface.Divider))
 }
 
 /** First start, no books: what to do and the ways to do it, in the centre. */
@@ -726,14 +772,13 @@ internal fun AddPopup(close: () -> Unit) {
     val first = remember { FocusRequester() }
     Column(
         Modifier
-            .width(260.dp)
+            .width(280.dp)
             .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        PopupItem(focusRequester = first, onClick = { close(); host?.pickFiles() }) { PopupText("Add files") }
-        PopupItem(onClick = { close(); host?.pickFolder() }) { PopupText("Add folder") }
-        PopupItem(onClick = { close(); openCatalogs() }) { PopupText("Get books from a catalog") }
+        MenuRow(ThorIcons.Add, "Add files", focusRequester = first) { close(); host?.pickFiles() }
+        MenuRow(ThorIcons.Library, "Add folder") { close(); host?.pickFolder() }
+        MenuRow(ThorIcons.Online, "Get books from a catalog") { close(); openCatalogs() }
     }
     MenuPopupFocus(first)
 }

@@ -18,8 +18,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -298,10 +300,10 @@ private enum class Choice { MOVE, ADD, SKIP }
  * Add author / Add series: 1) pick books, 2) decide for books that already have one,
  * 3) type the name (and numbers for a series). Saved as hand edits.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit) {
     val app = ThorApp.instance
-    val scope = rememberCoroutineScope()
     val isSeries = view == LibraryView.SERIES
     val what = if (isSeries) "series" else "author"
     var step by remember { mutableStateOf(0) }
@@ -335,38 +337,20 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
         onDispose { app.libraryBack = prev }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .popupFocus()
-            .background(Color(0xCC000000))
-            .tapOnly { onDone(null) },
-        contentAlignment = Alignment.Center,
+    // The gamepad starts each step on something that changes nothing: a field, "Cancel" (leave this book out).
+    PopupPanel(
+        onClose = { onDone(null) },
+        // Picking books: the panel takes the full height and the picker list fills it.
+        modifier = if (step == 0) Modifier.fillMaxHeight() else Modifier,
     ) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
-                .tapOnly {}
-                // Picking books: the panel takes the full height and the picker list fills it.
-                .then(if (step == 0) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PopupFocusAnchor()
-                Text(
-                    "Add $what · " + listOf("Pick books", "Books that already have one", "Name")[step],
-                    color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                )
-                Chip("Cancel", icon = ThorIcons.Close) { onDone(null) }
-            }
-            when (step) {
-                // ---- 1. pick books ----
-                0 -> {
-                    InputField(query, { query = it }, "Search title, author or series")
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            PanelHeader("Add $what · " + listOf("Pick books", "Books that already have one", "Name")[step], { onDone(null) }, closeLabel = "Cancel")
+        }
+        when (step) {
+            // ---- 1. pick books ----
+            0 -> {
+                Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InputField(query, { query = it }, "Search title, author or series", Modifier.panelStart())
                     val q = query.trim()
                     val shown = LibraryLogic.sort(books, dev.thorreader.app.SortOrder.TITLE).filter { b ->
                         q.isEmpty() || b.title.contains(q, true) || b.author?.contains(q, true) == true || b.series?.contains(q, true) == true
@@ -374,108 +358,100 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                     FillList(Modifier.weight(1f), spacing = 6.dp) {
                         items(shown, key = { it.id }) { b ->
                             val on = b.id in picked
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (on) Accent.copy(alpha = 0.14f) else Surface.Row)
-                                    .focusClick { if (on) picked.remove(b.id) else picked.add(b.id) }
-                                    .padding(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                BookCover(b, Modifier.size(32.dp, 46.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(b.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = listOfNotNull(b.author, b.series?.let { s -> s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "") }).joinToString("  ·  ")
-                                    if (sub.isNotEmpty()) Text(sub, color = SubtleText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Box(Modifier.width(22.dp)) { if (on) ThorIcon(ThorIcons.Check, "Picked", 20.dp, Accent) }
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${picked.size} picked", color = SubtleText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Chip("Next", picked.isNotEmpty()) {
-                            if (picked.isEmpty()) return@Chip
-                            choices.clear()
-                            conflictAt = 0
-                            pickedBooks.forEach { b -> if (isSeries) numbers[b.id] = b.seriesNumber?.let { formatNumber(it) } ?: "" }
-                            step = if (conflicts.isEmpty()) 2 else 1
+                            PickRow(b, on) { if (on) picked.remove(b.id) else picked.add(b.id) }
                         }
                     }
                 }
-                // ---- 2. books that already have an author / series ----
-                1 -> {
-                    val b = conflicts.getOrNull(conflictAt)
-                    if (b == null) {
-                        LaunchedEffect(Unit) { step = 2 }
-                    } else {
+                PanelFooter {
+                    Text("${picked.size} picked", color = Ink.Secondary, style = TypeScale.Caption, modifier = Modifier.weight(1f))
+                    PrimaryButton("Next", enabled = picked.isNotEmpty()) {
+                        choices.clear()
+                        conflictAt = 0
+                        pickedBooks.forEach { b -> if (isSeries) numbers[b.id] = b.seriesNumber?.let { formatNumber(it) } ?: "" }
+                        step = if (conflicts.isEmpty()) 2 else 1
+                    }
+                }
+            }
+            // ---- 2. books that already have an author / series ----
+            1 -> {
+                val b = conflicts.getOrNull(conflictAt)
+                if (b == null) {
+                    LaunchedEffect(Unit) { step = 2 }
+                } else {
+                    StepContent {
                         val question = if (isSeries) "Move '${b.title}' from series '${b.series}' to the new series?"
                         else "'${b.title}' is by '${b.author}'. Move it to the new author, or add the new author alongside?"
-                        Text(question, color = Color.White, fontSize = 16.sp)
-                        Text("${conflictAt + 1} of ${conflicts.size}", color = SubtleText, fontSize = 12.sp)
-                        fun choose(c: Choice) {
-                            choices[b.id] = c
-                            if (conflictAt + 1 < conflicts.size) conflictAt++ else step = 2
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Chip("Move", primary = true) { choose(Choice.MOVE) }
-                            if (!isSeries) Chip("Add") { choose(Choice.ADD) }
-                            Chip("Cancel") { choose(Choice.SKIP) }
-                        }
-                        Text("Cancel leaves this book out.", color = SubtleText, fontSize = 12.sp)
+                        Text(question, color = Ink.Primary, style = TypeScale.Body)
+                        Text("${conflictAt + 1} of ${conflicts.size}", color = Ink.Secondary, style = TypeScale.Caption)
+                        Text("Cancel leaves this book out.", color = Ink.Secondary, style = TypeScale.Caption)
+                    }
+                    // A double press on "Next" or "Move" must not decide for the next book too.
+                    val tooSoon = rememberTooSoon(conflictAt)
+                    fun choose(c: Choice) {
+                        if (tooSoon()) return
+                        choices[b.id] = c
+                        if (conflictAt + 1 < conflicts.size) conflictAt++ else step = 2
+                    }
+                    PanelFooter {
+                        GlassButton("Cancel", Modifier.panelStart()) { choose(Choice.SKIP) }
+                        Spacer(Modifier.weight(1f))
+                        if (!isSeries) GlassButton("Add") { choose(Choice.ADD) }
+                        PrimaryButton("Move") { choose(Choice.MOVE) }
                     }
                 }
-                // ---- 3. the name (and numbers for a series) ----
-                else -> {
-                    if (included.isEmpty()) {
-                        Text("No books left to add.", color = SubtleText, fontSize = 14.sp)
-                        Chip("Back") { step = 0 }
-                    } else {
-                        InputField(name, { name = it }, if (isSeries) "Series name" else "Author name", autoFocus = true)
-                        val typed = name.trim()
-                        val suggestions = if (typed.isEmpty()) emptyList() else existing.filter { it.contains(typed, true) && !LibraryLogic.sameName(it, typed) }.take(6)
-                        if (suggestions.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                suggestions.forEach { s -> Chip(s) { name = s } }
-                            }
+            }
+            // ---- 3. the name (and numbers for a series) ----
+            else -> if (included.isEmpty()) {
+                StepContent { Text("No books left to add.", color = Ink.Secondary, style = TypeScale.Body) }
+                PanelFooter { GlassButton("Back", Modifier.panelStart()) { step = 0 } }
+            } else {
+                val typed = name.trim()
+                StepContent {
+                    InputField(name, { name = it }, if (isSeries) "Series name" else "Author name", Modifier.panelStart(), autoFocus = true)
+                    val suggestions = if (typed.isEmpty()) emptyList() else existing.filter { it.contains(typed, true) && !LibraryLogic.sameName(it, typed) }.take(6)
+                    if (suggestions.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            suggestions.forEach { s -> Chip(s) { name = s } }
                         }
-                        LibraryLogic.matchExisting(typed, existing)?.let {
-                            Text("'$it' already exists: the books will be added to it.", color = AccentText, fontSize = 13.sp)
-                        }
-                        if (isSeries) {
-                            Text("Number in the series (volume or issue)", color = SubtleText, fontSize = 12.sp)
-                            included.forEach { b ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(b.title, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Box(Modifier.width(90.dp)) {
-                                        InputField(numbers[b.id] ?: "", { v -> numbers[b.id] = v.filter { c -> c.isDigit() || c == '.' } }, "#", number = true)
-                                    }
+                    }
+                    LibraryLogic.matchExisting(typed, existing)?.let {
+                        Text("'$it' already exists: the books will be added to it.", color = AccentText, fontSize = 13.sp)
+                    }
+                    if (isSeries) {
+                        Text("Number in the series (volume or issue)", color = Ink.Secondary, style = TypeScale.Caption)
+                        included.forEach { b ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(b.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Box(Modifier.width(90.dp)) {
+                                    InputField(
+                                        numbers[b.id] ?: "", { v -> numbers[b.id] = v.filter { c -> c.isDigit() || c == '.' } }, "#",
+                                        number = true, label = "Number of ${b.title}",
+                                    )
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Chip("Save", typed.isNotEmpty()) {
-                                if (typed.isEmpty()) return@Chip
-                                val merged = LibraryLogic.matchExisting(typed, existing)
-                                val target = merged ?: typed
-                                val updated = included.map { b ->
-                                    if (isSeries) LibraryLogic.withSeries(b, target, numbers[b.id]?.toFloatOrNull())
-                                    else LibraryLogic.withAuthor(b, target, move = choices[b.id] != Choice.ADD)
-                                }
-                                scope.launch(Dispatchers.IO) {
-                                    updated.forEach { app.db.books().saveMeta(it) }
-                                    Log.i(TAG, "Add $what '$target' (${if (merged != null) "merged into existing" else "new"}): ${updated.size} book(s)")
-                                }
-                                val n = updated.size
-                                onDone(
-                                    if (merged != null) "Added $n book${if (n == 1) "" else "s"} to the existing $what '$merged'"
-                                    else "New $what '$target' with $n book${if (n == 1) "" else "s"}",
-                                )
-                            }
-                            Chip("Back") { step = if (conflicts.isEmpty()) 0 else 1; conflictAt = 0 }
+                    }
+                }
+                PanelFooter {
+                    GlassButton("Back") { step = if (conflicts.isEmpty()) 0 else 1; conflictAt = 0 }
+                    Spacer(Modifier.weight(1f))
+                    PrimaryButton("Save", enabled = typed.isNotEmpty()) {
+                        val merged = LibraryLogic.matchExisting(typed, existing)
+                        val target = merged ?: typed
+                        val updated = included.map { b ->
+                            if (isSeries) LibraryLogic.withSeries(b, target, numbers[b.id]?.toFloatOrNull())
+                            else LibraryLogic.withAuthor(b, target, move = choices[b.id] != Choice.ADD)
                         }
+                        // (The app's scope: closing this window must not stop the save.)
+                        app.scope.launch(Dispatchers.IO) {
+                            updated.forEach { app.db.books().saveMeta(it) }
+                            Log.i(TAG, "Add $what '$target' (${if (merged != null) "merged into existing" else "new"}): ${updated.size} book(s)")
+                        }
+                        val n = updated.size
+                        onDone(
+                            if (merged != null) "Added $n book${if (n == 1) "" else "s"} to the existing $what '$merged'"
+                            else "New $what '$target' with $n book${if (n == 1) "" else "s"}",
+                        )
                     }
                 }
             }
@@ -483,12 +459,56 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
     }
 }
 
+/** A step's content: scrolls between the title and the buttons. */
 @Composable
-private fun InputField(value: String, onChange: (String) -> Unit, hint: String, autoFocus: Boolean = false, number: Boolean = false) {
+private fun ColumnScope.StepContent(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    KeepRingInView(before = ScrollFade, after = ScrollFade) {
+        Column(
+            Modifier.weight(1f, fill = false).scrollFade(scroll).verticalScroll(scroll).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+        )
+    }
+}
+
+/** A book to pick, or picked ([on]). */
+@Composable
+private fun PickRow(b: Book, on: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (on) Surface.Selected else Surface.Row)
+            .onFocusChanged { focused = it.isFocused }
+            // Picked: only the ring. With the focused fill too, white text would be under 4.5:1.
+            .focusClick(shape, FocusRing.Inside, fill = !on, onClick = onClick)
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BookCover(b, Modifier.size(32.dp, 46.dp))
+        Column(Modifier.weight(1f)) {
+            Text(b.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOfNotNull(b.author, b.series?.let { s -> s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "") }).joinToString("  ·  ")
+            if (sub.isNotEmpty()) {
+                Text(sub, color = if (on || focusShown(focused)) Ink.OnFocus else Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.width(22.dp)) { if (on) ThorIcon(ThorIcons.Check, "Picked", 20.dp) }
+    }
+}
+
+@Composable
+private fun InputField(
+    value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier,
+    autoFocus: Boolean = false, number: Boolean = false, label: String = hint,
+) {
     // Typing happens on the bottom screen (keyboard there); this shows the text live.
     TypingField(
         value, onChange,
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(10.dp))
@@ -497,6 +517,7 @@ private fun InputField(value: String, onChange: (String) -> Unit, hint: String, 
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         hint = hint,
+        label = label,
         kind = if (number) TypingSession.Kind.NUMBER else TypingSession.Kind.TEXT,
         autoStart = autoFocus,
     )

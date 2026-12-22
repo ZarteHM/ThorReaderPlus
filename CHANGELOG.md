@@ -88,6 +88,30 @@
   book when the menu was opened with the button held. Opening the menu now stops them too.
 - The page itself, its gestures and its buttons have not changed.
 
+### Look (Aurora redesign, part 8: pop-ups and keyboard)
+- **A book's menu** has an icon for each action and the four reading modes side by side. It fits on the
+  screen without scrolling, so "Mark as completed" is no longer hidden under the edge.
+- "Remove from library" still asks first: the gamepad is now put on "Cancel", and B goes back to the menu.
+- **Filters, Edit info, Series info, Choose the right match, Add author / series**: the title and a round
+  Close button stay at the top, the main buttons at the bottom, whatever the length of the list. The
+  library behind is less dark (40 %).
+- With the gamepad, a pop-up opens with the white ring already on something harmless. If the button you
+  were on goes away, the ring comes back inside the pop-up.
+- Fixed: a pop-up opened over another one (Edit info over a series, Series info over a catalog) never
+  got the gamepad. It does now, and closing it goes back to the button that opened it.
+- Fixed: B in "Choose the right match" acted on the library behind. It closes the window.
+- Fixed: in "Choose the right match", a double press on "None of these" could also dismiss the next book, and
+  results that came late could be offered for the wrong book. Each new book starts on its search field.
+- Fixed: a double tap on "Remove from library" could remove the book without asking. A double press no longer
+  answers the next question of Add author / series either, nor types "1" in the name.
+- Filters: "Done" shows the Y button while you use the gamepad.
+- **Keyboard**: plain black, the field's name and your text in a strip at the top that follows the cursor,
+  and the gamepad's key in solid white. That key hides while you type with a finger; the first gamepad
+  button only shows it again.
+- The gamepad help line shows only what works while a small menu or "Hide?" is open.
+- Small red text (warnings, "Remove") is easier to read on glass.
+- Small menus turn with the library in the Book modes.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

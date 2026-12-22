@@ -140,7 +140,7 @@ private fun LinksList() {
     val toLink = rows.filter { (k, _, s) -> t.link(s, k) == null && t.missing(s, k) }
     Text(
         if (toLink.isEmpty()) "Linked series and books" else "Linked series and books · ${toLink.size} to link",
-        color = if (toLink.isEmpty()) HouseStyle.Subtle else HouseStyle.Warning, fontSize = HouseStyle.TextSize,
+        color = if (toLink.isEmpty()) HouseStyle.Subtle else Ink.WarningOnRow, fontSize = HouseStyle.TextSize,
     )
     // The ones waiting for a choice first.
     (toLink + (rows - toLink.toSet())).forEach { (key, name, s) ->
@@ -155,7 +155,7 @@ private fun LinksList() {
                         link.id == Tracking.NOT_TRACKED -> "not tracked"
                         else -> link.title
                     },
-                    color = if (link == null && t.missing(s, key)) HouseStyle.Warning else HouseStyle.Subtle,
+                    color = if (link == null && t.missing(s, key)) Ink.WarningOnRow else HouseStyle.Subtle,
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

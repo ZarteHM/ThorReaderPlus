@@ -1,10 +1,14 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.ui.Key
+import dev.thorreader.app.ui.KeyboardFrame
+import dev.thorreader.app.ui.TooSoon
+import dev.thorreader.app.ui.TypedLine
 import dev.thorreader.app.ui.TypingSession
 import dev.thorreader.app.ui.caretText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +86,74 @@ class TypingTest {
         s.moveHighlight(10, 20)
         assertEquals(s.keys().lastIndex, s.row)
         assertEquals(Key.Done, s.highlighted())
+    }
+
+    @Test
+    fun theGamepadsKeyHidesWhileAFingerTypes() {
+        val (s, seen) = session()
+        s.moveHighlight(1, 1)
+        assertEquals("w", (s.padKey() as Key.Char).c)
+        s.touched()
+        assertFalse(s.padShown)
+        // The first press only shows it again, where it was: nothing is typed unseen.
+        assertNull(s.padKey())
+        assertTrue(s.padShown)
+        assertEquals("w", (s.padKey() as Key.Char).c)
+        s.touched()
+        s.moveHighlight(0, 1)
+        assertEquals(1 to 1, s.row to s.col)
+        s.moveHighlight(0, 1)
+        assertEquals(1 to 2, s.row to s.col)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun aDoublePressOnNextDoesNotTypeInTheName() {
+        // The keyboard opens by itself at 1000 ms, on "1".
+        val opened = TooSoon(1000)
+        var now = 1000L
+        val s = TypingSession("", TypingSession.Kind.TEXT, "Author name", {}, {}, tooSoon = { opened.at(now) })
+        now = 1200
+        assertNull(s.padKey())
+        assertTrue("the key stays on show", s.padShown)
+        now = 1000 + TooSoon.MOMENT
+        assertEquals("1", (s.padKey() as Key.Char).c)
+    }
+
+    @Test
+    fun theStripShowsTheTextAroundTheCursor() {
+        assertEquals("dune" to 2, TypedLine.of("dune", 2, secret = false))
+        assertEquals("a↵b" to 3, TypedLine.of("a\nb", 3, secret = false))
+        assertEquals("•••" to 1, TypedLine.of("key", 1, secret = true))
+        val long = "x".repeat(5000) + "y" + "z".repeat(5000)
+        val (part, at) = TypedLine.of(long, 5001, secret = false)
+        assertEquals(2 * TypedLine.AROUND, part.length)
+        assertEquals('y', part[at - 1])
+        assertEquals("" to 0, TypedLine.of("", 7, secret = false))
+    }
+
+    @Test
+    fun theStripScrollsToTheCaret() {
+        assertEquals("in view: stays", 100f, TypedLine.scroll(300f, 100f, 500f, 50f), 0f)
+        assertEquals("past the right", 350f, TypedLine.scroll(800f, 100f, 500f, 50f), 0f)
+        assertEquals("before the left", 70f, TypedLine.scroll(120f, 100f, 500f, 50f), 0f)
+        assertEquals("never before the start", 0f, TypedLine.scroll(10f, 100f, 500f, 50f), 0f)
+    }
+
+    @Test
+    fun theKeysFitWhateverTheScreen() {
+        fun used(f: KeyboardFrame, rows: Int) = 2 * KeyboardFrame.EDGE + f.strip + rows * (KeyboardFrame.GAP + f.key)
+        // The bottom screen, straight and turned: the design's sizes.
+        for (h in listOf(468f, 538f)) {
+            val f = KeyboardFrame(h, 5)
+            assertEquals(56f to 48f, f.strip to f.key)
+            assertTrue(used(f, 5) <= h)
+        }
+        // Half of it (Bottom screen mode): squeezed, but all there, and no smaller than before Aurora (25 dp).
+        val half = KeyboardFrame(234f, 5)
+        assertFalse(half.full)
+        assertTrue("${half.key}", half.key > 25.2f)
+        assertTrue(used(half, 5) <= 234.01f)
     }
 
     @Test

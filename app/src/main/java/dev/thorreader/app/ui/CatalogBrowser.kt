@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -154,105 +153,88 @@ fun CatalogBrowser(c: Catalog) {
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .popupFocus()
-            .background(Color(0xCC000000))
-            .tapOnly { close() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 820.dp)
-                .fillMaxWidth()
-                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
-                .tapOnly {}
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    PopupPanel(::close, maxWidth = 820.dp, Modifier.padding(16.dp), spacing = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PopupFocusAnchor()
+            // (Up one folder, else Close: nothing the gamepad starts on downloads or is lost.)
+            if (stack.size > 1) Chip("Back", icon = ThorIcons.Back, modifier = Modifier.panelStart()) { stack.removeAt(stack.size - 1) }
+            Column(Modifier.weight(1f)) {
+                Text(page.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.name + " · " + c.host, color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            seriesTitle?.let { t -> Chip("Series info") { app.seriesInfo = c to t } }
+            Chip("Close", icon = ThorIcons.Close, modifier = if (stack.size > 1) Modifier else Modifier.panelStart()) { close() }
+        }
+        template?.let { t ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PopupFocusAnchor()
-                if (stack.size > 1) Chip("Back", icon = ThorIcons.Back) { stack.removeAt(stack.size - 1) }
-                Column(Modifier.weight(1f)) {
-                    Text(page.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(c.name + " · " + c.host, color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fun search() {
+                    if (query.isNotBlank()) stack += Page(Opds.searchUrl(t, query), "Search: ${query.trim()}")
                 }
-                seriesTitle?.let { t -> Chip("Series info") { app.seriesInfo = c to t } }
-                Chip("Close", icon = ThorIcons.Close) { close() }
+                TypingField(
+                    query, { query = it },
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Surface.Row)
+                        .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp)),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                    hint = "Search this catalog", onDone = ::search,
+                )
+                Chip("Search", query.isNotBlank()) { search() }
             }
-            template?.let { t ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    fun search() {
-                        if (query.isNotBlank()) stack += Page(Opds.searchUrl(t, query), "Search: ${query.trim()}")
-                    }
-                    TypingField(
-                        query, { query = it },
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Surface.Row)
-                            .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp)),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                        hint = "Search this catalog", onDone = ::search,
-                    )
-                    Chip("Search", query.isNotBlank()) { search() }
+        }
+        when {
+            loading && entries.isEmpty() -> HouseProgressBadge("Loading…")
+            error != null -> {
+                HouseBadge(error!!, color = HouseStyle.Warning)
+                Chip("Try again") {
+                    val more = failedMore
+                    if (more != null) loadMore(more) else retry++
                 }
             }
-            when {
-                loading && entries.isEmpty() -> HouseProgressBadge("Loading…")
-                error != null -> {
-                    HouseBadge(error!!, color = HouseStyle.Warning)
-                    Chip("Try again") {
-                        val more = failedMore
-                        if (more != null) loadMore(more) else retry++
-                    }
-                }
-                entries.isEmpty() -> Text("Nothing here.", color = HouseStyle.Subtle, fontSize = 14.sp)
-            }
-            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f, fill = false)) {
-                items(entries, key = { Opds.key(it) }) { e ->
-                    if (e.isBook) {
-                        BookEntryRow(c, e, progress[e.id], failed[e.id], owned(e)) {
-                            val link = e.best ?: e.stream ?: return@BookEntryRow
-                            failed.remove(e.id)
-                            progress[e.id] = 0f
-                            // A Suwayomi chapter names only itself: the series is the folder it was opened
-                            // from (or the name given in Series info), and its info is applied once in.
-                            val series = if (e.isSuwayomiChapter) target else null
-                            val after: suspend () -> Unit = {
-                                seriesTitle?.let { t -> app.online.applyLink(c, t) }
-                                // In the library now: from here on the library alone says so (removed: Download again).
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { progress.remove(e.id) }
-                            }
-                            // The app's scope: closing the catalog doesn't stop a download (a chapter
-                            // of a few hundred pages takes a while).
-                            app.scope.launch {
-                                val err = app.catalogs.download(c, e, link, series, after, source = seriesTitle) { p -> progress[e.id] = p }
-                                if (err == null) progress[e.id] = DONE else {
-                                    progress.remove(e.id)
-                                    failed[e.id] = err
-                                }
+            entries.isEmpty() -> Text("Nothing here.", color = HouseStyle.Subtle, fontSize = 14.sp)
+        }
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f, fill = false)) {
+            items(entries, key = { Opds.key(it) }) { e ->
+                if (e.isBook) {
+                    BookEntryRow(c, e, progress[e.id], failed[e.id], owned(e)) {
+                        val link = e.best ?: e.stream ?: return@BookEntryRow
+                        failed.remove(e.id)
+                        progress[e.id] = 0f
+                        // A Suwayomi chapter names only itself: the series is the folder it was opened
+                        // from (or the name given in Series info), and its info is applied once in.
+                        val series = if (e.isSuwayomiChapter) target else null
+                        val after: suspend () -> Unit = {
+                            seriesTitle?.let { t -> app.online.applyLink(c, t) }
+                            // In the library now: from here on the library alone says so (removed: Download again).
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { progress.remove(e.id) }
+                        }
+                        // The app's scope: closing the catalog doesn't stop a download (a chapter
+                        // of a few hundred pages takes a while).
+                        app.scope.launch {
+                            val err = app.catalogs.download(c, e, link, series, after, source = seriesTitle) { p -> progress[e.id] = p }
+                            if (err == null) progress[e.id] = DONE else {
+                                progress.remove(e.id)
+                                failed[e.id] = err
                             }
                         }
-                    } else {
-                        val nav = e.navigation
-                        if (nav != null) {
-                            // Downloaded from here before (whatever its series is called now), or the same volume.
-                            val fromHere by produceState(false, e.id, books.size) { value = e.isSuwayomiChapter && app.catalogs.inLibrary(c, e) }
-                            FolderRow(c, e, owned(e) || fromHere) { stack += Page(nav.href, e.title) }
-                        }
-                        else if (e.isSuwayomiChapter) UnavailableRow(e)
                     }
+                } else {
+                    val nav = e.navigation
+                    if (nav != null) {
+                        // Downloaded from here before (whatever its series is called now), or the same volume.
+                        val fromHere by produceState(false, e.id, books.size) { value = e.isSuwayomiChapter && app.catalogs.inLibrary(c, e) }
+                        FolderRow(c, e, owned(e) || fromHere) { stack += Page(nav.href, e.title) }
+                    }
+                    else if (e.isSuwayomiChapter) UnavailableRow(e)
                 }
-                next?.let { more ->
-                    item(key = "more") {
-                        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                            Chip(if (loading) "Loading…" else "Load more") { loadMore(more) }
-                        }
+            }
+            next?.let { more ->
+                item(key = "more") {
+                    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                        Chip(if (loading) "Loading…" else "Load more") { loadMore(more) }
                     }
                 }
             }
@@ -351,7 +333,7 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, progress: Float?, failed: St
             if (e.best == null) e.stream?.pseCount?.let { Text("$it pages, fetched one by one", color = SubtleText, fontSize = 12.sp) }
             if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             e.summary?.let { Text(it, color = Ink.Tertiary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            failed?.let { Text(it, color = HouseStyle.Warning, fontSize = 12.sp, maxLines = 2) }
+            failed?.let { Text(it, color = Ink.WarningOnRow, fontSize = 12.sp, maxLines = 2) }
         }
         val fmt = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: if (e.stream != null) "CBZ" else ""
         when {

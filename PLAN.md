@@ -281,7 +281,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect" and L7 "reader" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L7 "reader" and L8 "pop-ups and keyboard" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -318,7 +318,8 @@ plain text in the book's font.
 | `Ink.OnFocus` | #E0FFFFFF (88 %) | Quiet small text while its row has the focus |
 | `Ink.Disabled` | #61FFFFFF (38 %) | Inactive things |
 | `Ink.Icon` | #B3FFFFFF (70 %) | Icons at rest |
-| `Ink.Warning` | #FFFF8A80 | Warnings, delete, failures |
+| `Ink.Warning` | #FFFF8A80 | Warnings, delete, failures: on black or on the pill |
+| `Ink.WarningOnRow` / `WarningOnFocus` | `Ink.Warning` lightened | The same as small text on glass or a row / on a row with the focus (4.5:1) |
 | `Surface.Row` | #0DFFFFFF (5 %) | Rows, tiles, keys, quiet buttons and fields at rest (quiet buttons, chips and fields add a 1 dp `Glass.Hairline`) |
 | `Surface.RowOnBase` | `Surface.Row` laid on black | Things that slide over or overlap others (missing-volume cards) |
 | `Surface.Selected` | #2BFFFFFF (17 %) | Chosen segment or tab |
@@ -330,7 +331,7 @@ plain text in the book's font.
 | `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
 | `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). The On / Off chips of `OnOffRow` use it too |
 | `Accent` | the cover's ("From cover") or the fixed setting | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
-| `Glass.*` | TintTop #12FFFFFF, TintBottom #08FFFFFF, Veil #59000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (`glassPanel`, below); `Glass.Opaque` is also the keyboard and `PanelColor` |
+| `Glass.*` | TintTop #12FFFFFF, TintBottom #08FFFFFF, Veil #59000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (`glassPanel`, below); `Glass.Opaque` is also `PanelColor`; `Glass.PopupVeil` (black 40 %) is behind a centred pop-up |
 
 Contrast: text <= 14 sp at least 4.5:1, larger text and icons 3:1, on the lightest possible
 background (luminance 0.06); `AuroraTokensTest` and `AmbientMotionTest` check it. Small text in the
@@ -367,7 +368,7 @@ it, so every screen changed at once):
 - Small menus in their own window (a book's menu, "+"): `MenuPopup` + `MenuPopupFocus`
   (`PopupFocus.kt`), not a bare `Popup`. A new window has its own input mode, which can start as
   touch even when the gamepad opened it; these pass the opener's mode on, so the ring shows at once
-  (and not after a tap). The ring behind hides while such a menu is open.
+  (and not after a tap). The ring behind hides while such a menu is open. See **Pop-ups** below.
 - `scale`: 1.04 in 150 ms; the modifier must come first in the chain then (before any `clip`).
   Not on full-width rows.
 - The ring shows only in the gamepad's input mode (`LocalInputModeManager`); after a touch it hides.
@@ -460,8 +461,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `ui/Aurora.kt`: `TapTarget` (40 dp to the finger whatever it shows), `RoundIconButton`, `PrimaryButton`,
   `GlassButton`, `ProgressLine`, `FinishedDisc`. `ThorApp.gamepadUsed` lets the help line show.
 - Closing a book always goes back to mode 3, so in practice the library is only seen on the top screen.
-  The narrow layouts work from the size alone. Menus in their own window (`MenuPopup`) are not turned:
-  to solve if the library is ever shown in the Book modes.
+  The narrow layouts work from the size alone, and small menus are turned with it (L8).
 
 **Book card** (L5; the bottom screen while the library is on the top one):
 - `ui/CardModel.kt` is pure: `CardContent` (texts), `Frieze` (the series' row; one place per run of
@@ -507,6 +507,37 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - A chosen tile (`Surface.Selected`) gets no focused fill, only the ring: with both, white text is under 4.5:1.
 - The rows of "Reading" and "More" are the shared `SettingRows.kt`: their new look comes with L9.
 
+**Pop-ups** (L8), two kinds:
+- **Next to a button**: `MenuPopup` (`PopupFocus.kt`), 320 dp wide at most, placed by `belowAnchor` ("+", the
+  sort) or `besideAnchor` (a book's menu: taller than the room under a cover, so beside it), 8 dp away and 12 dp
+  from the edges. Rows are `MenuRow` / `PopupItem`, 44 dp. In the Book modes the window is turned with the library
+  (`LocalScreenTurn`, `TurnedPosition`). `MenuPopupBack` makes B close a part of it first ("Remove?").
+- **In the centre**: `PopupPanel` (`Popups.kt`): `Glass.PopupVeil` (black 40 %), glass, 640 dp wide at most, 12 dp
+  from the edges. `OverlayPanel` = `PanelHeader` (title, round Close), content that scrolls (and fades at an
+  edge with more: `scrollFade`), `PanelFooter` (quiet button left, the main one right, always on screen).
+  Settings, Downloads, a catalog and a series use it too, with their own width; their insides come with L6, L9, L10.
+- **The gamepad in a panel** (`PanelFocus`, `PopupTest`): `panelStart()` marks where it starts: something A can't
+  do harm with (never a match, "Move", "Cancel all" or a picture), else the Close button. `focusClick`
+  remembers the last control used (`panelPlace`). Whenever the panel on top has no focus and the gamepad is in use,
+  it goes back to that one, else to the start: 60 frames at most, then nothing. `PopupFocusAnchor` is only for a
+  panel opened by a tap.
+- `popupFocus` holds back the d-pad only. With `exit = Cancel` for everything, Compose also refused
+  `requestFocus` from another panel: Edit info over a series never got the focus.
+- **Double presses** (`TooSoon`, `rememberTooSoon`): for 400 ms after it appears, an answer that removes or decides
+  something ignores A and taps: "Remove", "Turn on" (Remove finished), each book of "Choose the right match" and of
+  Add author / series, and A on a keyboard that has just opened. Use it for any new question.
+- **Late answers** (`MatchSearch`): a search is numbered, and its results carry their book's id, checked before saving.
+- A chosen row (`Surface.Selected`) gets no focused fill, only the ring, like the reader menu's tiles.
+- Closing Edit info, Series info or Add author / series (B, Close, a tap outside) still drops what was typed
+  without asking, and "Original" / "Default" still removes your own picture at once, as before Aurora.
+
+**Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
+strip; in half a screen (mode 4) all is squeezed (28 dp keys, 25 before). `TypedLine`: the strip shows 200 letters each
+side of the cursor (a long description on one line is wider than Compose can measure) and scrolls to it. The d-pad's key
+is white (`ChipColors.On`); "Done" is the accent, or only an accent edge when the accent is pale (a black and white
+cover), so that there is one white key. `TypingSession.padShown`: hidden while a finger types; the first d-pad press or
+A then only shows it. No accented letters on it (never had any); a physical keyboard or Paste gives them.
+
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
   light fill, `f` fill. Each `ImageVector` is built once, at first use. `ThorIconsTest` checks that
@@ -522,11 +553,11 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `ui/Aurora.kt`: `PadGlyph` (a drawn gamepad button) and `ControllerHints` (the help line, only while
   the gamepad is in use, from its first button). In the library since L4.
 - Still text: the keyboard's key signs (delete, shift, enter), the "›" of the Online rows, the swap sign
-  on spreads and the completed star in a book's menu and in collections (their screens' own lots).
+  on spreads.
 
 **Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
 generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, the
-completed star `Gold` (until the pop-up and collection lots), and translucent black scrims / shadows
+gold "Finished" in collections (`Gold`, until L6), and translucent black scrims / shadows
 over covers and pages (`#99000000` and friends).
 
 ## Milestones

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -225,7 +224,7 @@ private fun BookMenuButton(book: Book) {
     Box {
         IconChip(ThorIcons.More, "More options") { open = true }
         if (open) {
-            MenuPopup(BesideAnchor, onDismiss = { open = false }) {
+            MenuPopup(besideAnchor(), onDismiss = { open = false }) {
                 BookPopup(book, app.settings.modeFor(book)) { open = false }
             }
         }
@@ -490,42 +489,25 @@ fun CollectionScreen(series: String, all: List<Book>) {
         close()
         app.openBookAnimated(b.id)
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .popupFocus()
-            .background(Color(0xCC000000))
-            .tapOnly { close() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 900.dp)
-                .fillMaxWidth()
-                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
-                .tapOnly {}
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PopupFocusAnchor()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(series, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    CollectionInfoLine(c, loading)
-                }
-                Chip("Cover flow", showFlow) { flow = true }
-                Chip("List", !showFlow) { flow = false }
-                Chip("Close", icon = ThorIcons.Close) { close() }
+    PopupPanel(::close, maxWidth = 900.dp, Modifier.padding(16.dp), spacing = 12.dp) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PopupFocusAnchor()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(series, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CollectionInfoLine(c, loading)
             }
-            if (showFlow) {
-                CoverFlow(c, byId, ::inspect, ::read)
-            } else {
-                CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true, identity = series)
-            }
-            // The volumes a catalog (Suwayomi…) has and the library doesn't: download them here.
-            if (app.catalogs.list.isNotEmpty()) OnlineMissing(series, all)
+            Chip("Cover flow", showFlow) { flow = true }
+            Chip("List", !showFlow) { flow = false }
+            // (The gamepad goes on to a volume's Read, if there is one.)
+            Chip("Close", icon = ThorIcons.Close, modifier = Modifier.panelStart()) { close() }
         }
+        if (showFlow) {
+            CoverFlow(c, byId, ::inspect, ::read)
+        } else {
+            CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true, identity = series)
+        }
+        // The volumes a catalog (Suwayomi…) has and the library doesn't: download them here.
+        if (app.catalogs.list.isNotEmpty()) OnlineMissing(series, all)
     }
 }
 
