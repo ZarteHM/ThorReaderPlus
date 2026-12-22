@@ -38,11 +38,30 @@
 - Small text in the theme colour is lightened when it wouldn't read on the new background.
 - Fixed: the bookmark colours ran off the edge in the narrow modes; they go on two lines.
 
+### Look (Aurora redesign, part 5: the library)
+- New top bar: tabs with icons on the left, round buttons on the right (search, filters with how many
+  are on, view, add, settings). It takes two lines on a narrow screen.
+- One **sort chip** replaces the row of eight labels. Its menu has the four sorts and the four
+  groups; pick the current one again to turn the order round.
+- **Cover flow**: the title, volume, author and progress of the book you're on are shown under it.
+  It keeps the focused book in the middle.
+- **Grid**: every cover has the same 2:3 shape, with its title and a thin progress line. A series
+  shows how many volumes or chapters it has; a finished book has a white check.
+- **List**: smaller rows with the progress on the right. A book's menu opens with its "..."
+  button, by holding it, or with X (it replaces the mode button on each row).
+- A gamepad help line at the bottom, only while you use the gamepad. It shows only what works on what
+  you're on.
+- The focused cover grows a little, with a white ring and a halo around it that nothing cuts.
+- Fixed: closing a series (or any pop-up) with B put the gamepad back on the sort row. It now goes
+  back to what opened it, to the book you just closed, or to the next book when one is removed.
+- Opening and closing a book no longer squeezes a cover that isn't 2:3.
+- Sorting, searching and stacking a big library no longer hold up the screen.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 
 ### Library
-- **Filters** pop-up on **Y** (also a "Filters · Y" chip): type, reading state, genre, needs
+- **Filters** pop-up on **Y** (also a round button): type, reading state, genre, needs
   review; for the Online shelf also catalog, Suwayomi categories, series / books, in library.
 - **LB / RB** switch between Library, Completed and Online.
 - **Watched folders**: folders you added are kept up to date (checked when the app comes to the

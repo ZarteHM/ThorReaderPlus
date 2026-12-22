@@ -8,27 +8,26 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,7 +39,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,12 +51,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 // ---- cover thumbnails ---------------------------------------------------------------------------
 
@@ -71,262 +73,222 @@ object CoverThumbs {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024
     }
 
-    fun cached(path: String, widthPx: Int): Bitmap? = cache.get("$path@$widthPx")
+    /** [heightPx] over 0: the cover fills a cell of that size (cropped). */
+    private fun key(path: String, widthPx: Int, heightPx: Int) = if (heightPx > 0) "$path@${widthPx}x$heightPx" else "$path@$widthPx"
+
+    fun cached(path: String, widthPx: Int, heightPx: Int = 0): Bitmap? = cache.get(key(path, widthPx, heightPx))
 
     /** Memory is short: keep only the most recently shown half. */
     fun trim() = cache.trimToSize(cache.size() / 2)
 
-    suspend fun load(path: String, widthPx: Int): Bitmap? = cached(path, widthPx) ?: withContext(Dispatchers.IO) {
+    suspend fun load(path: String, widthPx: Int, heightPx: Int = 0): Bitmap? = cached(path, widthPx, heightPx) ?: withContext(Dispatchers.IO) {
         runCatching {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, o)
             if (dev.thorreader.app.io.SafeImages.sampleFor(o.outWidth, o.outHeight, widthPx) == null) return@runCatching null // broken / image bomb
             var sample = 1
-            while (o.outWidth / (sample * 2) >= widthPx) sample *= 2
-            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
-        }.getOrNull()?.also { cache.put("$path@$widthPx", it) }
+            while (o.outWidth / (sample * 2) >= widthPx && (heightPx == 0 || o.outHeight / (sample * 2) >= heightPx)) sample *= 2
+            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.let { if (heightPx > 0) fitted(it, widthPx, heightPx) else it }
+        }.getOrNull()?.also { cache.put(key(path, widthPx, heightPx), it) }
     }
+
+    /** Sampling only halves: bring [b] down to just what a [w] x [h] cell needs, so more covers stay in memory. */
+    private fun fitted(b: Bitmap, w: Int, h: Int): Bitmap {
+        val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height)
+        if (k > 0.8f) return b
+        return Bitmap.createScaledBitmap(b, (b.width * k).roundToInt().coerceAtLeast(1), (b.height * k).roundToInt().coerceAtLeast(1), true)
+            .also { if (it !== b) b.recycle() }
+    }
+}
+
+// ---- shared by the three views ---------------------------------------------------------------------
+
+/**
+ * What every book or series of the library does: A or a tap = [open], X or holding = [options], the
+ * background takes its colours while it has the focus, and the gamepad can come back to it.
+ */
+internal fun Modifier.shelfItem(
+    item: ShelfItem, source: MutableInteractionSource, onFocus: (Boolean) -> Unit, options: (() -> Unit)?, open: () -> Unit,
+): Modifier = composed {
+    val places = LocalLibraryFocus.current
+    val go = {
+        places?.mark(item.key)
+        open()
+    }
+    this
+        .libraryPlace(item.key)
+        .onFocusChanged { onFocus(it.isFocused) }
+        .ambientFocus(item.cover)
+        .onKeyEvent {
+            when {
+                it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { go(); true }
+                it.key == Key.ButtonX && it.type == KeyEventType.KeyUp && options != null -> { options(); true }
+                it.key == Key.ButtonA || it.key == Key.ButtonX -> true
+                else -> false
+            }
+        }
+        .clickOrHold(source, options, go)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.clickOrHold(source: MutableInteractionSource, hold: (() -> Unit)?, click: () -> Unit): Modifier =
+    combinedClickable(interactionSource = source, indication = null, onClick = click, onLongClick = hold)
+
+/** Tap / A on [item] in the cover flow and the grid: Inspect the book, or open the series' collection. */
+internal fun inspectItem(item: ShelfItem) {
+    val app = ThorApp.instance
+    if (item.series != null) app.collection = item.series else app.startInspect(item.cover)
+}
+
+/** The book's own menu, beside what this is placed in. A series has none. */
+@Composable
+internal fun ItemMenu(item: ShelfItem, open: Boolean, close: () -> Unit) {
+    if (!open || item.series != null) return
+    MenuPopup(BesideAnchor, onDismiss = close) { BookPopup(item.cover, ThorApp.instance.settings.modeFor(item.cover), close) }
+}
+
+/** Where the open / close animations lift the cover of [books] from and land it: this, on screen. */
+internal fun Modifier.coverPlace(books: List<Book>): Modifier = composed {
+    val app = ThorApp.instance
+    // One rectangle for the whole series, moved as it scrolls (a series can have hundreds of chapters).
+    val place = remember(books) { CoverPlace() }
+    onGloballyPositioned { c ->
+        val r = c.boundsInWindow()
+        place.rect.set(r.left, r.top, r.right, r.bottom)
+        if (!place.known) {
+            place.known = true
+            books.forEach { app.coverBounds[it.id] = place.rect }
+        }
+    }
+}
+
+private class CoverPlace {
+    val rect = android.graphics.RectF()
+    var known = false
+}
+
+/** The mode a book opens in, on a small dark disc (Settings → Library → Mode icons on grid covers). */
+@Composable
+internal fun ModeDisc(book: Book, modifier: Modifier = Modifier) {
+    val settings = ThorApp.instance.settings
+    if (!settings.gridModeIcons) return
+    val mode = settings.modeFor(book)
+    Box(
+        modifier
+            .size(22.dp)
+            .background(HouseStyle.Background, CircleShape)
+            .border(1.dp, Glass.Hairline, CircleShape)
+            .semantics { contentDescription = "Opens in Mode ${mode.number}, ${mode.title}" },
+        contentAlignment = Alignment.Center,
+    ) { ModeIcon(mode, selected = false, Modifier.size(14.dp, 11.dp)) }
+}
+
+/**
+ * Around a list, a grid or a cover flow: what gets the gamepad's focus is scrolled in with [before]
+ * and [after] free around it, so its ring is never cut; [centred] puts it in the middle.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun KeepRingInView(before: Dp, after: Dp, centred: Boolean = false, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val spec = remember(density, before, after, centred) {
+        val b = with(density) { before.toPx() }
+        val a = with(density) { after.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (centred) FocusScroll.centre(offset, size, containerSize) else FocusScroll.distance(offset, size, containerSize, b, a)
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
 // ---- the grid -------------------------------------------------------------------------------------
 
-/** The library as a grid of covers (grid view). Tap = Inspect; hold or X = the book's popup. */
+private val CoverShape = RoundedCornerShape(Radius.Cover)
+
+/**
+ * The library as a grid of covers, all 2:3 (cropped, from the top), with the title and the progress
+ * under each. Tap = Inspect; hold or X = the book's popup. A series with 2+ books is one stack (it
+ * opens the series' collection); inside a Series group the books are shown one by one.
+ */
 @Composable
-fun BookGrid(books: List<Book>, modifier: Modifier = Modifier, stackSeries: Boolean = true) {
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val cols = gridColumns(maxWidth.value)
-        val cellPx = with(LocalDensity.current) { ((maxWidth - LibraryGap * (cols - 1)) / cols).roundToPx() }
-        val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-        // A series with 2+ books is one stacked tile (it opens the series' collection); inside a
-        // Series group the books are shown one by one.
-        val items = androidx.compose.runtime.remember(books, stackSeries) { if (stackSeries) MangaShelf.group(books) else books.map { MangaShelf.Item.One(it) } }
-        ShowLandingBook(items) { i ->
-            val info = state.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.index == i }
-            val shown = item != null && item.offset.y >= info.viewportStartOffset && item.offset.y + item.size.height <= info.viewportEndOffset
-            if (!shown) state.scrollToItem(i)
-        }
-        FillGrid(cols, state = state) {
-            items(items, key = { item -> if (item is MangaShelf.Item.One) item.book.id else "series:" + (item as MangaShelf.Item.Series).name }) { item ->
-                when (item) {
-                    is MangaShelf.Item.One -> GridCover(item.book, cellPx)
-                    is MangaShelf.Item.Series -> SeriesTile(item, cellPx)
-                }
-            }
+internal fun BookGrid(items: List<ShelfItem>, frame: LibraryFrame, modifier: Modifier = Modifier) {
+    val state = rememberLazyGridState()
+    val cellPx = with(LocalDensity.current) { frame.coverWidth.dp.roundToPx() }
+    ShelfArrival(items, recent = true) { i ->
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == i }
+        val shown = item != null && item.offset.y >= info.viewportStartOffset && item.offset.y + item.size.height <= info.viewportEndOffset
+        if (!shown) state.scrollToItem(i)
+    }
+    KeepRingInView(before = 14.dp, after = 14.dp) {
+        FillGrid(
+            frame.columns, modifier, state,
+            padding = PaddingValues(start = frame.margin.dp, end = frame.margin.dp, top = 14.dp, bottom = ListBottomPadding),
+            acrossGap = LibraryFrame.GAP.dp, downGap = 20.dp,
+        ) {
+            items(items, key = { it.key }, contentType = { it.series != null }) { GridCell(it, cellPx) }
         }
     }
 }
 
-/**
- * A manga series (2+ volumes / chapters) as one tile: its covers stacked, the first in front, a
- * "Series name · N" tab. Tap / A opens the collection (cover flow or list).
- */
 @Composable
-private fun SeriesTile(item: MangaShelf.Item.Series, cellPx: Int) {
-    val app = ThorApp.instance
+private fun GridCell(item: ShelfItem, cellPx: Int) {
+    var menu by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
-    val stack = item.books.take(3)
-    Box(
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Column(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(2f / 3f)
-            .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent {
-                when {
-                    (it.key == Key.ButtonA) && it.type == KeyEventType.KeyUp -> { app.collection = item.name; true }
-                    it.key == Key.ButtonA -> true
-                    else -> false
+            .shelfItem(item, source, { focused = it }, options = if (item.series == null) ({ menu = true }) else null) { inspectItem(item) },
+    ) {
+        // The whole cover (or stack) grows; the ring is on the front one.
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).auroraFocus(focused, CoverShape, FocusRing.None, scale = true)) {
+            // A stack: the back covers peek out up and to the right, the first volume / chapter in front.
+            val stack = if (item.series == null) 1 else minOf(item.books.size, 3)
+            for (depth in stack - 1 downTo 0) {
+                val out = (depth * 6).dp
+                val room = ((stack - 1 - depth) * 6).dp
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(start = out, bottom = out, end = room, top = room)
+                        .then(if (depth == 0) Modifier.coverPlace(item.books).auroraFocus(focused, CoverShape, FocusRing.Outside, pressed = pressed, pressOver = true) else Modifier)
+                        .shadow(if (depth == 0) 8.dp else 3.dp, CoverShape)
+                        .clip(CoverShape),
+                ) {
+                    CellCover(item.books[depth], cellPx)
+                    if (depth > 0) Box(Modifier.fillMaxSize().background(Color(0x55000000)))
                 }
             }
-            .ambientFocus(item.books.first())
-            // The ring is on the front cover, not around the whole stack.
-            .focusClick(shape, ring = FocusRing.None, fill = false) { app.collection = item.name },
-        contentAlignment = Alignment.BottomStart,
-    ) {
-        // Back covers peek out up and to the right; the first volume / chapter in front.
-        stack.indices.reversed().forEach { depth ->
-            // Depth d sits d·6 dp up and right of the front cover (which leaves room at its top-right).
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = (depth * 6).dp, bottom = (depth * 6).dp, end = ((2 - depth) * 6).dp, top = ((2 - depth) * 6).dp)
-                    .shadow(if (depth == 0) 6.dp else 3.dp, shape)
-                    .clip(shape)
-                    .then(if (depth == 0) Modifier.onGloballyPositioned { c ->
-                        // Inspect / close animations of any of its books start and land here.
-                        val r = c.boundsInWindow()
-                        item.books.forEach { b -> app.coverBounds[b.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom) }
-                    } else Modifier)
-                    .then(if (depth == 0) Modifier.auroraFocus(focused, shape) else Modifier),
-            ) {
-                SeriesCover(stack[depth], cellPx)
-                if (depth > 0) Box(Modifier.fillMaxSize().background(Color(0x55000000)))
+            when {
+                item.count != null -> HouseBadge(item.count, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
+            if (item.series == null) ModeDisc(item.cover, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            ItemMenu(item, menu) { menu = false }
         }
         Text(
-            "${item.name} · ${item.books.size}",
-            color = Color.White, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier
-                .padding(start = 0.dp, end = 12.dp)
-                .background(Color(0xCC000000), RoundedCornerShape(topEnd = 8.dp, bottomStart = 8.dp))
-                .padding(horizontal = 6.dp, vertical = 3.dp),
+            item.title, color = if (focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
         )
+        // Its height is kept when there is nothing to show: every row of the grid is as tall.
+        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(2.dp)) {
+            item.progress?.let { ProgressLine(it, Modifier.fillMaxSize()) }
+        }
     }
 }
 
+/** [book]'s cover filling its 2:3 cell, or the generated one. */
 @Composable
-private fun SeriesCover(book: Book, cellPx: Int) {
-    val path = dev.thorreader.app.io.CustomCovers.frontPath(book)
-    val thumb by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, cellPx) }?.asImageBitmap(), path, cellPx) {
-        val p = path ?: return@produceState
-        value = CoverThumbs.load(p, cellPx)?.asImageBitmap()
-    }
-    val img = thumb
-    if (img != null) Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else BookPlaceholder(book, Modifier.fillMaxSize())
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun GridCover(book: Book, cellPx: Int) {
-    val app = ThorApp.instance
-    var popup by remember { mutableStateOf(false) }
-    var focused by remember { mutableStateOf(false) }
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val shape = RoundedCornerShape(8.dp)
+private fun CellCover(book: Book, cellPx: Int) {
+    val heightPx = cellPx * 3 / 2
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book) // the user's own picture first
-    val thumb by produceState<ImageBitmap?>(
-        path?.let { CoverThumbs.cached(it, cellPx) }?.asImageBitmap(), path, cellPx,
-    ) {
-        val p = path ?: return@produceState
-        value = CoverThumbs.load(p, cellPx)?.asImageBitmap()
+    val thumb by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, cellPx, heightPx) }?.asImageBitmap(), path, cellPx) {
+        value = path?.let { CoverThumbs.load(it, cellPx, heightPx)?.asImageBitmap() }
     }
     val img = thumb
-    // Cells share one height (2:3); each cover keeps its own shape, standing on the cell's bottom.
-    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.BottomCenter) {
-        val aspect = img?.let { it.width.toFloat() / it.height } ?: (2f / 3f)
-        val coverMod = Modifier
-            .then(if (aspect >= 2f / 3f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight())
-            .aspectRatio(aspect.coerceIn(0.4f, 1.5f), matchHeightConstraintsFirst = aspect < 2f / 3f)
-            .shadow(6.dp, shape)
-            .clip(shape)
-            .onGloballyPositioned { c ->
-                // Where Inspect lifts the cover from (and where closing a book lands it).
-                val r = c.boundsInWindow()
-                app.coverBounds[book.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom)
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .ambientFocus(book)
-            .auroraFocus(focused, shape, pressed = pressed, pressOver = true)
-            .onKeyEvent {
-                when {
-                    it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { app.startInspect(book); true }
-                    it.key == Key.ButtonX && it.type == KeyEventType.KeyUp -> { popup = true; true }
-                    it.key == Key.ButtonA || it.key == Key.ButtonX -> true
-                    else -> false
-                }
-            }
-            .combinedClickable(interactionSource = source, indication = null, onClick = { app.startInspect(book) }, onLongClick = { popup = true })
-        Box(coverMod) {
-            if (img != null) {
-                Image(img, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                // No cover: the generated placeholder, as in the list.
-                BookPlaceholder(book, Modifier.fillMaxSize())
-            }
-            if (book.completed) {
-                Text("★", color = Gold, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd).background(Color(0x88000000), RoundedCornerShape(bottomStart = 8.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-            }
-            // The mode it opens in (its own, else the last book mode), in a tab like the ★
-            // (Settings → Library → Mode icons on grid covers).
-            val mode = app.settings.modeFor(book)
-            if (app.settings.gridModeIcons) ModeIcon(
-                mode, selected = false,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .background(Color(0x99000000), RoundedCornerShape(topStart = 8.dp))
-                    .padding(horizontal = 5.dp, vertical = 4.dp)
-                    .size(18.dp, 14.dp)
-                    .semantics { contentDescription = "Opens in Mode ${mode.number}, ${mode.title}" },
-            )
-        }
-        if (popup) {
-            MenuPopup(BesideAnchor, onDismiss = { popup = false }) {
-                BookPopup(book, app.settings.modeFor(book)) { popup = false }
-            }
-        }
-    }
-}
-
-
-// ---- the top-right pill ---------------------------------------------------------------------------
-
-/**
- * One pill with three icon buttons, divided by hairlines: view | add | settings. The first shows
- * the current view and switches to the next. Each button is 52 by 48 dp; pressing lights it
- * (Surface.Pressed).
- */
-@Composable
-fun LibraryPill(onAdd: () -> Unit, addPopup: @Composable () -> Unit) {
-    val app = ThorApp.instance
-    val layout = app.settings.libraryLayout
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Surface.Row)
-            .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // List -> Grid -> Cover flow -> List.
-        PillButton(
-            when (layout) {
-                dev.thorreader.app.LibraryLayout.LIST -> ThorIcons.ViewList
-                dev.thorreader.app.LibraryLayout.GRID -> ThorIcons.ViewGrid
-                dev.thorreader.app.LibraryLayout.FLOW -> ThorIcons.ViewFlow
-            },
-            "View: ${layout.label}. Switch to ${layout.next.label}",
-        ) { app.settings.updateLibraryLayout(layout.next) }
-        PillDivider()
-        Box {
-            PillButton(ThorIcons.Add, "Add", onAdd)
-            addPopup()
-        }
-        PillDivider()
-        PillButton(ThorIcons.Settings, "Settings") { app.settingsOpen = true }
-    }
-}
-
-@Composable
-private fun PillDivider() = Box(Modifier.width(1.dp).height(26.dp).background(HouseStyle.Hairline))
-
-@Composable
-private fun PillButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Box(
-        Modifier
-            .size(52.dp, 48.dp)
-            .background(if (pressed) Surface.Pressed else Color.Transparent)
-            .onFocusChanged { focused = it.isFocused }
-            .pillFocus(onClick, source),
-        contentAlignment = Alignment.Center,
-    ) { ThorIcon(icon, description, 22.dp, if (focused || pressed) Ink.Primary else Ink.Icon) }
-}
-
-/** Focusable for the d-pad (the focus ring), A / Enter / tap activate it. */
-private fun Modifier.pillFocus(onClick: () -> Unit, source: MutableInteractionSource): Modifier = composed {
-    var focused by remember { mutableStateOf(false) }
-    this
-        .onFocusChanged { focused = it.isFocused }
-        .auroraFocus(focused, RoundedCornerShape(50))
-        .onKeyEvent {
-            if (it.key == Key.ButtonA) {
-                if (it.type == KeyEventType.KeyUp) onClick()
-                true
-            } else false
-        }
-        .clickable(interactionSource = source, indication = null, onClick = onClick)
+    if (img != null) Image(img, book.title, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+    else BookPlaceholder(book, Modifier.fillMaxSize())
 }

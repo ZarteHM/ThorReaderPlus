@@ -2,69 +2,77 @@ package dev.thorreader.app.ui
 
 import android.graphics.Bitmap
 import android.util.LruCache
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.Book3D
 import dev.thorreader.app.engine.FlowGeometry
 import dev.thorreader.app.importer.BookFormat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 // ---- spines -------------------------------------------------------------------------------------
 
@@ -106,51 +114,117 @@ object FlowSpines {
 
 // ---- the view -----------------------------------------------------------------------------------
 
+/** Free at each end of the row. */
+private val FlowPadding = 36.dp
+
+/**
+ * Which book the flow is about (lifted, named under the row): the one with the gamepad's focus, else,
+ * once the row has been moved by touch, the one in the middle. Read [key] in as few places as
+ * possible: only two books and the title change when it does.
+ */
+private class FlowCurrent(private val list: LazyListState, private val items: List<ShelfItem>, private val paddingPx: Int, private val chosen: MutableState<String?>) {
+    private val keys = items.mapTo(HashSet()) { it.key }
+
+    val key by derivedStateOf {
+        chosen.value?.takeIf { it in keys } ?: run {
+            val info = list.layoutInfo
+            val seen = info.visibleItemsInfo.map { FlowProbe.Seen(it.index, it.offset, it.size) }
+            FlowProbe.index(seen, info.viewportStartOffset, info.viewportEndOffset, paddingPx, items.lastIndex)?.let { items.getOrNull(it)?.key }
+        }
+    }
+
+    val item by derivedStateOf { key?.let { k -> items.firstOrNull { it.key == k } } }
+}
+
 /**
  * The library as a cover flow: one row of books standing turned, so each shows its spine and its
- * front cover at an angle (right-to-left manga turn the other way: their spine is on the right).
- * Tap / A = Inspect (lifting the book from its angled cover), hold / X = the book's popup; a
- * series with 2+ books is one book with a "Name · N" tab that opens the collection.
+ * front cover at an angle (right-to-left manga turn the other way: their spine is on the right),
+ * and under it the title and progress of the one it is about ([FlowCurrent]). Tap / A = Inspect
+ * (lifting the book from its angled cover), hold / X = the book's popup; a series with 2+ books is
+ * one book with a "9 vols" badge that opens the collection.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun BookFlow(books: List<Book>, modifier: Modifier = Modifier, stackSeries: Boolean = true) {
+internal fun BookFlow(items: List<ShelfItem>, frame: LibraryFrame, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        // Room under each book for a series tab and the focus lift.
-        val bookHPx = with(density) { ((maxHeight - 40.dp) * FlowGeometry.HEIGHT_SHARE).roundToPx() }.coerceAtLeast(120)
+        val coverH = frame.flowCover(maxHeight.value)
+        val bookHPx = with(density) { coverH.dp.roundToPx() }
         val state = rememberLazyListState()
-        val items = remember(books, stackSeries) { if (stackSeries) MangaShelf.group(books) else books.map { MangaShelf.Item.One(it) } }
-        ShowLandingBook(items) { i ->
+        val chosen = remember { mutableStateOf<String?>(null) }
+        val current = remember(state, items, density) { FlowCurrent(state, items, with(density) { FlowPadding.roundToPx() }, chosen) }
+        LaunchedEffect(state) {
+            // Moved by touch: about what is in the middle again.
+            state.interactionSource.interactions.collect { if (it is DragInteraction.Start) chosen.value = null }
+        }
+        ShelfArrival(items, recent = true, onArrive = { chosen.value = it.key }) { i ->
             val info = state.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == i }
             val shown = item != null && item.offset >= info.viewportStartOffset && item.offset + item.size <= info.viewportEndOffset
             if (!shown) state.scrollToItem((i - 1).coerceAtLeast(0))
         }
-        LazyRow(
-            state = state,
-            contentPadding = PaddingValues(horizontal = 36.dp),
-            horizontalArrangement = Arrangement.spacedBy(26.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(items, key = { item -> if (item is MangaShelf.Item.One) item.book.id else "series:" + (item as MangaShelf.Item.Series).name }) { item ->
-                val app = ThorApp.instance
-                when (item) {
-                    is MangaShelf.Item.One -> FlowBook(item.book, bookHPx, null, listOf(item.book)) { app.startInspect(item.book) }
-                    is MangaShelf.Item.Series -> FlowBook(item.books.first(), bookHPx, "${item.name} · ${item.books.size}", item.books, popup = false) { app.collection = item.name }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            KeepRingInView(before = 0.dp, after = 0.dp, centred = true) {
+                LazyRow(
+                    state = state,
+                    contentPadding = PaddingValues(start = FlowPadding, end = FlowPadding, top = LibraryFrame.FLOW_TOP.dp),
+                    horizontalArrangement = Arrangement.spacedBy(26.dp),
+                    // Left / right at an end stays there (it would jump to a button of the bar).
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusProperties { exit = { if (it == FocusDirection.Left || it == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+                        .focusGroup(),
+                ) {
+                    items(items, key = { it.key }) { item ->
+                        FlowBook(item, bookHPx, { current.key == item.key }) { chosen.value = item.key }
+                    }
                 }
             }
+            Spacer(Modifier.height(LibraryFrame.FLOW_GAP.dp))
+            NowBlock(current, frame)
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Under the flow: the current book's title, volume and author, and how far it is. */
 @Composable
-private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, popup: Boolean = true, onOpen: () -> Unit) {
-    val app = ThorApp.instance
+private fun NowBlock(current: FlowCurrent, frame: LibraryFrame) {
+    val item = current.item
+    // Moved by touch too, the app takes its colours (with the gamepad: the same request twice, once done).
+    LaunchedEffect(item?.key, item?.let { dev.thorreader.app.io.CustomCovers.frontPath(it.cover) }) {
+        item?.let { ThorApp.instance.ambient.show(it.cover, focus = true) }
+    }
+    Column(Modifier.height(LibraryFrame.FLOW_BLOCK.dp).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (item == null) return@Column
+        val widest = Modifier.widthIn(max = if (frame.wide) 520.dp else 420.dp)
+        Text(
+            item.title, color = Ink.Primary, style = if (frame.wide) TypeScale.Title else TypeScale.TitleS,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = widest,
+        )
+        if (item.nowLine.isNotEmpty()) Text(
+            item.nowLine, color = Ink.Secondary, style = TypeScale.Body,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = widest,
+        )
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (item.finished) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
+            else item.progress?.let { ProgressLine(it, Modifier.size(160.dp, 3.dp)) }
+            Text(item.progressText, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun FlowBook(item: ShelfItem, hPx: Int, isCurrent: () -> Boolean, onCurrent: () -> Unit) {
+    val book = item.cover
     val density = LocalDensity.current
-    var showPopup by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val curIsCurrent by rememberUpdatedState(isCurrent)
+    val lifted by remember { derivedStateOf { curIsCurrent() } }
+    val lift = animateFloatAsState(if (lifted) 1f else 0f, tween(Motion.Focus, easing = Motion.Standard), label = "lift")
+    val grow = animateFloatAsState(if (focusShown(focused)) 1.04f else 1f, tween(Motion.Focus, easing = Motion.Standard), label = "grow")
 
     // The front cover (the user's own picture first), decoded at about the size it is shown.
     val coverPx = (hPx * 0.75f).roundToInt()
@@ -187,104 +261,77 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
     val jointX = if (rtl) slotW - spineSeen else spineSeen
     val camera = FlowGeometry.CAMERA
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(
+        Modifier
+            .zIndex(if (focused) 1f else 0f)
+            .size(with(density) { slotW.toDp() }, with(density) { hPx.toDp() })
+            .graphicsLayer {
+                translationY = -10.dp.toPx() * lift.value
+                scaleX = grow.value
+                scaleY = grow.value
+            }
+            .drawWithCache {
+                // A soft shadow on the "table" under the book.
+                val shadow = Brush.radialGradient(listOf(Color(0x99000000), Color.Transparent), center = Offset(size.width / 2f, size.height + 6.dp.toPx()), radius = size.width * 0.7f)
+                val at = Offset(-size.width * 0.15f, size.height - 8.dp.toPx())
+                val oval = Size(size.width * 1.3f, 28.dp.toPx())
+                onDrawBehind { drawOval(shadow, topLeft = at, size = oval) }
+            }
+            .shelfItem(item, source, {
+                focused = it
+                if (it) onCurrent()
+            }, options = if (item.series == null) ({ menu = true }) else null) {
+                onCurrent()
+                inspectItem(item)
+            }
+            .semantics { contentDescription = item.title },
+    ) {
+        // The spine, hinged on the joint and turned away (its far edge into the screen).
         Box(
             Modifier
-                .size(with(density) { slotW.toDp() }, with(density) { hPx.toDp() })
-                .graphicsLayer { translationY = if (focused) -10.dp.toPx() else 0f }
-                .drawBehind {
-                    // A soft shadow on the "table" under the book.
-                    drawOval(
-                        Brush.radialGradient(listOf(Color(0x99000000), Color.Transparent), center = Offset(size.width / 2f, size.height + 6.dp.toPx()), radius = size.width * 0.7f),
-                        topLeft = Offset(-size.width * 0.15f, size.height - 8.dp.toPx()),
-                        size = Size(size.width * 1.3f, 28.dp.toPx()),
-                    )
+                // Full size even where the flat face is wider than the slot (only the turned face fits).
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .offset { IntOffset((if (rtl) jointX else jointX - spineW).roundToInt(), 0) }
+                .size(with(density) { spineW.toDp() }, with(density) { hPx.toDp() })
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 0.5f)
+                    rotationY = if (rtl) 90f - angle else -(90f - angle)
+                    cameraDistance = camera
                 }
-                .onFocusChanged { focused = it.hasFocus || it.isFocused }
-                .ambientFocus(book)
-                .onKeyEvent {
-                    when {
-                        it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { onOpen(); true }
-                        it.key == Key.ButtonX && it.type == KeyEventType.KeyUp && popup -> { showPopup = true; true }
-                        it.key == Key.ButtonA || it.key == Key.ButtonX -> true
-                        else -> false
-                    }
-                }
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClick = onOpen, onLongClick = if (popup) ({ showPopup = true }) else null,
-                )
-                .semantics { contentDescription = book.title },
+                .background(Color(0xFF3A3A40)), // placeholder spine until the spine picture loads (like a generated cover)
         ) {
-            // The spine, hinged on the joint and turned away (its far edge into the screen).
-            Box(
-                Modifier
-                    // Full size even where the flat face is wider than the slot (only the turned face fits).
-                    .wrapContentSize(Alignment.TopStart, unbounded = true)
-                    .offset { IntOffset((if (rtl) jointX else jointX - spineW).roundToInt(), 0) }
-                    .size(with(density) { spineW.toDp() }, with(density) { hPx.toDp() })
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 0.5f)
-                        rotationY = if (rtl) 90f - angle else -(90f - angle)
-                        cameraDistance = camera
-                    }
-                    .background(Color(0xFF3A3A40)), // placeholder spine until the spine picture loads (like a generated cover)
-            ) {
-                spine?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
-                Box(Modifier.fillMaxSize().background(Color(0x33000000))) // turned from the light
-            }
-            // The front cover, hinged on the same joint, turned by the same angle.
-            Box(
-                Modifier
-                    .wrapContentSize(Alignment.TopStart, unbounded = true)
-                    .offset { IntOffset((if (rtl) jointX - coverW else jointX).roundToInt(), 0) }
-                    .size(with(density) { coverW.toDp() }, with(density) { hPx.toDp() })
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
-                        rotationY = if (rtl) -angle else angle
-                        cameraDistance = camera
-                    }
-                    .onGloballyPositioned { c ->
-                        // Inspect lifts the book from here; closing it lands it back here.
-                        val r = c.boundsInWindow()
-                        boundsFor.forEach { b -> app.coverBounds[b.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom) }
-                    }
-                    .auroraFocus(focused, androidx.compose.ui.graphics.RectangleShape),
-            ) {
-                if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else BookPlaceholder(book, Modifier.fillMaxSize())
-                // Light from the front: the far edge a little darker.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.horizontalGradient(if (rtl) listOf(Color(0x2E000000), Color.Transparent) else listOf(Color.Transparent, Color(0x2E000000))),
-                    ),
-                )
-                if (book.completed) {
-                    Text("★", color = Gold, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd).background(Color(0x88000000), RoundedCornerShape(bottomStart = 8.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-                }
-                val mode = app.settings.modeFor(book)
-                if (app.settings.gridModeIcons && tab == null) ModeIcon(
-                    mode, selected = false,
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .background(Color(0x99000000), RoundedCornerShape(topStart = 8.dp))
-                        .padding(horizontal = 5.dp, vertical = 4.dp)
-                        .size(18.dp, 14.dp)
-                        .semantics { contentDescription = "Opens in Mode ${mode.number}, ${mode.title}" },
-                )
-            }
-            if (showPopup) {
-                MenuPopup(BesideAnchor, onDismiss = { showPopup = false }) {
-                    BookPopup(book, app.settings.modeFor(book)) { showPopup = false }
-                }
-            }
+            spine?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxSize().background(Color(0x33000000))) // turned from the light
         }
-        // A series: its name and how many books, under the book.
-        Box(Modifier.height(30.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) {
-            if (tab != null) Text(
-                tab, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(Color(0xCC000000), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        // The front cover, hinged on the same joint, turned by the same angle.
+        Box(
+            Modifier
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .offset { IntOffset((if (rtl) jointX - coverW else jointX).roundToInt(), 0) }
+                .size(with(density) { coverW.toDp() }, with(density) { hPx.toDp() })
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+                    rotationY = if (rtl) -angle else angle
+                    cameraDistance = camera
+                }
+                // Inspect lifts the book from here; closing it lands it back here.
+                .coverPlace(item.books)
+                .auroraFocus(focused, RectangleShape, FocusRing.Outside, pressed = pressed, pressOver = true),
+        ) {
+            if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else BookPlaceholder(book, Modifier.fillMaxSize())
+            // Light from the front: the far edge a little darker.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(if (rtl) listOf(Color(0x2E000000), Color.Transparent) else listOf(Color.Transparent, Color(0x2E000000))),
+                ),
             )
+            when {
+                item.count != null -> HouseBadge(item.count, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            }
+            if (item.series == null) ModeDisc(book, Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
+        ItemMenu(item, menu) { menu = false }
     }
 }

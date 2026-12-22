@@ -29,12 +29,15 @@ fun FillList(
     modifier: Modifier = Modifier,
     spacing: Dp = 8.dp,
     state: LazyListState = rememberLazyListState(),
+    /** Free space on both sides, and above the first row. */
+    margin: Dp = 0.dp,
+    top: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(
         modifier.fillMaxSize(),
         state = state,
-        contentPadding = PaddingValues(bottom = ListBottomPadding),
+        contentPadding = PaddingValues(start = margin, end = margin, top = top, bottom = ListBottomPadding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )
@@ -46,26 +49,29 @@ val LibraryGap = 8.dp
 /**
  * THE grid for library covers (grid view): fills the space it is given, scrolls smoothly, a
  * little padding after the last row. Lazy: only the covers on screen are composed and decoded.
- * [columns] comes from [gridColumns].
+ * [columns] comes from [LibraryFrame] (the Online shelf: [gridColumns]).
  */
 @Composable
 fun FillGrid(
     columns: Int,
     modifier: Modifier = Modifier,
     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+    padding: PaddingValues = PaddingValues(top = 4.dp, bottom = ListBottomPadding),
+    acrossGap: Dp = LibraryGap,
+    downGap: Dp = LibraryGap,
     content: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit,
 ) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(columns),
         modifier = modifier.fillMaxSize(),
         state = state,
-        contentPadding = PaddingValues(top = 4.dp, bottom = ListBottomPadding),
-        horizontalArrangement = Arrangement.spacedBy(LibraryGap),
-        verticalArrangement = Arrangement.spacedBy(LibraryGap),
+        contentPadding = padding,
+        horizontalArrangement = Arrangement.spacedBy(acrossGap),
+        verticalArrangement = Arrangement.spacedBy(downGap),
         content = content,
     )
 }
 
-/** How many cover columns fit [widthDp]: covers at least [minCellDp] wide (about 7 on the Thor's top screen). */
+/** The Online shelf's columns: how many covers fit [widthDp]: covers at least [minCellDp] wide (about 7 on the Thor's top screen). */
 fun gridColumns(widthDp: Float, minCellDp: Float = 104f, gapDp: Float = LibraryGap.value): Int =
     ((widthDp + gapDp) / (minCellDp + gapDp)).toInt().coerceIn(3, 10)

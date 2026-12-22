@@ -9,7 +9,7 @@ import java.io.File
 /** Library grid view: column count and the shared filling grid. */
 class GridTest {
     @Test
-    fun aboutSevenCoversAcrossTheTopScreen() {
+    fun onlineAboutSevenCoversAcrossTheTopScreen() {
         // Top screen 1920 px at density 2.30625 = 832 dp, minus the 16 dp padding on each side.
         assertEquals(7, gridColumns(800f))
         assertTrue(gridColumns(300f) >= 3)

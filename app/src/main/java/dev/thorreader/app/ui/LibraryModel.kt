@@ -1,0 +1,277 @@
+package dev.thorreader.app.ui
+
+import androidx.compose.runtime.Immutable
+import dev.thorreader.app.LibraryView
+import dev.thorreader.app.SortOrder
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.importer.formatNumber
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// What the library shows, as plain values: worked out off the screen's thread, unit-tested.
+
+/** Everything the library's list depends on. */
+data class LibraryQuery(
+    val books: List<Book>,
+    val completedOnly: Boolean = false,
+    val filter: LibraryFilter = LibraryFilter(),
+    val text: String = "",
+    val reviewOnly: Boolean = false,
+    val view: LibraryView = LibraryView.ALL,
+    val sort: SortOrder = SortOrder.RECENTLY_READ,
+    val ascending: Boolean = sort.defaultAscending,
+    val groupAscending: Boolean = true,
+    val hidden: Set<String> = emptySet(),
+    /** The open group's name, or null. */
+    val category: String? = null,
+)
+
+/** A book, or a series of 2+ books, ready to show: nothing is left to work out while scrolling. */
+@Immutable
+data class ShelfItem(
+    /** Stable: list key and gamepad focus place. */
+    val key: String,
+    /** One book, or the series' in reading order. */
+    val books: List<Book>,
+    /** The series' name; null for a single book. */
+    val series: String?,
+    val title: String,
+    /** The list's second line: "Frank Herbert · Dune #3", "Tsubasa Yamaguchi · 9 vols". */
+    val byline: String,
+    /** Under the cover flow: "Vol. 2 · Tsubasa Yamaguchi". A series: its current volume. */
+    val nowLine: String,
+    /** "9 vols", "232 ch."; null for a single book. */
+    val count: String?,
+    /** 0..1 (a series: its current volume's); null = not started. */
+    val progress: Float?,
+    /** Finished (a series: all of it). */
+    val finished: Boolean,
+) {
+    /** Whose cover it shows. */
+    val cover: Book get() = books.first()
+
+    /** "38 %", "Not started" or "Finished". */
+    val progressText: String
+        get() = when {
+            finished -> "Finished"
+            progress == null -> "Not started"
+            else -> ShelfItems.percent(progress)
+        }
+}
+
+object ShelfItems {
+    /** [books] in their order; with [stack], a series with 2+ books is one item. */
+    fun of(books: List<Book>, stack: Boolean): List<ShelfItem> =
+        if (!stack) books.map(::one) else MangaShelf.group(books).map {
+            when (it) {
+                is MangaShelf.Item.One -> one(it.book)
+                is MangaShelf.Item.Series -> series(it.name, it.books)
+            }
+        }
+
+    fun one(b: Book) = ShelfItem(
+        key = "book:${b.id}", books = listOf(b), series = null, title = b.title,
+        byline = line(b.author, b.series?.takeIf { it.isNotBlank() }?.let { s -> s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "") }),
+        nowLine = nowLine(b), count = null, progress = progressOf(b), finished = b.completed,
+    )
+
+    fun series(name: String, books: List<Book>): ShelfItem {
+        val units = books.mapNotNull { MangaShelf.unitOf(it) }
+        val vols = units.count { it.kind == MangaUnits.Kind.VOLUME }
+        val now = current(books)
+        return ShelfItem(
+            key = "series:$name", books = books, series = name, title = name,
+            byline = line(books.firstNotNullOfOrNull { it.author?.takeIf(String::isNotBlank) }, counts(books.size, vols, units.size - vols)),
+            nowLine = nowLine(now), count = badge(books.size, vols, units.size - vols),
+            progress = progressOf(now), finished = books.all { it.completed },
+        )
+    }
+
+    private fun line(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString(" · ")
+
+    /** "Vol. 2 · Tsubasa Yamaguchi", "Book 3 · Frank Herbert", or the author alone. */
+    fun nowLine(b: Book): String {
+        val number = b.seriesNumber?.takeIf { !b.series.isNullOrBlank() }?.let(::formatNumber)
+        val part = MangaShelf.unitOf(b)?.label ?: number?.let { if (LibraryLogic.typeOf(b) == LibraryLogic.BOOKS) "Book $it" else "#$it" }
+        return line(part, b.author)
+    }
+
+    /** On a stack: its volumes, or its chapters if it has no volume. */
+    fun badge(books: Int, volumes: Int, chapters: Int): String = when {
+        volumes > 0 -> vols(volumes)
+        chapters > 0 -> "$chapters ch."
+        else -> booksLabel(books)
+    }
+
+    private fun counts(books: Int, volumes: Int, chapters: Int): String =
+        if (volumes + chapters == 0) booksLabel(books)
+        else line(vols(volumes).takeIf { volumes > 0 }, "$chapters ch.".takeIf { chapters > 0 })
+
+    private fun vols(n: Int) = "$n vol" + if (n == 1) "" else "s"
+
+    fun booksLabel(n: Int) = "$n book" + if (n == 1) "" else "s"
+
+    /** How far [b] is, or null if it was never started. A finished book is at the end. */
+    fun progressOf(b: Book): Float? = when (LibraryFilter.stateOf(b)) {
+        ReadState.NOT_STARTED -> null
+        ReadState.READING -> b.progress.coerceIn(0f, 1f)
+        ReadState.COMPLETED -> 1f
+    }
+
+    /** Begun but not finished: never "0 %" nor "100 %". */
+    fun percent(progress: Float): String = "${(progress * 100).roundToInt().coerceIn(1, 99)} %"
+
+    /**
+     * The volume a series ([books] in reading order) is at, like its collection: the one being
+     * read (the last opened if several), else the first after the last finished, else the first.
+     */
+    fun current(books: List<Book>): Book {
+        books.filter { LibraryFilter.stateOf(it) == ReadState.READING }.maxByOrNull { it.lastOpenedAt }?.let { return it }
+        val done = books.indexOfLast { it.completed }
+        return books.drop(done + 1).firstOrNull() ?: books[done]
+    }
+
+    /**
+     * The item the gamepad starts on: the book just closed, else the neighbour of an item that has
+     * gone ([near]), else ([recent]) the last one read, else the first.
+     */
+    fun start(items: List<ShelfItem>, closed: Long?, near: String?, recent: Boolean): Int {
+        if (closed != null) indexOf(items, closed)?.let { return it }
+        if (near != null) items.indexOfFirst { it.key == near }.takeIf { it >= 0 }?.let { return it }
+        if (!recent) return 0
+        val last = items.indices.maxByOrNull { i -> items[i].books.maxOf { it.lastOpenedAt } } ?: return 0
+        return if (items[last].books.any { it.lastOpenedAt > 0 }) last else 0
+    }
+
+    /** Item [gone] of [old] isn't in [now] any more: the item with one of its books (a series of two became a book, a book joined a series). */
+    fun heir(old: List<ShelfItem>, gone: String, now: List<ShelfItem>): String? {
+        val ids = old.firstOrNull { it.key == gone }?.books?.mapTo(HashSet()) { it.id } ?: return null
+        return now.firstOrNull { i -> i.books.any { it.id in ids } }?.key
+    }
+
+    /** Where book [id] is, alone or in its series. */
+    fun indexOf(items: List<ShelfItem>, id: Long): Int? = items.indexOfFirst { i -> i.books.any { it.id == id } }.takeIf { it >= 0 }
+}
+
+/** The library's list for one [LibraryQuery]. */
+data class ShelfContent(
+    val query: LibraryQuery,
+    /** The tabs' counts. */
+    val total: Int,
+    val completed: Int,
+    /** Books on this shelf, before the search and the filters... */
+    val onShelf: Int,
+    /** ...and after them. */
+    val found: Int,
+    /** The found books whose info needs a look. */
+    val review: List<Long>,
+    /** The books (all, or the open group's), or none when a list of groups shows. */
+    val items: List<ShelfItem>,
+    /** How many books [items] holds. */
+    val inItems: Int,
+    val groups: List<Pair<String, Int>>,
+) {
+    companion object {
+        fun of(q: LibraryQuery): ShelfContent {
+            val completed = q.books.count { it.completed }
+            val onShelf = if (q.completedOnly) q.books.filter { it.completed } else q.books
+            val t = q.text.trim()
+            val searched = (if (t.isEmpty()) onShelf else onShelf.filter { b ->
+                b.title.contains(t, true) || b.author?.contains(t, true) == true || b.series?.contains(t, true) == true
+            }).filter { q.filter.matches(it) }
+            val review = searched.filter { it.needsReview }
+            val matching = if (q.reviewOnly && review.isNotEmpty()) review else searched
+            val shown = when {
+                q.view == LibraryView.ALL -> LibraryLogic.sort(matching, q.sort, q.ascending)
+                q.category != null -> LibraryLogic.booksIn(matching, q.view, q.category, q.sort, q.ascending)
+                else -> emptyList()
+            }
+            return ShelfContent(
+                query = q, total = q.books.size, completed = completed, onShelf = onShelf.size, found = matching.size,
+                review = review.map { it.id },
+                // Inside a series, its books one by one.
+                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES),
+                inItems = shown.size,
+                groups = if (q.view == LibraryView.ALL || q.category != null) emptyList()
+                else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden),
+            )
+        }
+    }
+}
+
+/** The library's measures for a screen of [width] x [height] dp, as the reader holds it. */
+data class LibraryFrame(val width: Float, val height: Float) {
+    /** One line of tabs and buttons; else (turned, or the bottom screen) they take two. */
+    val wide: Boolean get() = width >= WIDE
+    val portrait: Boolean get() = height > width
+    val margin: Float get() = if (wide) 20f else 16f
+    /** Under this width, only the chosen tab has its name. */
+    val allTabNames: Boolean get() = width >= 480f
+
+    /** Grid columns: covers at least 88 dp wide, 16 dp apart, 3 at least. */
+    val columns: Int get() = ((width - 2 * margin + GAP) / (MIN_COVER + GAP)).toInt().coerceAtLeast(3)
+    val coverWidth: Float get() = (width - 2 * margin - (columns - 1) * GAP) / columns
+
+    /** The cover flow's book height in the [available] height, with the title block under it. */
+    fun flowCover(available: Float): Float =
+        (if (portrait) minOf(available * 0.5f, 300f) else minOf(available - FLOW_REST, 220f)).coerceAtLeast(52f)
+
+    companion object {
+        const val WIDE = 640f
+        const val MIN_COVER = 88f
+        const val GAP = 16f
+        /** Above the books (lift, focus ring): 24; between them and the title: 10; title, author, progress: 72. */
+        const val FLOW_TOP = 24f
+        const val FLOW_GAP = 10f
+        const val FLOW_BLOCK = 72f
+        const val FLOW_REST = FLOW_TOP + FLOW_GAP + FLOW_BLOCK
+    }
+}
+
+/** How a list scrolls to what gets the focus. Pixels. */
+object FocusScroll {
+    /**
+     * How far to scroll so that an item at [offset], [size] long, is in a view of [container], with
+     * [before] and [after] left free around it (its focus ring must not be cut).
+     */
+    fun distance(offset: Float, size: Float, container: Float, before: Float, after: Float): Float {
+        val lead = offset - before
+        val trail = offset + size + after - container
+        return when {
+            lead < 0f -> lead
+            trail > 0f -> minOf(trail, lead)
+            else -> 0f
+        }
+    }
+
+    /** The same to put it in the middle (the list itself stops at its ends). */
+    fun centre(offset: Float, size: Float, container: Float): Float {
+        val d = offset - (container - size) / 2f
+        return if (abs(d) < 1f) 0f else d
+    }
+}
+
+/** Which book the cover flow is about when it is moved by touch. */
+object FlowProbe {
+    /** A book on screen: its place in the row, and from where to where it is seen. */
+    data class Seen(val index: Int, val from: Int, val size: Int)
+
+    /**
+     * The book in the middle of [start]..[end]; near an end of the row, where the first or last book
+     * ([lastIndex]) can't reach the middle, the look-out point slides to it.
+     */
+    fun index(seen: List<Seen>, start: Int, end: Int, padding: Int, lastIndex: Int): Int? {
+        if (seen.isEmpty()) return null
+        val mid = (start + end) / 2f
+        val first = seen.first()
+        val last = seen.last()
+        // Books have different widths: how far the ends are is an estimate until they show.
+        val pitch = if (last.index > first.index) (last.from - first.from).toFloat() / (last.index - first.index) else first.size.toFloat()
+        val before = first.index * pitch + (start + padding - first.from)
+        val after = (lastIndex - last.index) * pitch + (last.from + last.size - (end - padding))
+        var at = minOf(mid, start + padding + first.size / 2f + before)
+        if (at >= mid) at = maxOf(mid, end - padding - last.size / 2f - after)
+        return seen.minByOrNull { abs(it.from + it.size / 2f - at) }?.index
+    }
+}

@@ -45,6 +45,6 @@ class LayoutRulesTest {
     fun theSharedListFillsAndLeavesRoomAfterTheLastRow() {
         val code = source("FillList.kt")
         assertTrue(".fillMaxSize()" in code)
-        assertTrue("contentPadding = PaddingValues(bottom = ListBottomPadding)" in code)
+        assertTrue("contentPadding = PaddingValues(start = margin, end = margin, top = top, bottom = ListBottomPadding)" in code)
     }
 }

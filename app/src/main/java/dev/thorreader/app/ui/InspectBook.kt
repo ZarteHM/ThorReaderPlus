@@ -84,7 +84,10 @@ class InspectTextures(
  * "Inspect book": the state of the 3D book on the top screen. Everything the Canvas reads is
  * snapshot state, so it only redraws when something changes (a drag, a coast, an animation).
  */
-class InspectState(val book: Book, val from: RectF?, series: String? = null) {
+class InspectState(val book: Book, from: RectF?, series: String? = null) {
+    /** Its cover in the library: it rises from there, and shrinks back into it (looked up again when closing). */
+    var from by mutableStateOf(from)
+
     val comic = runCatching { BookFormat.valueOf(book.format).comic }.getOrDefault(false)
 
     /**

@@ -11,9 +11,6 @@ object FlowGeometry {
     /** How far each book is turned (0 = cover facing you, 90 = only the spine). */
     const val ANGLE_DEG = 34f
 
-    /** Book height in the row, as a share of the space it has. */
-    const val HEIGHT_SHARE = 0.78f
-
     /**
      * Spine width as a share of the book's height: the book's real thickness ([Book3D.thicknessRatio]),
      * but never so thin the spine can't be seen, nor so thick it hides the cover.

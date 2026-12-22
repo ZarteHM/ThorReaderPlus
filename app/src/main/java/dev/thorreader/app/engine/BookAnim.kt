@@ -2,6 +2,7 @@ package dev.thorreader.app.engine
 
 import dev.thorreader.app.ReadingMode
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The cover during the open / close animation, in the virtual space of both screens: a cover
@@ -86,6 +87,14 @@ object BookAnimMath {
         val (ox, oy) = bottomOffset(wt, wb, ht)
         return floatArrayOf(l + ox, t + oy, r + ox, b + oy)
     }
+
+    /**
+     * How much of an image [w] wide and [h] tall fills a box of [ratio] (width / height) without
+     * stretching it: the library crops the covers to its own shape, and they leave it and land in
+     * it like that, opening out to their whole picture on the way.
+     */
+    fun cropWidth(w: Int, h: Int, ratio: Float): Int = min(w.toFloat(), h * ratio).roundToInt().coerceAtLeast(1)
+    fun cropHeight(w: Int, h: Int, ratio: Float): Int = min(h.toFloat(), w / ratio).roundToInt().coerceAtLeast(1)
 
     /** Where the closed cover sits for [mode] (see PLAN.md "Book open / close animation"). */
     fun place(mode: ReadingMode, rtl: Boolean, wt: Float, ht: Float, wb: Float, hb: Float, aspect: Float): CoverPlacement {

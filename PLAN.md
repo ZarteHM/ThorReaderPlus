@@ -278,7 +278,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours" and L3 "aurora and glass" done). The chrome (library, book
+"cover colours", L3 "aurora and glass" and L4 "library" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -312,6 +312,7 @@ plain text in the book's font.
 | `Ink.Primary` | #FFFFFFFF | Titles, active text and icons |
 | `Ink.Secondary` | #B8FFFFFF (72 %) | Subtitles, author, values, help |
 | `Ink.Tertiary` | #99FFFFFF (60 %) | Gamepad hints, overlines, counters, section titles |
+| `Ink.OnFocus` | #E0FFFFFF (88 %) | Quiet small text while its row has the focus |
 | `Ink.Disabled` | #61FFFFFF (38 %) | Inactive things |
 | `Ink.Icon` | #B3FFFFFF (70 %) | Icons at rest |
 | `Ink.Warning` | #FFFF8A80 | Warnings, delete, failures |
@@ -371,9 +372,11 @@ it, so every screen changed at once):
   app moves itself (the keyboard's d-pad key).
 - Outlines and strokes are made once per size in `drawWithCache`; the press and grow animations are
   read in the draw / layer phase, so nothing recomposes or allocates per frame.
-- L0 uses `Inside` everywhere: today most clickables sit after a `clip`, in clipped lists, or in a
-  grid with 8 dp gaps and no edge padding, where an outside ring and halo would be cut. `Outside` and
-  `scale` come with each screen's own lot (library L4 first), when the layouts give them room.
+- `Outside` and `scale` need room: 9 dp + the grow. The library has them since L4 (covers, round
+  buttons, chips); full-width rows and the tabs in their pill keep `Inside`. Other screens get them with
+  their own lot; until then they use `Inside`.
+- `focusShown(focused)`: whether the ring shows, for a text or a size that changes with it. Small quiet
+  text on a focused row takes `Ink.OnFocus` (88 %): `Ink.Tertiary` and `Ink.Secondary` are under 4.5:1 there.
 
 **Colours from the cover** (L2):
 - `engine/CoverPalette.kt` (pure, `CoverPaletteTest`): 24 x 36 pixels -> OKLab, median cut into 8,
@@ -424,6 +427,39 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   over Night, comics, PDF: the book's aurora, frozen, at 35 %).
 - An open glass pop-up stops the drift (`GlassPopups`). New pop-ups: use it, not a plain background.
 
+**Library** (L4; the screen is `ui/Library.kt`):
+- `ui/LibraryModel.kt` (pure, `LibraryModelTest`): `LibraryQuery` -> `ShelfContent.of` = filter, search,
+  sort, group and stack, on `Dispatchers.Default`; the old content stays until the new is ready. A
+  `ShelfItem` (a book or a stacked series) has its texts and progress ready: nothing is worked out while
+  scrolling. A series shows its current volume's line and progress (same rule as `currentRow`).
+  `LibraryFrame`: the measures for the space given (`wide` from 640 dp, margins, grid columns, cover flow
+  height). `FocusScroll`, `FlowProbe`: scrolling to the focus, and the book in the middle.
+- `ui/LibraryBar.kt`: tabs, round buttons, sort chip and menu, search field, status (one at a time:
+  import, downloads, info lookup, "128 books"), `BelowAnchor` (menu under its button), `libraryHints`
+  (only what works where the gamepad is: `LibraryFocus.on`).
+  Wide: one line of buttons, then the sort chip. Compact: tabs + Settings, then sort chip + 4 buttons,
+  then (portrait) the status. The Online shelf keeps its own chips until L10.
+- `ui/LibraryGrid.kt`: `BookGrid`, `CoverThumbs` (grid covers are scaled to the cell), and what the three
+  views share: `Modifier.shelfItem` (A, X, hold, focus), `coverPlace` (for the open / close animation),
+  `ItemMenu`, `ModeDisc`, `KeepRingInView` (a focused item is scrolled in with room for its ring).
+- `ui/CoverFlowShelf.kt`: `BookFlow` and the title block. `FlowCurrent` = the book with the focus, else,
+  after a swipe, the one in the middle.
+- `ui/LibraryFocus.kt`: **where the gamepad is**. When the control with the focus is removed (a pop-up
+  closes, a group opens), Compose clears the focus and Android gives it to the first control of the
+  screen; that was "B in a collection goes back to Recently read". Each control has a name
+  (`Modifier.libraryPlace`); `LibraryFocus` ignores focus changes while a pop-up covers the library and
+  puts it back after. `ShelfArrival` / `GroupArrival` / `ArriveOn` put it in the books when the library
+  opens (the book just closed, else the last read; the list: the first row), when LB / RB change shelf,
+  and when the focused item goes away (the item that now has its book, else its neighbour). A change
+  behind a pop-up is only remembered (`near`) until it closes; `drop()` forgets a request. New pop-up over the library: add it to `popupOver`.
+- The library crops covers, so the open / close animation crops too (`BookAnimMath.cropWidth / cropHeight`),
+  opening out to the whole picture on the way. Inspect looks its landing place up again when it closes.
+- `ui/Aurora.kt`: `TapTarget` (40 dp to the finger whatever it shows), `RoundIconButton`, `PrimaryButton`,
+  `GlassButton`, `ProgressLine`, `FinishedDisc`. `ThorApp.gamepadUsed` lets the help line show.
+- Closing a book always goes back to mode 3, so in practice the library is only seen on the top screen.
+  The narrow layouts work from the size alone. Menus in their own window (`MenuPopup`) are not turned:
+  to solve if the library is ever shown in the Book modes.
+
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
   light fill, `f` fill. Each `ImageVector` is built once, at first use. `ThorIconsTest` checks that
@@ -437,13 +473,13 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `Chip(icon =, trailing =)` puts one beside the label; `IconChip` is a chip with only an icon.
 - `BatteryIcon(level)` (`Battery.kt`): the outline icon plus a fill drawn from the level.
 - `ui/Aurora.kt`: `PadGlyph` (a drawn gamepad button) and `ControllerHints` (the help line, only while
-  the gamepad is in use). Ready, first used by the screen lots (library L4, then book card L5).
-- Still text: the keyboard's key signs (delete, shift, enter), the sort direction arrows, the list
-  rows' "›", the swap sign on spreads and the completed star (their screens' own lots).
+  the gamepad is in use, from its first button). In the library since L4.
+- Still text: the keyboard's key signs (delete, shift, enter), the "›" of the Online rows, the swap sign
+  on spreads and the completed star in a book's menu and in collections (their screens' own lots).
 
 **Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
 generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, the
-completed star `Gold` (until the library lot), and translucent black scrims / shadows
+completed star `Gold` (until the pop-up and collection lots), and translucent black scrims / shadows
 over covers and pages (`#99000000` and friends).
 
 ## Milestones
@@ -583,7 +619,7 @@ Causes confirmed in code before fixing:
   generated placeholder; since Aurora L0 also the tokens `AuroraArgb`, `Ink`, `Surface`, `Switch`,
   `ChipColors`, `Glass`, `Radius`, `Space`, `TypeScale`, `Motion`, and the focus look
   `auroraFocus` / `focusIndication` / `FocusRing` / `FocusBands`, used by `focusClick`; see
-  "Visual style"). `Common.Chip(label, selected, primary)`: chosen = monochrome, primary = accent. Library popup: `ui/Library.kt` (`BookModeButton`, `BesideAnchor`,
+  "Visual style"). `Common.Chip(label, selected, primary)`: chosen = monochrome, primary = accent. Library popup: `ui/Library.kt` (`BookPopup`, `BesideAnchor`,
   focusable `PopupItem` rows for d-pad + A).
 - Tests: `HeaderTest` (chapter header formats, header band, page numbers).
 
@@ -1205,6 +1241,7 @@ style next to the existing motion, now called Classic.)
   curl, 60 fps earlier the same day, showed p95 117 ms).
 
 ### Library grid view and the top-right pill (still v0.3.0)
+(Look and layout changed by Aurora L4: see "Visual style", Library.)
 - Top right: one pill (house style) with three buttons split by hairlines: view toggle | + | gear,
   each 52 x 48 dp, theme-colour highlight while pressed, d-pad left/right moves inside it. The
   toggle shows the current view and switches to the next (since Aurora L1; before, it showed the
@@ -1419,6 +1456,7 @@ Changes:
   0.3; privacy section and network table now list Wikipedia, Wikidata, sync and OPDS). Tests:
   EpubRepairTest copy cap (175 in total).
 ### v0.3.0: cover flow library view (main)
+(Look and layout changed by Aurora L4: see "Visual style", Library.)
 - A third library view: the pill's view button now steps List -> Grid -> Cover flow (its icon is
   the view it switches to; Cover flow's is three turned books). Pref `library_layout`
   (LIST / GRID / FLOW); older installs keep their view from `library_grid`.
