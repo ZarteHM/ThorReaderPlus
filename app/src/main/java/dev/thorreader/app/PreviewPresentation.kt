@@ -43,7 +43,7 @@ class PreviewPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setViewTreeViewModelStoreOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { BurnInGuard { Content() } }
+            setContent { BurnInGuard { BottomCard() } }
         }
         setContentView(view)
         window?.let { w ->
@@ -62,8 +62,9 @@ class PreviewPresentation(
         Log.i(TAG, "Book card shown on the bottom screen (display ${display.displayId})")
     }
 
+    /** Not "Content": inside the ComposeView above, that name is the view itself, which then draws itself forever. */
     @Composable
-    private fun Content() {
+    private fun BottomCard() {
         val app = ThorApp.instance
         // Follows the book being inspected (a manga collection switches between its books).
         val s = app.inspecting
