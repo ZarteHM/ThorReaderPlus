@@ -98,6 +98,9 @@ internal object OnlineTexts {
         else -> "Loading ${names.size} catalogs…"
     }
 
+    /** While a list is read part by part: how many rows are here. 0: still the first part. */
+    fun loading(soFar: Int): String = if (soFar > 0) "Loading… $soFar so far" else "Loading…"
+
     /** A catalog whose list didn't come: what to say, and the [error] itself if it says more. */
     fun trouble(name: String, error: String): Pair<String, String?> =
         if (error == OnlineIndex.NO_LIST) "$name has no list of all its books." to null else "$name can't be reached." to error

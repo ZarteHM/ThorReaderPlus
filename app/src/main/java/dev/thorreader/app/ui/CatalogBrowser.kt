@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.opds.Catalog
 import dev.thorreader.app.opds.OnlineIndex
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,15 @@ private class BrowsePage(val url: String, val title: String) {
     var next by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+
+    /** A series that stopped before its end: why. Kept while the rest is asked for again: its row at the top stays. */
+    var cut by mutableStateOf<String?>(null)
+
+    /** While it loads: the rows here so far, once a second part is asked for. */
+    var soFar by mutableIntStateOf(0)
+
+    /** The addresses read. */
+    val done = HashSet<String>()
 
     /** Its first part is here. */
     var loaded by mutableStateOf(false)
@@ -80,13 +90,17 @@ private class BrowsePage(val url: String, val title: String) {
     val start: String? get() = at ?: entries.firstOrNull { it.reachable }?.let { Opds.key(it) }
 }
 
+/** The parts of a series asked for in one go; "Load more" goes on from there. */
+private const val MAX_PARTS = 40
+
 /** The gamepad has something to do on its row. */
 private val Opds.Entry.reachable: Boolean get() = isBook || navigation != null
 
 /**
  * Browsing an OPDS catalog, in a sheet over the library: folders (they open), books with their cover, author and
  * a Download button (the best format; it lands in Download/Thor Reader and in the library). Search when the catalog
- * offers it; "Load more" for further pages. Back / B goes up a folder, then closes.
+ * offers it; "Load more" for further pages. A series is in order, first to last ([SeriesFeed]).
+ * Back / B goes up a folder, then closes.
  */
 @Composable
 fun CatalogBrowser(c: Catalog) {
@@ -127,30 +141,51 @@ fun CatalogBrowser(c: Catalog) {
         onDispose { app.libraryBack = prev }
     }
 
-    // [more]: the address of the page's next part, null for its first.
-    fun load(page: BrowsePage, more: String? = null) {
+    // [more]: the address of the page's next part, null for its first. [top]: asked from the row at the top.
+    fun load(page: BrowsePage, more: String? = null, top: Boolean = false) {
         if (page.loading) return
         page.loading = true
+        page.soFar = 0
         page.error = null
         page.moves = app.padMoves
         page.job = scope.launch {
+            // A series is read to its end before it shows: its first numbers can be in its last part.
+            val series = SeriesFeed.isSeries(page.url)
             try {
-                val f = app.catalogs.feed(c, more ?: page.url)
-                val before = page.entries.size
-                page.entries = Opds.appendUnique(page.entries, f.entries)
-                page.next = f.next?.takeIf { it != more }
+                val had = page.entries
+                // Broken off: what came before shows, with "Try again" for the rest.
+                val read = SeriesFeed.read(
+                    more ?: SeriesFeed.start(page.url), page.done, if (series) MAX_PARTS else 1,
+                    fetch = { app.catalogs.feed(c, it) }, soFar = { page.soFar = had.size + it },
+                )
+                val (all, new) = withContext(Dispatchers.Default) {
+                    val keys = had.mapTo(HashSet()) { Opds.key(it) }
+                    val all = SeriesFeed.sorted(page.url, page.title, Opds.appendUnique(had, read.entries))
+                    all to all.firstOrNull { it.reachable && Opds.key(it) !in keys }
+                }
+                // The first rows: the gamepad goes there, also from Back or Close, but not from under another panel or the keyboard.
+                if (more == null && app.typing == null && app.seriesInfo == null && !app.downloads.screenOpen) page.moves = app.padMoves
+                page.entries = all
+                page.next = read.next
+                page.error = read.broken?.let { it.message ?: "It can't be reached." }
+                page.cut = page.error.takeIf { series }
                 page.loaded = true
-                if (more != null) page.entries.drop(before).firstOrNull { it.reachable }?.let {
+                // (Still not all of it: the gamepad stays on the top row's "Try again".)
+                if (more != null && !(top && read.broken != null)) new?.let {
                     page.at = Opds.key(it)
                     page.arrive++
                 }
                 guard.moved()
-                if (template == null) app.catalogs.searchTemplate(c, f)?.let {
+                if (template == null) app.catalogs.searchTemplate(c, read.last)?.let {
                     template = it
                     guard.moved() // the field pushes the rows down
                 }
             } catch (e: java.io.IOException) {
                 page.error = e.message ?: "It can't be reached."
+                if (series && page.loaded) {
+                    if (page.cut == null) guard.moved() // the row at the top pushes the others down
+                    page.cut = page.error
+                }
             } finally {
                 page.loading = false
             }
@@ -198,9 +233,11 @@ fun CatalogBrowser(c: Catalog) {
                     when {
                         error != null -> Broken(c, error, wide) { load(page) }
                         page.loaded -> Text("Nothing here.", color = Ink.Secondary, style = TypeScale.Body)
-                        else -> HouseProgressBadge("Loading…")
+                        // (A button that does nothing: the gamepad waits on it, not on Close.)
+                        else -> GlassButton(OnlineTexts.loading(page.soFar), Modifier.panelStart(), enabled = false) {}
                     }
                 } else androidx.compose.runtime.key(page) {
+                    page.cut?.let { why -> CutShort(why, wide, page.loading, page.soFar) { page.next?.let { load(page, it, top = true) } } }
                     Rows(c, page, wide, ::owned, onOpen = { e, url -> open(url, e.title, Opds.key(e)) }, onDownload = { app.online.download(c, it, seriesTitle) }) { load(page, it) }
                 }
             }
@@ -257,6 +294,15 @@ private fun Broken(c: Catalog, error: String, wide: Boolean, onRetry: () -> Unit
         GlassButton("Try again", Modifier.panelStart(), ThorIcons.Refresh, onClick = onRetry)
     }
 
+/** Over the rows of a series that stopped before its end. */
+@Composable
+private fun CutShort(why: String, wide: Boolean, loading: Boolean, soFar: Int, onRetry: () -> Unit) =
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        NoticeRow(ThorIcons.Info, "Only part of this series is here.", wide, why, warning = true) {
+            GlassButton(if (loading) OnlineTexts.loading(soFar) else "Try again", icon = ThorIcons.Refresh, enabled = !loading, onClick = onRetry)
+        }
+    }
+
 @Composable
 private fun Rows(
     c: Catalog, page: BrowsePage, wide: Boolean, owned: (Opds.Entry) -> Boolean,
@@ -294,11 +340,13 @@ private fun Rows(
             val more = page.next
             if (more != null) item(key = "more") {
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    page.error?.let { Text(it, color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    // (Of a series, the row at the top says it.)
+                    val error = page.error.takeIf { page.cut == null }
+                    error?.let { Text(it, color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     // (The same button all along: the gamepad stays on it.)
-                    val broken = page.error != null
+                    val broken = error != null
                     GlassButton(
-                        if (page.loading) "Loading…" else if (broken) "Try again" else "Load more",
+                        if (page.loading) OnlineTexts.loading(page.soFar) else if (broken) "Try again" else "Load more",
                         icon = ThorIcons.Refresh.takeIf { broken }, enabled = !page.loading,
                     ) { onMore(more) }
                 }

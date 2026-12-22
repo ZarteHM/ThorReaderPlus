@@ -91,6 +91,8 @@ class OnlineModelTest {
     @Test
     fun theWords() {
         assertNull(OnlineTexts.loading(emptyList()))
+        assertEquals("Loading…", OnlineTexts.loading(0))
+        assertEquals("Loading… 300 so far", OnlineTexts.loading(300))
         assertEquals("Loading Komga…", OnlineTexts.loading(listOf("Komga")))
         assertEquals("Loading 2 catalogs…", OnlineTexts.loading(listOf("Komga", "Calibre")))
         assertEquals("Komga can't be reached." to "timed out", OnlineTexts.trouble("Komga", "timed out"))
