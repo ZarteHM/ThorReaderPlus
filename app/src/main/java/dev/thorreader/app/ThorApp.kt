@@ -391,7 +391,10 @@ class ThorApp : Application() {
      * Switch the screens to [mode]. While a book is open the mode is saved to that book (and
      * remembered as the mode for newly imported books).
      */
-    fun setMode(mode: ReadingMode, showLabel: Boolean = true) {
+    /** [keep]: the open book remembers the mode (not for the one borrowed by panel reading). */
+    fun setMode(mode: ReadingMode, showLabel: Boolean = true, keep: Boolean = true) {
+        // A mode chosen by hand ends panel reading, which needs the Top screen one.
+        if (keep) session?.panels?.let { if (it.on) { it.toggle(); it.modeBefore = null } }
         if (mode != settings.mode) {
             Log.i(TAG, "Mode ${settings.mode.number} -> ${mode.number} (${mode.title}); open book: ${session?.book?.title}")
             lastModeChangeAt = SystemClock.uptimeMillis()
@@ -404,11 +407,13 @@ class ThorApp : Application() {
         session?.let { s ->
             if (s.book.readingMode != mode) {
                 s.applyMode(mode)
-                val id = s.book.id
-                settings.markModeChosen(id) // chosen while reading: this book keeps it
-                scope.launch(Dispatchers.IO) { db.books().setMode(id, mode.name) }
+                if (keep) {
+                    val id = s.book.id
+                    settings.markModeChosen(id) // chosen while reading: this book keeps it
+                    scope.launch(Dispatchers.IO) { db.books().setMode(id, mode.name) }
+                }
             }
-            settings.updateLastBookMode(mode)
+            if (keep) settings.updateLastBookMode(mode)
         }
         menuScreen = null
         // Settings -> General -> Screen -> "Mode badge when reading starts".
@@ -423,6 +428,22 @@ class ThorApp : Application() {
     }
 
     fun cycleMode() = setMode(settings.mode.next())
+
+    /**
+     * Panel by panel on or off. It is read with the Thor held normally, the panel on the top screen
+     * and the page on the bottom one: the Top screen mode meanwhile, then the mode from before.
+     */
+    fun togglePanels() {
+        val panels = session?.panels ?: return
+        panels.toggle()
+        if (panels.on) {
+            panels.modeBefore = settings.mode
+            setMode(ReadingMode.TOP, showLabel = false, keep = false)
+        } else {
+            panels.modeBefore?.let { setMode(it, showLabel = false, keep = false) }
+            panels.modeBefore = null
+        }
+    }
 
     /** Change a book's saved mode from the library (doesn't change the screens). */
     fun setBookMode(book: Book, mode: ReadingMode) {
@@ -1611,13 +1632,13 @@ class ThorApp : Application() {
         val panels = s.panels
         if (code == KeyEvent.KEYCODE_BUTTON_X) {
             if (s.reflowable || s.scrolling) return false
-            if (pressed) panels.toggle()
+            if (pressed) togglePanels()
             return true
         }
         if (!panels.on) return false
         // On release, so that the release can't also close the book.
         if (code == KeyEvent.KEYCODE_BUTTON_B) {
-            if (e.action == KeyEvent.ACTION_UP) panels.toggle()
+            if (e.action == KeyEvent.ACTION_UP) togglePanels()
             return true
         }
         val rtl = s.book.rtl

@@ -337,8 +337,8 @@ private fun RowScope.QuickTile(
         ReaderTile.Panels -> {
             val on = session.panels.on
             Tile(ThorIcons.Read, "Panels (X)", if (on) "On" else "Off", enabled = !session.scrolling) {
-                session.panels.toggle()
                 app.menuScreen = null
+                app.togglePanels()
             }
         }
         ReaderTile.TextSize -> {
