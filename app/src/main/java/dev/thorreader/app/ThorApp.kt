@@ -74,6 +74,9 @@ class ThorApp : Application() {
     /** Every download from a catalog: Downloads screen, badge, notification. */
     val downloads by lazy { dev.thorreader.app.opds.Downloads(this) }
 
+    /** Updates of the app itself (GitHub). */
+    val updates by lazy { dev.thorreader.app.update.Updates(this) }
+
     /** Asks Android for the notification permission (set by the open activity). */
     var askNotifications: (() -> Unit)? = null
 
@@ -1179,6 +1182,7 @@ class ThorApp : Application() {
             onReturn("$who started again")
             ambient.shown("app shown")
             refreshFoldersIfDue("app visible again")
+            updates.shown()
         }
     }
 
@@ -1287,6 +1291,7 @@ class ThorApp : Application() {
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
         refreshFoldersIfDue("book closed") // skipped while it was open
+        if (startedActivities > 0) updates.checkIfDue() // same
     }
 
     /** Something drawn over Settings (the library draws these after it), or typing in it. */

@@ -9,6 +9,8 @@
     <!-- Download progress (catalogs) in a notification; asked the first time something downloads. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Updates of this app itself, when the user asks for one; Android asks before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".ThorApp"
@@ -67,6 +69,11 @@
                 <data android:scheme="thorreaderplus" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <!-- Android's answers while it installs an update (only through our own PendingIntent). -->
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

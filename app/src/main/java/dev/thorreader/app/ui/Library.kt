@@ -236,6 +236,7 @@ fun LibraryScreen() {
         onDispose { app.card.locked = false }
     }
 
+    val updateBanner = rememberUpdateBanner(noBooks = loaded?.isEmpty() == true)
     val onlineShelf = if (shelf == Shelf.ONLINE) rememberOnlineShelf(query, books) else null
 
     CompositionLocalProvider(LocalLibraryFocus provides places) {
@@ -268,9 +269,10 @@ fun LibraryScreen() {
                 onAdd = { addOpen = it },
             ),
         )
-        if (app.lookup.showKeyHint) Box(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp)) { ComicVineHint(frame.wide) }
+        if (app.lookup.showKeyHint) Box(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp).upToChips()) { ComicVineHint(frame.wide) }
+        else if (shelf != Shelf.ONLINE) UpdateNotice(updateBanner, Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp).upToChips())
         // The bottom strip is kept for the help line, so nothing moves when it shows.
-        Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = HintStrip)) {
+        Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = HintStrip).upToNotice()) {
             val q = c.query
             val group = q.category
             when {

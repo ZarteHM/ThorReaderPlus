@@ -120,6 +120,7 @@ internal fun SettingsTabContent(tab: SettingsTab) = when (tab) {
     }
     SettingsTab.LISTS -> TrackingSection()
     SettingsTab.SYNC -> SyncSection()
+    SettingsTab.ABOUT -> AboutTab()
 }
 
 // (Page theme and Header & page number are set in the reader menu.)
@@ -164,19 +165,6 @@ private fun GeneralTab() {
 
     SectionLabel("Bookmark", icon = ThorIcons.Bookmark)
     BookmarkColorPicker()
-
-    SectionLabel("About")
-    val version = remember {
-        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
-    }
-    Text("Thor Reader $version", Modifier.padding(horizontal = SettingPad), color = Ink.Primary, style = TypeScale.Body)
-    HelpText(
-        "Made for the AYN Thor. Uses MuPDF (AGPL), junrar, Apache Commons Compress, XZ for Java and commonmark.",
-    )
-    GlassButton("Show tutorial again") {
-        app.restartTutorial()
-        app.settingsOpen = false
-    }
 }
 
 @Composable

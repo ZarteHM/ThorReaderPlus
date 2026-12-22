@@ -44,6 +44,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     var status by mutableStateOf<String?>(null)
         private set
 
+    /** Books are being added, or the watched folders looked at (even silently). */
+    var importing by mutableStateOf(false)
+        private set
+
     private val mutex = Mutex()
     private var clearJob: Job? = null
 
@@ -426,6 +430,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
 
     /** Any failure still ends with a final status that then clears itself. */
     private suspend fun guarded(block: suspend () -> Unit) {
+        importing = true
         try {
             block()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -434,6 +439,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         } catch (t: Throwable) {
             Log.e(TAG, "Import failed", t)
             finalStatus("Import failed: ${t.message ?: t.javaClass.simpleName}")
+        } finally {
+            importing = false
         }
     }
 

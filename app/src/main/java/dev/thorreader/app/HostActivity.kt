@@ -144,6 +144,10 @@ abstract class HostActivity : ComponentActivity(), HostActions {
          */
         fun running(cls: Class<*>, except: HostActivity): Boolean =
             live.any { it !== except && it.javaClass == cls && !it.isFinishing }
+
+        /** The activity the user is looking at (to open Android's own windows on its screen), or null when hidden. */
+        fun front(): HostActivity? =
+            live.filter { !it.isFinishing && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }.maxByOrNull { it.lifecycle.currentState }
     }
 
     override fun onStop() {
@@ -154,12 +158,16 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        app.updates.resumed()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars() else app.stopRepeating()
     }
+
+    /** Nothing is over it: not even a window of Android's. */
+    val inFront: Boolean get() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     override fun onPause() {
         app.stopRepeating() // a held button's release may never reach us now

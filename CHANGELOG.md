@@ -2,6 +2,16 @@
 
 ## Next (not released yet)
 
+### Updates from the app
+- Thor Reader+ can look for its own new versions on GitHub, download one and hand it to Android to
+  install. A row over the books says so ("Update available"); **Later** hides it for 7 days.
+- **Settings → About**, a new tab: check now, download, install, what's new in the version, and the
+  switch "Check when the app opens". The credits and "Show tutorial again" moved there from General.
+- It looks when the app opens or comes back, not while reading, once a day at most, and never in the
+  background. It can be turned off. Nothing is downloaded or installed unless you ask.
+- The file is checked before installing: checksum, app, newer version, same signature. Your reading
+  place is saved first. Android always asks you before it installs; the app closes then: open it again.
+
 ### Look (Aurora redesign, part 1: colours and focus)
 - One set of colour, text, size and motion tokens for the whole app; no more hand-picked greys.
 - The gamepad focus is a white ring with a dark edge (it shows on white covers too), no longer

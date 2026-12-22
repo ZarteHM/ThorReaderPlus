@@ -534,7 +534,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - Closing Edit info, Series info or Add author / series (B, Close, a tap outside) still drops what was typed
   without asking, and "Original" / "Default" still removes your own picture at once, as before Aurora.
 
-**Settings** (L9):
+**Settings** (L9; a seventh tab, About, since 0.3.1-plus.4):
 - `ui/SettingsSheet.kt`: the sheet and its tabs. `SettingsFrame` (pure): a column of tabs from 640 dp, else a row that
   scrolls sideways; one line for title, tabs and Close when the screen is low (Bottom screen mode). There, while a
   field is typed in, the sheet keeps to the upper half and the field scrolls into view (`Field(setting = true)`).
@@ -744,6 +744,7 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`),
   `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details), `OnlineModel` / `OnlineShelf` /
   `OnlineCard` (the catalogs' items and their card), `NextModel` / `NextRow` (what comes after the card's book), `CatalogBrowser`, `DownloadsPanel`.
+- `update/` — updates of the app itself (see "Updates from the app").
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread
@@ -2017,6 +2018,49 @@ Changes:
   as before, Filters on Y, LB / RB shelves, 1 CPU tick in 20 s idle. Not checked on the device:
   catalogs / Suwayomi, downloads, reading lists sign-in, endless scroll, watched folders.
 - Not released: versionName stays 0.3.1 until a release is asked for.
+
+### Updates from the app (2026-12-22, for 0.3.1-plus.4; tried on an Android 13 emulator with a local server; not on a Thor yet)
+- Code: `update/UpdateLogic.kt` (pure: `AppVersion`, `Release`, `UpdateState`, choice of the release, delays,
+  `UpdateServer` = allowed addresses), `UpdateHttp` (the two requests, redirects by hand), `ApkInstaller`
+  (checks on the APK, install session, `UpdateReceiver`), `Updates` (`ThorApp.updates`: state and actions).
+  Setting: `Settings.updateCheck` ("update_check", default on).
+- Screens: `ui/UpdateModel.kt` (pure: `UpdatePanel` = the texts and the two buttons of every state, `UpdateBannerRules`,
+  `PressGate`, `NoteBlock` = the notes' Markdown in blocks, with commonmark), `ui/UpdateUi.kt` (`UpdateNotice` over the
+  books, `AboutTab`). The row is decided once when the library shows (composed, or the app comes back); after that it can
+  only go away. `PressGate`: "Download" becomes "Install" under the finger, so a press counts only if it began 400 ms after
+  the last change, and one that doesn't starts the wait again. Each block of notes takes the focus: that scrolls them.
+- Gamepad, for any row over the books (`LibraryFocus.NOTICES`; also the free key hint): Compose takes the nearest control
+  by its centre, so a row with its buttons at the right end is jumped over, both ways. `downToNotice` (chips), `upToChips`
+  (the row) and `upToNotice` (all the books) say the way; without a row they do nothing.
+- **GitHub**: all our releases are pre-releases, so `/releases/latest` misses them: the list is read. A release
+  counts if its tag is `X.Y[.Z]-plus.N`, it isn't a draft, and it has ONE non-debug APK (or one named
+  `ThorReaderPlus-<tag>.apk`) with GitHub's `digest`. Without a digest it is never offered.
+- **When**: `onHostStart` and book closed, not while reading, 24 h after the last answer. No answer: silent, tried
+  again at a later opening (15 min at least; up to 1 h when GitHub says "too many requests"). No timer.
+- **State**: `UpdateState`; the settled ones (Idle, UpToDate, Available, Ready) are kept in prefs "updates" with
+  the release and "Later" (7 days, one version); the others carry the settled one behind them (`base`).
+  Android can end the app when the user allows it to install, so a restart comes back to Ready.
+- **File**: `cacheDir/updates/<sha256>.apk`. Size, SHA-256, package, higher versionCode and same signers are
+  checked after the download AND again just before installing; a file that fails is deleted. Others are
+  deleted at the start. **Android 13 reads a file's certificates only with `GET_SIGNATURES` too** (14 and later don't
+  need it): always try an update on API 33.
+- **Install**: a `PackageInstaller` session, `USER_ACTION_REQUIRED` (Android always asks). The `PendingIntent` is
+  mutable (Android fills in the result) and explicit, the receiver isn't exported. Android's window is started
+  from the visible activity, without a new task, to open on its screen (display 0 or 4). Refused while
+  books download or import (`installBlocked`). Once Android's window is closed, the session's progress says if it is
+  installing (over 0.85): then "Install" stays off until the end; if not, after 5 s, the session is given up. It is also
+  given up if a book was opened before Android asks. Meanwhile the reading place is saved without delay. Android ends the app on success; it can't reopen itself.
+- **Every release must raise versionCode**, use the `-plus.N` tag, and be signed with the SAME key as before:
+  otherwise the app refuses it. Release 0.3.1-plus.3 is signed with the PC's Android debug key (there was no
+  `keystore.properties`): that key must be backed up, or no installed copy can ever be updated.
+- **Debug and release** share the application id. Signed with the same key, a debug build updates to a release
+  and keeps its library; built on a PC with another debug key, the update ends in `BAD_FILE`. A build with the
+  same versionName as the last release is up to date.
+- **Trying it** (debug builds only; `src/debug/.../UpdateEndpoint.kt`, the release has its own copy that only knows
+  GitHub): serve a JSON in GitHub's form and an APK with a higher versionCode, then
+  `adb shell am broadcast -n dev.thorreader.app.plus/dev.thorreader.app.update.UpdateTestReceiver --es url http://10.0.2.2:8000/releases.json`
+  and force-stop the app. Local addresses only; no `--es url`: GitHub again. All checks on the file still apply.
+- Tests: `UpdateTest`, `UpdateUiTest`, and `UpdateHttpTest` (in `src/testDebug`, a small server on this computer).
 
 ## Where we left off (2026-11-25)
 

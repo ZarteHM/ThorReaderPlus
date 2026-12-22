@@ -93,7 +93,8 @@ internal class SettleGuard(private val now: () -> Long = SystemClock::uptimeMill
 internal val LocalBackLevels = staticCompositionLocalOf<BackLevels?> { null }
 internal val LocalSettleGuard = staticCompositionLocalOf<SettleGuard?> { null }
 
-private val PressKeys = setOf(Key.ButtonA, Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
+/** What presses the control with the focus. */
+internal val PressKeys = setOf(Key.ButtonA, Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 
 /** Keeps [guard]'s ignored presses from everything in here. Scrolling still works. */
 internal fun Modifier.settling(guard: SettleGuard): Modifier = this
