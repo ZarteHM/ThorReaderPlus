@@ -389,7 +389,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             }
         }
         // Online info for the new books (in the background, one at a time).
-        ThorApp.instance.lookup.enqueue(newIds, "import")
+        // Books a restored backup was waiting for get their place and details back (no lookup then).
+        val restored = runCatching { ThorApp.instance.backup.adopt(newIds) }
+            .onFailure { Log.w(TAG, "Backup: couldn't restore the new books", it) }.getOrDefault(emptySet())
+        ThorApp.instance.lookup.enqueue(newIds.filterNot { it in restored }, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
         drmOut?.set(0, drm)
         if (!report) return added

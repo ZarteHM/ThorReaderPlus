@@ -56,6 +56,36 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         if (uri != null) cb?.invoke(uri)
     }
 
+    private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) app.backupModel.save(uri)
+    }
+    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) app.backupModel.read(uri)
+    }
+
+    /** Which row of "To finish the restore" the folder is for (kept if Android closes us meanwhile). */
+    private var restoreFolderFor: String? = null
+    private val pickRestoreTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val source = restoreFolderFor ?: return@registerForActivityResult
+        restoreFolderFor = null
+        uri ?: return@registerForActivityResult
+        persist(uri)
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        app.backupModel.folderGiven(source, uri)
+    }
+
+    override fun pickBackupToWrite(name: String) = saveBackup.launch(name)
+    override fun pickBackupToRead() = openBackup.launch(arrayOf("*/*"))
+    override fun pickRestoreFolder(source: String, start: Uri?) {
+        restoreFolderFor = source
+        pickRestoreTree.launch(start)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("restore_folder_for", restoreFolderFor)
+    }
+
     /** Android 13+: showing download progress in a notification (asked once, first download). */
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         Log.i(TAG, "Notifications ${if (granted) "allowed" else "refused"}")
@@ -81,6 +111,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreFolderFor = savedInstanceState?.getString("restore_folder_for")
         if (alreadyOpen()) {
             Log.i(TAG, "${javaClass.simpleName} is already open in this task: showing that one")
             finish()

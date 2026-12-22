@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import dev.thorreader.app.engine.BookAnimMath
@@ -45,6 +46,8 @@ class ThorApp : Application() {
         private set
     lateinit var db: AppDatabase
         private set
+    lateinit var backup: dev.thorreader.app.backup.BackupStore
+    val backupModel by lazy { dev.thorreader.app.ui.BackupModel(this) }
     lateinit var importer: Importer
         private set
     lateinit var lookup: dev.thorreader.app.metadata.MetadataLookup
@@ -276,12 +279,18 @@ class ThorApp : Application() {
         super.onCreate()
         instance = this
         MuPdf.init()
-        dev.thorreader.app.io.CustomCovers.load(this) // the user's own cover / spine / back pictures
-        settings = Settings(getSharedPreferences("thor_reader", MODE_PRIVATE))
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
             .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .build()
+        backup = dev.thorreader.app.backup.BackupStore(this, db)
+        // A confirmed restore is put back before anything reads the preferences or the books
+        // (only at the one start that follows it).
+        runCatching { runBlocking(Dispatchers.IO) { backup.applyDecision() } }
+            .onFailure { Log.e(TAG, "Backup: restore failed", it) }
+        dev.thorreader.app.io.CustomCovers.load(this) // the user's own cover / spine / back pictures
+        settings = Settings(getSharedPreferences("thor_reader", MODE_PRIVATE))
         importer = Importer(this, db.books(), scope)
+        scope.launch(Background.dispatcher) { runCatching { backup.adopt() } }
         // (Watched folders are looked at when the app comes to the front: no timer runs.)
         // Books imported before numbers were read everywhere get theirs, once.
         scope.launch(Background.dispatcher) { runCatching { importer.fillMissingNumbers() } }
@@ -299,6 +308,7 @@ class ThorApp : Application() {
         mangaSeries = dev.thorreader.app.manga.MangaSeries(this)
         bookSeries = dev.thorreader.app.manga.BookSeries(this)
         settings.onTextChanged = ::saveBookText
+        backupModel.reopenAfterRestore()
         registerScreenReceiver()
         trimCaches()
         refreshScreens()

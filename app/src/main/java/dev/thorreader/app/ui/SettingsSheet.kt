@@ -61,7 +61,7 @@ import dev.thorreader.app.ThorApp
 /** Settings is split into these tabs (the long groups get their own). */
 enum class SettingsTab(val label: String) {
     GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"),
-    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"), ABOUT("About"),
+    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"), BACKUP("Backup"), ABOUT("About"),
 }
 
 private val SettingsTab.icon: ImageVector
@@ -72,6 +72,7 @@ private val SettingsTab.icon: ImageVector
         SettingsTab.CATALOGS -> ThorIcons.Online
         SettingsTab.LISTS -> ThorIcons.ViewList
         SettingsTab.SYNC -> ThorIcons.Sync
+        SettingsTab.BACKUP -> ThorIcons.SavePage
         SettingsTab.ABOUT -> ThorIcons.Info
     }
 
@@ -227,7 +228,7 @@ private fun TabRail(tab: SettingsTab, places: TabPlaces, onSelect: (SettingsTab)
             .fillMaxHeight()
             .tabGroup(places.focus.getValue(tab), ends = true)
             .verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, top = 18.dp, bottom = 12.dp),
+            .padding(start = 12.dp, top = 14.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Title(Modifier.padding(start = 14.dp, bottom = 10.dp))

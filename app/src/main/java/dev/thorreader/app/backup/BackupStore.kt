@@ -1,0 +1,484 @@
+package dev.thorreader.app.backup
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.Log
+import androidx.room.withTransaction
+import dev.thorreader.app.BuildConfig
+import dev.thorreader.app.TAG
+import dev.thorreader.app.data.AppDatabase
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.SeriesDirection
+import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.opds.Catalogs
+import dev.thorreader.app.tracking.Service
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+
+/**
+ * Where a backup's content lives in the app: gathered to be saved, staged in files/restore/ to be
+ * put back at the next start, and kept there ([pending]) for what still waits for a file, a folder
+ * or a sign-in. Nothing here runs on the main thread.
+ */
+class BackupStore(private val app: Context, private val db: AppDatabase) {
+    private val dir = File(app.filesDir, "restore")
+    private val staged = File(dir, "staged")
+    private val decision = File(dir, "apply.json")
+    private val pendingFile = File(dir, "pending.json")
+    private val pendingImages = File(dir, "pending")
+
+    private fun prefs(name: String): SharedPreferences = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+
+    /** Results of the last restore, for Settings → Backup. */
+    private val own get() = prefs("backup")
+
+    // ---- what waits ------------------------------------------------------------------------------
+
+    private var cached: BackupData? = null
+
+    /** Books without a file, folders without access and catalogs without a sign-in (or null). */
+    @Synchronized
+    fun pending(): BackupData? {
+        cached?.let { return it }
+        if (!pendingFile.isFile) return null
+        return runCatching { BackupJson.read(pendingFile.readText()) }
+            .onFailure { Log.w(TAG, "Backup: the waiting list couldn't be read", it) }.getOrNull()
+            ?.also { cached = it }
+    }
+
+    @Synchronized
+    fun savePending(p: BackupData?) {
+        cached = null
+        if (p == null || p.books.isEmpty() && p.watchedFolders.isEmpty() && p.catalogs.isEmpty()) {
+            pendingFile.delete()
+            pendingImages.deleteRecursively()
+            return
+        }
+        dir.mkdirs()
+        writeThenRename(pendingFile, BackupJson.write(p))
+        cached = p
+    }
+
+    private fun writeThenRename(to: File, text: String) {
+        val part = File(to.path + ".part")
+        part.writeText(text)
+        if (!part.renameTo(to)) throw IOException("Couldn't write ${to.name}")
+    }
+
+    // ---- gathering -------------------------------------------------------------------------------
+
+    /** Everything to save, and the pictures (entry name -> file). */
+    suspend fun collect(): Pair<BackupData, Map<String, File>> {
+        val images = LinkedHashMap<String, File>()
+        val main = prefs("thor_reader")
+        val all = main.all
+        val sync = prefs("progress_sync")
+        val tracking = prefs("tracking")
+        val watched = main.getStringSet("watched_folders", emptySet())!!
+        val opds = prefs("opds")
+        val downloaded = opds.all.filterKeys { it.startsWith("file_") }.values.toSet()
+
+        fun set(key: String) = main.getStringSet(key, emptySet())!!
+        fun byId(key: String) = set(key).associate { it.substringBefore(':') to it.substringAfter(':') }
+        val scrollBooks = set("scroll_books")
+        val pageBooks = set("page_books")
+        val chosen = set("mode_chosen")
+        val split = byId("split_wide")
+        val turn = byId("turn_style_book")
+        val shoulder = set("shoulder_swap_off")
+
+        fun work(key: String): BackupWork? {
+            val name = tracking.getString("name_$key", null)
+            val links = Service.entries.mapNotNull { s -> tracking.getString("link_${s.name}_$key", null)?.let { s.name to it } }.toMap()
+            return if (name == null && links.isEmpty()) null else BackupWork(key, name, links, tracking.getInt("hc_pages_$key", 0))
+        }
+
+        val custom = File(app.filesDir, "covers/custom").listFiles().orEmpty()
+            .sortedBy { it.lastModified() }.groupBy { it.name.substringBefore('-') }
+
+        val books = db.books().all().mapIndexed { i, b ->
+            val id = b.id.toString()
+            val pictures = LinkedHashMap<String, String>()
+            custom[id].orEmpty().forEach { f ->
+                val part = f.name.split('-').getOrNull(1) ?: return@forEach
+                pictures[part] = "covers/b$i-$part.jpg"
+                images["covers/b$i-$part.jpg"] = f
+            }
+            // Other covers are read again from the book file; a text file has none of its own.
+            if (b.format == BookFormat.TXT.name) b.coverPath?.let { path ->
+                pictures["cover"] = "covers/b$i-cover.jpg"
+                images["covers/b$i-cover.jpg"] = File(path)
+            }
+            val source = watched.firstOrNull { b.uri.startsWith("$it/document/") }
+                ?: BackupBook.DOWNLOADS.takeIf { b.uri in downloaded }
+            BackupBook(
+                book = b,
+                folder = folderOf(b.uri),
+                source = source,
+                movedAt = sync.getLong("moved_$id", 0),
+                modeChosen = id in chosen,
+                scroll = if (id in scrollBooks) true else if (id in pageBooks) false else null,
+                splitWide = split[id],
+                turnStyle = turn[id],
+                shoulderOff = "book:$id" in shoulder,
+                work = work("b:$id"),
+                images = pictures,
+            )
+        }.toMutableList()
+
+        val seriesImages = LinkedHashMap<String, String>()
+        File(app.filesDir, "covers/series").listFiles().orEmpty().sortedBy { it.lastModified() }.forEach { f ->
+            val bits = f.name.split('-')
+            if (bits.size < 3) return@forEach
+            val key = "${bits[0]}-${bits[1]}"
+            seriesImages[key] = "covers/s-$key.jpg"
+            images["covers/s-$key.jpg"] = f
+        }
+
+        val directions = db.books().seriesDirections().associate { it.seriesKey to it.rtl }
+        val tracked = tracking.all.keys.filter { it.startsWith("name_m:") || it.startsWith("link_") }
+            .mapNotNull { k -> k.indexOf("m:").takeIf { it >= 0 }?.let { k.substring(it) } }.distinct().mapNotNull(::work)
+        val online = prefs("online_links").all.mapNotNull { (k, v) ->
+            val o = runCatching { JSONObject(v as String) }.getOrNull() ?: return@mapNotNull null
+            k to (o.optString("series") to o.optString("author"))
+        }.toMap()
+
+        val free = Catalogs.FREE.map { it.second }
+        val catalogs = runCatching { JSONArray(opds.getString("catalogs", "[]")) }.getOrNull()?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val url = backupAddress(o.optString("url"), free) ?: return@mapNotNull null
+                BackupCatalog(o.optString("id"), o.optString("name"), url)
+            }
+        }.orEmpty().toMutableList()
+
+        // What an earlier restore still waits for is saved too: saving again loses nothing.
+        val waiting = pending()
+        var waitingFolders = emptySet<String>()
+        waiting?.let { p ->
+            p.books.forEachIndexed { i, b ->
+                val renamed = b.images.mapValues { (part, entry) ->
+                    "covers/p$i-$part.jpg".also { images[it] = File(pendingImages, entry) }
+                }
+                books += b.copy(images = renamed)
+            }
+            waitingFolders = p.watchedFolders
+            catalogs += p.catalogs.filter { c -> catalogs.none { it.id == c.id } }
+        }
+
+        val data = BackupData(
+            appVersion = BuildConfig.VERSION_NAME,
+            madeAt = System.currentTimeMillis(),
+            books = books,
+            settings = BackupSettings.clean(all),
+            seriesDirections = directions,
+            shoulderOffSeries = shoulder.filterNot { it.startsWith("book:") }.toSet(),
+            seriesImages = seriesImages,
+            tracked = tracked,
+            onlineLinks = online,
+            watchedFolders = watched + waitingFolders,
+            removedUris = prefs("removed_books").getStringSet("uris", emptySet())!!.toSet(),
+            catalogs = catalogs,
+            syncByName = sync.getBoolean("by_name", false),
+            syncSendInfo = sync.getBoolean("send_info", true),
+        )
+        return data to images
+    }
+
+    // ---- staging a restore -----------------------------------------------------------------------
+
+    /** Read and check [file]; its content waits in files/restore/staged until [decide] or [discard]. */
+    fun stage(file: File): BackupData {
+        discard()
+        staged.mkdirs()
+        try {
+            val data = BackupZip.read(file, staged)
+            File(staged, "backup.json").writeText(BackupJson.write(data))
+            return data
+        } catch (e: Throwable) {
+            discard()
+            throw e
+        }
+    }
+
+    fun discard() {
+        decision.delete()
+        staged.deleteRecursively()
+    }
+
+    /** The staged backup is to be applied at the next start. Written last, in one step. */
+    fun decide(useBackup: Boolean) {
+        writeThenRename(decision, JSONObject().put("useBackup", useBackup).put("tries", 0).toString())
+    }
+
+    /** Is there nothing here a restore could disagree with? */
+    suspend fun isEmptyHere(): Boolean = db.books().all().isEmpty() &&
+        prefs("thor_reader").getStringSet("watched_folders", emptySet())!!.isEmpty() &&
+        runCatching { JSONArray(prefs("opds").getString("catalogs", "[]")).length() }.getOrDefault(0) == 0 &&
+        pending() == null
+
+    // ---- applying at start -----------------------------------------------------------------------
+
+    val hasDecision: Boolean get() = decision.isFile
+
+    /**
+     * Put the staged backup back. Called at start, before anything reads the preferences. Every
+     * step can be done again, so a restore cut short finishes at the next start.
+     */
+    suspend fun applyDecision() {
+        if (!decision.isFile) {
+            staged.deleteRecursively() // left by a restore never confirmed
+            return
+        }
+        val o = runCatching { JSONObject(decision.readText()) }.getOrNull()
+        val tries = o?.optInt("tries") ?: 2
+        if (o == null || tries >= 2) {
+            Log.w(TAG, "Backup: the restore didn't finish")
+            own.edit().putBoolean("restore_failed", true).commit()
+            discard()
+            return
+        }
+        writeThenRename(decision, o.put("tries", tries + 1).toString())
+        val data = BackupJson.read(File(staged, "backup.json").readText())
+        val how = if (o.optBoolean("useBackup")) Restore.USE_BACKUP else Restore.KEEP_HERE
+        apply(data, how)
+        own.edit().remove("restore_failed").putLong("restored_made_at", data.madeAt)
+            .putInt("restored_total", data.books.size).commit()
+        discard()
+        Log.i(TAG, "Backup: restored ${data.books.size} books' data (${how.name}), ${pending()?.books?.size ?: 0} wait for their file")
+    }
+
+    private suspend fun apply(data: BackupData, how: Restore) {
+        val use = how == Restore.USE_BACKUP
+        applySettings(data, use)
+        applyLinks(data, use)
+
+        // Pictures of what will wait move out of the staging folder first.
+        pendingImages.mkdirs()
+        val here = db.books().all().map { HereBook(it, folderOf(it.uri)) }
+        val before = pending()
+        val waitingBefore = before?.books.orEmpty()
+        val found = matchBackup(data.books, here)
+        val byId = here.associate { it.book.id to it.book }
+
+        db.withTransaction {
+            data.seriesDirections.forEach { (key, rtl) ->
+                if (use || db.books().seriesRtl(key) == null) db.books().setSeriesDirection(SeriesDirection(key, rtl))
+            }
+            found.forEach { (i, id) ->
+                val current = byId.getValue(id)
+                db.books().update(mergeBook(current, data.books[i].book, how))
+            }
+        }
+        found.forEach { (i, id) -> applyExtras(byId.getValue(id), data.books[i], how, staged) }
+
+        val stamp = System.currentTimeMillis()
+        val unmatched = data.books.indices.filter { it !in found }.map { i ->
+            val b = data.books[i]
+            b.copy(images = b.images.mapNotNull { (part, entry) ->
+                val from = File(staged, entry)
+                val to = "covers/w$stamp-$i-$part.jpg"
+                if (!from.isFile) return@mapNotNull null
+                from.copyTo(File(pendingImages, to), overwrite = true)
+                part to to
+            }.toMap())
+        }
+        val kept = waitingBefore.filter { old -> unmatched.none { sameFile(it, old) } }
+
+        val held = app.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet()
+        val main = prefs("thor_reader")
+        val watched = main.getStringSet("watched_folders", emptySet())!!.toSet()
+        val regained = data.watchedFolders.filter { it in held }.toSet()
+        main.edit().putStringSet("watched_folders", watched + regained).commit()
+
+        savePending(
+            BackupData(
+                appVersion = data.appVersion,
+                madeAt = data.madeAt,
+                books = kept + unmatched,
+                watchedFolders = before?.watchedFolders.orEmpty() + (data.watchedFolders - regained - watched),
+                catalogs = applyCatalogs(data.catalogs) +
+                    before?.catalogs.orEmpty().filter { old -> data.catalogs.none { it.id == old.id } },
+            ),
+        )
+
+        val removed = prefs("removed_books")
+        val restoredUris = found.values.map { byId.getValue(it).uri }.toSet()
+        val set = removed.getStringSet("uris", emptySet())!!.toSet() + data.removedUris
+        removed.edit().putStringSet("uris", set - restoredUris - here.map { it.book.uri }.toSet()).commit()
+    }
+
+    private fun sameFile(a: BackupBook, b: BackupBook) =
+        a.book.fileName == b.book.fileName && a.book.sizeBytes == b.book.sizeBytes && a.folder == b.folder
+
+    private fun applySettings(data: BackupData, use: Boolean) {
+        val main = prefs("thor_reader")
+        val edit = main.edit()
+        data.settings.forEach { (key, v) ->
+            // Hidden names are put together, whoever wins.
+            if (v is Set<*>) {
+                edit.putStringSet(key, main.getStringSet(key, emptySet())!! + v.filterIsInstance<String>())
+            } else if (use) {
+                when {
+                    BackupSettings.isFloat(key) -> edit.putFloat(key, (v as Number).toFloat())
+                    v is Boolean -> edit.putBoolean(key, v)
+                    v is Number -> edit.putInt(key, v.toInt())
+                    v is String -> edit.putString(key, v)
+                }
+            }
+        }
+        edit.putStringSet("shoulder_swap_off", main.getStringSet("shoulder_swap_off", emptySet())!! + data.shoulderOffSeries)
+        edit.commit()
+        val sync = prefs("progress_sync")
+        if (use) {
+            val s = sync.edit()
+            data.syncByName?.let { s.putBoolean("by_name", it) }
+            data.syncSendInfo?.let { s.putBoolean("send_info", it) }
+            s.commit()
+        }
+    }
+
+    private fun applyLinks(data: BackupData, use: Boolean) {
+        val online = prefs("online_links")
+        val o = online.edit()
+        data.onlineLinks.forEach { (k, v) ->
+            if (use || !online.contains(k)) o.putString(k, JSONObject().put("series", v.first).put("author", v.second).toString())
+        }
+        o.commit()
+        data.tracked.forEach { applyWork(it, it.key, use) }
+        val custom = File(app.filesDir, "covers/series").apply { mkdirs() }
+        data.seriesImages.forEach { (key, entry) ->
+            val from = File(staged, entry)
+            if (!from.isFile || !Regex("[0-9a-f]{16}-(front|spine|back)").matches(key)) return@forEach
+            val old = custom.listFiles().orEmpty().filter { it.name.startsWith("$key-") }
+            if (old.isNotEmpty() && !use) return@forEach
+            from.copyTo(File(custom, "$key-${System.currentTimeMillis()}.jpg"), overwrite = true)
+            old.forEach { it.delete() }
+        }
+    }
+
+    private fun applyWork(w: BackupWork, key: String, use: Boolean) {
+        val tracking = prefs("tracking")
+        val e = tracking.edit()
+        w.name?.let { if (use || !tracking.contains("name_$key")) e.putString("name_$key", it) }
+        w.links.forEach { (service, link) ->
+            if (Service.entries.any { it.name == service } && (use || !tracking.contains("link_${service}_$key"))) {
+                e.putString("link_${service}_$key", link)
+            }
+        }
+        if (w.hardcoverPages > 0 && (use || !tracking.contains("hc_pages_$key"))) e.putInt("hc_pages_$key", w.hardcoverPages)
+        e.commit()
+    }
+
+    /** Free catalogs are added back; the others wait for the end of their address and sign-in. */
+    private fun applyCatalogs(catalogs: List<BackupCatalog>): List<BackupCatalog> {
+        val opds = prefs("opds")
+        val saved = runCatching { JSONArray(opds.getString("catalogs", "[]")) }.getOrDefault(JSONArray())
+        val entries = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
+        val free = Catalogs.FREE.map { it.second }
+        val waiting = ArrayList<BackupCatalog>()
+        catalogs.forEach { c ->
+            val here = entries.any {
+                it.optString("id") == c.id || backupAddress(it.optString("url"), free) == c.url
+            }
+            when {
+                here -> Unit
+                c.url in free -> saved.put(JSONObject().put("id", c.id).put("name", c.name).put("url", c.url).put("user", "").put("pw", ""))
+                backupAddress(c.url, free) == c.url -> waiting += c
+            }
+        }
+        opds.edit().putString("catalogs", saved.toString()).commit()
+        return waiting
+    }
+
+    /** What isn't in the books table: per-book choices, links and pictures of [book]. */
+    private fun applyExtras(book: Book, b: BackupBook, how: Restore, imagesDir: File) {
+        val id = book.id.toString()
+        val main = prefs("thor_reader")
+        fun set(key: String) = main.getStringSet(key, emptySet())!!.toSet()
+        val e = main.edit()
+        // Over what is chosen here only when the backup wins.
+        val use = how != Restore.KEEP_HERE
+        if (b.modeChosen) e.putStringSet("mode_chosen", set("mode_chosen") + id)
+        val scroll = set("scroll_books")
+        val pages = set("page_books")
+        if (b.scroll != null && (use || id !in scroll && id !in pages)) {
+            e.putStringSet("scroll_books", if (b.scroll) scroll + id else scroll - id)
+            e.putStringSet("page_books", if (b.scroll) pages - id else pages + id)
+        }
+        fun choice(key: String, value: String?) {
+            val old = set(key)
+            if (value == null || !use && old.any { it.startsWith("$id:") }) return
+            e.putStringSet(key, old.filterNot { it.startsWith("$id:") }.toSet() + "$id:$value")
+        }
+        choice("split_wide", b.splitWide)
+        choice("turn_style_book", b.turnStyle)
+        if (b.shoulderOff && seriesKey(book.series ?: b.book.series) == null) {
+            e.putStringSet("shoulder_swap_off", set("shoulder_swap_off") + "book:$id")
+        }
+        e.commit()
+
+        val sync = prefs("progress_sync")
+        if (b.movedAt > 0 && takesReading(book, b.book, how)) sync.edit().putLong("moved_$id", b.movedAt).commit()
+        b.work?.let { applyWork(it, "b:$id", use) }
+
+        val custom = File(app.filesDir, "covers/custom").apply { mkdirs() }
+        b.images.forEach { (part, entry) ->
+            val from = File(imagesDir, entry)
+            if (part !in listOf("front", "spine", "back") || !from.isFile) return@forEach
+            val old = custom.listFiles().orEmpty().filter { it.name.startsWith("$id-$part-") }
+            if (old.isNotEmpty() && !use) return@forEach
+            val to = File(custom, "$id-$part-${System.currentTimeMillis()}.jpg")
+            from.copyTo(to, overwrite = true)
+            old.filter { it != to }.forEach { it.delete() }
+        }
+    }
+
+    // ---- books arriving later --------------------------------------------------------------------
+
+    /**
+     * Give the books [ids] (all, by default) what a waiting backup book knows about them. Returns
+     * the ids that got their details back and need no online lookup.
+     */
+    suspend fun adopt(ids: Collection<Long>? = null): Set<Long> {
+        val waiting = pending() ?: return emptySet()
+        if (waiting.books.isEmpty()) return emptySet()
+        val wanted = ids?.toHashSet()
+        val books = db.books().all().filter { wanted == null || it.id in wanted }
+        // A book already here (not just added) keeps what was done with it since the restore.
+        val how = if (wanted != null) Restore.NEW_FILE else Restore.KEEP_HERE
+        val found = matchBackup(waiting.books, books.map { HereBook(it, folderOf(it.uri)) })
+        if (found.isEmpty()) return emptySet()
+        val byId = books.associateBy { it.id }
+        val done = HashSet<Long>()
+        db.withTransaction {
+            found.forEach { (i, id) ->
+                var merged = mergeBook(byId.getValue(id), waiting.books[i].book, how)
+                val cover = waiting.books[i].images["cover"]?.let { File(pendingImages, it) }
+                if (cover?.isFile == true && merged.coverPath == null) {
+                    val to = File(File(app.filesDir, "covers").apply { mkdirs() }, "restored-$id.jpg")
+                    cover.copyTo(to, overwrite = true)
+                    merged = merged.copy(coverPath = to.path)
+                }
+                db.books().update(merged)
+                if (merged.lookupState !in listOf(null, "pending", "retry")) done += id
+            }
+        }
+        found.forEach { (i, id) -> applyExtras(byId.getValue(id), waiting.books[i], how, pendingImages) }
+        savePending(waiting.copy(books = waiting.books.filterIndexed { i, _ -> i !in found }))
+        Log.i(TAG, "Backup: ${found.size} waiting books got their place back")
+        return done
+    }
+}
+
+/** The name of the folder a picked document is in ("primary:Books/Manga/x.cbz" -> "Manga"), if it shows. */
+internal fun folderOf(uri: String): String? = runCatching {
+    val u = Uri.parse(uri)
+    val doc = DocumentsContract.getDocumentId(u)
+    doc.substringAfter(':').split('/').dropLast(1).lastOrNull()
+}.getOrNull()

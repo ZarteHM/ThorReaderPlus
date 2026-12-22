@@ -110,8 +110,8 @@ class UpdateUiTest {
     }
 
     @Test
-    fun sevenTabsAboutLast() {
-        assertEquals(7, SettingsTab.entries.size)
+    fun eightTabsAboutLast() {
+        assertEquals(8, SettingsTab.entries.size)
         assertEquals(SettingsTab.ABOUT, SettingsTab.entries.last())
     }
 

@@ -2208,3 +2208,11 @@ Done: step3 (empty file), step10, step11, step12, step13, step14, step16, step17
 step19, step20, step21 (all v0.1 / v0.2), step22 and step24 (v0.3, built; test list above).
 Step 25 (Thor Bookloader): built on the bookloader branch, partly tested on the Thor.
 Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be written).
+
+## Backup and restore (0.3.1-plus.6)
+
+- `backup/`: `BackupData.kt` (whitelisted content and JSON), `BackupZip.kt` (the `.thorbackup` file, checked
+  before anything changes), `BackupRules.kt` (which book is which, who wins), `BackupStore.kt` (gather, stage,
+  apply at the next start, books still waiting in `files/restore/`). Screen: `ui/BackupUi.kt`.
+- Applied synchronously in `ThorApp.onCreate`, before anything reads the preferences.
+- Unit-tested: the file and the rules. The save / restore round trip has not been run on a device.

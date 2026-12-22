@@ -27,8 +27,8 @@ class SettingsTest {
         assertTrue("${top.contentWidth}", top.contentWidth in (10 * 40f + 9 * 10f + 2 * 14f)..560f)
         assertEquals(412f, sideways.contentWidth, 0f)
         assertEquals(482f, bottom.contentWidth, 0f)
-        // The column: its title and six tabs of 44 dp.
-        assertTrue(18 + 26 + 10 + 6 * 44 + 6 * 4 + 12 <= top.sheetHeight(typing = false))
+        // The column: its title and eight tabs of 44 dp.
+        assertTrue(14 + 26 + 10 + 8 * 44 + 7 * 4 + 8 <= top.sheetHeight(typing = false))
     }
 
     @Test
