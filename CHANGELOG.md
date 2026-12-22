@@ -18,6 +18,13 @@
 - Fixed: the library search drew a tight outline that could cut the first letter; the whole search
   pill is outlined while you type.
 
+### Look (Aurora redesign, part 3: colours from the covers)
+- **Theme colour "From cover"** (Settings → General), the default on a new install: the main
+  buttons and progress take the colour of the book you're on (gamepad focus, Inspect, or the open
+  book). Always readable: a black and white cover gives white, a cover with no clear colour Orange.
+- If you had already picked a theme colour, it stays; choose "From cover" to try the new one.
+- The colours are worked out in the background and saved, once per cover.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

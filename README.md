@@ -52,7 +52,8 @@
 >   in Pictures/Thor Reader.
 > - **Aurora look** (in progress): one set of colours and text styles everywhere, a white gamepad
 >   focus ring that shows on any cover, white chosen chips; the theme colour is kept for each
->   screen's main button. Its own line icons instead of emoji and text signs.
+>   screen's main button. Its own line icons instead of emoji and text signs. That colour can come
+>   from the book's cover (Settings → General → Theme colour → "From cover", the default).
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

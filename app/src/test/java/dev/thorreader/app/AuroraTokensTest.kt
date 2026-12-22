@@ -96,4 +96,22 @@ class AuroraTokensTest {
         // White at 5 % on black: 13 of 255.
         assertEquals(0xFF0D0D0D.toInt(), AuroraArgb.over(AuroraArgb.SURFACE_ROW, AuroraArgb.INK_BASE))
     }
+
+    @Test
+    fun theFocusRingShowsOnEveryFill() {
+        // White, chosen chips / a black and white cover's accent, pastels, the Gold theme colour: the light ring.
+        for (c in listOf(0xFFFFFFFF, 0xFFF2F2F2, 0xFFF6C8D0, 0xFFCDE8C0, 0xFFE8C14A)) {
+            assertEquals(java.lang.Long.toHexString(c), FocusRing.InsideLight, FocusBands.ringOn(c.toInt()))
+        }
+        // Orange, red, blue, black: white shows by itself.
+        for (c in listOf(0xFFE0A050, 0xFFE5574F, 0xFF4F8FE5, 0xFF000000)) {
+            assertEquals(java.lang.Long.toHexString(c), FocusRing.Inside, FocusBands.ringOn(c.toInt()))
+        }
+        // The switch is at 2:1, for every grey.
+        for (v in 0..255) {
+            val fill = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            val white = AccentMath.contrast(AuroraArgb.FOCUS_RING, fill)
+            assertEquals("grey $v", white < 2.0, FocusBands.ringOn(fill) == FocusRing.InsideLight)
+        }
+    }
 }

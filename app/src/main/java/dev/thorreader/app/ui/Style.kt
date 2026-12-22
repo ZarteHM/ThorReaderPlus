@@ -393,7 +393,7 @@ enum class FocusRing {
     Outside,
     /** Just inside the edge, between two dark lines: never clipped (lists, after a `clip`). */
     Inside,
-    /** [Inside] for a light shape (a chosen chip): the ring on the edge, then a solid black line. */
+    /** [Inside] for a light shape (a chosen chip, a pale accent; see [FocusBands.ringOn]): the ring on the edge, then a solid black line. */
     InsideLight,
     /** No ring (something else draws it, e.g. the front cover of a stack). */
     None,
@@ -414,6 +414,13 @@ object FocusBands {
         FocusRing.InsideLight -> INSIDE_LIGHT
         FocusRing.None -> emptyList()
     }
+
+    /** White needs this much contrast on a fill for [FocusRing.Inside] to show on it. */
+    private const val MIN_RING_CONTRAST = 2.0
+
+    /** The ring for a control filled with the solid colour [fill] (ARGB): [FocusRing.InsideLight] where white wouldn't show. */
+    fun ringOn(fill: Int): FocusRing =
+        if (dev.thorreader.app.AccentMath.contrast(AuroraArgb.FOCUS_RING, fill) < MIN_RING_CONTRAST) FocusRing.InsideLight else FocusRing.Inside
 
     private val OUTSIDE = listOf(Band(5f, 9f, Paint.Halo), Band(0f, 3f, Paint.Gap), Band(3f, 5f, Paint.Ring))
     private val INSIDE = listOf(Band(-1f, 0f, Paint.Gap), Band(-4f, -3f, Paint.Gap), Band(-3f, -1f, Paint.Ring))

@@ -9,7 +9,7 @@ import org.junit.Test
 /** Settings → General → Reading mode for new books: by type, first open only. */
 class TypeModeTest {
     /** A bare in-memory SharedPreferences (plain JVM tests have no Android one). */
-    private class Prefs : SharedPreferences {
+    internal class Prefs : SharedPreferences {
         val m = HashMap<String, Any?>()
         override fun getAll() = m
         override fun getString(k: String, d: String?) = m[k] as String? ?: d

@@ -255,6 +255,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         val cover = saveCover(meta)
         if (cover != null) b.coverPath?.let { File(it).delete() }
         dao.setFileInfo(b.id, c.size, meta.pageCount, cover ?: b.coverPath)
+        if (cover != null) ThorApp.instance.palettes.of(b.copy(coverPath = cover))
         // The converted copy (MOBI, DOCX...) is keyed by size: the old one is stale now.
         runCatching { BookSource.convertedFile(context, b.uri, b.sizeBytes).delete() }
         Log.i(TAG, "Re-read changed file '${b.title}' (${b.sizeBytes} -> ${c.size} bytes, ${meta.pageCount} pages)")
@@ -370,6 +371,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     existing.add(c.uri.toString(), doc, c.name, c.size)
                     if (format.comic && !book.isManga) comicsAdded++
                     Log.i(TAG, "Imported '${book.title}' (${format.label}, ${book.pageCount} pages, series=${book.series} #${book.seriesNumber}, manga flag=${book.mangaRtl}, series direction=${seriesRtl ?: "none"})")
+                    ThorApp.instance.palettes.of(book.copy(id = newId)) // its cover's colours, ready for the library
                 } else {
                     coverPath?.let { File(it).delete() } // not added: its cover would be left behind
                     skipped++

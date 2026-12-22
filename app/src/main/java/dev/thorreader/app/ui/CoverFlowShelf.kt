@@ -201,6 +201,7 @@ private fun FlowBook(book: Book, hPx: Int, tab: String?, boundsFor: List<Book>, 
                     )
                 }
                 .onFocusChanged { focused = it.hasFocus || it.isFocused }
+                .ambientFocus(book)
                 .onKeyEvent {
                     when {
                         it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { onOpen(); true }

@@ -158,6 +158,7 @@ class MetadataLookup(private val app: ThorApp) {
         var updated = MetaApply.apply(book, full).copy(lookupState = "done", needsReview = false, lookupAt = System.currentTimeMillis())
         if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
         dao.saveMeta(updated)
+        if (updated.coverPath != book.coverPath) app.palettes.of(updated) // the new cover's colours
         // Japanese manga: the rest of the series reads right-to-left too (unless set by hand).
         if (updated.mangaRtl && !book.mangaRtl) seriesKey(updated.series)?.let { dao.setSeriesAutoRtl(it) }
     }

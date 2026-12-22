@@ -139,6 +139,7 @@ private fun SeriesTile(item: MangaShelf.Item.Series, cellPx: Int) {
                     else -> false
                 }
             }
+            .ambientFocus(item.books.first())
             // The ring is on the front cover, not around the whole stack.
             .focusClick(shape, ring = FocusRing.None, fill = false) { app.collection = item.name },
         contentAlignment = Alignment.BottomStart,
@@ -217,6 +218,7 @@ private fun GridCover(book: Book, cellPx: Int) {
                 app.coverBounds[book.id] = android.graphics.RectF(r.left, r.top, r.right, r.bottom)
             }
             .onFocusChanged { focused = it.isFocused }
+            .ambientFocus(book)
             .auroraFocus(focused, shape, pressed = pressed, pressOver = true)
             .onKeyEvent {
                 when {

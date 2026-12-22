@@ -226,7 +226,7 @@ private fun PadKey(label: String, primary: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(if (primary) Accent else Surface.Row)
             .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(12.dp))
-            .focusClick(RoundedCornerShape(12.dp), onClick = onClick),
+            .focusClick(RoundedCornerShape(12.dp), if (primary) AccentRing else FocusRing.Inside, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (primary) OnAccent else Color.White, fontSize = 17.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal)

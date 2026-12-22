@@ -129,7 +129,7 @@ private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) 
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(if (selected) Accent else Color.Transparent)
-                    .focusClick(RoundedCornerShape(50)) { onSelect(t) }
+                    .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(t) }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
             )
         }

@@ -89,6 +89,12 @@ class ThorApp : Application() {
 
     val scope = MainScope()
 
+    /** Covers' colours (background and accent), kept in memory and on disk. */
+    val palettes by lazy { dev.thorreader.app.ui.PaletteCache(this) }
+
+    /** The colours of the book with the focus, inspected or open: the accent "From cover". */
+    val ambient by lazy { dev.thorreader.app.ui.Ambient(scope, busy = { session != null || inspecting != null }) { Log.i(TAG, it) } }
+
     var screens by mutableStateOf(ScreenMetrics.DEFAULT)
         private set
 
@@ -498,6 +504,7 @@ class ThorApp : Application() {
         if (inspecting != null || session != null || bookAnim != null) return
         Log.i(TAG, "Inspect book '${book.title}'${series?.let { " (collection '$it')" } ?: ""}")
         inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, series)
+        ambient.show(book)
     }
 
     /** Manga collection (Inspect): show another volume / chapter of the series as the 3D book. */
@@ -506,6 +513,7 @@ class ThorApp : Application() {
         if (old.book.id == book.id || old.closing) return
         Log.i(TAG, "Inspect: switched to '${book.title}'")
         inspecting = dev.thorreader.app.ui.InspectState(book, null, old.collection)
+        ambient.show(book)
         scope.launch {
             delay(300)
             old.textures?.recycle()
@@ -573,7 +581,7 @@ class ThorApp : Application() {
         }
     }
 
-    /** Back to the front view, the normal size (↺ on the bottom screen, the Y button). */
+    /** Back to the front view, the normal size (the "Reset view" button, the Y button). */
     fun resetInspectView(reason: String) {
         val s = inspecting ?: return
         s.touched()
@@ -777,6 +785,7 @@ class ThorApp : Application() {
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
             session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
+            ambient.show(book)
             userActive()
             setMode(mode)
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
@@ -1230,6 +1239,7 @@ class ThorApp : Application() {
             db.books().delete(book.id)
             book.coverPath?.let { File(it).delete() }
             dev.thorreader.app.io.CustomCovers.removeAll(book.id)
+            palettes.remove(book.id)
             dev.thorreader.app.convert.BookSource.convertedFile(this@ThorApp, book.uri, book.sizeBytes).let { f ->
                 f.delete()
                 // EpubRepair's copy and "clean" marker sit next to it.

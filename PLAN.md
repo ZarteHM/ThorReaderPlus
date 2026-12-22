@@ -277,7 +277,8 @@ page" always moves the right way physically.
 
 ## Visual style
 
-**Aurora** (redesign started 2026-12-21; L0 "tokens and focus" and L1 "icons" done). The chrome (library, book
+**Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons" and L2
+"cover colours" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -324,7 +325,7 @@ plain text in the book's font.
 | `Switch.TrackOn / ThumbOn` | #D9FFFFFF / #FF000000 | Switch on: **monochrome, never the accent** |
 | `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
 | `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). The On / Off chips of `OnOffRow` use it too |
-| `Accent` | setting (cover palette at L2) | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
+| `Accent` | the cover's ("From cover") or the fixed setting | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
 | `Glass.*` | TintTop #24FFFFFF, TintBottom #08FFFFFF, Veil #40000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (panels at L3); `Glass.Opaque` is already the keyboard and `PanelColor` |
 
 Contrast: text <= 14 sp at least 4.5:1, larger text and icons 3:1, on the lightest possible
@@ -349,8 +350,9 @@ it, so every screen changed at once):
   gap filled with black at 55 %, and a 4 dp accent halo at 45 % from 5 to 9 dp (a stroke, no blur).
   `FocusRing.Inside` (the default of `focusClick`): 1 to 3 dp inside the edge, between two 1 dp
   black-55 % lines, so no `clip` or list can cut it and it shows on a white cover.
-  `FocusRing.InsideLight`: for a light shape (chosen chips), the ring on the edge, then 2 dp of
-  solid black.
+  `FocusRing.InsideLight`: for a light shape (chosen chips, a pale accent), the ring on the edge, then
+  2 dp of solid black. `FocusBands.ringOn(fill)` picks it where white has under 2:1 on the fill;
+  anything filled with `Accent` takes `AccentRing`.
   `FocusRing.None`: something else draws it (the front cover of a series stack).
 - `fill`: `Surface.Focused` behind the content (rows, tiles; `focusClick` fills by default).
 - `pressed`: `Surface.Pressed`, faded in 120 ms. `focusClick` has no ripple any more. `pressOver`
@@ -371,6 +373,25 @@ it, so every screen changed at once):
 - L0 uses `Inside` everywhere: today most clickables sit after a `clip`, in clipped lists, or in a
   grid with 8 dp gaps and no edge padding, where an outside ring and halo would be cut. `Outside` and
   `scale` come with each screen's own lot (library L4 first), when the layouts give them room.
+
+**Colours from the cover** (L2; data only, the background that draws them is L3):
+- `engine/CoverPalette.kt` (pure, `CoverPaletteTest`): 24 x 36 pixels -> OKLab, median cut into 8,
+  3 k-means rounds -> `bg1`, `bg2`, `bg3` (lightness 0.30 / 0.38 / 0.28), `accent`, `accent2`, `mono`,
+  `fallback`. The accent has at least 4.5:1 on black and 3:1 on `bg2`, whatever the cover (checked on
+  about 10 000 made-up ones). Black and white cover: charcoal, accent #F2F2F2. No usable accent:
+  Orange. No cover: `CoverPalette.NEUTRAL`. Changing the maths: raise `PALETTE_VERSION`.
+- `ui/PaletteCache.kt`: `ThorApp.palettes`. 300 in memory (key: cover path + last change, or the
+  address for a catalog's cover) and, for library books, `filesDir/palettes/<book id>-<last
+  change>.pal` (26 bytes: version, flags, 5 colours, checksum). A missing or damaged file is worked out
+  again. On `Dispatchers.Default`, two at a time; on import, when a lookup brings a cover, else the
+  first time the book is shown. Log: `Palette: '<title>' in <n> ms (colour|mono|fallback)`.
+- `ui/Ambient.kt`: `ThorApp.ambient`, the palette of the current book. `show(book)` at once (Inspect,
+  opening a book); with `focus = true` after `Motion.FocusDebounce`, each new request dropping the one
+  before, and ignored while a book is open or inspected. `Modifier.ambientFocus(book)` on every
+  library / collection / Online item. Log: `Ambient: palette '<title>' (...)`.
+- Setting `accent_from_cover`: on unless `accent_color` was already saved (it is only saved when a
+  colour is picked), so an upgrade keeps a chosen colour and rewrites nothing. The Room database is
+  unchanged. The accent changes at once; the 600 ms fade is for the background (L3).
 
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
@@ -469,7 +490,8 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   one gesture handler for tap halves, press-and-hold menu ring, swipe, overflow scroll,
   double-tap/pinch zoom for fixed pages), `ReaderMenu`, `Library` (incl. manga toggle),
   `Common` (RotatedBox, mode icons, mode toast, `Chip` / `IconChip`), `ThorIcons` (the icon set,
-  `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`).
+  `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`), `Ambient` (the
+  current book's colours), `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`).
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

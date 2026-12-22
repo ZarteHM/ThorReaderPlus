@@ -80,7 +80,7 @@ fun SpeedSegments(labels: List<String>, ms: List<Int>, selected: Int, enabled: B
                     .width(78.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (on && enabled) Accent else Color.Transparent)
-                    .focusClick(RoundedCornerShape(50)) { if (enabled) onSelect(i) }
+                    .focusClick(RoundedCornerShape(50), if (on && enabled) AccentRing else FocusRing.Inside) { if (enabled) onSelect(i) }
                     .padding(vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
