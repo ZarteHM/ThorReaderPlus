@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -201,6 +202,16 @@ private fun cover(i: OnlineIndex.Item, widthPx: Int): ImageBitmap? {
     return bmp
 }
 
+/**
+ * While this has the focus, the app takes the colours of [i]'s cover ([thumb], as shown): once it
+ * has loaded, or the neutral ones if it has none.
+ */
+private fun Modifier.ambientFocus(i: OnlineIndex.Item, thumb: ImageBitmap?): Modifier = whileFocused(thumb) {
+    if (thumb != null || i.entry.thumbnail == null) {
+        ThorApp.instance.ambient.showOnline(i.entry.thumbnail ?: ThorApp.instance.online.keyOf(i), i.entry.title, thumb?.asAndroidBitmap())
+    }
+}
+
 /** What the library has of it: "3 in library", "In library" (a book, shown with a check), or nothing. */
 @Composable
 private fun libraryLine(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?): String? {
@@ -233,6 +244,7 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Surface.Row)
+            .ambientFocus(i, thumb)
             .focusClick(RoundedCornerShape(10.dp)) { if (i.kind == Kind.SERIES) openSeries(i) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -296,6 +308,7 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
+            .ambientFocus(i, thumb)
             .focusClick(RoundedCornerShape(8.dp)) {
                 when {
                     i.kind == Kind.SERIES -> openSeries(i)

@@ -297,6 +297,7 @@ fun CollectionList(
                         .clip(shape)
                         .background(if (book.id == highlight) Accent.copy(alpha = 0.16f) else Surface.Row)
                         .border(if (book.id == highlight) 2.dp else 0.dp, if (book.id == highlight) Accent else Color.Transparent, shape)
+                        .ambientFocus(book)
                         .focusClick(shape) { onOpen(book) }
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -416,6 +417,10 @@ fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Bo
         c.rows.getOrNull(centered)?.let { r ->
             val (title, sub) = texts(r, c.status)
             val book = ownedId(r)?.let { books[it] }
+            // The app's colours follow the middle one (swiped, or moved to with the d-pad).
+            LaunchedEffect(book?.id, book?.let { dev.thorreader.app.io.CustomCovers.frontPath(it) }) {
+                book?.let { ThorApp.instance.ambient.show(it, focus = true) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(title, color = if (book != null) Color.White else Ink.Secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

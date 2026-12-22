@@ -501,7 +501,7 @@ private fun ShelfSwitch(current: Shelf, libraryCount: Int, completedCount: Int, 
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(if (selected) Accent else Color.Transparent)
-                    .focusClick(RoundedCornerShape(50)) { onSelect(s) }
+                    .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(s) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
@@ -551,6 +551,7 @@ private fun SeriesRow(item: MangaShelf.Item.Series) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Surface.Row)
+            .ambientFocus(item.books.first())
             .focusClick { app.collection = item.name }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -590,6 +591,7 @@ private fun BookRow(book: Book) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Surface.Row)
+            .ambientFocus(book)
             .focusClick { app.openBookAnimated(book.id) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -860,7 +862,7 @@ private fun BigAddButton(label: String, onClick: () -> Unit) {
             .size(220.dp, 72.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Accent)
-            .focusClick(RoundedCornerShape(14.dp), onClick),
+            .focusClick(RoundedCornerShape(14.dp), AccentRing, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = OnAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold)

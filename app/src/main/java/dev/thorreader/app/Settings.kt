@@ -574,13 +574,28 @@ class Settings(private val prefs: SharedPreferences) {
 
     // ---- theme colour (step 24) -----------------------------------------------------------
 
-    /** The app's accent colour (ARGB). Read by `ui.Accent`. */
+    /** The fixed accent colour (ARGB), used while [accentFromCover] is off. Read by `ui.Accent`. */
     var accentColor by mutableStateOf(prefs.getInt("accent_color", AccentMath.DEFAULT))
         private set
 
     fun updateAccentColor(argb: Int) {
         accentColor = argb or (0xFF shl 24)
-        prefs.edit().putInt("accent_color", accentColor).apply()
+        accentFromCover = false
+        prefs.edit().putInt("accent_color", accentColor).putBoolean("accent_from_cover", false).apply()
+    }
+
+    /**
+     * The accent comes from the book's cover ([ThorApp.ambient]) instead of [accentColor]. On by
+     * default, but a colour picked before this existed stays: "accent_color" is only ever saved
+     * when one is picked.
+     */
+    var accentFromCover by mutableStateOf(prefs.getBoolean("accent_from_cover", !prefs.contains("accent_color")))
+        private set
+
+    /** Theme colour "From cover" (the fixed colour is kept for later). */
+    fun useCoverAccent() {
+        accentFromCover = true
+        prefs.edit().putBoolean("accent_from_cover", true).apply()
     }
 
     // ---- animations (step 24) ----------------------------------------------------------------

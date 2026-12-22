@@ -697,7 +697,7 @@ fun InspectInfo(s: InspectState) {
                 Modifier
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .background(Accent)
-                    .focusClick(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) { app.readFromInspect() }
+                    .focusClick(androidx.compose.foundation.shape.RoundedCornerShape(12.dp), AccentRing) { app.readFromInspect() }
                     .padding(horizontal = 28.dp, vertical = 14.dp),
             ) {
                 Text("Read", color = OnAccent, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)

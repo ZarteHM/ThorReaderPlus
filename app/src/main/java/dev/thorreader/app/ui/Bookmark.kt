@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,8 +41,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -136,16 +142,23 @@ fun BookmarkRibbon(visible: Boolean, side: Side) {
 
 /** Small round swatch showing the current bookmark colour (opens the picker). */
 @Composable
-fun ColorSwatch(color: Color, selected: Boolean, size: Int = 44, onClick: () -> Unit) {
+fun ColorSwatch(color: Color, selected: Boolean, size: Int = 44, onClick: () -> Unit) =
+    RoundSwatch(SolidColor(color), selected, size, ring = FocusBands.ringOn(color.toArgb()), onClick = onClick)
+
+/** [ColorSwatch] filled with any [brush]. */
+@Composable
+private fun RoundSwatch(
+    brush: Brush, selected: Boolean, size: Int, modifier: Modifier = Modifier, ring: FocusRing = FocusRing.Inside, onClick: () -> Unit,
+) {
     Box(
-        Modifier
+        modifier
             .size(size.dp)
             .clip(CircleShape)
             .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else HouseStyle.Hairline, CircleShape)
             .padding(if (selected) 5.dp else 3.dp)
             .clip(CircleShape)
-            .background(color)
-            .focusClick(CircleShape, onClick),
+            .background(brush)
+            .focusClick(CircleShape, ring, onClick = onClick),
     )
 }
 
@@ -276,12 +289,14 @@ private fun HueSlider(hue: Float, onChange: (Float) -> Unit) {
 
 /**
  * "Theme colour" (Settings): the app's accent. Same minimal style as the bookmark colour:
- * 8 presets + Custom (hue slider), and a live preview of a chip, a toggle and a button.
+ * "From cover" (the default), 8 presets and Custom (hue slider), with the choice's name below.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeColorPicker() {
     val settings = ThorApp.instance.settings
     val current = settings.accentColor
+    val fromCover = settings.accentFromCover
     val presets = dev.thorreader.app.AccentMath.PRESETS
     var custom by remember { mutableStateOf(current !in presets) }
     var hue by remember {
@@ -290,33 +305,40 @@ fun ThemeColorPicker() {
         mutableFloatStateOf(hsv[0])
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // On two lines where the ten don't fit (the sideways and Bottom screen modes).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // "From cover": the three background colours of the current palette.
+            val p = ThorApp.instance.ambient.palette
+            RoundSwatch(
+                Brush.sweepGradient(listOf(Color(p.bg1), Color(p.bg2), Color(p.bg3), Color(p.bg1))),
+                selected = fromCover, size = 48, modifier = Modifier.semantics { contentDescription = "From cover" },
+            ) { settings.useCoverAccent() }
             presets.forEach { c ->
-                ColorSwatch(Color(c), selected = !custom && c == current, size = 48) {
+                ColorSwatch(Color(c), selected = !fromCover && !custom && c == current, size = 48) {
                     custom = false
                     settings.updateAccentColor(c)
                 }
             }
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .border(if (custom) 3.dp else 1.dp, if (custom) Color.White else HouseStyle.Hairline, CircleShape)
-                    .padding(if (custom) 5.dp else 3.dp)
-                    .clip(CircleShape)
-                    .background(Brush.sweepGradient(hueStops()))
-                    .focusClick(CircleShape) {
-                        custom = true
-                        settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(hue))
-                    },
-            )
-        }
-        if (custom) {
-            Text("Custom colour", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
-            HueSlider(hue) {
-                hue = it
-                settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(it))
+            RoundSwatch(Brush.sweepGradient(hueStops()), selected = !fromCover && custom, size = 48) {
+                custom = true
+                settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(hue))
             }
         }
+        Text(
+            when {
+                fromCover -> "From cover"
+                custom -> "Custom"
+                else -> dev.thorreader.app.AccentMath.PRESET_NAMES.getOrNull(presets.indexOf(current)) ?: "Custom"
+            },
+            color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize,
+        )
+        if (custom && !fromCover) HueSlider(hue) {
+            hue = it
+            settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(it))
+        }
+        Text(
+            "From cover: each book brings its own colour. Covers with no clear colour use Orange.",
+            color = HouseStyle.Subtle, fontSize = 13.sp,
+        )
     }
 }

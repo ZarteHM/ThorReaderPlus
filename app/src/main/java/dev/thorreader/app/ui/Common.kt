@@ -53,15 +53,22 @@ val LocalHost = compositionLocalOf<HostActions?> { null }
 
 /**
  * The app's accent ("Theme colour" in Settings): highlights, active chips, toggles, rings,
- * progress, selection and buttons. One token, read from the setting, so a change applies
- * everywhere at once. Text drawn on it uses [OnAccent].
+ * progress, selection and buttons. One token: the book's cover gives it ([Ambient]), or the fixed
+ * colour chosen in Settings; a change applies everywhere at once. Text drawn on it uses [OnAccent].
  */
 val Accent: Color get() = Color(accentArgb())
 
 /** Black or white, whichever reads better on [Accent]. */
 val OnAccent: Color get() = onColorFor(accentArgb())
 
-private fun accentArgb(): Int = if (ThorApp.ready) ThorApp.instance.settings.accentColor else dev.thorreader.app.AccentMath.DEFAULT
+/** The focus ring for something filled with [Accent]: it must show on a white or pastel one too. */
+val AccentRing: FocusRing get() = FocusBands.ringOn(accentArgb())
+
+private fun accentArgb(): Int {
+    if (!ThorApp.ready) return dev.thorreader.app.AccentMath.DEFAULT
+    val app = ThorApp.instance
+    return if (app.settings.accentFromCover) app.ambient.accent else app.settings.accentColor
+}
 
 /** Black or white text for a background colour (the one with the higher WCAG contrast). */
 fun onColorFor(argb: Int): Color = if (dev.thorreader.app.AccentMath.prefersDarkText(argb)) Color.Black else Color.White
@@ -224,6 +231,11 @@ fun IconChip(icon: ImageVector, description: String, onClick: () -> Unit) {
 /** The pill of [Chip] and [IconChip]. */
 @Composable
 private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val ring = when {
+        primary -> AccentRing
+        selected -> FocusRing.InsideLight
+        else -> FocusRing.Inside
+    }
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
@@ -235,7 +247,7 @@ private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, co
                 },
             )
             .border(1.dp, if (selected || primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(50))
-            .focusClick(RoundedCornerShape(50), if (selected && !primary) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
+            .focusClick(RoundedCornerShape(50), ring, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

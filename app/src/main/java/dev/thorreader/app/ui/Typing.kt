@@ -343,7 +343,7 @@ private fun RowScope.KeyButton(k: Key, highlighted: Boolean, onPress: () -> Unit
                 },
             )
             // The d-pad key: the focus ring (the app moves it, so it shows in any input mode).
-            .focusIndication(highlighted, RoundedCornerShape(10.dp))
+            .focusIndication(highlighted, RoundedCornerShape(10.dp), if (k == Key.Done) AccentRing else FocusRing.Inside)
             .pointerInput(k) {
                 awaitEachGesture {
                     awaitFirstDown()

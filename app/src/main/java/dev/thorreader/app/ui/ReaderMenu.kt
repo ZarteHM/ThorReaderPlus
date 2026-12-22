@@ -263,7 +263,7 @@ private fun RowScope.BigButton(label: String, primary: Boolean, modifier: Modifi
             .clip(RoundedCornerShape(12.dp))
             .background(if (primary) Accent else Surface.Row)
             .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, RoundedCornerShape(12.dp))
-            .focusClick(RoundedCornerShape(12.dp), onClick)
+            .focusClick(RoundedCornerShape(12.dp), if (primary) AccentRing else FocusRing.Inside, onClick = onClick)
             // The focus ring shows on the purple button too.
             .padding(3.dp),
         contentAlignment = Alignment.Center,
