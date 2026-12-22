@@ -82,6 +82,10 @@ internal fun MenuPopup(position: PopupPositionProvider, onDismiss: () -> Unit, c
         MenuPopups.open++
         onDispose { MenuPopups.open-- }
     }
+    // Inspect opened from the bottom screen's card: this window would stay over the 3D book.
+    val inspecting = dev.thorreader.app.ThorApp.instance.inspecting != null
+    val before = remember { inspecting }
+    LaunchedEffect(inspecting) { if (inspecting && !before) onDismiss() }
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         CompositionLocalProvider(LocalMenuPopupByGamepad provides byGamepad, content = content)
     }

@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import dev.thorreader.app.ReadingMode
@@ -20,16 +18,9 @@ import dev.thorreader.app.TutorialStep
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
-
-/** The idle bottom screen's "Choose a book" hint shows this long, then fades to black. */
-private const val HINT_MS = 8_000L
 
 /**
  * Everything drawn on one physical screen. The same composable runs on the top screen
@@ -77,7 +68,7 @@ fun PhysicalScreen(screen: Screen) {
 /**
  * Burn-in protection: [content] drifts a pixel or two (slowly), and everything goes black (pixels
  * off) after Settings → Screen minutes without input. For the screens' extra windows (keyboard,
- * Inspect details); [PhysicalScreen] does the same itself.
+ * book card, Inspect); [PhysicalScreen] does the same itself.
  */
 @Composable
 fun BurnInGuard(content: @Composable () -> Unit) {
@@ -127,19 +118,13 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                 // Modes 1 and 2: the bottom screen is the keyboard while typing in the library.
                 BottomKeyboard(typing)
             } else {
-                // A hint, then black: still text on an idle screen is what burns in.
-                var shown by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(HINT_MS)
-                    shown = false
+                // The library's book, or the one being inspected.
+                val inspect = app.inspecting
+                when {
+                    inspect == null || inspect.handingOff -> LiveCardPanel()
+                    inspect.collection != null -> androidx.compose.runtime.key(inspect) { InspectOverlay(inspect, fromRect = null) }
+                    else -> androidx.compose.runtime.key(inspect) { InspectInfo(inspect) }
                 }
-                val a by animateFloatAsState(if (shown) 1f else 0f, tween(1500), label = "bottom hint")
-                if (a > 0f) Text(
-                    "Choose a book on the top screen",
-                    color = Ink.Disabled,
-                    fontSize = 16.sp,
-                    modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = a },
-                )
             }
         } else {
             ReaderScreen(session, screen, mode)

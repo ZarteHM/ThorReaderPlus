@@ -86,10 +86,11 @@ data class PadHint(val label: String, val buttons: List<PadButton>) {
 /**
  * The gamepad help line of a screen: "(A) Inspect  (X) Options". Only shown while the gamepad is in
  * use: hidden until the first button, a touch hides it again, the next button brings it back.
+ * [always]: shown whatever is in use. [notes]: what the finger does, after the buttons.
  */
 @Composable
-fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier) {
-    if (!ThorApp.instance.gamepadUsed || LocalInputModeManager.current.inputMode != InputMode.Keyboard) return
+fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier, always: Boolean = false, notes: List<String> = emptyList()) {
+    if (!always && (!ThorApp.instance.gamepadUsed || LocalInputModeManager.current.inputMode != InputMode.Keyboard)) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         hints.forEach { h ->
             Row(
@@ -100,6 +101,7 @@ fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier) {
                 Text(h.label, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
             }
         }
+        notes.forEach { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1) }
     }
 }
 
@@ -150,18 +152,18 @@ fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier =
     }
 }
 
-/** The main button of a screen: its only solid accent. */
+/** The main button of a screen: its only solid accent. [pad]: the gamepad button that does the same. */
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) =
-    BigButton(label, icon, primary = true, modifier, onClick)
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, pad: PadButton? = null, onClick: () -> Unit) =
+    BigButton(label, icon, primary = true, modifier, pad, onClick)
 
 /** A quiet glass button, next to or under the main one. */
 @Composable
 fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) =
-    BigButton(label, icon, primary = false, modifier, onClick)
+    BigButton(label, icon, primary = false, modifier, onClick = onClick)
 
 @Composable
-private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, pad: PadButton? = null, onClick: () -> Unit) {
     val color = if (primary) OnAccent else Ink.Primary
     Row(
         modifier
@@ -173,10 +175,12 @@ private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modif
             .height(44.dp)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // In the middle when it is given more width than it needs.
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         icon?.let { ThorIcon(it, null, 20.dp, color) }
         Text(label, color = color, style = if (primary) TypeScale.Button else TypeScale.Label, maxLines = 1)
+        pad?.let { PadGlyph(it, color = color.copy(alpha = 0.6f), size = 14.dp) }
     }
 }
 

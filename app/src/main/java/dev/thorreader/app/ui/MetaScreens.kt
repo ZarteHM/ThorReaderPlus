@@ -297,6 +297,14 @@ private fun LibraryTab() {
     SectionLabel("Grid")
     GridModeIconsRow()
 
+    SectionLabel("Bottom screen")
+    BookCardRow()
+    Text(
+        "In the Top screen mode, the bottom screen shows the selected book. Turn off to leave it free for other apps. " +
+            "If another app takes the bottom screen, the details stay away: the round \"i\" button at the top of the library brings them back.",
+        color = HouseStyle.Subtle, fontSize = 13.sp,
+    )
+
     SectionLabel("Hidden items")
     HiddenItemsSection()
 

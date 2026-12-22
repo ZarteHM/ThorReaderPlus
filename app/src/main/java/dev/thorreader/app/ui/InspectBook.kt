@@ -16,8 +16,6 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +43,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.PageTheme
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
@@ -659,73 +655,4 @@ object InspectGestures {
     fun isTap(movedPx: Float, heldMs: Long, slop: Float): Boolean = movedPx < slop && heldMs <= TAP_MS
 }
 
-/**
- * The bottom screen while inspecting (taken over like the keyboard): the book's details, the
- * full description (scrolls) and a "Read" button.
- */
-@Composable
-fun InspectInfo(s: InspectState) {
-    val app = ThorApp.instance
-    val b = s.book
-    androidx.compose.foundation.layout.Column(
-        Modifier
-            .fillMaxSize()
-            .background(Ink.Base)
-            .padding(20.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-    ) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
-            androidx.compose.foundation.layout.Column(Modifier.weight(1f), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                Text(b.title, color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                b.author?.let { Text(it, color = SubtleText, fontSize = 15.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                b.series?.let { sr ->
-                    Text(sr + (b.seriesNumber?.let { " #" + dev.thorreader.app.importer.formatNumber(it) } ?: ""), color = Accent, fontSize = 14.sp)
-                }
-            }
-            // Reset view: back to the front view (also the Y button).
-            Box(
-                Modifier
-                    .padding(end = 12.dp)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Surface.Row)
-                    .border(1.dp, HouseStyle.Hairline, CircleShape)
-                    .focusClick(CircleShape) { app.resetInspectView("button") },
-                contentAlignment = Alignment.Center,
-            ) {
-                ThorIcon(ThorIcons.Refresh, "Reset view", 22.dp)
-            }
-            // "Read": opens the book with the normal open animation, from the 3D book.
-            Box(
-                Modifier
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                    .accentFill()
-                    .focusClick(androidx.compose.foundation.shape.RoundedCornerShape(12.dp), AccentRing) { app.readFromInspect() }
-                    .padding(horizontal = 28.dp, vertical = 14.dp),
-            ) {
-                Text("Read", color = OnAccent, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            }
-        }
-        val facts = listOfNotNull(
-            LibraryLogic.typeOf(b),
-            b.year?.let { "Published $it" },
-            if (b.pageCount > 0) (if (s.pagesEstimated) "≈ ${s.printedPages} printed pages" else "${s.printedPages} pages") else null,
-            when {
-                b.completed -> "Finished"
-                b.lastOpenedAt == 0L -> "Not started"
-                else -> "${(b.progress * 100).toInt()} % read" + (if (b.lastPage > 0 && b.layoutPages > 0) " (page ${b.lastPage} of ${b.layoutPages})" else "")
-            },
-        )
-        Text(facts.joinToString("  ·  "), color = Color.White, fontSize = 14.sp)
-        dev.thorreader.app.metadata.Genres.split(b.genres).takeIf { it.isNotEmpty() }?.let {
-            Text(it.joinToString(" · "), color = SubtleText, fontSize = 13.sp)
-        }
-        Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
-            Text(b.description ?: "No description.", color = Ink.Secondary, fontSize = 15.sp, lineHeight = 22.sp)
-        }
-        Text(INSPECT_HINT, color = Ink.Tertiary, fontSize = 12.sp)
-    }
-}
-
-/** The help line under Inspect's details (bottom screen). */
-const val INSPECT_HINT = "Tap the book to read · Drag to spin · Pinch to zoom · Y resets the view · B closes"
+// The bottom screen while inspecting: [InspectInfo] (LiveCard.kt).

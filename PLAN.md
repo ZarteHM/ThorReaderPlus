@@ -278,7 +278,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass" and L4 "library" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library" and L5 "book card and Inspect" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -460,6 +460,29 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   The narrow layouts work from the size alone. Menus in their own window (`MenuPopup`) are not turned:
   to solve if the library is ever shown in the Book modes.
 
+**Book card** (L5; the bottom screen while the library is on the top one):
+- `ui/CardModel.kt` is pure: `CardContent` (texts), `Frieze` (the series' row; one place per run of
+  missing volumes), `LiveCard` (which book: the focus, 150 ms at rest, like the background), `CardLight`
+  (black after 45 s), `BottomUse` (who has the bottom screen), `CardBackdrop` (the blurred cover).
+  `ui/LiveCard.kt` draws it: `LiveCardPanel` (at rest) and `InspectInfo` (Inspect) share `BookCard`.
+- `PreviewPresentation` holds the card and all of Inspect, so the launcher never shows between them.
+  `MainActivity.showBottom` keeps one window; the old one goes once the new one has drawn (300 ms at most).
+- The window can't take the focus (`FLAG_NOT_FOCUSABLE`): the gamepad stays on the top screen.
+- Text and pictures are ready before the card changes: never the cover of another book. The blur is done
+  once per book on the CPU (48 x 72), not live. The card never goes online (`MangaSeries.known`).
+- The 45 s are counted by the card itself, so not when it isn't shown. Black = nothing composed.
+- Another app becomes active on the bottom screen while the library or a Top screen book shows
+  (`onTopResumedActivityChanged`): the card stays away (`CardYield`, pure). Android doesn't say which app, so
+  touching the launcher there counts too. A round "i" button in the library's bar brings the card back; so
+  do leaving the app and turning the setting on again, but not the lid or the screen going off.
+- Not seen: an app already there before Thor Reader+ starts, or opened after a touch on the keyboard or on
+  the reader's bottom page (Android's focus is on that screen already, so nothing changes).
+- Settings, Edit info, Review matches and Add author / series turn the card's buttons off
+  (`LiveCard.locked`): opening a book would lose what was typed. A touch while the card fades to black
+  only lights it (`WakeTouch`).
+- In the Book modes the same card is drawn by `PhysicalScreen`, turned; see the note on mode 3 above.
+- Not checked on the Thor yet: system bars and touch with a window that has no focus, the app detection.
+
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
   light fill, `f` fill. Each `ImageVector` is built once, at first use. `ThorIconsTest` checks that
@@ -558,7 +581,8 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   double-tap/pinch zoom for fixed pages), `ReaderMenu`, `Library` (incl. manga toggle),
   `Common` (RotatedBox, mode icons, mode toast, `Chip` / `IconChip`), `ThorIcons` (the icon set,
   `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`), `Ambient` (the
-  current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`).
+  current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`),
+  `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details).
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread
@@ -1394,8 +1418,8 @@ Changes:
   across the hinge, straightening as it goes.
 - Hand-over: "Read" sets `InspectState.handingOff` (Inspect draws no book; its bottom window
   draws the animation's bottom part) instead of ending Inspect at once; `openBook` ends it when
-  the reader takes over, and `MainActivity.reconcile` keeps the Inspect window until the
-  reader's bottom window has drawn its first frame (`BottomScreenPresentation.afterFirstFrame`,
+  the reader takes over, and `MainActivity.showBottom` keeps the Inspect window (since Aurora L5
+  `PreviewPresentation`) until the reader's has drawn its first frame (`BottomWindow.afterFirstFrame`,
   a frame-commit callback; 300 ms at most; safety: Inspect ends after 4 s if the book never
   opens). Mode 4 dismisses Inspect when BottomActivity is launched.
 - Checked on the Thor (frame by frame, both screens): Dune from its series list (bottom 3D book,
@@ -1634,7 +1658,8 @@ Changes:
   (at most 2 px off), one step every 3 min, so the page-number pill, header, library controls
   etc. never sit on the same pixels for hours. Applied at layout only (no recomposition); the
   page view and the turn overlay shift together. The book open / close animation draws unshifted.
-- The idle bottom screen's "Choose a book on the top screen" hint fades to black after 8 s.
+- The idle bottom screen's "Choose a book on the top screen" hint fades to black after 8 s
+  (since Aurora L5 it is the book card, black after 45 s).
 - Not ours to protect: in Mode 3 the bottom screen shows the Thor's own launcher (another app),
   and Android's status / navigation bars when swiped in.
 - Reading stays still and smooth (follow-up): the pixel shift only takes a step at a moment of

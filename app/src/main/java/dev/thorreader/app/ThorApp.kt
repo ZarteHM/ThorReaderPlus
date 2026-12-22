@@ -100,6 +100,12 @@ class ThorApp : Application() {
         )
     }
 
+    /** The book the bottom screen's card is about ([dev.thorreader.app.ui.LiveCardPanel]). */
+    val card by lazy { dev.thorreader.app.ui.LiveCard(scope) { session != null || inspecting != null } }
+
+    /** Whether that card leaves the bottom screen to another app. */
+    val cardYield = dev.thorreader.app.ui.CardYield()
+
     /** What stops the background's drift right now, or null. */
     fun ambientHold(): String? = when {
         session != null -> "book open"
@@ -239,6 +245,7 @@ class ThorApp : Application() {
         session?.trimMemory(severe)
         dev.thorreader.app.ui.CoverThumbs.trim()
         dev.thorreader.app.ui.FlowSpines.trim()
+        dev.thorreader.app.ui.CardArt.trim()
         if (::catalogs.isInitialized) catalogs.trimThumbnails()
     }
 
@@ -536,6 +543,7 @@ class ThorApp : Application() {
         Log.i(TAG, "Inspect book '${book.title}'${series?.let { " (collection '$it')" } ?: ""}")
         inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, series)
         ambient.show(book)
+        card.show(book.id)
     }
 
     /** Manga collection (Inspect): show another volume / chapter of the series as the 3D book. */
@@ -545,6 +553,7 @@ class ThorApp : Application() {
         Log.i(TAG, "Inspect: switched to '${book.title}'")
         inspecting = dev.thorreader.app.ui.InspectState(book, null, old.collection)
         ambient.show(book)
+        card.show(book.id)
         scope.launch {
             delay(300)
             old.textures?.recycle()
@@ -819,6 +828,7 @@ class ThorApp : Application() {
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
             session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
             ambient.show(book)
+            card.show(book.id)
             userActive()
             setMode(mode)
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
@@ -962,7 +972,30 @@ class ThorApp : Application() {
     private var saverJob: Job? = null
 
     /** Last touch / button (uptime ms): one cheap write per input, no timer restarted each time. */
-    @Volatile private var lastInputAt = SystemClock.uptimeMillis()
+    @Volatile var lastInputAt = SystemClock.uptimeMillis()
+        private set
+
+    /**
+     * The bottom screen's card has gone black ([dev.thorreader.app.ui.CardLight]): the card itself says so,
+     * while it is on screen (no timer here); the next input lights it again.
+     */
+    var cardDark by mutableStateOf(false)
+        private set
+
+    private val cardTouch = dev.thorreader.app.ui.WakeTouch()
+
+    /** For the bottom screen's windows: true = this touch only lights the card. Call it before [userActive]. */
+    fun cardTakesTouch(ev: android.view.MotionEvent): Boolean {
+        val a = ev.actionMasked
+        val down = a == android.view.MotionEvent.ACTION_DOWN
+        val up = a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL
+        return cardTouch.takes(down, up, dark = cardDark && session == null)
+    }
+
+    fun darkenCard() {
+        cardDark = true
+        Log.i(TAG, "Book card dark (no input for ${dev.thorreader.app.ui.CardLight.OFF_AFTER_MS / 1000} s)")
+    }
 
     /**
      * Step of the slow pixel shift ([dev.thorreader.app.engine.BurnIn]); read at layout only.
@@ -988,6 +1021,7 @@ class ThorApp : Application() {
     /** One loop sleeps until the idle time is up; each input only moves [lastInputAt]. */
     private fun restartScreenSaver() {
         lastInputAt = SystemClock.uptimeMillis()
+        if (cardDark) cardDark = false
         if (saverJob?.isActive == true) return
         saverJob = scope.launch {
             while (true) {

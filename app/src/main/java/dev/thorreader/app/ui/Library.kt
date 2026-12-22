@@ -141,6 +141,9 @@ fun LibraryScreen() {
         }
         onDispose { app.libraryBack = null }
     }
+    // The card on the bottom screen is about one of these.
+    LaunchedEffect(loaded) { loaded?.let { app.card.books = it } }
+    LaunchedEffect(shelf) { app.card.away = shelf == Shelf.ONLINE }
     // Upgraders and anyone who already has books skip "Add your books here".
     LaunchedEffect(loaded?.isNotEmpty()) { if (loaded?.isNotEmpty() == true) app.tutorialDone(TutorialStep.ADD_BOOKS) }
     // Book series' lists (Dune 1-6), one at a time in the background: from disk, else online if
@@ -207,6 +210,13 @@ fun LibraryScreen() {
     LaunchedEffect(category) { category?.let { left = it } }
     val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.inspecting != null || addFlow
+
+    // Things to fill in are open: the card's buttons are off meanwhile.
+    val filling = app.settingsOpen || app.editInfoBook != null || app.lookup.reviewing != null || addFlow
+    DisposableEffect(filling) {
+        app.card.locked = filling
+        onDispose { app.card.locked = false }
+    }
 
     CompositionLocalProvider(LocalLibraryFocus provides places) {
     LibraryFocusKeeper(places, covered = popupOver)

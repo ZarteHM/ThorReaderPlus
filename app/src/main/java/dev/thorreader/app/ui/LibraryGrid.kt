@@ -118,7 +118,7 @@ internal fun Modifier.shelfItem(
     this
         .libraryPlace(item.key)
         .onFocusChanged { onFocus(it.isFocused) }
-        .ambientFocus(item.cover)
+        .ambientFocus(item.cover, item.now)
         .onKeyEvent {
             when {
                 it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { go(); true }

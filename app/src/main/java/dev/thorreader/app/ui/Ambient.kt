@@ -354,9 +354,15 @@ internal object AmbientPainter {
     }
 }
 
-/** While this (or something in it) has the focus, the app takes the colours of [book]'s cover. */
-fun Modifier.ambientFocus(book: Book): Modifier =
-    whileFocused("${book.id}:${CustomCovers.frontPath(book)}") { ThorApp.instance.ambient.show(book, focus = true) }
+/**
+ * While this (or something in it) has the focus, the app takes the colours of [book]'s cover, and the
+ * card on the bottom screen is about [card] (for a stacked series: the volume it is at).
+ */
+fun Modifier.ambientFocus(book: Book, card: Book = book): Modifier =
+    whileFocused("${book.id}:${card.id}:${CustomCovers.frontPath(book)}") {
+        ThorApp.instance.ambient.show(book, focus = true)
+        ThorApp.instance.card.follow(card.id)
+    }
 
 /** Runs [action] when this gets the focus, and again if [key] changes while it has it. */
 fun Modifier.whileFocused(key: Any?, action: () -> Unit): Modifier = composed {

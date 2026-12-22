@@ -1,0 +1,477 @@
+package dev.thorreader.app.ui
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.thorreader.app.TAG
+import dev.thorreader.app.ThorApp
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.engine.CoverPalette
+import dev.thorreader.app.io.CustomCovers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
+
+// The book card on the bottom screen. What it says and when it shows: CardModel.kt.
+
+// ---- pictures ------------------------------------------------------------------------------------
+
+/** The card's cover, and the same out of focus behind it ([CardBackdrop]): decoded off the main thread, the last few kept. */
+object CardArt {
+    /** [cover] null: the book has none (or it can't be read). */
+    @Immutable
+    data class Art(val cover: Bitmap?, val back: Bitmap)
+
+    private val backs = LruCache<String, Bitmap>(32)
+
+    /** Behind a book with no cover: the still aurora in its neutral colours. */
+    private val neutral: Bitmap by lazy {
+        val w = CardBackdrop.W
+        val h = w * 9 / 10
+        val px = IntArray(w * h) { i -> AmbientMath.colorAt(CoverPalette.NEUTRAL, (i % w + 0.5f) / w, (i / w + 0.5f) / h, w.toFloat(), h.toFloat()) }
+        Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /** At once, if it is in memory. */
+    fun cached(book: Book, w: Int, h: Int): Art? {
+        val path = CustomCovers.frontPath(book) ?: return null
+        return Art(CoverThumbs.cached(path, w, h) ?: return null, backs.get(path) ?: return null)
+    }
+
+    suspend fun load(book: Book, w: Int, h: Int): Art {
+        val cover = CustomCovers.frontPath(book)?.let { path -> CoverThumbs.load(path, w, h)?.let { path to it } }
+        return withContext(Dispatchers.Default) {
+            if (cover == null) Art(null, neutral)
+            else Art(cover.second, backs.get(cover.first) ?: blurred(cover.second).also { backs.put(cover.first, it) })
+        }
+    }
+
+    fun trim() = backs.trimToSize(backs.size() / 2)
+
+    private fun blurred(cover: Bitmap): Bitmap {
+        val w = CardBackdrop.W
+        val h = CardBackdrop.H
+        val small = Bitmap.createScaledBitmap(cover, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== cover) small.recycle()
+        return Bitmap.createBitmap(CardBackdrop.of(px), w, h, Bitmap.Config.ARGB_8888)
+    }
+}
+
+/** A card with everything it needs: its text and its pictures always change together. */
+@Immutable
+private data class ShownCard(val content: CardContent, val art: CardArt.Art)
+
+// ---- the card at rest ----------------------------------------------------------------------------
+
+/**
+ * The bottom screen while the library is on the top one: the card of the book with the focus
+ * ([LiveCard]). Touch only: the gamepad stays in the library, so nothing here takes the focus. No
+ * animation but a short fade to the next book; black after [CardLight.OFF_AFTER_MS] without input.
+ */
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+fun LiveCardPanel() {
+    val app = ThorApp.instance
+    val dark = app.cardDark
+    // Counted here, so only while the card is on screen. Each input only moves the time it waits for.
+    LaunchedEffect(dark) {
+        while (!app.cardDark) {
+            val left = CardLight.left(SystemClock.uptimeMillis(), app.lastInputAt)
+            if (left > 0) delay(left) else app.darkenCard()
+        }
+    }
+    val card = rememberLiveCard()
+    val light = animateFloatAsState(if (dark) 0f else 1f, tween(if (dark) CardLight.FADE_OUT_MS else CardLight.FADE_IN_MS), label = "card light")
+    val lit by remember { derivedStateOf { light.value > 0f } }
+    Box(Modifier.fillMaxSize().background(Ink.Base)) {
+        // Dark: nothing is left to draw, or to touch by surprise.
+        if (lit) updateTransition(card, label = "card").Crossfade(
+            Modifier.fillMaxSize().graphicsLayer { alpha = light.value },
+            animationSpec = tween(Motion.Content, easing = Motion.ContentEasing),
+            contentKey = { it?.content?.book?.id },
+        ) { shown -> if (shown != null) BookCard(shown.content, shown.art, active = false) }
+    }
+}
+
+/** The card to show. The one before stays until the text and the pictures of the next are ready. */
+@Composable
+private fun rememberLiveCard(): ShownCard? {
+    val app = ThorApp.instance
+    val (w, h) = coverPx()
+    val book = app.card.book
+    val books = app.card.books
+    val path = book?.let { CustomCovers.frontPath(it) }
+    val shown by produceState<ShownCard?>(null, book, books, path) {
+        if (book == null) {
+            value = null
+            return@produceState
+        }
+        val key = withContext(Dispatchers.Default) { CardContent.seriesOf(book, MangaShelf.mangaSeriesIn(books)) }
+        val art = CardArt.load(book, w, h)
+        // Again when more is known of the series (its collection was opened, its list arrived).
+        snapshotFlow { seriesKey(key)?.let { app.mangaSeries.maps[it] to app.bookSeries.lists[it] } }.collectLatest { found ->
+            val map = found?.first ?: key?.let { app.mangaSeries.known(it) }
+            val content = withContext(Dispatchers.Default) { CardContent.of(book, books, map, found?.second) }
+            if (value?.content?.book?.id != book.id) Log.i(TAG, "Book card: '${book.title}'")
+            value = ShownCard(content, art)
+        }
+    }
+    return shown
+}
+
+// ---- Inspect -------------------------------------------------------------------------------------
+
+/** The bottom screen while a book on its own is inspected: the same card, with the 3D book's buttons. */
+@Composable
+fun InspectInfo(s: InspectState) {
+    val (w, h) = coverPx()
+    val content = remember(s) { CardContent.of(s.book) }
+    val art by produceState(CardArt.cached(s.book, w, h), s) { value = CardArt.load(s.book, w, h) }
+    Box(Modifier.fillMaxSize().background(Ink.Base)) {
+        art?.let { BookCard(content, it, active = true) }
+    }
+}
+
+/** What the buttons and the fingers do to the 3D book; [first]: something to say before the gestures. */
+@Composable
+fun InspectHints(first: String? = null, modifier: Modifier = Modifier) = ControllerHints(
+    listOf(PadHint(PadButton.A, "Read"), PadHint(PadButton.Y, "Reset view"), PadHint(PadButton.B, "Close")),
+    modifier, always = true, notes = listOfNotNull(first, "Drag to spin", "Pinch to zoom"),
+)
+
+// ---- the layout ----------------------------------------------------------------------------------
+
+private val CoverW = 120.dp
+private val CoverH = 180.dp
+
+/** The size covers are decoded at: the larger of the two layouts. */
+@Composable
+private fun coverPx(): Pair<Int, Int> = with(LocalDensity.current) { CoverW.roundToPx() to CoverH.roundToPx() }
+
+private val Veil = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = CardBackdrop.VEIL_TOP),
+    CardBackdrop.VEIL_AT to Color.Black.copy(alpha = CardBackdrop.VEIL_MIDDLE),
+    1f to Color.Black.copy(alpha = CardBackdrop.VEIL_BOTTOM),
+)
+
+/**
+ * A book's card, wide (538 x 468 dp, the bottom screen) or tall (turned, for the Book modes).
+ * [active]: in Inspect, with its buttons and the whole description. The gamepad's buttons go to
+ * [ThorApp.handleKey] either way: nothing here can take the focus.
+ */
+@Composable
+private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize().focusProperties { canFocus = false }) {
+        val tall = maxHeight > maxWidth
+        val margin = if (tall) 16.dp else 24.dp
+        Image(remember(art.back) { art.back.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Veil))
+        Column(Modifier.fillMaxSize().padding(top = margin, bottom = if (active) 40.dp else 16.dp)) {
+            Row(
+                Modifier.padding(horizontal = margin).heightIn(min = if (tall) 144.dp else 188.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (tall) 16.dp else 20.dp),
+            ) {
+                CardCover(c.book, art.cover, if (tall) 96.dp else CoverW, if (tall) 144.dp else CoverH)
+                Column(Modifier.weight(1f)) {
+                    Heading(c, tall)
+                    if (!tall) {
+                        Spacer(Modifier.height(10.dp))
+                        Progress(c)
+                        Spacer(Modifier.height(14.dp))
+                        Actions(c, active, stretch = false)
+                    }
+                }
+            }
+            if (tall) {
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.padding(horizontal = margin)) { Actions(c, active, stretch = true) }
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.padding(horizontal = margin)) { Progress(c) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val frieze = c.frieze
+                if (frieze != null) VolumeRow(frieze, margin, if (tall) 52.dp else 56.dp)
+                else Description(c.description, active, Modifier.padding(horizontal = margin))
+            }
+        }
+        if (active) InspectHints(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
+    }
+}
+
+@Composable
+private fun CardCover(book: Book, cover: Bitmap?, w: Dp, h: Dp) {
+    val shape = RoundedCornerShape(Radius.Cover)
+    Box(Modifier.size(w, h).shadow(16.dp, shape).clip(shape)) {
+        if (cover != null) Image(remember(cover) { cover.asImageBitmap() }, book.title, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+        else BookPlaceholder(book, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun Heading(c: CardContent, tall: Boolean) {
+    Text(c.overline, style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        c.title, color = Ink.Primary, style = if (tall) TypeScale.Title else TypeScale.TitleL,
+        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+    )
+    c.subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    c.author?.let { Text(it, color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (c.facts.isNotEmpty()) Row(Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        c.facts.forEach {
+            Box(Modifier.height(24.dp).background(Surface.Row, Radius.Pill).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(it, color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Progress(c: CardContent) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (c.finished) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
+        c.progress?.let { ProgressLine(it, Modifier.size(160.dp, 3.dp)) }
+        Text(c.progressText, color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+    }
+}
+
+/** The main button and the round ones. [stretch]: the main one takes the width left. */
+@Composable
+private fun Actions(c: CardContent, active: Boolean, stretch: Boolean) {
+    val app = ThorApp.instance
+    Row(Modifier.offWhen { !active && app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton(
+            c.action, (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
+            ThorIcons.Read, pad = PadButton.A.takeIf { active },
+        ) {
+            if (active) app.readFromInspect() else if (!app.card.locked) {
+                app.collection = null
+                app.openBookAnimated(c.book.id)
+            }
+        }
+        if (active) {
+            RoundAction(ThorIcons.Refresh, "Reset view", PadButton.Y) { app.resetInspectView("button") }
+            RoundAction(ThorIcons.Close, "Close", PadButton.B) { app.closeInspect("bottom screen") }
+        } else {
+            RoundAction(ThorIcons.Info, "Inspect", null) {
+                if (!app.card.locked) {
+                    app.collection = null
+                    app.startInspect(c.book)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, pad: PadButton?, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        RoundIconButton(icon, description, Modifier.focusProperties { canFocus = false }, size = 44.dp, onClick = onClick)
+        pad?.let { PadGlyph(it, size = 14.dp) }
+    }
+}
+
+/** The description, fading out at the bottom. [scrolls]: all of it, under the finger; else its beginning. */
+@Composable
+private fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
+    if (text == null) {
+        Text("No description.", color = Ink.Tertiary, style = TypeScale.Description, modifier = modifier)
+        return
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val from = (size.height - 24.dp.toPx()).coerceAtLeast(0f)
+                val mask = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height)
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(mask, Offset(0f, from), Size(size.width, size.height - from), blendMode = BlendMode.DstIn)
+                }
+            },
+    ) {
+        // At rest only the lines that can show are laid out, however long it is.
+        if (scrolls) Text(text, style = TypeScale.Description, modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp))
+        else Text(text, style = TypeScale.Description, maxLines = 14, overflow = TextOverflow.Clip)
+    }
+}
+
+// ---- the series ----------------------------------------------------------------------------------
+
+/** Around the volume shown when the row opens: about as many before as after. */
+private const val VOLUMES_BEFORE = 3
+
+@Composable
+private fun VolumeRow(f: Frieze, margin: Dp, w: Dp) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
+            Text(f.title, color = Ink.Primary, style = TypeScale.Label.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+            Text(f.count, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        }
+        val state = rememberLazyListState((f.at - VOLUMES_BEFORE).coerceAtLeast(0))
+        LazyRow(
+            Modifier.fillMaxWidth().padding(top = 10.dp).offWhen { ThorApp.instance.card.locked }, state,
+            contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(f.items, key = { it.key }, contentType = { it is Frieze.Owned }) { Volume(it, f.series, w) }
+        }
+    }
+}
+
+@Composable
+private fun Volume(item: Frieze.Item, series: String, w: Dp) {
+    val app = ThorApp.instance
+    val h = w * 1.5f
+    val shape = RoundedCornerShape(Radius.CoverSmall)
+    val widthPx = with(LocalDensity.current) { w.roundToPx() }
+    val shown = (item as? Frieze.Owned)?.shown == true
+    Column(Modifier.width(w), horizontalAlignment = Alignment.CenterHorizontally) {
+        when (item) {
+            is Frieze.Owned -> Box(
+                Modifier
+                    .size(w, h)
+                    // The volume the series is at: an edge in the accent.
+                    .then(if (item.current) Modifier.accentEdge(Radius.CoverSmall) else Modifier)
+                    .cardTap(shape) {
+                        if (!app.card.locked) {
+                            app.collection = null
+                            app.startInspect(item.book, series)
+                        }
+                    },
+            ) {
+                SmallCover(item.book, widthPx, Modifier.fillMaxSize())
+                if (item.finished) FinishedDisc(Modifier.align(Alignment.TopEnd).padding(3.dp))
+            }
+            is Frieze.Missing -> Box(
+                Modifier
+                    .size(w, h)
+                    .cardTap(shape) { if (!app.card.locked) app.collection = series }
+                    .semantics { contentDescription = "Not in your library: ${item.label}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                AbsentCover(Modifier.fillMaxSize())
+                Box(Modifier.size(28.dp).background(HouseStyle.Background, CircleShape), contentAlignment = Alignment.Center) {
+                    ThorIcon(ThorIcons.Download, null, 18.dp, Ink.Icon)
+                }
+            }
+        }
+        Text(
+            item.label, color = if (shown) Ink.Primary else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
+        )
+        (item as? Frieze.Owned)?.progress?.let { ProgressLine(it, Modifier.padding(top = 3.dp).size(w, 2.dp)) }
+    }
+}
+
+/**
+ * While [off]: faded, and touches do nothing, not even the light press (the buttons also check it
+ * themselves, for a screen reader's tap).
+ */
+private fun Modifier.offWhen(off: () -> Boolean): Modifier = this
+    .graphicsLayer { alpha = if (off()) 0.4f else 1f }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                if (off()) e.changes.forEach { it.consume() }
+            }
+        }
+    }
+
+/** A tap for the finger only: the gamepad never stops here. */
+private fun Modifier.cardTap(shape: Shape, onClick: () -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    this
+        .auroraFocus(false, shape, FocusRing.None, pressed = pressed, pressOver = true)
+        .focusProperties { canFocus = false }
+        .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+}
+
+/** A 2 dp edge in the accent, over the content; it fades with the cover's colour without recomposing. */
+private fun Modifier.accentEdge(radius: Dp): Modifier = drawWithCache {
+    val line = 2.dp.toPx()
+    val stroke = Stroke(line)
+    val corner = CornerRadius(radius.toPx())
+    val box = Size(size.width - line, size.height - line)
+    onDrawWithContent {
+        drawContent()
+        drawRoundRect(AccentShown, Offset(line / 2, line / 2), box, corner, style = stroke)
+    }
+}

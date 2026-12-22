@@ -4,7 +4,6 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import dev.thorreader.app.ui.BesideAnchor
-import dev.thorreader.app.ui.INSPECT_HINT
 import dev.thorreader.app.ui.InspectGestures
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,8 +20,6 @@ class V030FixesTest {
         assertTrue(InspectGestures.isTap(movedPx = 10f, heldMs = 300, slop = slop))
         assertFalse("moved: a spin", InspectGestures.isTap(movedPx = 40f, heldMs = 80, slop = slop))
         assertFalse("held: not a tap", InspectGestures.isTap(movedPx = 2f, heldMs = 600, slop = slop))
-        assertTrue(INSPECT_HINT.startsWith("Tap the book to read · Drag to spin"))
-        assertFalse(INSPECT_HINT.contains("double-tap", ignoreCase = true))
     }
 
     @Test

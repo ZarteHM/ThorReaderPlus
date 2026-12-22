@@ -57,6 +57,19 @@
 - Opening and closing a book no longer squeezes a cover that isn't 2:3.
 - Sorting, searching and stacking a big library no longer hold up the screen.
 
+### Look (Aurora redesign, part 6: the book card and Inspect)
+- **The bottom screen shows the book you're on** in the library: cover, title, author, year, pages,
+  format, progress, and one button to read or go on. Under it, the volumes of its series (read,
+  current, missing), or the description. Tap a volume to inspect it, a gap to open the collection.
+- It only answers to touch: the gamepad stays in the library. It goes black after 45 seconds without
+  input, and it is gone while you read in the Top screen mode and when the app is hidden.
+- **Book details on the bottom screen** (Settings → Library, on by default): turn it off to leave the
+  bottom screen free. If another app takes the bottom screen, the card stays away; a round "i" button
+  at the top of the library brings it back.
+- The card's buttons are off while Settings or Edit info is open, so nothing you typed is lost.
+- Inspect's details use the same card, with **Read**, **Reset view** and **Close**, their gamepad
+  buttons, and a full help line (it only named Y and B before).
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 
