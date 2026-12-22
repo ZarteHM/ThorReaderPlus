@@ -42,10 +42,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -140,82 +140,76 @@ fun BookmarkRibbon(visible: Boolean, side: Side) {
     }
 }
 
-/** Small round swatch showing the current bookmark colour (opens the picker). */
+/** A colour to pick: a check on the chosen one. (A white circle around it is the gamepad's focus.) */
 @Composable
-fun ColorSwatch(color: Color, selected: Boolean, size: Int = 44, onClick: () -> Unit) =
-    RoundSwatch(SolidColor(color), selected, size, ring = FocusBands.ringOn(color.toArgb()), onClick = onClick)
-
-/** [ColorSwatch] filled with any [brush]. */
-@Composable
-private fun RoundSwatch(
-    brush: Brush, selected: Boolean, size: Int, modifier: Modifier = Modifier, ring: FocusRing = FocusRing.Inside, onClick: () -> Unit,
-) {
+private fun Swatch(brush: Brush, name: String, chosen: Boolean, onClick: () -> Unit) {
     Box(
-        modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else HouseStyle.Hairline, CircleShape)
-            .padding(if (selected) 5.dp else 3.dp)
-            .clip(CircleShape)
-            .background(brush)
-            .focusClick(CircleShape, ring, onClick = onClick),
-    )
+        Modifier
+            .size(40.dp)
+            .focusClick(CircleShape, FocusRing.Outside, fill = false, onClick = onClick)
+            .semantics {
+                contentDescription = name
+                selected = chosen
+            }
+            .background(brush, CircleShape)
+            .border(1.dp, HouseStyle.Hairline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        // On a dark disc: it shows on every colour.
+        if (chosen) Box(Modifier.size(24.dp).background(HouseStyle.Background, CircleShape), contentAlignment = Alignment.Center) {
+            ThorIcon(ThorIcons.Check, null, 16.dp)
+        }
+    }
+}
+
+/** What the pickers of the theme colour and of the bookmark share: a box, the swatches, the name of the chosen one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColourBox(chosen: String, swatches: @Composable () -> Unit, more: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Surface.Row, SettingShape).padding(SettingPad),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // On two lines where they don't fit (the sideways and Bottom screen modes).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { swatches() }
+        Text(chosen, color = Ink.Secondary, style = HelpStyle)
+        more()
+    }
 }
 
 /**
  * Minimal bookmark colour picker: 8 presets, a "Custom" swatch that reveals a hue slider, and
  * a live preview of the ribbon on Paper, Sepia and Night pages. One colour for all books.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookmarkColorPicker() {
     val settings = ThorApp.instance.settings
     val current = settings.bookmarkColor
-    val isPreset = current in Settings.BOOKMARK_PRESETS
-    var custom by remember { mutableStateOf(!isPreset) }
+    val presets = Settings.BOOKMARK_PRESETS
+    var custom by remember { mutableStateOf(current !in presets) }
     var hue by remember {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(current, hsv)
         mutableFloatStateOf(hsv[0])
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(HouseStyle.PanelShape)
-            .background(Color(0x33000000))
-            .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // On two lines where the nine don't fit (the sideways and Bottom screen modes).
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Settings.BOOKMARK_PRESETS.forEach { c ->
-                ColorSwatch(Color(c), selected = !custom && c == current) {
+    ColourBox(
+        if (custom) "Custom" else Settings.BOOKMARK_PRESET_NAMES.getOrNull(presets.indexOf(current)) ?: "Custom",
+        swatches = {
+            presets.forEachIndexed { i, c ->
+                Swatch(SolidColor(Color(c)), Settings.BOOKMARK_PRESET_NAMES[i], chosen = !custom && c == current) {
                     custom = false
                     settings.updateBookmarkColor(c)
                 }
             }
-            // "Custom": a rainbow swatch.
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .border(if (custom) 3.dp else 1.dp, if (custom) Color.White else HouseStyle.Hairline, CircleShape)
-                    .padding(if (custom) 5.dp else 3.dp)
-                    .clip(CircleShape)
-                    .background(Brush.sweepGradient(hueStops()))
-                    .focusClick(CircleShape) {
-                        custom = true
-                        settings.updateBookmarkColor(Settings.customBookmarkColor(hue))
-                    },
-            )
-        }
-        if (custom) {
-            Text("Custom colour", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
-            HueSlider(hue) {
-                hue = it
-                settings.updateBookmarkColor(Settings.customBookmarkColor(it))
+            Swatch(Brush.sweepGradient(hueStops()), "Custom", chosen = custom) {
+                custom = true
+                settings.updateBookmarkColor(Settings.customBookmarkColor(hue))
             }
+        },
+    ) {
+        if (custom) HueSlider(hue) {
+            hue = it
+            settings.updateBookmarkColor(Settings.customBookmarkColor(it))
         }
         // Live preview on the three page themes.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -251,7 +245,8 @@ private fun HueSlider(hue: Float, onChange: (Float) -> Unit) {
             .fillMaxWidth()
             .height(40.dp)
             .clip(RoundedCornerShape(50))
-            .border(2.dp, HouseStyle.Hairline, RoundedCornerShape(50))
+            .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
+            .panelPlace()
             .onFocusChanged { focused = it.isFocused }
             .auroraFocus(focused, RoundedCornerShape(50))
             .onKeyEvent {
@@ -294,54 +289,47 @@ private fun HueSlider(hue: Float, onChange: (Float) -> Unit) {
  * "Theme colour" (Settings): the app's accent. Same minimal style as the bookmark colour:
  * "From cover" (the default), 8 presets and Custom (hue slider), with the choice's name below.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeColorPicker() {
     val settings = ThorApp.instance.settings
     val current = settings.accentColor
     val fromCover = settings.accentFromCover
     val presets = dev.thorreader.app.AccentMath.PRESETS
+    val names = dev.thorreader.app.AccentMath.PRESET_NAMES
     var custom by remember { mutableStateOf(current !in presets) }
     var hue by remember {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(current, hsv)
         mutableFloatStateOf(hsv[0])
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // On two lines where the ten don't fit (the sideways and Bottom screen modes).
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ColourBox(
+        when {
+            fromCover -> "From cover"
+            custom -> "Custom"
+            else -> names.getOrNull(presets.indexOf(current)) ?: "Custom"
+        },
+        swatches = {
             // "From cover": the three background colours of the current palette.
             val p = ThorApp.instance.ambient.palette
-            RoundSwatch(
-                Brush.sweepGradient(listOf(Color(p.bg1), Color(p.bg2), Color(p.bg3), Color(p.bg1))),
-                selected = fromCover, size = 48, modifier = Modifier.semantics { contentDescription = "From cover" },
+            Swatch(
+                Brush.sweepGradient(listOf(Color(p.bg1), Color(p.bg2), Color(p.bg3), Color(p.bg1))), "From cover", chosen = fromCover,
             ) { settings.useCoverAccent() }
-            presets.forEach { c ->
-                ColorSwatch(Color(c), selected = !fromCover && !custom && c == current, size = 48) {
+            presets.forEachIndexed { i, c ->
+                Swatch(SolidColor(Color(c)), names[i], chosen = !fromCover && !custom && c == current) {
                     custom = false
                     settings.updateAccentColor(c)
                 }
             }
-            RoundSwatch(Brush.sweepGradient(hueStops()), selected = !fromCover && custom, size = 48) {
+            Swatch(Brush.sweepGradient(hueStops()), "Custom", chosen = !fromCover && custom) {
                 custom = true
                 settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(hue))
             }
-        }
-        Text(
-            when {
-                fromCover -> "From cover"
-                custom -> "Custom"
-                else -> dev.thorreader.app.AccentMath.PRESET_NAMES.getOrNull(presets.indexOf(current)) ?: "Custom"
-            },
-            color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize,
-        )
+        },
+    ) {
         if (custom && !fromCover) HueSlider(hue) {
             hue = it
             settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(it))
         }
-        Text(
-            "From cover: each book brings its own colour. Covers with no clear colour use Orange.",
-            color = HouseStyle.Subtle, fontSize = 13.sp,
-        )
     }
+    HelpText("From cover: each book brings its own colour. Covers with no clear colour use Orange.")
 }

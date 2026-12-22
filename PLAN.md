@@ -281,7 +281,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L7 "reader" and L8 "pop-ups and keyboard" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L7 "reader", L8 "pop-ups and keyboard" and L9 "Settings" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -329,7 +329,7 @@ plain text in the book's font.
 | `Surface.Track` | #29FFFFFF (16 %) | Progress / slider tracks, cover placeholders while loading |
 | `Switch.TrackOn / ThumbOn` | #D9FFFFFF / #FF000000 | Switch on: **monochrome, never the accent** |
 | `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
-| `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). The On / Off chips of `OnOffRow` use it too |
+| `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). |
 | `Accent` | the cover's ("From cover") or the fixed setting | **One solid accent per screen: the primary button** (`Chip(primary = true)`, Read, Return to reading, Done). Elsewhere only thin: focus halo, progress, the current volume's edge |
 | `Glass.*` | TintTop #12FFFFFF, TintBottom #08FFFFFF, Veil #59000000, Hairline #1AFFFFFF, Highlight #38FFFFFF, Opaque #E6161616, Warm #EB1E1A15 | Frosted glass (`glassPanel`, below); `Glass.Opaque` is also `PanelColor`; `Glass.PopupVeil` (black 40 %) is behind a centred pop-up |
 
@@ -420,6 +420,8 @@ it, so every screen changed at once):
 - `AmbientPainter` draws it: dithered platform gradients of radius 1, made once per palette and moved
   by the canvas (nothing allocated per frame); a fade lays the new picture over the old one.
 - Log: `Ambient: run start (<reason>)`, `run end after <n> s`, `stopped (<reason>)`.
+- `drift` (0..1): how much of the drift shows. Gentle / Still glides it for as long as a fade (`settle`), even under
+  Settings, then no more frames.
 - Later: "Fluid", a third choice of Background.
 
 **Glass** (`ui/GlassPanel.kt`, `Modifier.glassPanel(kind, shape)` in place of clip + background +
@@ -505,7 +507,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - In the turned modes the d-pad only reaches rows that are composed, so `ChapterList` always keeps one more row in
   view after the focused one (`KeepRingInView`).
 - A chosen tile (`Surface.Selected`) gets no focused fill, only the ring: with both, white text is under 4.5:1.
-- The rows of "Reading" and "More" are the shared `SettingRows.kt`: their new look comes with L9.
+- The rows of "Reading" and "More" are the shared `SettingRows.kt` (see Settings).
 
 **Pop-ups** (L8), two kinds:
 - **Next to a button**: `MenuPopup` (`PopupFocus.kt`), 320 dp wide at most, placed by `belowAnchor` ("+", the
@@ -515,7 +517,8 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - **In the centre**: `PopupPanel` (`Popups.kt`): `Glass.PopupVeil` (black 40 %), glass, 640 dp wide at most, 12 dp
   from the edges. `OverlayPanel` = `PanelHeader` (title, round Close), content that scrolls (and fades at an
   edge with more: `scrollFade`), `PanelFooter` (quiet button left, the main one right, always on screen).
-  Settings, Downloads, a catalog and a series use it too, with their own width; their insides come with L6, L9, L10.
+  Downloads, a catalog and a series use it too, with their own width; their insides come with L6 and L10.
+  `SheetPanel` (Settings) shares the same host (`PanelHost`), so the same focus rules.
 - **The gamepad in a panel** (`PanelFocus`, `PopupTest`): `panelStart()` marks where it starts: something A can't
   do harm with (never a match, "Move", "Cancel all" or a picture), else the Close button. `focusClick`
   remembers the last control used (`panelPlace`). Whenever the panel on top has no focus and the gamepad is in use,
@@ -530,6 +533,24 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - A chosen row (`Surface.Selected`) gets no focused fill, only the ring, like the reader menu's tiles.
 - Closing Edit info, Series info or Add author / series (B, Close, a tap outside) still drops what was typed
   without asking, and "Original" / "Default" still removes your own picture at once, as before Aurora.
+
+**Settings** (L9):
+- `ui/SettingsSheet.kt`: the sheet and its tabs. `SettingsFrame` (pure): a column of tabs from 640 dp, else a row that
+  scrolls sideways; one line for title, tabs and Close when the screen is low (Bottom screen mode). There, while a
+  field is typed in, the sheet keeps to the upper half and the field scrolls into view (`Field(setting = true)`).
+- `ui/SettingRows.kt`: the rows, shared with the reader menu. `OnOffRow` (the whole row is the button), `ChoiceRow`
+  (`SegmentPlan`: beside the label up to 4 if they fit, else on lines under it), `FoldHeader`, `HelpText`.
+- `ui/MetaScreens.kt` (`SettingsTabContent` and the sections), `TrackingUi.kt` (Reading lists), `ListManage.kt` (Hidden
+  items), `Bookmark.kt` (both colour pickers).
+- `ui/SettingsParts.kt`: what happens when a press changes the sheet.
+  - `AskFirst` / `Question`: asks in the row's place. Use it for anything that forgets something. It scrolls into view.
+  - `rememberStep(step)` + `StepColumn`: when `step` changes, the gamepad goes to `start` (harmless), and `SettleGuard`
+    ignores A and taps for 400 ms (`TooSoon`), as whole presses, from every finger. It asks for nothing if `start`
+    has the focus already (Compose doesn't report it again), and stops once the d-pad moves (`ThorApp.padMoves`). Give it whatever makes rows appear, go or move.
+  - `BackLevel`: what B closes before Settings (`ThorApp.backInSettings`).
+- Two things are still saved or sent by opening a tab, as before: Library tests a saved ComicVine key that was never
+  tested; Reading lists looks again for unlinked series.
+- Tests: `SettingsTest`.
 
 **Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
 strip; in half a screen (mode 4) all is squeezed (28 dp keys, 25 before). `TypedLine`: the strip shows 200 letters each

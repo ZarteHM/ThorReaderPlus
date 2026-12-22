@@ -135,7 +135,7 @@ fun LibraryScreen() {
             when {
                 revealed != null -> { revealed = null; true }
                 app.editInfoBook != null -> { app.editInfoBook = null; true }
-                app.settingsOpen -> { app.settingsOpen = false; true }
+                app.settingsOpen -> { app.backInSettings(); true }
                 reviewOnly -> { reviewOnly = false; true }
                 addOpen -> { addOpen = false; true }
                 sortOpen -> { sortOpen = false; true }

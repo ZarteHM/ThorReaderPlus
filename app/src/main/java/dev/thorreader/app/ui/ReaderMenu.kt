@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -546,17 +547,24 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
     SectionTitle("Reading")
     if (session.reflowable) {
         if (settings.mode.isBook) OnOffRow("Same text size on both screens", settings.sameFont) { settings.updateSameFont(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThorIcon(ThorIcons.Margins, null, 20.dp, Ink.Icon)
-            ChoiceRow("Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }) { settings.updateMargin(it) }
+        ChoiceRow("Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins) {
+            settings.updateMargin(it)
         }
     }
     val picker = panes.open == ReaderPane.BookmarkColour
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .focusRequester(colourOpener)
+            .focusClick(SettingShape) { panes.toggle(ReaderPane.BookmarkColour) }
+            .background(Surface.Row, SettingShape)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = SettingPad),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text("Bookmark colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
-        Box(Modifier.focusRequester(colourOpener).semantics { contentDescription = "Choose the bookmark colour" }) {
-            ColorSwatch(Color(settings.bookmarkColor), selected = picker, size = 40) { panes.toggle(ReaderPane.BookmarkColour) }
-        }
+        Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
+        ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
     }
     if (picker) BookmarkColorPicker()
 }
@@ -584,10 +592,7 @@ private fun MoreRows(session: ReaderSession) {
             settings.updateSplitWide(book.id, it)
         }
         SwipeSwapRow()
-        Text(
-            "Swap screens: d-pad right or Y in Mode 1, Y in Mode 2 (always on). Double-tap or pinch to zoom.",
-            color = SubtleText, fontSize = 12.sp,
-        )
+        HelpText("Swap screens: d-pad right or Y in Mode 1, Y in Mode 2 (always on). Double-tap or pinch to zoom.")
     }
     HeaderRow()
     PageTurnStyleRow()
@@ -597,5 +602,5 @@ private fun MoreRows(session: ReaderSession) {
     ) { settings.updateTurnStyleOverride(book.id, it) }
     HoldToMenuRow()
     SelectButtonRow()
-    Chip("Show tutorial again") { app.restartTutorial() }
+    GlassButton("Show tutorial again") { app.restartTutorial() }
 }

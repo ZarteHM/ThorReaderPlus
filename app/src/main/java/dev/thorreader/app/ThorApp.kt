@@ -97,6 +97,7 @@ class ThorApp : Application() {
         dev.thorreader.app.ui.Ambient(
             scope, busy = { session != null || inspecting != null }, log = { Log.i(TAG, it) },
             hold = { ambientHold() ?: ambientStill() }, animate = { android.animation.ValueAnimator.areAnimatorsEnabled() },
+            still = settings.backgroundMotion == BackgroundMotion.STILL,
         )
     }
 
@@ -163,8 +164,21 @@ class ThorApp : Application() {
     var libraryFilter by mutableStateOf(dev.thorreader.app.ui.LibraryFilter())
     var onlineFilter by mutableStateOf(dev.thorreader.app.ui.OnlineFilter())
 
-    /** Library overlays: the Settings screen and the "Edit info" panel for one book. */
+    /** Library overlays: the Settings sheet and the "Edit info" panel for one book. */
     var settingsOpen by mutableStateOf(false)
+
+    /** Presses of the d-pad so far: who is placing the focus stops once the user moves it. */
+    var padMoves = 0
+        private set
+
+    /** Set by the open Settings: closes what is open in them (a question, a form); false if nothing was. */
+    var settingsBack: (() -> Boolean)? = null
+
+    /** B or Back with Settings on top: one level. */
+    fun backInSettings() {
+        if (settingsBack?.invoke() != true) settingsOpen = false
+    }
+
     var editInfoBook by mutableStateOf<Book?>(null)
 
     /** Open a web page (e.g. where to get a ComicVine key) in the browser. */
@@ -1426,6 +1440,7 @@ class ThorApp : Application() {
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
         stopIfReleased(e)
+        if (e.action == KeyEvent.ACTION_DOWN && code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) padMoves++
         if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
         if (bookAnim != null || bookAnimStarting) {

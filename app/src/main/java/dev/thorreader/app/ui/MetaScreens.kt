@@ -1,10 +1,9 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,29 +17,30 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,41 +58,8 @@ import kotlinx.coroutines.withContext
 const val COMICVINE_KEY_URL = "https://comicvine.gamespot.com/api"
 const val METRON_URL = "https://metron.cloud"
 
-/** Settings' tabs: a segmented pill like the library's Library | Completed switch. */
-@Composable
-private fun SettingsTabs(current: SettingsTab, onSelect: (SettingsTab) -> Unit) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Surface.Row)
-            .border(1.dp, HouseStyle.Hairline, RoundedCornerShape(50))
-            .padding(3.dp),
-    ) {
-        SettingsTab.entries.forEach { t ->
-            val selected = t == current
-            Text(
-                t.label,
-                color = if (selected) OnAccent else Color.White,
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier
-                    .then(if (selected) Modifier.panelStart() else Modifier)
-                    .clip(RoundedCornerShape(50))
-                    .accentFill(selected)
-                    .focusClick(RoundedCornerShape(50), if (selected) AccentRing else FocusRing.Inside) { onSelect(t) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
-            )
-        }
-    }
-}
-
-/** Settings is split into these tabs (the long groups get their own). */
-enum class SettingsTab(val label: String) {
-    GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"),
-    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"),
-}
-
-/** One labelled text field. */
+/** One labelled text field. [setting]: as in Settings, and scrolled into view while it is typed in. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Field(
     label: String,
@@ -103,18 +70,29 @@ internal fun Field(
     hint: String = "",
     number: Boolean = false,
     modifier: Modifier = Modifier,
+    setting: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
+    val shape = RoundedCornerShape(if (setting) Radius.Field else 10.dp)
+    val view = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    // The keyboard on the same screen (Bottom screen mode) leaves the sheet half its height.
+    if (setting) LaunchedEffect(typing) {
+        if (!typing) return@LaunchedEffect
+        repeat(3) { withFrameNanos {} } // laid out in what is left
+        view.bringIntoView()
+    }
+    Column(Modifier.bringIntoViewRequester(view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (setting) Text(label.uppercase(), Modifier.padding(horizontal = 12.dp), style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else Text(label, color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
         // Typing happens on the bottom screen (keyboard there); this shows the text live.
         TypingField(
             value, onChange,
             modifier
                 .fillMaxWidth()
                 .heightIn(min = if (singleLine) 44.dp else 80.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(shape)
                 .background(Surface.Row),
-            shape = RoundedCornerShape(10.dp),
+            shape = shape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             hint = hint.ifEmpty { label },
             label = label,
@@ -124,48 +102,37 @@ internal fun Field(
                 !singleLine -> TypingSession.Kind.MULTILINE
                 else -> TypingSession.Kind.TEXT
             },
+            onTyping = { typing = it },
         )
     }
 }
 
 // ---- Settings --------------------------------------------------------------------------------
 
+/** What the open tab of the Settings sheet ([SettingsPanel]) shows, one under the other. */
 @Composable
-fun SettingsPanel() {
-    val app = ThorApp.instance
-    val settings = app.settings
-    val scope = rememberCoroutineScope()
-    val tab = app.settingsTab
-    OverlayPanel(
-        "Settings", onClose = { app.settingsOpen = false },
-        header = { SettingsTabs(tab) { app.settingsTab = it } },
-        scrollKey = tab, maxWidth = 720.dp,
-    ) {
-        when (tab) {
-            SettingsTab.GENERAL -> GeneralTab()
-            SettingsTab.ANIMATIONS -> AnimationsTab()
-            SettingsTab.LIBRARY -> LibraryTab()
-            SettingsTab.CATALOGS -> {
-                CatalogsSection()
-                AutoDownloadSection()
-            }
-            SettingsTab.LISTS -> TrackingSection()
-            SettingsTab.SYNC -> SyncSection()
-        }
+internal fun SettingsTabContent(tab: SettingsTab) = when (tab) {
+    SettingsTab.GENERAL -> GeneralTab()
+    SettingsTab.ANIMATIONS -> AnimationsTab()
+    SettingsTab.LIBRARY -> LibraryTab()
+    SettingsTab.CATALOGS -> {
+        CatalogsSection()
+        AutoDownloadSection()
     }
+    SettingsTab.LISTS -> TrackingSection()
+    SettingsTab.SYNC -> SyncSection()
 }
 
 // (Page theme and Header & page number are set in the reader menu.)
 @Composable
 private fun GeneralTab() {
     val app = ThorApp.instance
-    SectionLabel("Theme colour")
+    SectionLabel("Theme colour", first = true)
     ThemeColorPicker()
 
     SectionLabel("Reading mode for new books")
-    Text(
+    HelpText(
         "The mode books open in, by type. A book whose mode you change while reading (or from its popup) keeps that one.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
         ChoiceRow(
@@ -175,10 +142,9 @@ private fun GeneralTab() {
     }
 
     SectionLabel("Endless scroll")
-    Text(
+    HelpText(
         "Read by scrolling, the pages one under the other (webtoons, long strips, books), in the Top screen and Bottom " +
             "screen modes. By type; each book can also switch in its reading menu.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
         ChoiceRow(t, listOf(false, true), app.settings.typeScroll[t] == true, { if (it) "Scroll" else "Pages" }) { app.settings.updateTypeScroll(t, it) }
@@ -189,28 +155,26 @@ private fun GeneralTab() {
     SelectButtonRow()
     SwipeSwapRow()
 
-    SectionLabel("Screen")
+    SectionLabel("Screen", icon = ThorIcons.Brightness)
     ScreenSaverRow()
-    Text(
+    HelpText(
         "Protects the screens from burn-in: after this long without a touch or button they dim, then go black " +
             "(the first touch only wakes them). Everything also moves by a pixel or two now and then - only as a page turns, never while you read.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     ModeBadgeRow()
 
-    SectionLabel("Bookmark")
+    SectionLabel("Bookmark", icon = ThorIcons.Bookmark)
     BookmarkColorPicker()
 
     SectionLabel("About")
     val version = remember {
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
     }
-    Text("Thor Reader $version", color = Color.White, fontSize = 15.sp)
-    Text(
+    Text("Thor Reader $version", Modifier.padding(horizontal = SettingPad), color = Ink.Primary, style = TypeScale.Body)
+    HelpText(
         "Made for the AYN Thor. Uses MuPDF (AGPL), junrar, Apache Commons Compress, XZ for Java and commonmark.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    Chip("Show tutorial again") {
+    GlassButton("Show tutorial again") {
         app.restartTutorial()
         app.settingsOpen = false
     }
@@ -218,34 +182,33 @@ private fun GeneralTab() {
 
 @Composable
 private fun AnimationsTab() {
-    SectionLabel("Background")
+    SectionLabel("Background", first = true)
     BackgroundRow()
-    Text(
-        "Gentle: the colours drift for about 20 seconds after you pick another book, then stay still. Still: they never move.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
+    HelpText(
+        "Gentle: the colours drift for about 20 seconds after you pick another book, then stay still. Still: they never move. " +
+            "You'll see it once you close Settings and pick another book.",
     )
     SectionLabel("Page turns")
     PageTurnStyleRow()
     PageTurnSpeedRow()
     ButtonTurnCornerRow()
     dev.thorreader.app.engine.TurnSupport.curlDisabledReason?.let {
-        Text("Curl isn't available on this device right now, so Slide is used.", color = HouseStyle.Subtle, fontSize = 13.sp)
+        HelpText("Curl isn't available on this device right now, so Slide is used.")
     }
     SectionLabel("Books and screens")
     BookAnimRows()
     SwapAnimRows()
     EdgeShadowRow()
-    SectionLabel("Battery")
+    SectionLabel("Battery", icon = ThorIcons.Battery)
     LowBatteryRow()
-    Text(
+    HelpText(
         "Below 15 % (not charging), pages fade, books open with a quick fade and the background stays still.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
 }
 
 @Composable
 private fun LibraryTab() {
-    SectionLabel("Watched folders")
+    SectionLabel("Watched folders", first = true)
     WatchedFoldersSection()
 
     SectionLabel("Grid")
@@ -253,13 +216,11 @@ private fun LibraryTab() {
 
     SectionLabel("Bottom screen")
     BookCardRow()
-    Text(
+    HelpText(
         "In the Top screen mode, the bottom screen shows the selected book. Turn off to leave it free for other apps. " +
             "If another app takes the bottom screen, the details stay away: the round \"i\" button at the top of the library brings them back.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
 
-    SectionLabel("Hidden items")
     HiddenItemsSection()
 
     BookInfoSection()
@@ -276,12 +237,7 @@ private fun LibraryTab() {
 private fun BookInfoSection() {
     val app = ThorApp.instance
     val settings = app.settings
-    val scope = rememberCoroutineScope()
     val saved = app.lookup.secrets.comicVineKey
-    var key by remember { mutableStateOf(saved ?: "") }
-    var show by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var testing by remember { mutableStateOf(false) }
     val collapsible = !saved.isNullOrEmpty() && settings.comicVineKeyOk
     var open by remember { mutableStateOf(!collapsible) }
     // A key saved before this setting existed: test it once, quietly; if it works, fold the section.
@@ -293,43 +249,46 @@ private fun BookInfoSection() {
             }
         }
     }
-    if (collapsible && !open) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Surface.Row)
-                .focusClick(RoundedCornerShape(10.dp)) { open = true }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Tertiary, Modifier.folded(open = false))
-            Text("BOOK INFO  ·  key saved", color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            ThorIcon(ThorIcons.Check, null, 16.dp, Ink.Tertiary)
-        }
-        return
+    // Typed but not saved: kept here, in memory only, while the section is folded.
+    val key = remember { mutableStateOf(saved ?: "") }
+    val token = remember { mutableStateOf(app.lookup.secrets.metronToken ?: "") }
+    val folded = collapsible && !open
+    val step = rememberStep(folded)
+    StepColumn(step) {
+        if (collapsible) {
+            FoldHeader(if (folded) "Book info · key saved" else "Book info", open, step.start, if (folded) ThorIcons.Check else null) { open = !open }
+        } else SectionLabel("Book info")
+        if (!folded) BookInfoRows(key, token)
     }
-    if (collapsible) FoldHeader("Book info", true) { open = false } else SectionLabel("Book info")
+}
+
+/** The lookup's settings, once unfolded. */
+@Composable
+private fun BookInfoRows(typedKey: MutableState<String>, typedToken: MutableState<String>) {
+    val app = ThorApp.instance
+    val settings = app.settings
+    val scope = rememberCoroutineScope()
+    var key by typedKey
+    var show by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
     OnOffRow("Look up book info online", settings.lookupOnline) { on ->
         settings.updateLookupOnline(on)
         if (on) scope.launch(Dispatchers.IO) { app.lookup.enqueue(app.db.books().all().filter { it.lookupState == "off" }.map { it.id }, "turned on") }
     }
-    Text(
+    HelpText(
         "Only book details (title, authors, series, genres, description, cover) are looked up: manga on AniList / MangaUpdates, " +
             "books on Open Library, comics on Metron / ComicVine. Your books themselves never leave the device.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     ChoiceRow("Manga info from", dev.thorreader.app.MangaSource.entries, settings.mangaSource, { it.label }) { settings.updateMangaSource(it) }
     ChoiceRow("Comic info from", dev.thorreader.app.ComicSource.entries, settings.comicSource, { it.label }) { settings.updateComicSource(it) }
-    Text(
+    HelpText(
         "Best match asks every source (comics: the ones with a key or token below) and keeps the closest match. " +
             "Manga data from MangaUpdates (mangaupdates.com) and AniList; comic data from Metron (metron.cloud, CC BY-SA) and ComicVine.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    MetronTokenBlock()
-    Text("ComicVine key (for comic info)", color = Color.White, fontSize = 14.sp)
-    Field("API key", key, { key = it.trim(); message = null }, hidden = !show, hint = "Paste your ComicVine API key")
+    MetronTokenBlock(typedToken)
+    Field("ComicVine key (for comic info)", key, { key = it.trim(); message = null }, hidden = !show, hint = "Paste your ComicVine API key", setting = true)
+    message?.let { HelpText(it, if (it == "Key works" || it.startsWith("Key saved") || it == "Key removed.") Ink.Secondary else Ink.WarningOnRow) }
     fun test(k: String, then: (Boolean) -> Unit) {
         testing = true
         scope.launch {
@@ -339,9 +298,9 @@ private fun BookInfoSection() {
             then(err == null)
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip(if (show) "Hide" else "Show") { show = !show }
-        Chip("Save key", primary = true) {
+    ButtonRow {
+        GlassButton(if (show) "Hide" else "Show") { show = !show }
+        GlassButton("Save key") {
             app.lookup.secrets.comicVineKey = key
             settings.updateComicVineKeyOk(false)
             message = if (key.isEmpty()) "Key removed." else "Key saved. Comics without info will be looked up."
@@ -357,45 +316,40 @@ private fun BookInfoSection() {
                 test(key) { ok -> if (ok) settings.updateComicVineKeyOk(true) }
             }
         }
-        Chip(if (testing) "Testing…" else "Test key") {
+        GlassButton(if (testing) "Testing…" else "Test key") {
             if (testing || key.isEmpty()) {
                 if (key.isEmpty()) message = "Paste a key first."
-                return@Chip
+                return@GlassButton
             }
             test(key) { ok -> if (ok && key == app.lookup.secrets.comicVineKey) settings.updateComicVineKeyOk(true) }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
-        Text("Free account, then copy the key from that page.", color = HouseStyle.Subtle, fontSize = 13.sp)
-    }
-    message?.let { HouseBadge(it, color = if (it == "Key works" || it.startsWith("Key saved") || it == "Key removed.") Color.White else HouseStyle.Warning) }
-    Text(
+    HelpText("No key yet? Free account, then copy the key from that page.")
+    GlassButton("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
+    HelpText(
         "Each person needs their own key: ComicVine limits how often one key may be used. " +
             "The key is stored encrypted on this device only.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    Chip("Look up all books again") { app.lookup.lookUpAllAgain() }
-    Text(
+    GlassButton("Look up all books again") { app.lookup.lookUpAllAgain() }
+    HelpText(
         "When it's done, a window asks you to choose the right match for the books it wasn't sure about.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
 }
 
 /** The Metron API token: paste, show / hide, save (encrypted), test. */
 @Composable
-private fun MetronTokenBlock() {
+private fun MetronTokenBlock(typed: MutableState<String>) {
     val app = ThorApp.instance
     val scope = rememberCoroutineScope()
-    var token by remember { mutableStateOf(app.lookup.secrets.metronToken ?: "") }
+    var token by typed
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    Text("Metron token (for comic info)", color = Color.White, fontSize = 14.sp)
-    Field("API token", token, { token = it.trim(); message = null }, hidden = !show, hint = "Paste your Metron API token")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip(if (show) "Hide" else "Show") { show = !show }
-        Chip("Save token", primary = true) {
+    Field("Metron token (for comic info)", token, { token = it.trim(); message = null }, hidden = !show, hint = "Paste your Metron API token", setting = true)
+    message?.let { HelpText(it, if (it == "Token works" || it.startsWith("Token saved") || it == "Token removed.") Ink.Secondary else Ink.WarningOnRow) }
+    ButtonRow {
+        GlassButton(if (show) "Hide" else "Show") { show = !show }
+        GlassButton("Save token") {
             app.lookup.secrets.metronToken = token
             message = if (token.isEmpty()) "Token removed." else "Token saved. Comics without info will be looked up."
             if (token.isNotEmpty()) scope.launch(Dispatchers.IO) {
@@ -406,11 +360,11 @@ private fun MetronTokenBlock() {
                 app.lookup.enqueue(ids, "Metron token saved")
             }
         }
-        Chip(if (testing) "Testing…" else "Test token") {
-            if (testing) return@Chip
+        GlassButton(if (testing) "Testing…" else "Test token") {
+            if (testing) return@GlassButton
             if (token.isEmpty()) {
                 message = "Paste a token first."
-                return@Chip
+                return@GlassButton
             }
             testing = true
             scope.launch {
@@ -419,17 +373,14 @@ private fun MetronTokenBlock() {
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip("Get a free account") { app.openWebPage(METRON_URL) }
-        Text("Free account on metron.cloud, then create an API token in your profile.", color = HouseStyle.Subtle, fontSize = 13.sp)
-    }
-    message?.let { HouseBadge(it, color = if (it == "Token works" || it.startsWith("Token saved") || it == "Token removed.") Color.White else HouseStyle.Warning) }
+    HelpText("Free account on metron.cloud, then create an API token in your profile.")
+    GlassButton("Get a free account") { app.openWebPage(METRON_URL) }
 }
 
+/** A section's title in Settings, away from what is over it; the [first] of a tab starts at the top. */
 @Composable
-internal fun SectionLabel(t: String) {
-    Text(t.uppercase(), color = Ink.Tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-}
+internal fun SectionLabel(t: String, icon: ImageVector? = null, first: Boolean = false) =
+    SectionTitle(t, Modifier.padding(top = if (first) 0.dp else 16.dp), icon)
 
 /** One-time hint after importing comics without a ComicVine key. House style. */
 @Composable
@@ -472,61 +423,60 @@ private fun SyncSection() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    SectionLabel("Reading progress")
-    Text(
+    SectionLabel("Reading progress", first = true)
+    HelpText(
         "Continue where you left off on another e-reader, and the other way round: CrossPoint (Xteink X4) and " +
             "KOReader (on Kobo, Kindle, PocketBook, Boox, Android) all use the same open sync. Use the same account " +
             "and the same book files on both. Kindle's own sync, Kobo's and Apple Books' are closed to other apps.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    if (sync.signedIn) {
-        OnOffRow("Sync reading progress", sync.enabled) { sync.updateEnabled(it) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Signed in as ${sync.user} · ${sync.server.removePrefix("https://")}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Chip("Sign out") {
-                sync.logOut()
-                password = ""
-                message = null
+    val step = rememberStep(sync.signedIn)
+    StepColumn(step) {
+        if (sync.signedIn) {
+            OnOffRow("Sync reading progress", sync.enabled) { sync.updateEnabled(it) }
+            AskFirst(
+                "Sign out?", "Reading progress stops syncing. Your books and your place in them stay; sign in again any time.", "Sign out",
+                onYes = {
+                    sync.logOut()
+                    password = ""
+                    message = null
+                },
+            ) { button, ask ->
+                EntryRow("Signed in as ${sync.user}", sync.server.removePrefix("https://")) { GlassButton("Sign out", button, onClick = ask) }
             }
-        }
-        ChoiceRow("Match books by", listOf(false, true), sync.byFileName, { if (it) "File name" else "File contents" }) { sync.updateByFileName(it) }
-        OnOffRow("Send book title and author", sync.sendBookInfo) { sync.updateSendBookInfo(it) }
-        sync.status?.let { Text(it, color = HouseStyle.Subtle, fontSize = 13.sp) }
-    } else {
-        // Which reader's server: one tap for the common ones, or type your own (self-hosted, Calibre-Web...).
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Server", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
-            dev.thorreader.app.sync.ProgressSync.SERVERS.forEach { (label, url) ->
-                Chip(label, server.trimEnd('/') == url) { server = url }
+            // (The gamepad starts on the chosen segment: pressing it changes nothing.)
+            ChoiceRow("Match books by", listOf(false, true), sync.byFileName, { if (it) "File name" else "File contents" }, start = step.start) { sync.updateByFileName(it) }
+            OnOffRow("Send book title and author", sync.sendBookInfo) { sync.updateSendBookInfo(it) }
+            sync.status?.let { HelpText(it) }
+            message?.let { HelpText(it) }
+        } else {
+            // Which reader's server: one tap for the common ones, or type your own (self-hosted, Calibre-Web...).
+            val servers = dev.thorreader.app.sync.ProgressSync.SERVERS
+            val known = servers.firstOrNull { it.second == server.trimEnd('/') }
+            ChoiceRow("Server", servers + null, known, { it?.first ?: "Your own" }, start = step.start) {
+                if (it != null) server = it.second else if (known != null) server = "https://"
             }
-            Chip("Your own", dev.thorreader.app.sync.ProgressSync.SERVERS.none { it.second == server.trimEnd('/') }) {
-                if (dev.thorreader.app.sync.ProgressSync.SERVERS.any { it.second == server.trimEnd('/') }) server = "https://"
-            }
-        }
-        Field("Server address", server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER)
-        Field("Username", name, { name = it })
-        Field("Password", password, { password = it }, hidden = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            fun go(create: Boolean) {
-                if (busy) return
-                busy = true
-                message = null
-                sync.updateServer(server)
-                scope.launch {
-                    message = sync.logIn(name, password, create)
-                    if (sync.signedIn) password = ""
-                    busy = false
+            Field("Server address", server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER, setting = true)
+            Field("Username", name, { name = it }, setting = true)
+            Field("Password", password, { password = it }, hidden = true, setting = true)
+            message?.let { HelpText(it, Ink.WarningOnRow) }
+            ButtonRow {
+                fun go(create: Boolean) {
+                    if (busy) return
+                    busy = true
+                    message = null
+                    sync.updateServer(server)
+                    scope.launch {
+                        message = sync.logIn(name, password, create)
+                        if (sync.signedIn) password = ""
+                        busy = false
+                    }
                 }
+                PrimaryButton(if (busy) "Signing in…" else "Sign in") { go(false) }
+                GlassButton("Create account") { go(true) }
             }
-            Chip(if (busy) "Signing in…" else "Sign in", true) { go(false) }
-            Chip("Create account") { go(true) }
+            HelpText("Pick the server your other reader uses (CrossPoint's is the X4's default). Only an encrypted (https) connection is used.")
         }
-        Text(
-            "Pick the server your other reader uses (CrossPoint's is the X4's default). Only an encrypted (https) connection is used.",
-            color = HouseStyle.Subtle, fontSize = 12.sp,
-        )
     }
-    message?.let { Text(it, color = if (sync.signedIn) HouseStyle.Subtle else Ink.WarningOnRow, fontSize = 13.sp) }
 }
 
 // ---- Watched folders ---------------------------------------------------------------------------
@@ -540,37 +490,35 @@ private fun WatchedFoldersSection() {
     val app = ThorApp.instance
     val settings = app.settings
     val host = LocalHost.current
-    Text(
+    HelpText(
         "Folders you add are kept up to date: new books appear, deleted files leave the library and changed files " +
             "are read again (reading position kept); a renamed or moved file stays the same book, and a book you remove " +
             "stays removed. Checked when the app comes to the front, at most every ${dev.thorreader.app.Settings.WATCH_INTERVAL_MIN} minutes.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
     OnOffRow("Refresh automatically", settings.autoRefreshFolders) { settings.updateAutoRefreshFolders(it) }
-    settings.watchedFolders.sorted().forEach { f ->
-        val name by produceState(initialValue = folderLabel(f), f) {
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val tree = android.net.Uri.parse(f)
-                    val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
-                        tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
-                    )
-                    dev.thorreader.app.io.queryFileInfo(app, doc)?.name
-                }.getOrNull() ?: folderLabel(f)
+    val step = rememberStep(settings.watchedFolders.size)
+    StepColumn(step) {
+        settings.watchedFolders.sorted().forEach { f ->
+            androidx.compose.runtime.key(f) {
+                val name by produceState(initialValue = folderLabel(f), f) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val tree = android.net.Uri.parse(f)
+                            val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                                tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
+                            )
+                            dev.thorreader.app.io.queryFileInfo(app, doc)?.name
+                        }.getOrNull() ?: folderLabel(f)
+                    }
+                }
+                // Its books stay in the library; they just stop following the folder.
+                EntryRow(name, folderLabel(f)) { GlassButton("Stop watching") { settings.removeWatchedFolder(f) } }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(folderLabel(f), color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            // Its books stay in the library; they just stop following the folder.
-            Chip("Stop watching") { settings.removeWatchedFolder(f) }
+        ButtonRow {
+            GlassButton("Add folder", step.start, ThorIcons.Add) { host?.pickFolder() }
+            if (settings.watchedFolders.isNotEmpty()) GlassButton("Refresh now") { app.importer.refreshWatched("Refresh now", manual = true) }
         }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip("Add folder", icon = ThorIcons.Add) { host?.pickFolder() }
-        if (settings.watchedFolders.isNotEmpty()) Chip("Refresh now", primary = true) { app.importer.refreshWatched("Refresh now", manual = true) }
     }
     app.importer.status?.let { HouseBadge(it) }
 }
@@ -587,10 +535,6 @@ private fun folderLabel(treeUri: String): String {
 // ---- Catalogs (OPDS) ---------------------------------------------------------------------------
 
 /**
- * OPDS catalogs: Calibre (content server or Calibre-Web), Kavita, Komga, or free ones. Open one
- * to browse and download books straight into the library.
- */
-/**
  * Automatic downloads for series read from a catalog (Suwayomi…): volumes / chapters kept ahead
  * of the reader, and finished ones removed but the last few.
  */
@@ -602,88 +546,89 @@ private fun AutoDownloadSection() {
     // A choice that deletes files waits for a plain "yes": (remove finished, from folders too).
     var asking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     SectionLabel("Automatic downloads")
-    Text(
+    HelpText(
         "For series you downloaded from a catalog (Suwayomi…), or linked to one in its Series info: when you close " +
             "a volume or chapter or reach its end, the next ones are downloaded from the catalog, and finished ones " +
             "can be removed. Other series are never touched, even with the same name.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    ChoiceRow("Download ahead", listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) "Off" else it.toString() }) {
-        settings.updateDownloadAhead(it)
-    }
-    ChoiceRow(
-        "Remove finished", listOf(-1, 0, 1, 2), settings.removeFinished,
-        {
-            when (it) {
-                -1 -> "Never"
-                0 -> "All"
-                1 -> "All but the last"
-                else -> "All but the last 2"
-            }
-        },
-    ) {
-        // Turning it on (from Never) asks first; changing how many are kept doesn't.
-        if (it >= 0 && settings.removeFinished < 0) asking = it to settings.removeFromFolders
-        else { settings.updateRemoveFinished(it); asking = null }
-    }
-    if (settings.removeFinished >= 0) {
+    val step = rememberStep(asking)
+    StepColumn(step) {
+        ChoiceRow("Download ahead", listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) "Off" else it.toString() }) {
+            settings.updateDownloadAhead(it)
+        }
         ChoiceRow(
-            "Remove from", listOf(false, true), settings.removeFromFolders,
-            { if (it) "Catalog downloads and watched folders" else "Catalog downloads only" },
-        ) {
-            if (it && !settings.removeFromFolders) asking = settings.removeFinished to true
-            else { settings.updateRemoveFromFolders(it); asking = null }
-        }
-        if (settings.removeFromFolders) {
-            Text(
-                "Finished volumes in your watched folders (Mihon's downloads…) are deleted from the folder too.",
-                color = Ink.WarningOnRow, fontSize = 12.sp,
-            )
-        }
-        if (app.online.folderDeleteRefused) {
-            Text(
-                "A watched folder doesn't allow deleting yet: add it again with Add folder (same folder) and allow access.",
-                color = Ink.WarningOnRow, fontSize = 12.sp,
-            )
-        }
-    }
-    asking?.let { (keep, folders) ->
-        Text(
-            if (folders && settings.removeFinished >= 0) {
-                "Finished volumes and chapters in your watched folders (Mihon's downloads…) will be deleted from the " +
-                    "folder for good, as soon as you move on from them. They can't be brought back."
-            } else {
-                "Finished volumes and chapters will be deleted for good (the file too), as soon as you move on from " +
-                    "them" + (if (folders) ", in your watched folders too" else "") + ". They can't be brought back."
+            "Remove finished", listOf(-1, 0, 1, 2), settings.removeFinished,
+            {
+                when (it) {
+                    -1 -> "Never"
+                    0 -> "All"
+                    1 -> "All but the last"
+                    else -> "All but the last 2"
+                }
             },
-            color = Ink.WarningOnRow, fontSize = 13.sp,
-        )
-        val tooSoon = rememberTooSoon(keep, folders) // the chips above may have moved under the finger
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Turn on", primary = true) {
-                if (tooSoon()) return@Chip
+            start = if (asking == null) step.start else Modifier,
+        ) {
+            // Turning it on (from Never) asks first; changing how many are kept doesn't.
+            if (it >= 0 && settings.removeFinished < 0) asking = it to settings.removeFromFolders
+            else { settings.updateRemoveFinished(it); asking = null }
+        }
+        if (settings.removeFinished >= 0) {
+            ChoiceRow(
+                "Remove from", listOf(false, true), settings.removeFromFolders,
+                { if (it) "Catalog downloads and watched folders" else "Catalog downloads only" },
+            ) {
+                if (it && !settings.removeFromFolders) asking = settings.removeFinished to true
+                else { settings.updateRemoveFromFolders(it); asking = null }
+            }
+            if (settings.removeFromFolders) {
+                HelpText(
+                    "Finished volumes in your watched folders (Mihon's downloads…) are deleted from the folder too.",
+                    Ink.WarningOnRow,
+                )
+            }
+            if (app.online.folderDeleteRefused) {
+                HelpText(
+                    "A watched folder doesn't allow deleting yet: add it again with Add folder (same folder) and allow access.",
+                    Ink.WarningOnRow,
+                )
+            }
+        }
+        asking?.let { (keep, folders) ->
+            Question(
+                if (folders && settings.removeFinished >= 0) "Remove finished ones from your folders too?" else "Remove finished volumes and chapters?",
+                if (folders && settings.removeFinished >= 0) {
+                    "Finished volumes and chapters in your watched folders (Mihon's downloads…) will be deleted from the " +
+                        "folder for good, as soon as you move on from them. They can't be brought back."
+                } else {
+                    "Finished volumes and chapters will be deleted for good (the file too), as soon as you move on from " +
+                        "them" + (if (folders) ", in your watched folders too" else "") + ". They can't be brought back."
+                },
+                "Turn on", step.start, onCancel = { asking = null },
+            ) {
                 settings.updateRemoveFinished(keep)
                 settings.updateRemoveFromFolders(folders)
                 asking = null
             }
-            Chip("Cancel") { asking = null }
         }
     }
-    Chip("Open the Downloads screen") {
+    GlassButton("Open the Downloads screen") {
         app.settingsOpen = false
         app.downloads.screenOpen = true
     }
-    Text(
+    HelpText(
         when (settings.removeFinished) {
             -1 -> "Finished volumes stay in the library."
             0 -> "A finished volume or chapter is removed (file too) once you close it."
             1 -> "The last finished one stays; older finished ones are removed (file too)."
             else -> "The last two finished stay; older finished ones are removed (file too)."
         },
-        color = HouseStyle.Subtle, fontSize = 12.sp,
     )
 }
 
+/**
+ * OPDS catalogs: Calibre (content server or Calibre-Web), Kavita, Komga, or free ones. Open one
+ * to browse and download books straight into the library.
+ */
 @Composable
 private fun CatalogsSection() {
     val app = ThorApp.instance
@@ -697,80 +642,91 @@ private fun CatalogsSection() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    SectionLabel("Catalogs (OPDS)")
-    Text(
+    SectionLabel("Catalogs (OPDS)", first = true)
+    HelpText(
         "Browse a book catalog and download books straight into your library (they are saved in Download/Thor Reader): " +
             "Calibre's content server or Calibre-Web, Kavita, Komga, Suwayomi, or free catalogs.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
-    catalogs.list.forEach { c ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(c.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(c.host + if (c.user != null) " · signed in as ${c.user}" else "", color = HouseStyle.Subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Its size: the rows under one that is removed move up, and must not take the second press of a double one.
+    val step = rememberStep(catalogs.list.size to adding)
+    StepColumn(step) {
+        catalogs.list.forEach { c -> androidx.compose.runtime.key(c.id) { CatalogRow(c) } }
+        // Free catalogs not added yet: one tap.
+        val free = dev.thorreader.app.opds.Catalogs.FREE.filter { (_, u) -> catalogs.list.none { it.url == u } }
+        if (free.isNotEmpty()) {
+            HelpText("Free:")
+            ButtonRow {
+                free.forEach { (label, u) ->
+                    GlassButton(label, icon = ThorIcons.Add) {
+                        if (busy) return@GlassButton
+                        busy = true
+                        message = null
+                        scope.launch {
+                            message = catalogs.add(label, u, null, null)?.let { "$label: $it" }
+                            busy = false
+                        }
+                    }
+                }
             }
-            Chip("Open", primary = true) {
-                app.settingsOpen = false
-                app.browsing = c
-            }
-            Chip("Remove") { catalogs.remove(c) }
         }
-    }
-    // Free catalogs not added yet: one tap.
-    val free = dev.thorreader.app.opds.Catalogs.FREE.filter { (_, u) -> catalogs.list.none { it.url == u } }
-    if (free.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Free:", color = HouseStyle.Subtle, fontSize = 13.sp)
-            free.forEach { (label, u) ->
-                Chip(label, icon = ThorIcons.Add) {
-                    if (busy) return@Chip
+        val said = @Composable { message?.let { HelpText(it, if (it == "Catalog added.") Ink.Secondary else Ink.WarningOnRow) } }
+        if (!adding) {
+            GlassButton("Add a catalog", step.start, ThorIcons.Add) { adding = true }
+            said()
+        } else {
+            BackLevel { adding = false; message = null }
+            Field("Name (optional)", name, { name = it }, hint = "e.g. My Calibre", modifier = step.start, setting = true)
+            Field("Catalog address", url, { url = it }, hint = "https://your-server/opds", setting = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { Field("Username (if needed)", user, { user = it }, setting = true) }
+                Box(Modifier.weight(1f)) { Field("Password (if needed)", password, { password = it }, hidden = true, setting = true) }
+            }
+            said()
+            ButtonRow {
+                GlassButton("Cancel") { adding = false; message = null }
+                PrimaryButton(if (busy) "Checking…" else "Add") {
+                    if (busy) return@PrimaryButton
                     busy = true
                     message = null
                     scope.launch {
-                        message = catalogs.add(label, u, null, null)?.let { "$label: $it" }
+                        val err = catalogs.add(name, url, user, password)
                         busy = false
+                        if (err == null) {
+                            adding = false
+                            name = ""; url = "https://"; user = ""; password = ""
+                            message = "Catalog added."
+                        } else {
+                            message = err
+                        }
                     }
                 }
             }
+            HelpText(
+                "Calibre: Preferences → Sharing over the net, then use https://<address>/opds. Calibre-Web: https://<address>/opds. " +
+                    "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. " +
+                    "Suwayomi: its address on your network, e.g. 192.168.1.20:4567 (the OPDS path is added for you). " +
+                    "Plain http works only for servers on your own network; anything else needs https.",
+            )
         }
     }
-    if (!adding) {
-        Chip("Add a catalog", icon = ThorIcons.Add) { adding = true }
-    } else {
-        Field("Name (optional)", name, { name = it }, hint = "e.g. My Calibre")
-        Field("Catalog address", url, { url = it }, hint = "https://your-server/opds")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { Field("Username (if needed)", user, { user = it }) }
-            Box(Modifier.weight(1f)) { Field("Password (if needed)", password, { password = it }, hidden = true) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip(if (busy) "Checking…" else "Add", true) {
-                if (busy) return@Chip
-                busy = true
-                message = null
-                scope.launch {
-                    val err = catalogs.add(name, url, user, password)
-                    busy = false
-                    if (err == null) {
-                        adding = false
-                        name = ""; url = "https://"; user = ""; password = ""
-                        message = "Catalog added."
-                    } else {
-                        message = err
-                    }
-                }
+}
+
+/** A saved catalog. "Remove" asks first, in its place. */
+@Composable
+private fun CatalogRow(c: dev.thorreader.app.opds.Catalog) {
+    val app = ThorApp.instance
+    AskFirst(
+        "Remove \"${c.name}\"?", "Its address and sign-in are forgotten. The books you downloaded stay in the library.", "Remove",
+        onYes = { app.catalogs.remove(c) },
+    ) { button, ask ->
+        EntryRow(c.name, c.host + if (c.user != null) " · signed in as ${c.user}" else "") {
+            GlassButton("Open") {
+                app.settingsOpen = false
+                app.browsing = c
             }
-            Chip("Cancel") { adding = false; message = null }
+            GlassButton("Remove", button, onClick = ask)
         }
-        Text(
-            "Calibre: Preferences → Sharing over the net, then use https://<address>/opds. Calibre-Web: https://<address>/opds. " +
-                "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. " +
-                "Suwayomi: its address on your network, e.g. 192.168.1.20:4567 (the OPDS path is added for you). " +
-                "Plain http works only for servers on your own network; anything else needs https.",
-            color = HouseStyle.Subtle, fontSize = 12.sp,
-        )
     }
-    message?.let { Text(it, color = if (it == "Catalog added.") HouseStyle.Subtle else Ink.WarningOnRow, fontSize = 13.sp) }
 }
 
 // ---- Choose the right match ----------------------------------------------------------------------
@@ -1206,31 +1162,20 @@ private fun StorageSection() {
     androidx.compose.runtime.LaunchedEffect(cleared, settings.cacheLimitMb) {
         bytes = withContext(dev.thorreader.app.Background.dispatcher) { dev.thorreader.app.io.CacheBudget.totalBytes(app) }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Cache limit", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        dev.thorreader.app.io.CacheBudget.CHOICES_MB.forEach { mb ->
-            Chip(if (mb >= 1000) "${mb / 1000} GB" else "$mb MB", settings.cacheLimitMb == mb) {
-                settings.updateCacheLimit(mb)
-                app.trimCaches()
-            }
-        }
+    ChoiceRow("Cache limit", dev.thorreader.app.io.CacheBudget.CHOICES_MB, settings.cacheLimitMb, { if (it >= 1000) "${it / 1000} GB" else "$it MB" }) {
+        settings.updateCacheLimit(it)
+        app.trimCaches()
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            "In use: " + (bytes?.let { "%.0f MB".format(it / 1048576.0) } ?: "…"),
-            color = HouseStyle.Subtle, fontSize = 13.sp, modifier = Modifier.weight(1f),
-        )
-        Chip("Clear cache") {
+    EntryRow("In use: " + (bytes?.let { "%.0f MB".format(it / 1048576.0) } ?: "…"), cleared) {
+        GlassButton("Clear cache") {
             scope.launch {
                 val freed = withContext(dev.thorreader.app.Background.dispatcher) { dev.thorreader.app.io.CacheBudget.clear(app) }
                 cleared = "Freed %.0f MB".format(freed / 1048576.0)
             }
         }
     }
-    cleared?.let { HouseBadge(it) }
-    Text(
+    HelpText(
         "Unpacked comics, page layouts, converted books and saved online answers. They are made again " +
             "when needed (the first page of a book may take a little longer once). Covers and your library stay.",
-        color = HouseStyle.Subtle, fontSize = 13.sp,
     )
 }

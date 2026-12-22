@@ -281,6 +281,53 @@ class AmbientMotionTest {
     }
 
     @Test
+    fun choosingStillOrGentleMovesTheSpotsWithoutAJump() = runBlocking {
+        val r = Rig(this)
+        r.a.attach()
+        r.a.trigger("library shown")
+        r.play(14.0) // well away from their own places
+        r.hold = "pop-up" // Settings
+        r.a.stop("pop-up")
+        r.play(1.0)
+        val phase = r.a.phase
+        assertEquals(1f, r.a.drift, 0f)
+        for (still in listOf(true, false)) {
+            r.a.settle(still)
+            r.a.settle(still) // told twice: the same
+            var last = r.a.drift
+            var steps = 0
+            repeat(60) {
+                r.play(1 / 60.0 + 1e-6)
+                assertTrue("from $last to ${r.a.drift}", abs(r.a.drift - last) < 0.12f)
+                if (r.a.drift != last) steps++
+                last = r.a.drift
+            }
+            assertEquals(if (still) 0f else 1f, last, 0f)
+            assertTrue("$steps", steps in 12..22)
+            assertEquals("no drift under Settings", phase, r.a.phase, 0f)
+            assertEquals(0 to 0, r.play(5.0))
+        }
+        // Changed again half way: it turns round from there.
+        r.a.settle(true)
+        r.play(0.3)
+        val half = r.a.drift
+        assertTrue("$half", half > 0f && half < 1f)
+        r.a.settle(false)
+        r.play(0.05)
+        assertTrue(abs(r.a.drift - half) < 0.25f)
+        r.play(1.0)
+        assertEquals(1f, r.a.drift, 0f)
+        // No animations, or hidden: at once, with no frame.
+        r.animations = false
+        r.a.settle(true)
+        assertEquals(0f, r.a.drift, 0f)
+        assertEquals(0 to 0, r.play(2.0))
+        r.end()
+        // The app starts with "Still".
+        assertEquals(0f, Ambient(this, { false }, {}, still = true).drift, 0f)
+    }
+
+    @Test
     fun theSettingIsKept() {
         val prefs = TypeModeTest.Prefs()
         assertEquals(BackgroundMotion.GENTLE, Settings(prefs).backgroundMotion)
@@ -379,6 +426,11 @@ class AmbientMotionTest {
                 // The chosen mode, a picked book, a chosen match: they get no focused fill, only the ring.
                 val chosen = AuroraArgb.over(AuroraArgb.SURFACE_SELECTED, glass)
                 check("chosen on glass", chosen, primary, AuroraArgb.INK_ON_FOCUS)
+                // A setting's segments, in their row; a focused one has white text.
+                check("chosen segment", AuroraArgb.over(AuroraArgb.SURFACE_SELECTED, glassRow), primary)
+                val segment = AuroraArgb.over(AuroraArgb.SURFACE_ROW, glassRow)
+                check("segment", segment, primary, secondary)
+                check("focused segment", AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, segment), primary)
                 for (c in AccentMath.PRESETS) {
                     val icon = AccentMath.contrast(AccentMath.readableOn(c, AuroraArgb.LIGHTEST_ROW), chosen)
                     assertTrue("the chosen mode's drawing: $icon", icon >= 3.0)
@@ -406,6 +458,9 @@ class AmbientMotionTest {
             // the ring, not the focused fill: on both, white text was under 4.5:1.
             val chosen = AuroraArgb.over(AuroraArgb.SURFACE_SELECTED, row)
             check("chosen reader tile", chosen, primary, AuroraArgb.INK_ON_FOCUS)
+            val segment = AuroraArgb.over(AuroraArgb.SURFACE_ROW, row)
+            check("reader segment", segment, primary, AuroraArgb.INK_SECONDARY)
+            check("focused reader segment", AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, segment), primary)
             for (c in AccentMath.PRESETS) {
                 val icon = AccentMath.contrast(AccentMath.readableOn(c, AuroraArgb.LIGHTEST_ROW), chosen)
                 assertTrue("the chosen mode's drawing: $icon", icon >= 3.0)

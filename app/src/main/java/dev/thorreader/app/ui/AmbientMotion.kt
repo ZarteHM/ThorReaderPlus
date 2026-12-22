@@ -111,6 +111,11 @@ class AmbientMotion {
     /** The palette fade, 0..1 with its curve. */
     val fade: Float get() = if (fadeAt >= 1.0) 1f else Motion.ContentEasing.transform(fadeAt.toFloat())
 
+    /** How much of the drift shows: 1 = all of it ("Gentle"), 0 = every spot at its own place ("Still"). */
+    val drift: Float get() = ((1 - cos(PI * sway)) / 2).toFloat()
+
+    private var sway = 1.0
+    private var swayTo = 1.0
     private var left = 0.0
     private var level = 0.0
     private var stopping = false
@@ -119,7 +124,7 @@ class AmbientMotion {
     val drifting: Boolean get() = left > 0 || level > 0
     /** Drifting and not told to [stop]. */
     val running: Boolean get() = drifting && !stopping
-    val active: Boolean get() = drifting || fadeAt < 1
+    val active: Boolean get() = drifting || fadeAt < 1 || sway != swayTo
 
     /** Drift for [Motion.AmbientRun] from now; already drifting: the end moves back. */
     fun run() {
@@ -138,8 +143,14 @@ class AmbientMotion {
         fadeAt = 0.0
     }
 
-    /** Stop where it is, with no more frames; a fade jumps to its end. */
+    /** The spots glide to their own places ([still]) or back into the drift, as long as a fade takes. */
+    fun settle(still: Boolean) {
+        swayTo = if (still) 0.0 else 1.0
+    }
+
+    /** Stop where it is, with no more frames; a fade and a glide jump to their end. */
     fun freeze() {
+        sway = swayTo
         left = 0.0
         level = 0.0
         fadeAt = 1.0
@@ -158,6 +169,7 @@ class AmbientMotion {
             ran += dt
         }
         if (fadeAt < 1) fadeAt = min(1.0, fadeAt + dt / FADE)
+        if (sway != swayTo) sway = if (sway < swayTo) min(swayTo, sway + dt / FADE) else max(swayTo, sway - dt / FADE)
     }
 
     /** 0..1, with soft ends. */

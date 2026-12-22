@@ -112,6 +112,20 @@
 - Small red text (warnings, "Remove") is easier to read on glass.
 - Small menus turn with the library in the Book modes.
 
+### Look (Aurora redesign, part 9: Settings)
+- **Settings** fill the screen: the six tabs, with icons, are a column on the left, or a row at the top that
+  scrolls sideways on a narrow screen. The open tab is light grey, no longer in the theme colour.
+- On / Off settings are switches: press anywhere on the row. Choices are glass segments that go on more lines
+  when they don't fit. The reading menu's "Reading" and "More" have the same rows.
+- The chosen theme or bookmark colour has a check; the white ring only shows where the gamepad is.
+- **Remove** (a catalog), **Sign out** (Sync), **Disconnect** (reading lists) and **Unhide all** ask first, in their
+  place, with the gamepad on "Cancel". A double press no longer reaches the row that moves up.
+- **B** closes one thing at a time: a question, the "Add a catalog" form (what you typed is kept until you leave
+  the tab) or a list's search, then Settings. A tap beside the sheet no longer closes it.
+- In the Bottom screen mode the sheet moves to the upper half while you type, so the keyboard doesn't cover it.
+- Changing Background between Gentle and Still glides instead of jumping, and its help says when you'll see it.
+- Every setting is still there, with the value you chose.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

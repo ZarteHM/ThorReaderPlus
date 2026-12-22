@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
  * [busy]: a book is open or inspected, so the focus moving behind it doesn't count.
  * [hold]: why the background must not drift now (a pop-up, "Still"...), or null.
  * [animate]: false when the system's animations are off: no fade either.
+ * [still]: the setting as the app starts; then [settle].
  */
 class Ambient(
     private val scope: CoroutineScope,
@@ -60,6 +61,7 @@ class Ambient(
     private val log: (String) -> Unit,
     private val hold: () -> String? = { null },
     private val animate: () -> Boolean = { true },
+    private var still: Boolean = false,
 ) {
     /** The current book's palette (at once; the fade is in [from] and [fade]). */
     var palette by mutableStateOf(CoverPalette.NEUTRAL)
@@ -81,6 +83,10 @@ class Ambient(
     var phase by mutableFloatStateOf(0f)
         private set
 
+    /** How much of the drift shows ([AmbientMotion.drift]). Only while drawing, like [phase]. */
+    var drift by mutableFloatStateOf(if (still) 0f else 1f)
+        private set
+
     /** The accent as faded right now. Only while drawing, like [fade]. */
     val accentShown: Int get() = if (fade >= 1f) accent else AmbientMath.mix(from.accent, accent, fade)
 
@@ -91,7 +97,7 @@ class Ambient(
     /** The background's place on screen, for the glass panels that show it again ([glassPanel]). */
     var host: LayoutCoordinates? = null
 
-    private val motion = AmbientMotion()
+    private val motion = AmbientMotion().apply { settle(still); freeze() }
     private var hosts = 0
     private var visible = true
     private var driver: Any? = null
@@ -159,6 +165,14 @@ class Ambient(
         wake()
     }
 
+    /** The setting changed: the spots glide to their own places ("Still") or back, without a jump. */
+    fun settle(still: Boolean) {
+        if (still == this.still) return
+        this.still = still
+        motion.settle(still)
+        if (hosts > 0 && visible && animate()) wake() else freeze()
+    }
+
     /** Slow down to a stop. Only a new [trigger] starts again. */
     fun stop(reason: String) {
         if (!motion.running) return
@@ -170,7 +184,7 @@ class Ambient(
     fun hidden(reason: String) {
         visible = false
         if (motion.running) log("Ambient: stopped ($reason)")
-        settle()
+        freeze()
     }
 
     /** On screen again; a [reason] also starts a drift. */
@@ -190,14 +204,15 @@ class Ambient(
         if (hosts == 0) {
             if (motion.running) log("Ambient: stopped (library left)")
             host = null
-            settle()
+            freeze()
         } else if (motion.active) {
             runId++ // the other window's background carries on
         }
     }
 
-    private fun settle() {
+    private fun freeze() {
         motion.freeze()
+        drift = motion.drift
         from = palette
         fade = 1f
     }
@@ -223,6 +238,7 @@ class Ambient(
                 last = now
                 phase = motion.phase.toFloat()
                 fade = motion.fade
+                drift = motion.drift
                 if (moved && !stopped && !motion.drifting) log("Ambient: run end after ${motion.ran.roundToInt()} s")
             }
             if (!motion.active) from = palette
@@ -262,6 +278,8 @@ private fun AmbientDriver() {
     }
     val hold = app.ambientHold()
     LaunchedEffect(hold) { if (hold != null) ambient.stop(hold) }
+    val still = app.settings.backgroundMotion == BackgroundMotion.STILL
+    LaunchedEffect(still) { ambient.settle(still) }
     LaunchedEffect(ambient.runId) { ambient.drive() }
     LaunchedEffect(Unit) {
         // Back from a book: once its cover has landed.
@@ -307,7 +325,7 @@ internal object AmbientPainter {
     /** The background as it is now, [w] x [h]. */
     fun draw(c: Canvas, w: Float, h: Float, app: ThorApp) {
         val a = app.ambient
-        val drift = if (app.settings.backgroundMotion == BackgroundMotion.STILL) 0f else 1f
+        val drift = a.drift
         val fade = a.fade
         val phase = a.phase
         c.save()

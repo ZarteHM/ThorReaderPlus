@@ -30,7 +30,7 @@
 >   library. Volumes already downloaded show a check and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
 >   the catalog has and the library doesn't ("Download all").
-> - **Automatic downloads** (Settings → Online): keep 1–5 volumes / chapters downloaded ahead of
+> - **Automatic downloads** (Settings → Catalogs): keep 1–5 volumes / chapters downloaded ahead of
 >   where you are, from your catalog, whatever folder your volumes come from; remove finished ones
 >   (all, all but the last, all but the last 2) - catalog downloads only, or watched folders too
 >   when you allow it.
@@ -64,7 +64,8 @@
 >   move, and the same page numbers everywhere; B closes an open part first, then the menu.
 >   Pop-ups keep their title and buttons on screen while the list scrolls, open with the gamepad on
 >   something harmless and never lose it; the built-in keyboard is black, with a strip that follows
->   the cursor.
+>   the cursor. Settings are one glass sheet with a tab column, switches, and a question before
+>   anything saved is removed or signed out.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

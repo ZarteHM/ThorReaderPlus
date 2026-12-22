@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -53,29 +54,38 @@ internal fun PopupPanel(
     spacing: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    PanelHost(Modifier.background(Glass.PopupVeil).tapOnly { onClose() }) {
+        Column(
+            Modifier
+                .padding(12.dp)
+                .widthIn(max = maxWidth)
+                .fillMaxWidth()
+                .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
+                .tapOnly {}
+                .then(modifier),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+    }
+}
+
+/** A sheet over the whole library (Settings), 12 dp from the edges of the room [modifier] gives it. No tap closes it. */
+@Composable
+internal fun SheetPanel(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    PanelHost(Modifier.tapOnly {}, Alignment.TopCenter) {
+        Box(modifier.padding(12.dp).glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Sheet), shadow = false), content = content)
+    }
+}
+
+/** Fills the library's screen and keeps the gamepad in what it shows ([PanelFocus]). */
+@Composable
+private fun PanelHost(modifier: Modifier, align: Alignment = Alignment.Center, content: @Composable BoxScope.() -> Unit) {
     val focus = rememberPanelFocus()
     CompositionLocalProvider(LocalPanelFocus provides focus) {
         Box(
-            Modifier
-                .fillMaxSize()
-                .onFocusChanged { focus.inside = it.hasFocus }
-                .popupFocus()
-                .background(Glass.PopupVeil)
-                .tapOnly { onClose() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                Modifier
-                    .padding(12.dp)
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Panel))
-                    .tapOnly {}
-                    .then(modifier),
-                verticalArrangement = Arrangement.spacedBy(spacing),
-                content = content,
-            )
-        }
+            Modifier.fillMaxSize().onFocusChanged { focus.inside = it.hasFocus }.popupFocus().then(modifier),
+            contentAlignment = align, content = content,
+        )
     }
 }
 
@@ -127,9 +137,9 @@ internal fun PanelFooter(modifier: Modifier = Modifier, content: @Composable Row
 internal fun OverlayPanel(
     title: String,
     onClose: () -> Unit,
-    /** Stays put above the scrolling content (e.g. Settings' tabs). */
+    /** Stays put above the scrolling content. */
     header: (@Composable () -> Unit)? = null,
-    /** A new key starts the content scrolled to the top (e.g. another tab). */
+    /** A new key starts the content scrolled to the top (e.g. another book). */
     scrollKey: Any? = null,
     maxWidth: Dp = 640.dp,
     /** Nothing in the content is marked with [panelStart]. */
@@ -162,22 +172,27 @@ internal fun OverlayPanel(
 
 /** Marks the Close button of the panel around. */
 @Composable
-private fun Modifier.panelClose(): Modifier = LocalPanelFocus.current?.let { focusRequester(it.close) } ?: this
+internal fun Modifier.panelClose(): Modifier = LocalPanelFocus.current?.let { focusRequester(it.close) } ?: this
 
 /** How far the content fades at an edge. */
 internal val ScrollFade = 20.dp
 
-/** Before `verticalScroll([state])`: the content fades out at the edge where there is more of it. */
-internal fun Modifier.scrollFade(state: ScrollState): Modifier = this
+/** Before `verticalScroll([state])`, or [sideways] `horizontalScroll`: the content fades out at the edge where there is more of it. */
+internal fun Modifier.scrollFade(state: ScrollState, sideways: Boolean = false): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
-        val h = ScrollFade.toPx()
-        val from = size.height - h
-        val top = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, h)
-        val bottom = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height)
+        val f = ScrollFade.toPx()
+        val length = if (sideways) size.width else size.height
+        val from = length - f
+        fun fade(a: Color, b: Color, at: Float) =
+            if (sideways) Brush.horizontalGradient(listOf(a, b), at, at + f) else Brush.verticalGradient(listOf(a, b), at, at + f)
+        val before = fade(Color.Transparent, Color.Black, 0f)
+        val after = fade(Color.Black, Color.Transparent, from)
+        val band = if (sideways) Size(f, size.height) else Size(size.width, f)
+        val end = if (sideways) Offset(from, 0f) else Offset(0f, from)
         onDrawWithContent {
             drawContent()
-            if (state.canScrollBackward) drawRect(top, size = Size(size.width, h), blendMode = BlendMode.DstIn)
-            if (state.canScrollForward) drawRect(bottom, Offset(0f, from), Size(size.width, h), blendMode = BlendMode.DstIn)
+            if (state.canScrollBackward) drawRect(before, size = band, blendMode = BlendMode.DstIn)
+            if (state.canScrollForward) drawRect(after, end, band, blendMode = BlendMode.DstIn)
         }
     }
