@@ -218,8 +218,20 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     /** The whole library, as the library screen last had it. */
     var books by mutableStateOf<List<Book>>(emptyList())
 
-    /** The Online shelf is showing: its items are not in the library, so no card for now. */
+    /** The Online shelf is showing: the card is about its items ([online]), not about a book of the library. */
     var away by mutableStateOf(false)
+
+    private var item by mutableStateOf<OnlineOnCard?>(null)
+
+    /** The last one [followOnline] was told of, by key: maybe not on the card yet. */
+    internal var asked by mutableStateOf<String?>(null)
+        private set
+
+    /** While the Online shelf has nothing for the card: what to say instead ([OnlineTexts.card]). */
+    internal var note by mutableStateOf<String?>(null)
+
+    /** The catalog's series or book to show while [away], or null: none yet. */
+    internal val online: OnlineOnCard? get() = if (away) item else null
 
     private var bookId by mutableStateOf<Long?>(null)
     private var job: Job? = null
@@ -231,7 +243,7 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     var locked by mutableStateOf(false)
 
     /** There is something to have a card window for. */
-    val ready: Boolean get() = bookId != null && books.isNotEmpty()
+    val ready: Boolean get() = (bookId != null && books.isNotEmpty()) || online != null
 
     /** The focus is on [id]. */
     fun follow(id: Long) {
@@ -243,12 +255,37 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
         }
     }
 
+    /** The focus is on [to], of the Online shelf; again when its cover has come. */
+    internal fun followOnline(to: OnlineOnCard) {
+        job?.cancel()
+        asked = to.item.key
+        if (to == item) return
+        job = scope.launch {
+            delay(Motion.FocusDebounce.toLong())
+            if (!busy()) item = to
+        }
+    }
+
+    /** The Online shelf lists [items] now. What the card was about may be gone (a filter, a catalog removed): then the first one. */
+    internal fun listed(items: List<OnlineItem>) {
+        if (asked != null && items.any { it.key == asked }) return
+        val first = items.firstOrNull()
+        if (first != null) return followOnline(OnlineOnCard(first, null)) // its cover comes with its place on the shelf
+        job?.cancel()
+        asked = null
+        item = null
+    }
+
     /** At once: [id] is inspected or opened. */
     fun show(id: Long) {
         job?.cancel()
         bookId = id
     }
 }
+
+/** What the Online shelf shows of one of its items: the card asks the catalog for nothing more. */
+@Immutable
+internal data class OnlineOnCard(val item: OnlineItem, val cover: android.graphics.Bitmap?)
 
 /** The card at rest goes black (pixels off) after a while; any touch or button brings it back. */
 object CardLight {

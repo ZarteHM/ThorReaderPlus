@@ -192,7 +192,7 @@ object Opds {
     /**
      * Entries without an id of their own (an empty Atom <id>, an OPDS 2 publication with no
      * identifier) get their file's address, else their folder's, else their place on the page.
-     * The address stays the same across pages, so "In library ✓" finds the book again.
+     * The address stays the same across pages, so "In library" finds the book again.
      */
     fun withIds(entries: List<Entry>): List<Entry> = entries.mapIndexed { i, e ->
         if (e.id.isNotBlank()) e else e.copy(id = e.best?.href ?: e.navigation?.href ?: "entry$i:${e.title}")

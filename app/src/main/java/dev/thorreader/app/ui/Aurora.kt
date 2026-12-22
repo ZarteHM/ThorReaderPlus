@@ -8,10 +8,15 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -43,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,20 +135,53 @@ fun TapTarget(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
     ) { content(focused, pressed) }
 }
 
-/** A round glass button with only an icon, in the bars; [count] over 0 is shown on a small white disc. */
+/** Something to know, over the books: a glass row with its [buttons] at its end (not [wide]: under the text). [detail]: more of it, in small. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, size: Dp = 40.dp, count: Int = 0, onClick: () -> Unit) {
+fun NoticeRow(
+    icon: ImageVector, text: String, wide: Boolean, detail: String? = null, warning: Boolean = false, buttons: @Composable () -> Unit = {},
+) {
+    @Composable
+    fun words(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ThorIcon(icon, null, 20.dp, if (warning) Ink.WarningOnRow else Ink.Tertiary)
+        Column {
+            Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+    val row = Modifier
+        .fillMaxWidth()
+        .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Row), popup = false)
+        .heightIn(min = 44.dp)
+        .padding(horizontal = 12.dp, vertical = 4.dp)
+    if (wide) Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        words(Modifier.weight(1f))
+        buttons()
+    } else Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        words(Modifier.padding(top = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
+    }
+}
+
+/**
+ * A round glass button with only an icon, in the bars; [count] over 0 is shown on a small white disc. Not [enabled]:
+ * as for [PrimaryButton].
+ */
+@Composable
+fun RoundIconButton(
+    icon: ImageVector, description: String, modifier: Modifier = Modifier, size: Dp = 40.dp, count: Int = 0, enabled: Boolean = true, onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     Box(modifier.size(size).zIndex(if (focused) 1f else 0f)) {
         Box(
             Modifier
                 .fillMaxSize()
                 .onFocusChanged { focused = it.isFocused }
-                .focusClick(CircleShape, FocusRing.Outside, scale = true, onClick = onClick)
+                .focusClick(CircleShape, FocusRing.Outside, scale = true) { if (enabled) onClick() }
                 .background(Surface.Row, CircleShape)
                 .border(1.dp, Glass.Hairline, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { ThorIcon(icon, description, 22.dp, if (focused || count > 0) Ink.Primary else Ink.Icon) }
+        ) { ThorIcon(icon, description, 22.dp, if (!enabled) Ink.Disabled else if (focused || count > 0) Ink.Primary else Ink.Icon) }
         if (count > 0) Box(
             Modifier.align(Alignment.TopEnd).size(16.dp).background(ChipColors.On, CircleShape),
             contentAlignment = Alignment.Center,
@@ -216,10 +255,10 @@ internal fun progressColors(): Pair<Color, Color> {
     return end.copy(alpha = 0.6f) to end
 }
 
-/** A finished book's mark on its cover. */
+/** A finished book's mark on its cover; or another [description] of the same check. */
 @Composable
-fun FinishedDisc(modifier: Modifier = Modifier) {
+fun FinishedDisc(modifier: Modifier = Modifier, description: String = "Finished") {
     Box(modifier.size(18.dp).background(Ink.Primary, CircleShape), contentAlignment = Alignment.Center) {
-        ThorIcon(ThorIcons.Check, "Finished", 14.dp, ChipColors.OnText)
+        ThorIcon(ThorIcons.Check, description, 14.dp, ChipColors.OnText)
     }
 }

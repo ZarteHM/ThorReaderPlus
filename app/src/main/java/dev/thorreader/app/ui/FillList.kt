@@ -49,7 +49,7 @@ val LibraryGap = 8.dp
 /**
  * THE grid for library covers (grid view): fills the space it is given, scrolls smoothly, a
  * little padding after the last row. Lazy: only the covers on screen are composed and decoded.
- * [columns] comes from [LibraryFrame] (the Online shelf: [gridColumns]).
+ * [columns] comes from [LibraryFrame].
  */
 @Composable
 fun FillGrid(
@@ -71,7 +71,3 @@ fun FillGrid(
         content = content,
     )
 }
-
-/** The Online shelf's columns: how many covers fit [widthDp]: covers at least [minCellDp] wide (about 7 on the Thor's top screen). */
-fun gridColumns(widthDp: Float, minCellDp: Float = 104f, gapDp: Float = LibraryGap.value): Int =
-    ((widthDp + gapDp) / (minCellDp + gapDp)).toInt().coerceIn(3, 10)

@@ -34,6 +34,12 @@ class BookSeries(private val app: ThorApp) {
     /** The list for [series], from memory, disk, or online (if allowed). Null if unknown. */
     suspend fun list(series: String): BookSeriesList? = list(series, warming = false)
 
+    /** What is already known of [series], in memory or on disk (even a little old). Never goes online. */
+    suspend fun known(series: String): BookSeriesList? {
+        val key = seriesKey(series) ?: return null
+        return lists[key] ?: withContext(Dispatchers.IO) { readCache(key) }?.first
+    }
+
     /**
      * [warming]: asked ahead for the library (not for a screen being looked at), so online
      * lookups share [detect]'s pace: a few per app start, a second apart.

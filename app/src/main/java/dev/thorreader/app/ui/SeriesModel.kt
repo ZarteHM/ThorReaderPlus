@@ -268,8 +268,7 @@ internal data class SeriesPage(
      * What "Download all" is about: every run on screen, but not what comes before the library's first unless that
      * is shown, nor other files with a number the library has (their row has a button).
      */
-    fun downloads(showEarlier: Boolean): List<Get> =
-        parts.filterIsInstance<Gap>().filter { showEarlier || it.earlier == null }.flatMap { it.gets }.filter { !it.twin && (showEarlier || !it.before) }
+    fun downloads(showEarlier: Boolean): List<Get> = downloads(parts, showEarlier)
 
     /** The main button for book [id]: "Continue · Vol. 3", "Read Vol. 1", "Read again · Vol. 9". */
     fun action(id: Long): String {
@@ -297,11 +296,23 @@ internal data class SeriesPage(
             val manga = isManga(series, books) ?: return null
             val stock = SeriesStock.of(key, manga, books, map, list)
             val now = stock.now ?: return null
-            return if (manga) MangaPage(stock, now, map, offer).page() else novels(stock, now, list, offer)
+            return if (manga) MangaPage(stock, now, map, offer).page(now) else novels(stock, now, list, offer)
         }
 
-        private fun volume(b: Book, now: Book, label: String, short: String?, title: String? = null) =
-            Volume(ShelfItems.one(b), label, short, b.id == now.id, title)
+        /**
+         * What "Download all" gets of a series that has no collection in the library (nothing of it yet, or comics):
+         * by the same rules, what a catalog has that isn't there.
+         */
+        fun fresh(offer: Offer): List<Get> {
+            val none = SeriesStock(emptyMap(), emptyMap(), emptyList(), emptyMap(), null, emptySet(), null)
+            return downloads(MangaPage(none, null, null, offer).all(), showEarlier = false)
+        }
+
+        private fun downloads(parts: List<Part>, showEarlier: Boolean): List<Get> =
+            parts.filterIsInstance<Gap>().filter { showEarlier || it.earlier == null }.flatMap { it.gets }.filter { !it.twin && (showEarlier || !it.before) }
+
+        private fun volume(b: Book, now: Book?, label: String, short: String?, title: String? = null) =
+            Volume(ShelfItems.one(b), label, short, b.id == now?.id, title)
 
         /**
          * The library's numbers ([have]) and the missing ones, as rows. [twins]: numbers of the library that a
@@ -424,7 +435,7 @@ internal data class SeriesPage(
         private fun title(list: BookSeriesList?, n: Float) = if (n == floor(n)) list?.titleOf(n.toInt()) else null
 
         /** Building a manga's page: volumes, then chapters, like the library and the card. */
-        private class MangaPage(val s: SeriesStock, val now: Book, val map: MangaSeriesMap?, offer: Offer?) {
+        private class MangaPage(val s: SeriesStock, val now: Book?, val map: MangaSeriesMap?, offer: Offer?) {
             /** Which volume each chapter is in, as far as the series' list says. */
             private val volumeOf = HashMap<Float, Float>().apply { map?.volumes?.forEach { (v, cs) -> cs.forEach { putIfAbsent(it, v.toFloat()) } } }
 
@@ -533,7 +544,9 @@ internal data class SeriesPage(
                 return out.filter { it !in have && (it in chapters || it !in volumeOf) }
             }
 
-            fun page(): SeriesPage {
+            fun page(now: Book) = SeriesPage("MANGA SERIES", span(), "In your library: " + library(), now, all())
+
+            fun all(): List<Part> {
                 val parts = ArrayList<Part>()
                 val firstVolume = s.volumes.keys.firstOrNull()
                 val firstChapter = s.chapters.keys.firstOrNull()
@@ -551,7 +564,7 @@ internal data class SeriesPage(
                 }
                 // A library of chapters, and a catalog with volumes too.
                 if (firstVolume == null) SeriesRuns.of(emptySet(), volumes.keys).forEach { parts += volumeGap((it as SeriesRuns.Gap).numbers, emptyList(), null) }
-                return SeriesPage("MANGA SERIES", span(), "In your library: " + library(), now, parts + rest(others, held))
+                return parts + rest(others, held)
             }
 
             private fun library(): String {
@@ -614,6 +627,31 @@ internal data class GetState(
 }
 
 /**
+ * The buttons of the collection's header: a press must not be taken by one that has only just come or changed, and
+ * nothing else that arrives (a file in, a count) holds up the presses.
+ */
+internal data class SeriesButtons(
+    /** The book the main button reads; null: it isn't there. */
+    val reads: Long?,
+    val info: Boolean,
+    val late: Late,
+) {
+    /** What stands beside the main button, once the catalog has answered. */
+    enum class Late { NONE, LOOKING, DOWNLOAD, OFFLINE, ERROR }
+
+    companion object {
+        /** [catalog]: one has the series; [answered]: with its list; [gets]: [SeriesPage.downloads]. */
+        fun late(catalog: Boolean, error: Boolean, offline: Boolean, answered: Boolean, waiting: Boolean, gets: Int): Late = when {
+            !catalog -> Late.NONE
+            error -> if (offline) Late.OFFLINE else Late.ERROR
+            !answered || waiting -> Late.LOOKING
+            gets < 2 -> Late.NONE // one alone: its row has the button
+            else -> Late.DOWNLOAD
+        }
+    }
+}
+
+/**
  * Where the gamepad is in the collection. When what it is on goes away (a book removed, a run that has
  * all arrived), it goes on from the place beside it: [start], which the panel comes back to.
  */
@@ -623,6 +661,7 @@ internal class SeriesPlace(start: String) {
     private var current by mutableStateOf<String?>(null)
     private var last: String? = null
     private var keys: List<String> = emptyList()
+    private var buttons: Set<String> = emptySet()
 
     /** It is on a book: A reads it and X has its options (for the help line). */
     val onBook: Boolean get() = current?.startsWith("book:") == true
@@ -635,9 +674,11 @@ internal class SeriesPlace(start: String) {
         } else if (current == key) current = null
     }
 
-    /** What the grid is about to show; false if it is the same as before. */
-    fun change(now: List<String>): Boolean {
-        if (now == keys) return false
+    /** What the grid is about to show, and which of its rows have a Download button ([with]); false if that is the same as before. */
+    fun change(now: List<String>, with: Set<String> = emptySet()): Boolean {
+        val same = with == buttons
+        buttons = with
+        if (now == keys) return !same
         val at = last ?: start
         if (at !in now) LibraryFocus.neighbour(keys, at, now)?.let {
             start = it

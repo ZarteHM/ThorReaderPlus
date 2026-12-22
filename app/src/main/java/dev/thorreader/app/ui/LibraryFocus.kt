@@ -329,4 +329,19 @@ internal fun GroupArrival(groups: List<Pair<String, Int>>, left: String?, state:
     }
 }
 
+/** The same for items known by their [places] only (the Online shelf): next to the one that has gone, else the first. */
+@Composable
+internal fun PlacesArrival(places: List<String>, reveal: suspend (Int) -> Unit) {
+    val f = LocalLibraryFocus.current ?: return
+    remember(places) { places.also { f.contentChanges(it) } }
+    LaunchedEffect(places, f.wanted) {
+        if (!f.pending || f.covered || places.isEmpty()) return@LaunchedEffect
+        val i = places.indexOf(f.near).coerceAtLeast(0)
+        withFrameNanos {}
+        reveal(i)
+        if (!f.go(places[i])) f.mark(places[i])
+        f.arrived()
+    }
+}
+
 internal fun groupPlace(name: String) = "group:$name"

@@ -56,10 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
-import dev.thorreader.app.data.seriesKey
-import dev.thorreader.app.engine.MangaSeriesMap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 // A series' collection, over the library ([CollectionScreen]) and in Inspect ([InspectCollectionTop]):
@@ -101,45 +98,19 @@ internal fun AbsentCover(modifier: Modifier) {
 private class ShownSeries(val page: SeriesPage?, val looking: Boolean, val waiting: Boolean)
 
 /**
- * What a catalog has is shown once the list of the series' chapters has come: without it, the chapters of
- * the volumes that are there would count as missing. Not longer than this: the look-up can be slow or stuck.
- */
-private const val LOOK_UP_MS = 10_000L
-
-/**
- * The page of [series] from [books] and what a catalog has ([offer]); its chapter map, or a book series'
- * list, is fetched (once) in the background. Null until it is worked out, off the screen's thread.
+ * The page of [series] from [books] and what a catalog has ([offer]). Null until it is worked out, off the
+ * screen's thread, with what is on disk about the series ([rememberKnownSeries]).
  */
 @Composable
 private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.Offer?): ShownSeries? {
-    val app = ThorApp.instance
-    val key = seriesKey(series)
-    val manga by produceState<Boolean?>(null, series, books) { value = withContext(Dispatchers.Default) { SeriesPage.isManga(series, books) } }
-    LaunchedEffect(key, manga) {
-        when (manga) {
-            true -> app.mangaSeries.map(series)
-            false -> app.bookSeries.list(series)
-            null -> Unit
-        }
-    }
-    // Until that has come: what is on disk, as the card on the bottom screen shows it.
-    val saved by produceState<MangaSeriesMap?>(null, series) { value = app.mangaSeries.known(series) }
-    val map = key?.let { if (app.mangaSeries.maps.containsKey(it)) app.mangaSeries.maps[it] else saved }
-    val list = key?.let { app.bookSeries.lists[it] }
-    val looked = if (manga == true) app.mangaSeries.maps.containsKey(key) else app.bookSeries.lists.containsKey(key)
-    val looking = key != null && !looked && app.settings.lookupOnline
-    var late by remember(series) { mutableStateOf(false) }
-    if (looking && offer != null) LaunchedEffect(series) {
-        delay(LOOK_UP_MS)
-        late = true
-    }
-    val waiting = looking && !late
-    val ready = offer.takeIf { !waiting }
-    val shown by produceState<Pair<Boolean, SeriesPage?>?>(null, series, books, map, list, ready) {
-        value = withContext(Dispatchers.Default) { (offer != null && ready == null) to SeriesPage.of(series, books, map, list, ready) }
+    val known = rememberKnownSeries(series, books, offer != null)
+    val ready = offer.takeIf { known?.waiting == false }
+    val shown by produceState<Pair<Boolean, SeriesPage?>?>(null, series, books, known != null, known?.map, known?.list, ready) {
+        if (known == null) return@produceState
+        value = withContext(Dispatchers.Default) { (offer != null && ready == null) to SeriesPage.of(series, books, known.map, known.list, ready) }
     }
     val (before, page) = shown ?: return null
-    return ShownSeries(page, looking, waiting = offer != null && (waiting || before))
+    return ShownSeries(page, known?.looking == true, waiting = offer != null && (known?.waiting != false || before))
 }
 
 /**
@@ -192,7 +163,12 @@ private fun ColumnScope.SeriesGrid(
     var unfolded by remember { mutableStateOf(emptySet<String>()) }
     val cells = remember(page, earlier, unfolded) { page.cells(earlier, unfolded) }
     // Something has come, gone or moved: a second press isn't meant for what is there now.
-    remember(cells) { cells.also { if (place.change(it.map { c -> c.key })) guard.moved() } }
+    remember(cells) {
+        cells.also {
+            val buttons = it.filter { c -> (c is SeriesPage.Gap && c.gets.isNotEmpty()) || (c is SeriesPage.Line && c.get != null) }
+            if (place.change(it.map { c -> c.key }, buttons.mapTo(HashSet()) { c -> c.key })) guard.moved()
+        }
+    }
     val at = remember { cells.indexOfFirst { it is SeriesPage.Volume && it.book.id == start }.coerceAtLeast(0) }
     // With the row about the volumes before it, if there is one.
     val state = rememberLazyGridState(if (at > 0 && cells[at - 1] !is SeriesPage.Volume) at - 1 else at)
@@ -234,7 +210,7 @@ private val SeriesRowShape = RoundedCornerShape(Radius.Row)
 
 /** A row as wide as the grid: [content] is the button ([onClick]), [end] stands beside it. */
 @Composable
-private fun SeriesRow(
+internal fun SeriesRow(
     modifier: Modifier, onClick: () -> Unit, end: @Composable () -> Unit = {},
     content: @Composable androidx.compose.foundation.layout.RowScope.(quiet: androidx.compose.ui.graphics.Color) -> Unit,
 ) {
@@ -316,8 +292,8 @@ private fun downloadLabel(word: String, state: GetState, of: Int): String = when
 
 /** How far a download is, drawn only when that changes. */
 @Composable
-private fun ProgressRing(percent: Int) {
-    Canvas(Modifier.size(24.dp)) {
+internal fun ProgressRing(percent: Int, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
         val line = 2.dp.toPx()
         val at = Offset(line / 2, line / 2)
         val box = Size(size.width - line, size.height - line)
@@ -328,8 +304,9 @@ private fun ProgressRing(percent: Int) {
 
 /** In the header: "Download all", or why there is nothing to download from. */
 @Composable
-private fun DownloadAll(catalog: CatalogSeries, page: SeriesPage, waiting: Boolean, earlier: Boolean, guard: SettleGuard) {
+private fun DownloadAll(catalog: CatalogSeries, late: SeriesButtons.Late, gets: List<SeriesPage.Get>, guard: SettleGuard) {
     val name = catalog.item.catalog.name
+    if (late == SeriesButtons.Late.NONE) return
     if (catalog.error != null) {
         Column(Modifier.widthIn(max = 200.dp).padding(top = 6.dp)) {
             Text(
@@ -344,12 +321,10 @@ private fun DownloadAll(catalog: CatalogSeries, page: SeriesPage, waiting: Boole
         }
         return
     }
-    if (catalog.missing == null || waiting) {
+    if (late == SeriesButtons.Late.LOOKING) {
         Text("Looking on $name…", color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp).padding(top = 14.dp))
         return
     }
-    val gets = remember(page, earlier) { page.downloads(earlier) }
-    if (gets.size < 2) return // one alone: its row has the button
     val state = rememberGetState(gets)
     val label = if (state.ready.isEmpty()) downloadLabel("", state, 1) else "Download all (${state.ready.size})"
     GlassButton(label, icon = ThorIcons.Downloads, enabled = state.ready.isNotEmpty()) { catalog.download(state.ready) }
@@ -395,13 +370,16 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
         close()
         app.openBookAnimated(b.id)
     }
-    // Buttons that come late must not take a press meant for something else: they come with a new page.
-    remember(page, shown?.waiting, catalog != null, catalog?.missing != null, catalog?.error) { guard.moved() }
+    val gets = remember(page, earlier) { page?.downloads(earlier).orEmpty() }
+    val late = if (page == null) SeriesButtons.Late.NONE
+    else SeriesButtons.late(catalog != null, catalog?.error != null, catalog?.offline == true, catalog?.offer != null, shown.waiting, gets.size)
+    // Buttons that come late must not take a press meant for something else.
+    remember(SeriesButtons(page?.now?.id, catalog != null, late)) { guard.moved() }
     PopupPanel(::close, maxWidth = 900.dp, Modifier.settling(guard)) {
         SeriesHeader(
             series, shown, frame,
             info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, "Series info", size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
-            late = { if (page != null && catalog != null) DownloadAll(catalog, page, shown.waiting, earlier, guard) },
+            late = { if (catalog != null) DownloadAll(catalog, late, gets, guard) },
             rounds = { RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose(), size = 44.dp) { close() } },
         ) { if (page != null) PrimaryButton(page.action(page.now.id), icon = ThorIcons.Read) { read(page.now) } }
         if (page == null) {

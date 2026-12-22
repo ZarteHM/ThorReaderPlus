@@ -29,7 +29,8 @@
 >   **Series info** gives an online series the series name and author its chapters take in the
 >   library. Volumes already downloaded show a check and are never downloaded twice (tracked
 >   by file, so renaming the series doesn't lose them). A series' collection offers the volumes
->   the catalog has and the library doesn't ("Download all").
+>   the catalog has and the library doesn't ("Download all"), and so does the card on the bottom
+>   screen for the online series with the focus. Offline, the shelf shows what was found last time.
 > - **Automatic downloads** (Settings → Catalogs): keep 1–5 volumes / chapters downloaded ahead of
 >   where you are, from your catalog, whatever folder your volumes come from; remove finished ones
 >   (all, all but the last, all but the last 2) - catalog downloads only, or watched folders too
@@ -190,7 +191,7 @@ hand is never overwritten. Turn it off in **Settings** (the sliders icon in the 
 
 **No tracking.** Thor Reader has no analytics, no ads, no crash reporting and no background
 work. It never sends your books or your library anywhere. Your reading position is only sent
-if you sign in to reading progress sync yourself (Settings › Online), and only to the sync
+if you sign in to reading progress sync yourself (Settings → Sync), and only to the sync
 server you chose.
 
 **What it can access**
@@ -201,7 +202,7 @@ server you chose.
   (unpacked comics, page layouts, converted books, saved online answers - limit and
   **Clear cache** in Settings).
 - Permissions: Internet (book info, sync and catalogs), network state (to retry a lookup when
-  you're back online), vibration (the small tick at the end of a book) and notifications (the
+  you're back online, and to say so on the Online shelf when you're not), vibration (the small tick at the end of a book) and notifications (the
   progress of downloads from a catalog; asked the first time something downloads). Nothing else.
 
 **Network calls** - book info only when **Look up book info online** is on (Settings), HTTPS
@@ -220,12 +221,12 @@ only:
 Each book is looked up once, answers are cached (30 days for book info), and failures are
 retried later (never in a loop). Book content never leaves the device.
 
-Two features you switch on yourself in **Settings › Online**:
+Two features you switch on yourself in Settings, under **Sync** and **Catalogs**:
 
 | Service | When | What is sent |
 |---|---|---|
 | Your sync server (CrossPoint, KOReader or your own) | only after you sign in | your username and a hash of your password; per book, a fingerprint of the file (not the book itself), your position and percentage, and a device name; also the book's title, author and file name (and series, to CrossPoint's server) unless you turn off "Send book title and author" |
-| OPDS catalogs you add | while you browse or search one; with the Online tab open, its full list (at most hourly) | your search words; the catalog's login if it needs one |
+| OPDS catalogs you add | while you browse or search one; with the Online tab open, its full list (at most hourly), the covers on screen, and the list of volumes of a series you stay on (while the bottom screen shows its card) or whose collection you open | your search words; the catalog's login if it needs one |
 
 Catalogs use HTTPS, except a catalog on your own network (a home Suwayomi, Calibre, Kavita or
 Komga server: localhost, 10.x, 172.16-31.x, 192.168.x, 169.254.x, local IPv6 addresses,

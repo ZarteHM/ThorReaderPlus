@@ -10,7 +10,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
-import android.util.LruCache
 import androidx.compose.runtime.mutableStateListOf
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
@@ -35,6 +34,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** The server is there, but not with what was asked for. */
+internal class Refused(message: String) : IOException(message)
 
 /** One saved OPDS catalog. The password is kept encrypted (Android Keystore), never in the clear. */
 data class Catalog(val id: String, val name: String, val url: String, val user: String?, val password: String?) {
@@ -136,7 +138,7 @@ class Catalogs(private val app: ThorApp) {
             Opds.parse(body, finalUrl)
         } catch (e: Exception) {
             Log.w(TAG, "Catalogs: '${c.host}' answered something that isn't a catalog", e)
-            throw IOException("That address didn't answer with a catalog (OPDS).")
+            throw Refused("That address didn't answer with a catalog (OPDS).")
         }
     }
 
@@ -147,14 +149,12 @@ class Catalogs(private val app: ThorApp) {
         }
     }
 
-    private val thumbs = object : LruCache<String, Bitmap>(12 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024
-    }
+    /** 12 MB of them, in KB. */
+    private val thumbs = CoverCache<Bitmap>(12 * 1024) { it.allocationByteCount / 1024 }
 
     /** Memory is short: drop the catalog covers (fetched again when shown). */
-    fun trimThumbnails() = thumbs.evictAll()
+    fun trimThumbnails() = thumbs.clear()
 
-    /** A cover thumbnail (about [widthPx] wide), cached in memory; null if it can't be loaded. */
     /**
      * The cover of a catalog row: its own picture, else - a Suwayomi series whose server can't
      * serve its cover (its thumbnails folder missing: "HTTP 500") - the first page of its first
@@ -165,7 +165,7 @@ class Catalogs(private val app: ThorApp) {
         val id = e.id.removePrefix("urn:suwayomi:manga:").takeIf { e.id.startsWith("urn:suwayomi:manga:") && it.all(Char::isDigit) } ?: return null
         val base = e.navigation?.href?.substringBefore("/api/opds/")?.takeIf { it.startsWith("http") } ?: return null
         val page = "$base/api/v1/manga/$id/chapter/1/page/0"
-        thumbs.get(page)?.let { return it }
+        thumbs.get(page, widthPx)?.let { return it }
         runCatching { feed(c, "$base/api/opds/v1.2/series/$id/chapter/1/metadata") }
         // The server may still be fetching that volume's pages from its source: a few tries.
         repeat(4) { attempt ->
@@ -175,8 +175,9 @@ class Catalogs(private val app: ThorApp) {
         return null
     }
 
+    /** A cover thumbnail (for a place [widthPx] wide), cached in memory; null if it can't be loaded. */
     suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
-        thumbs.get(url)?.let { return it }
+        thumbs.get(url, widthPx)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val (bytes, _) = get(c, url, MAX_THUMB, "image/*")
@@ -184,17 +185,18 @@ class Catalogs(private val app: ThorApp) {
                 dev.thorreader.app.io.SafeImages.decode(bytes, widthPx * 2)
                     ?: throw IOException("not a picture it can show (${bytes.size} bytes)")
             }.onFailure { Log.w(TAG, "Catalogs: cover from '${c.host}' not shown: ${it.message}") }
-                .getOrNull()?.also { thumbs.put(url, it) }
+                .getOrNull()?.also { thumbs.put(url, widthPx, it) }
         }
     }
 
     /**
      * Download [link] of [entry] into Download/Thor Reader and add it to the library. [progress]
      * gets 0..1 (or -1 when the size is unknown). Returns null when done, else an error message.
+     * [waiting]: its row on the Downloads screen, if it has one already; cancelled there, nothing is downloaded.
      */
     suspend fun download(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
-        after: (suspend () -> Unit)? = null, source: String? = null, progress: (Float) -> Unit,
+        after: (suspend () -> Unit)? = null, source: String? = null, waiting: Downloads.Job? = null, progress: (Float) -> Unit,
     ): String? = withContext(Dispatchers.IO) {
         // Never twice: still in the library from an earlier download, or being downloaded right
         // now (the catalog window and auto-download can ask for the same chapter at once). The
@@ -217,8 +219,15 @@ class Catalogs(private val app: ThorApp) {
         try {
             val name = Opds.fileName(entry, link, series)
             // On the Downloads screen, the badge and the notification, from start to end.
-            val job = app.downloads.start(key, name.substringBeforeLast('.'), c.name) {
-                app.scope.launch { download(c, entry, link, series, after, source, progress) }
+            val job = app.downloads.start(key, name.substringBeforeLast('.'), c.name, Downloads.Picture.of(c, entry), waiting) { row ->
+                app.scope.launch {
+                    val again = download(c, entry, link, series, after, source, row, progress)
+                    app.downloads.retried(key, again.takeIf { it != ALREADY })
+                }
+            }
+            if (job == null) {
+                result = CANCELLED
+                return@withContext result
             }
             val err = fetch(c, entry, link, name, after, source, job) { done, total ->
                 app.downloads.progress(job, done, total)
@@ -357,6 +366,7 @@ class Catalogs(private val app: ThorApp) {
                         zip.write(page)
                         zip.closeEntry()
                         // The size: an estimate from the pages so far.
+                        job.estimated = i + 1 < count
                         bytes(total, total * count / (i + 1))
                     }
                 }
@@ -495,7 +505,9 @@ class Catalogs(private val app: ThorApp) {
                 }
                 code >= 400 -> {
                     conn.disconnect()
-                    throw IOException("${c.host} answered HTTP $code.")
+                    val said = "${c.host} answered HTTP $code."
+                    // 502 to 504: a gateway, the server behind it doesn't answer.
+                    throw if (code in 502..504) IOException(said) else Refused(said)
                 }
                 else -> return Open(conn, conn.inputStream)
             }
