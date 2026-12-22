@@ -443,6 +443,13 @@ class ThorApp : Application() {
     var landingBookId by mutableStateOf<Long?>(null)
         private set
 
+    /** The last book closed, until the library has put the gamepad back on it. */
+    var closedBookId: Long? = null
+
+    /** A gamepad button was pressed since the app started: the help lines ([dev.thorreader.app.ui.ControllerHints]) may show. */
+    var gamepadUsed by mutableStateOf(false)
+        private set
+
     /** The window on each screen (for snapshots). */
     val windows = HashMap<Screen, android.view.Window>()
 
@@ -549,6 +556,8 @@ class ThorApp : Application() {
         val s = inspecting ?: return
         if (s.closing) return
         Log.i(TAG, "Inspect closed ($reason)")
+        // The library may have moved it since (a tap in the cover flow lifts the book, and scrolls to it).
+        if (s.from != null) coverBounds[s.book.id]?.let { s.from = android.graphics.RectF(it) }
         s.closing = true
     }
 
@@ -1193,6 +1202,7 @@ class ThorApp : Application() {
         stopRepeating()
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps its bookmark
+        closedBookId = s.book.id
         returnJob?.cancel()
         s.close()
         session = null
@@ -1394,6 +1404,7 @@ class ThorApp : Application() {
     /** Hardware buttons from either screen. Returns true if consumed. */
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
+        if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
         if (bookAnim != null || bookAnimStarting) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER)) skipBookAnim()

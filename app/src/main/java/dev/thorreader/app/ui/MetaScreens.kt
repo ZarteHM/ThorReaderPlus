@@ -489,7 +489,7 @@ fun ComicVineHint() {
         )
         Chip("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
         Chip("Settings") { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
-        IconChip(ThorIcons.Close, "Close") { app.lookup.showKeyHint = false }
+        RoundIconButton(ThorIcons.Close, "Close") { app.lookup.showKeyHint = false }
     }
 }
 

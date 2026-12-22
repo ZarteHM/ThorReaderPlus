@@ -183,6 +183,8 @@ private fun OnlineChip(text: String, active: Boolean, icon: ImageVector? = null,
         Modifier
             .clip(RoundedCornerShape(50))
             .background(if (active) ChipColors.On else Color.Transparent)
+            // (Named without its count, which changes.)
+            .libraryPlace(LibraryFocus.BAR + "online:" + text.substringBefore(" (").substringBefore(" · Y"))
             .focusClick(RoundedCornerShape(50), if (active) FocusRing.InsideLight else FocusRing.Inside, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -244,6 +246,7 @@ private fun OnlineRow(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Surface.Row)
+            .libraryPlace("online:$key") // the gamepad comes back here when what it opened closes
             .ambientFocus(i, thumb)
             .focusClick(RoundedCornerShape(10.dp)) { if (i.kind == Kind.SERIES) openSeries(i) }
             .padding(8.dp),
@@ -308,6 +311,7 @@ private fun OnlineTile(i: OnlineIndex.Item, books: List<Book>, shelf: ShelfHave?
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
+            .libraryPlace("online:$key")
             .ambientFocus(i, thumb)
             .focusClick(RoundedCornerShape(8.dp)) {
                 when {

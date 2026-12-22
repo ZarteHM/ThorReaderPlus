@@ -164,4 +164,13 @@ class BookAnimTest {
             assertEquals(a.h, b.h, 1f)
         }
     }
+
+    @Test
+    fun aCoverIsCroppedToItsPlaceNotStretched() {
+        fun crop(w: Int, h: Int, ratio: Float) = BookAnimMath.cropWidth(w, h, ratio) to BookAnimMath.cropHeight(w, h, ratio)
+        assertEquals(600 to 900, crop(600, 900, 2f / 3f))
+        assertEquals(600 to 900, crop(900, 900, 2f / 3f)) // square: its sides go
+        assertEquals(600 to 900, crop(600, 1200, 2f / 3f)) // tall: its bottom goes
+        assertEquals(900 to 900, crop(900, 900, 1f)) // on the page: whole
+    }
 }

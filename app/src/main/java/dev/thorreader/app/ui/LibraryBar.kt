@@ -1,0 +1,437 @@
+package dev.thorreader.app.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.window.PopupPositionProvider
+import dev.thorreader.app.LibraryChip
+import dev.thorreader.app.LibraryLayout
+import dev.thorreader.app.Shelf
+import dev.thorreader.app.ThorApp
+
+// The library's bar: tabs and round buttons, then the sort chip. One line of buttons on a wide
+// screen, two on a narrow one ([LibraryFrame]).
+
+/** What the bar shows and does; the screen keeps the state. */
+internal class LibraryBarState(
+    val frame: LibraryFrame,
+    val shelf: Shelf,
+    val content: ShelfContent,
+    /** Items on the Online shelf; null: no catalog, no Online tab. */
+    val online: Int?,
+    val searchOpen: Boolean,
+    val query: String,
+    val reviewOnly: Boolean,
+    val sortOpen: Boolean,
+    val addOpen: Boolean,
+    val onShelf: (Shelf) -> Unit,
+    val onSearch: (Boolean) -> Unit,
+    val onQuery: (String) -> Unit,
+    val onReview: () -> Unit,
+    val onSort: (Boolean) -> Unit,
+    val onChip: (LibraryChip) -> Unit,
+    val onAdd: (Boolean) -> Unit,
+)
+
+internal const val PLACE_SEARCH = LibraryFocus.BAR + "search"
+internal const val PLACE_FIELD = LibraryFocus.BAR + "field"
+internal const val PLACE_CLOSE_SEARCH = LibraryFocus.BAR + "close-search"
+internal const val PLACE_BACK = LibraryFocus.BAR + "back"
+internal const val PLACE_SETTINGS = LibraryFocus.BAR + "settings"
+internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
+
+@Composable
+internal fun LibraryBar(s: LibraryBarState) {
+    val margin = s.frame.margin.dp
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        // --- line 1 ---
+        Row(Modifier.fillMaxWidth().padding(horizontal = margin).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (s.frame.wide) {
+                if (s.searchOpen) {
+                    Spacer(Modifier.weight(1f))
+                    SearchField(s, Modifier.width(searchWidth(400f).dp))
+                } else {
+                    ShelfTabs(s)
+                    // Online has no second line: what is going on shows here.
+                    Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                        if (s.shelf == Shelf.ONLINE) LibraryStatus(null)
+                    }
+                    SearchButton(s)
+                }
+                Spacer(Modifier.width(6.dp))
+                ViewButtons(s)
+                Spacer(Modifier.width(6.dp))
+            } else {
+                ShelfTabs(s)
+                Spacer(Modifier.weight(1f))
+            }
+            SettingsButton()
+        }
+        // --- line 2 ---
+        if (s.frame.wide) {
+            if (s.shelf != Shelf.ONLINE) Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                SortRow(s)
+                // Not wider: an import shows its file's name, which would push the sort chip away.
+                Box(Modifier.widthIn(max = 230.dp)) { LibraryStatus(s.content.found) }
+            } else Spacer(Modifier.height(8.dp))
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (s.searchOpen) {
+                SearchField(s, Modifier.padding(start = margin).weight(1f))
+            } else {
+                if (s.shelf != Shelf.ONLINE) SortRow(s) else Spacer(Modifier.weight(1f))
+                // The bottom screen has no third line: here if there is room.
+                if (!s.frame.portrait) Box(Modifier.padding(end = 10.dp).widthIn(max = 130.dp)) {
+                    LibraryStatus(s.content.found.takeIf { s.shelf != Shelf.ONLINE && s.content.review.isEmpty() })
+                }
+                SearchButton(s)
+            }
+            Spacer(Modifier.width(6.dp))
+            ViewButtons(s)
+        }
+        // --- line 3 ---
+        if (s.frame.portrait) Row(Modifier.fillMaxWidth().padding(start = margin, end = margin, top = 4.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (The downloads badge is taller to the finger than this line.)
+            Box(Modifier.wrapContentHeight(unbounded = true)) { LibraryStatus(s.content.found.takeIf { s.shelf != Shelf.ONLINE }) }
+        }
+    }
+}
+
+/** The search field grows out of its button. */
+@Composable
+private fun searchWidth(full: Float): Float {
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(Motion.PopupIn, easing = Motion.PopupInEasing)) }
+    return lerp(40.dp, full.dp, grow.value).value
+}
+
+/** One thing at a time: the import, else the downloads, else the info lookup, else how many books show ([found]). */
+@Composable
+private fun LibraryStatus(found: Int?) {
+    val app = ThorApp.instance
+    val importing = app.importer.status
+    val lookup = app.lookup.status
+    when {
+        importing != null -> HouseBadge(importing)
+        app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
+        lookup != null -> HouseProgressBadge(lookup)
+        found != null -> Text(ShelfItems.booksLabel(found), color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+    }
+}
+
+/** "Library | Completed [| Online]", in one glass pill. On a narrow screen: no counts, and only icons but for the chosen one. */
+@Composable
+private fun ShelfTabs(s: LibraryBarState) {
+    Row(
+        Modifier.glassPanel(GlassKind.Frosted, Radius.Pill, popup = false).height(44.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Shelf.entries.forEach { tab ->
+            val count = when (tab) {
+                Shelf.LIBRARY -> s.content.total
+                Shelf.COMPLETED -> s.content.completed
+                Shelf.ONLINE -> s.online ?: return@forEach
+            }
+            val icon = when (tab) {
+                Shelf.LIBRARY -> ThorIcons.Library
+                Shelf.COMPLETED -> ThorIcons.Completed
+                Shelf.ONLINE -> ThorIcons.Online
+            }
+            val chosen = tab == s.shelf
+            val named = chosen || s.frame.allTabNames
+            TapTarget({ s.onShelf(tab) }, Modifier.libraryPlace(tabPlace(tab)).height(44.dp)) { focused, pressed ->
+                val color = if (chosen || focused) Ink.Primary else Ink.Icon
+                Row(
+                    Modifier
+                        .height(36.dp)
+                        .background(if (chosen) Surface.Selected else Color.Transparent, Radius.Pill)
+                        .auroraFocus(focused, Radius.Pill, fill = true, pressed = pressed)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThorIcon(icon, if (named) null else tab.label, 18.dp, color)
+                    if (named) Text(tab.label, color = color, style = TypeScale.Label, maxLines = 1, softWrap = false)
+                    if (s.frame.wide) Text("$count", color = if (chosen || focused) Ink.OnFocus else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchButton(s: LibraryBarState) =
+    RoundIconButton(ThorIcons.Search, "Search", Modifier.libraryPlace(PLACE_SEARCH)) { s.onSearch(true) }
+
+@Composable
+internal fun SettingsButton() =
+    RoundIconButton(ThorIcons.Settings, "Settings", Modifier.libraryPlace(PLACE_SETTINGS)) { ThorApp.instance.settingsOpen = true }
+
+@Composable
+internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit) {
+    Box {
+        RoundIconButton(ThorIcons.Add, "Add", Modifier.libraryPlace(LibraryFocus.BAR + "add")) { onOpen(true) }
+        if (open) MenuPopup(belowAnchor(end = true), onDismiss = { onOpen(false) }) { AddPopup { onOpen(false) } }
+    }
+}
+
+/** Filters, view, "+". */
+@Composable
+private fun ViewButtons(s: LibraryBarState) {
+    val app = ThorApp.instance
+    val filters = if (s.shelf == Shelf.ONLINE) app.onlineFilter.count else app.libraryFilter.count
+    val layout = app.settings.libraryLayout
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        RoundIconButton(
+            ThorIcons.Filter, if (filters > 0) "Filters, $filters on" else "Filters",
+            Modifier.libraryPlace(LibraryFocus.BAR + "filters"), count = filters,
+        ) { app.filtersOpen = true }
+        // Shows the current view; List -> Grid -> Cover flow -> List.
+        RoundIconButton(
+            when (layout) {
+                LibraryLayout.LIST -> ThorIcons.ViewList
+                LibraryLayout.GRID -> ThorIcons.ViewGrid
+                LibraryLayout.FLOW -> ThorIcons.ViewFlow
+            },
+            "View: ${layout.label}. Switch to ${layout.next.label}",
+            Modifier.libraryPlace(LibraryFocus.BAR + "view"),
+        ) { app.settings.updateLibraryLayout(layout.next) }
+        AddButton(s.addOpen, s.onAdd)
+    }
+}
+
+/** The sort chip with its menu, and what needs a look. Scrolls sideways if it doesn't fit. */
+@Composable
+private fun RowScope.SortRow(s: LibraryBarState) {
+    val settings = ThorApp.instance.settings
+    // The space around lets the focus rings out of the scrolling row (with the chip grown by 1.04).
+    val side = 14.dp
+    Row(
+        Modifier.weight(1f).padding(start = s.frame.margin.dp - side).horizontalScroll(rememberScrollState()).padding(horizontal = side),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box {
+            BarChip({ s.onSort(true) }, Modifier.libraryPlace(LibraryFocus.BAR + "sort")) { color ->
+                SortIcon(settings.chipAscending, 18, color)
+                Text(settings.libraryChip.label, color = color, style = TypeScale.Label, maxLines = 1)
+                ThorIcon(ThorIcons.ChevronDown, null, 16.dp, color)
+            }
+            if (s.sortOpen) MenuPopup(belowAnchor(end = false), onDismiss = { s.onSort(false) }) {
+                SortMenu { s.onSort(false); s.onChip(it) }
+            }
+        }
+        val review = s.content.review
+        if (review.isNotEmpty()) {
+            BarChip(s.onReview, Modifier.libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
+                Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.Warning, style = TypeScale.Label, maxLines = 1)
+            }
+            BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.libraryPlace(LibraryFocus.BAR + "matches")) { color ->
+                Text("Choose matches", color = color, style = TypeScale.Label, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** The direction: the arrow points down for newest / Z first, up for oldest / A first. */
+@Composable
+private fun SortIcon(ascending: Boolean, size: Int, color: Color) =
+    ThorIcon(ThorIcons.Sort, if (ascending) "Ascending" else "Descending", size.dp, color, Modifier.rotate(if (ascending) 180f else 0f))
+
+/** A glass chip of the second line: 32 dp to the eye, 40 to the finger. */
+@Composable
+private fun BarChip(onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable RowScope.(Color) -> Unit) {
+    TapTarget(onClick, modifier) { focused, pressed ->
+        Row(
+            Modifier
+                .auroraFocus(focused, Radius.Pill, FocusRing.Outside, fill = true, pressed = pressed, scale = true)
+                .height(32.dp)
+                .background(if (on) ChipColors.On else Surface.Row, Radius.Pill)
+                .border(1.dp, if (on) Color.Transparent else Glass.Hairline, Radius.Pill)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { content(if (on) ChipColors.OnText else Ink.Primary) }
+    }
+}
+
+/** "Sort by" and "Group by". Choosing the current one again turns its direction round. */
+@Composable
+private fun SortMenu(onChip: (LibraryChip) -> Unit) {
+    val settings = ThorApp.instance.settings
+    val current = settings.libraryChip
+    val first = remember { FocusRequester() }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp - 24).coerceAtLeast(160).dp
+    Column(
+        Modifier
+            .width(260.dp)
+            .heightIn(max = maxHeight)
+            .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
+    ) {
+        for (grouped in listOf(false, true)) {
+            if (grouped) PopupDivider()
+            Text(
+                (if (grouped) "Group by" else "Sort by").uppercase(), style = TypeScale.Overline,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            LibraryChip.entries.filter { it.grouped == grouped }.forEach { chip ->
+                val chosen = chip == current
+                PopupItem(Modifier.heightIn(min = 44.dp), focusRequester = first.takeIf { chosen }, onClick = { onChip(chip) }) {
+                    Text(chip.label, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (chosen) {
+                        SortIcon(settings.chipAscending, 18, Ink.Icon)
+                        ThorIcon(ThorIcons.Check, "Chosen", 18.dp)
+                    }
+                }
+            }
+        }
+    }
+    MenuPopupFocus(first)
+}
+
+/** The field the search button opens into (title, author, series; the books filter as you type). */
+@Composable
+private fun SearchField(s: LibraryBarState, modifier: Modifier) {
+    var fieldFocused by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Radius.Field)
+    Row(
+        modifier
+            .height(44.dp)
+            // The outline while typing and the focus ring go around the whole field, not tight around the text.
+            .auroraFocus(fieldFocused, shape, FocusRing.Outside)
+            .glassPanel(GlassKind.Frosted, shape, popup = false)
+            .then(if (typing) Modifier.border(1.dp, TypingOutline, shape) else Modifier)
+            .padding(start = 14.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThorIcon(ThorIcons.Search, null, 18.dp, Ink.Icon)
+        Spacer(Modifier.width(8.dp))
+        // Typing happens on the bottom screen.
+        TypingField(
+            s.query, s.onQuery,
+            Modifier.weight(1f).libraryPlace(PLACE_FIELD).onFocusChanged { fieldFocused = it.isFocused }.padding(vertical = 8.dp),
+            hint = "Title, author or series", fontSize = 14, autoStart = true, ring = FocusRing.None, onTyping = { typing = it },
+        )
+        TapTarget({
+            ThorApp.instance.stopTyping("search closed")
+            s.onSearch(false)
+        }, Modifier.libraryPlace(PLACE_CLOSE_SEARCH)) { focused, pressed ->
+            Box(
+                Modifier.auroraFocus(focused, Radius.Pill, fill = true, pressed = pressed).padding(8.dp),
+            ) { ThorIcon(ThorIcons.Close, "Close search", 18.dp, if (focused) Ink.Primary else Ink.Icon) }
+        }
+    }
+}
+
+/** An open group's name over its books. */
+@Composable
+internal fun GroupHeader(name: String, books: Int, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RoundIconButton(ThorIcons.Back, "Back", Modifier.libraryPlace(PLACE_BACK), onClick = onBack)
+        Text(name, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(ShelfItems.booksLabel(books), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
+    }
+}
+
+/** A menu under its button, 8 dp below. */
+@Composable
+internal fun belowAnchor(end: Boolean): PopupPositionProvider {
+    val density = LocalDensity.current
+    return remember(density, end) { with(density) { BelowAnchor(end, gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx()) } }
+}
+
+/**
+ * Below its button, lined up with its left side (its right one with [end]); above it if only that has
+ * room, else as low as fits. Never nearer than [margin] to the screen's edge. Pixels.
+ */
+internal data class BelowAnchor(val end: Boolean, val gap: Int, val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = if (end) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        val lowest = windowSize.height - margin - popupContentSize.height
+        val below = anchorBounds.bottom + gap
+        val above = anchorBounds.top - gap - popupContentSize.height
+        val y = if (below <= lowest) below else if (above >= margin) above else lowest
+        return IntOffset(
+            x.coerceIn(margin, (windowSize.width - margin - popupContentSize.width).coerceAtLeast(margin)),
+            y.coerceAtLeast(margin),
+        )
+    }
+}
+
+/** The help line at the bottom. Alone here: only this is composed again when the gamepad moves. */
+@Composable
+internal fun LibraryHints(
+    f: LibraryFocus, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean, modifier: Modifier,
+) = ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching), modifier)
+
+/**
+ * What the gamepad's buttons do, [on] being where it is: only what works there. [groups]: the list
+ * of authors, series... ([canHide]: its entries can be hidden); [searching]: Y and LB / RB do nothing.
+ */
+internal fun libraryHints(
+    on: FocusOn, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean,
+): List<PadHint> = buildList {
+    when {
+        shelf == Shelf.ONLINE -> add(PadHint(PadButton.A, "Open"))
+        on == FocusOn.BAR -> add(PadHint(PadButton.A, "Select"))
+        groups -> {
+            add(PadHint(PadButton.A, "Open"))
+            if (canHide) add(PadHint(PadButton.X, "Hide"))
+        }
+        on == FocusOn.SERIES -> add(PadHint(PadButton.A, "Open"))
+        else -> {
+            add(PadHint(PadButton.A, if (layout == LibraryLayout.LIST) "Read" else "Inspect"))
+            add(PadHint(PadButton.X, "Options"))
+        }
+    }
+    if (inGroup || searching) add(PadHint(PadButton.B, "Back"))
+    if (!searching) {
+        add(PadHint(PadButton.Y, "Filters"))
+        add(PadHint("Shelves", listOf(PadButton.LB, PadButton.RB)))
+    }
+}

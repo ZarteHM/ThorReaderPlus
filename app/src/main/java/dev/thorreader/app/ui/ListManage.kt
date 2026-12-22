@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,7 @@ fun EyeOffIcon(color: Color = Color.White) {
 }
 
 /**
- * One row of the Author / Series / Genre list: "Frank Herbert · 1". When [canHide], swiping
+ * One row of the Author / Series / Genre list: "Frank Herbert 1". When [canHide], swiping
  * left on its right half, holding it (~0.5 s) or pressing X reveals "Hide?"; tapping that (or
  * A) hides the entry after a short collapse. Tapping the row while something is revealed
  * cancels instead of opening.
@@ -131,8 +132,10 @@ fun ManagedRow(
             onHide()
         }
     }
+    val shape = RoundedCornerShape(Radius.Row)
+    val quiet = if (focusShown(focused)) Ink.OnFocus else Ink.Tertiary
     AnimatedVisibility(visible = !collapsing, exit = shrinkVertically(tween(220)) + fadeOut(tween(200))) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface.Row)) {
+        Box(Modifier.fillMaxWidth().clip(shape).background(Surface.Row)) {
             // Behind the row: the eye-with-a-line and the "Hide?" pill. Only where the row has slid
             // away: rows are see-through (the background shows), so it would show under the name.
             val sliding = canHide && (revealed || offset.value < -1f)
@@ -163,10 +166,11 @@ fun ManagedRow(
                 Modifier
                     .offset { IntOffset(offset.value.roundToInt(), 0) }
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(shape)
                     .background(if (sliding) Surface.Row else Color.Transparent)
+                    .libraryPlace(groupPlace(name))
                     .onFocusChanged { focused = it.isFocused }
-                    .auroraFocus(focused, RoundedCornerShape(10.dp), fill = true, pressed = pressed)
+                    .auroraFocus(focused, shape, fill = true, pressed = pressed)
                     .onKeyEvent {
                         when {
                             it.key == Key.ButtonX && canHide -> {
@@ -205,19 +209,16 @@ fun ManagedRow(
                         onClick = { if (anyRevealed) onReveal(false) else onOpen() },
                         onLongClick = if (canHide) ({ onReveal(true) }) else null,
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .height(52.dp)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        append(name)
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = SubtleText))
-                        append(" · $count")
-                        pop()
-                    },
-                    color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                Text("›", color = SubtleText, fontSize = 18.sp)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("$count", color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+                }
+                ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
             }
         }
     }

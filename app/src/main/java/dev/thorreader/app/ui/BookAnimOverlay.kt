@@ -5,6 +5,7 @@ import android.graphics.Camera
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.text.Layout
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.PageTheme
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
@@ -89,6 +91,23 @@ private class BookAnimPainter(val a: ThorApp.BookAnim) {
         get() = a.fromBox?.takeIf { a.open } // from Inspect: the front cover as it was seen, tilted
             ?: slot?.let { CoverBox(it.centerX(), it.centerY(), it.width(), it.height(), 0f) }
             ?: CoverBox(wt / 2f, ht / 2f, ht * 0.25f * aspect, ht * 0.25f, 0f)
+
+    /** The part of the cover drawn. From Inspect all of it, squeezed: it is seen at an angle there. */
+    private val crop = Rect(0, 0, a.cover.width, a.cover.height)
+    private val whole = a.open && a.fromBox != null
+
+    /** The grid keeps the top of a tall cover, the list and the cover flow its middle. */
+    private val keepTop = app.settings.libraryLayout == LibraryLayout.GRID
+
+    private fun cropTo(box: CoverBox) {
+        if (whole || box.w <= 0f || box.h <= 0f) return
+        val w = a.cover.width
+        val h = a.cover.height
+        val cw = BookAnimMath.cropWidth(w, h, box.w / box.h)
+        val ch = BookAnimMath.cropHeight(w, h, box.w / box.h)
+        val y = if (keepTop) 0 else (h - ch) / 2
+        crop.set((w - cw) / 2, y, (w - cw) / 2 + cw, y + ch)
+    }
 
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -187,7 +206,8 @@ private class BookAnimPainter(val a: ThorApp.BookAnim) {
             c.drawRoundRect(dst, radius, radius, shadowPaint)
         }
         if (deg <= 90f) {
-            c.drawBitmap(a.cover, null, dst, bitmapPaint)
+            cropTo(box)
+            c.drawBitmap(a.cover, crop, dst, bitmapPaint)
             // Darker as it turns away from the light.
             if (deg > 0f) {
                 fill.color = android.graphics.Color.BLACK

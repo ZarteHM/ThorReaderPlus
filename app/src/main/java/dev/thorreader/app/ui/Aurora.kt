@@ -1,26 +1,53 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import dev.thorreader.app.ThorApp
 
 // Shared Aurora components (PLAN.md "Visual style").
 
@@ -58,11 +85,11 @@ data class PadHint(val label: String, val buttons: List<PadButton>) {
 
 /**
  * The gamepad help line of a screen: "(A) Inspect  (X) Options". Only shown while the gamepad is in
- * use: a touch hides it, the next button brings it back.
+ * use: hidden until the first button, a touch hides it again, the next button brings it back.
  */
 @Composable
 fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier) {
-    if (LocalInputModeManager.current.inputMode != InputMode.Keyboard) return
+    if (!ThorApp.instance.gamepadUsed || LocalInputModeManager.current.inputMode != InputMode.Keyboard) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         hints.forEach { h ->
             Row(
@@ -73,5 +100,113 @@ fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier) {
                 Text(h.label, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
             }
         }
+    }
+}
+
+/**
+ * A control at least 40 x 40 dp to the finger, whatever the size of what it shows: [content] draws
+ * itself, with the focus and the press. A tap, A, Enter or the d-pad's centre activate it.
+ */
+@Composable
+fun TapTarget(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.(focused: Boolean, pressed: Boolean) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        modifier
+            .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent {
+                if (it.key == Key.ButtonA) {
+                    if (it.type == KeyEventType.KeyUp) onClick()
+                    true
+                } else false
+            }
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content(focused, pressed) }
+}
+
+/** A round glass button with only an icon, in the bars; [count] over 0 is shown on a small white disc. */
+@Composable
+fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, size: Dp = 40.dp, count: Int = 0, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.size(size).zIndex(if (focused) 1f else 0f)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onFocusChanged { focused = it.isFocused }
+                .focusClick(CircleShape, FocusRing.Outside, scale = true, onClick = onClick)
+                .background(Surface.Row, CircleShape)
+                .border(1.dp, Glass.Hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { ThorIcon(icon, description, 22.dp, if (focused || count > 0) Ink.Primary else Ink.Icon) }
+        if (count > 0) Box(
+            Modifier.align(Alignment.TopEnd).size(16.dp).background(ChipColors.On, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$count", color = ChipColors.OnText, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+/** The main button of a screen: its only solid accent. */
+@Composable
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) =
+    BigButton(label, icon, primary = true, modifier, onClick)
+
+/** A quiet glass button, next to or under the main one. */
+@Composable
+fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) =
+    BigButton(label, icon, primary = false, modifier, onClick)
+
+@Composable
+private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val color = if (primary) OnAccent else Ink.Primary
+    Row(
+        modifier
+            .focusClick(Radius.Pill, FocusRing.Outside, scale = true, onClick = onClick)
+            .clip(Radius.Pill)
+            .accentFill(primary)
+            .background(if (primary) Color.Transparent else Surface.Row)
+            .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, Radius.Pill)
+            .height(44.dp)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        icon?.let { ThorIcon(it, null, 20.dp, color) }
+        Text(label, color = color, style = if (primary) TypeScale.Button else TypeScale.Label, maxLines = 1)
+    }
+}
+
+/**
+ * How far a book is ([fraction] 0..1): a thin line filled with the cover's two accents. Always left
+ * to right, also for manga. The colours are read while drawing: another book recomposes nothing.
+ */
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val app = ThorApp.instance
+            val p = app.ambient.palette
+            val end = if (app.settings.accentFromCover) Color(p.accent) else Color(app.settings.accentColor)
+            val start = if (app.settings.accentFromCover) Color(p.accent2) else end.copy(alpha = 0.6f)
+            val w = size.width * fraction.coerceIn(0f, 1f)
+            val fill = Brush.horizontalGradient(listOf(start, end), 0f, w.coerceAtLeast(1f))
+            val round = CornerRadius(size.height / 2f)
+            onDrawBehind {
+                drawRoundRect(Surface.Track, cornerRadius = round)
+                if (w > 0f) drawRoundRect(fill, size = Size(w, size.height), cornerRadius = round)
+            }
+        },
+    )
+}
+
+/** A finished book's mark on its cover. */
+@Composable
+fun FinishedDisc(modifier: Modifier = Modifier) {
+    Box(modifier.size(18.dp).background(Ink.Primary, CircleShape), contentAlignment = Alignment.Center) {
+        ThorIcon(ThorIcons.Check, "Finished", 14.dp, ChipColors.OnText)
     }
 }

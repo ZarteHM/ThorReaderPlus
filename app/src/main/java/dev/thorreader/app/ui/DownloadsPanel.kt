@@ -121,7 +121,9 @@ fun DownloadsBadge(modifier: Modifier = Modifier) {
         pct?.let { "$it %" },
         speed.takeIf { it > 0 }?.let { "${Downloads.size(it)}/s" },
     ).joinToString(" · ")
-    Box(modifier.clip(RoundedCornerShape(50)).focusClick(RoundedCornerShape(50)) { d.screenOpen = true }) {
-        HouseBadge(text) { ThorIcon(ThorIcons.Downloads, "Downloads", 12.dp) }
+    TapTarget({ d.screenOpen = true }, modifier) { focused, pressed ->
+        HouseBadge(text, Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true)) {
+            ThorIcon(ThorIcons.Downloads, "Downloads", 12.dp)
+        }
     }
 }

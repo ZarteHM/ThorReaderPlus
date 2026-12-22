@@ -113,6 +113,7 @@ object AuroraArgb {
     const val INK_TERTIARY = 0x99FFFFFF.toInt()
     const val INK_DISABLED = 0x61FFFFFF
     const val INK_ICON = 0xB3FFFFFF.toInt()
+    const val INK_ON_FOCUS = 0xE0FFFFFF.toInt()
     const val INK_WARNING = 0xFFFF8A80.toInt()
 
     const val SURFACE_ROW = 0x0DFFFFFF
@@ -165,6 +166,8 @@ object Ink {
     val Tertiary = Color(AuroraArgb.INK_TERTIARY)
     val Disabled = Color(AuroraArgb.INK_DISABLED)
     val Icon = Color(AuroraArgb.INK_ICON)
+    /** [Secondary] and [Tertiary] small text while its row has the focus: the lighter row needs a lighter ink (4.5:1). */
+    val OnFocus = Color(AuroraArgb.INK_ON_FOCUS)
     val Warning = Color(AuroraArgb.INK_WARNING)
 }
 
@@ -448,11 +451,14 @@ fun Modifier.auroraFocus(
     pressed: Boolean = false,
     scale: Boolean = false,
     pressOver: Boolean = false,
-): Modifier = composed {
+): Modifier = composed { focusIndication(focusShown(focused), shape, ring, fill, pressed, scale, pressOver) }
+
+/** Whether something [focused] shows it: only in the gamepad's input mode, and not behind an open [MenuPopup]. */
+@Composable
+fun focusShown(focused: Boolean): Boolean {
     val inputMode = LocalInputModeManager.current
     val inPopup = LocalMenuPopupByGamepad.current != null
-    val shown = focused && inputMode.inputMode == InputMode.Keyboard && (inPopup || !MenuPopups.anyOpen)
-    focusIndication(shown, shape, ring, fill, pressed, scale, pressOver)
+    return focused && inputMode.inputMode == InputMode.Keyboard && (inPopup || !MenuPopups.anyOpen)
 }
 
 /**
@@ -513,11 +519,12 @@ private val FocusGapColor = Color(AuroraArgb.FOCUS_GAP)
 fun Modifier.focusClick(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier =
     focusClick(shape, FocusRing.Inside, fill = true, onClick = onClick)
 
-/** [focusClick] with the ring placement ([ring]) and the focused fill ([fill]) chosen. */
+/** [focusClick] with the ring placement ([ring]), the focused fill ([fill]) and the grow ([scale]) chosen. */
 fun Modifier.focusClick(
     shape: androidx.compose.ui.graphics.Shape,
     ring: FocusRing,
     fill: Boolean = true,
+    scale: Boolean = false,
     onClick: () -> Unit,
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -525,7 +532,7 @@ fun Modifier.focusClick(
     val pressed by source.collectIsPressedAsState()
     this
         .onFocusChanged { focused = it.isFocused }
-        .auroraFocus(focused, shape, ring, fill, pressed)
+        .auroraFocus(focused, shape, ring, fill, pressed, scale)
         .onKeyEvent {
             if (it.key == Key.ButtonA) {
                 if (it.type == KeyEventType.KeyUp) onClick()
