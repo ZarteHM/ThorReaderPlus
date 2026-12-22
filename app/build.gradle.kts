@@ -26,8 +26,8 @@ android {
         applicationId = "dev.thorreader.app.plus"
         minSdk = 33
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.3.1-plus.8"
+        versionCode = 14
+        versionName = "0.3.1-plus.9"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
