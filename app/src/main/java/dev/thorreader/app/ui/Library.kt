@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +78,7 @@ import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.data.Book
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -156,9 +158,20 @@ fun LibraryScreen() {
     // Which books that is means reading every file name: off the screen's thread.
     val series by produceState<SeriesWork?>(null, loaded) {
         val all = loaded ?: return@produceState
-        value = withContext(Dispatchers.Default) { SeriesWork(MangaShelf.bookSeriesIn(all), all.filter { it.series.isNullOrBlank() }) }
+        value = withContext(Dispatchers.Default) { SeriesWork(MangaShelf.bookSeriesIn(all), all.filter { it.series.isNullOrBlank() }, MangaShelf.mangaSeriesIn(all)) }
     }
     LaunchedEffect(series?.lists?.keys) { series?.let { app.bookSeries.warm(it.lists.values) } }
+    // What is known of the series, for the volume each is at: from memory or disk, never online here.
+    val about by produceState(SeriesAbout(), series?.manga) {
+        val manga = series?.manga ?: return@produceState
+        val saved = manga.associateWith { app.mangaSeries.known(it) }
+        var first = true
+        snapshotFlow { SeriesAbout(app.mangaSeries.maps.toMap(), app.bookSeries.lists.toMap()) }.collectLatest {
+            if (!first) delay(300) // the book series' lists come one after the other
+            first = false
+            value = it.copy(maps = saved + it.maps)
+        }
+    }
     // Books with no series: which one they're in (Harry Potter #1), by title - online only if allowed.
     LaunchedEffect(series?.none?.map { it.id }) { series?.let { app.bookSeries.detect(it.none) } }
 
@@ -170,7 +183,7 @@ fun LibraryScreen() {
         LibraryQuery(
             it, shelf == Shelf.COMPLETED, app.libraryFilter, query, reviewOnly, view,
             // The flat list and the books inside a group use the last flat sort chosen.
-            settings.flatSort, settings.flatAsc, settings.groupAsc, settings.hiddenFor(view), category.takeIf { view != LibraryView.ALL },
+            settings.flatSort, settings.flatAsc, settings.groupAsc, settings.hiddenFor(view), category.takeIf { view != LibraryView.ALL }, about,
         )
     }
     val content by produceState<ShelfContent?>(null, wanted) {
@@ -322,10 +335,11 @@ fun LibraryScreen() {
     }
     if (app.settingsOpen) SettingsPanel()
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
-    app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
     if (app.downloads.screenOpen) DownloadsPanel()
     if (app.filtersOpen) FiltersPanel(shelf, books)
-    app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books) } }
+    app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books, frame) } }
+    // After the collection: it can open from there too.
+    app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
     app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
     }
@@ -335,8 +349,8 @@ fun LibraryScreen() {
 /** Under the books: the gamepad's help line. */
 private val HintStrip = 34.dp
 
-/** Book series whose lists to have ready, and books that may be in one. */
-private class SeriesWork(val lists: Map<String, String>, val none: List<Book>)
+/** Book series whose lists to have ready, books that may be in one, and the manga series. */
+private class SeriesWork(val lists: Map<String, String>, val none: List<Book>, val manga: Set<String>)
 
 /** Nothing to show here, and why. */
 @Composable
@@ -513,9 +527,6 @@ private fun BookRow(item: ShelfItem) {
     }
 }
 
-/** The completed star (collections). */
-val Gold = Color(0xFFE8B84A)
-
 /**
  * A menu to the right of its button or cover (to the left if there isn't room), 8 dp away, never nearer
  * than 12 dp to the screen's edge.
@@ -562,10 +573,7 @@ internal fun BookPopup(book: Book, mode: ReadingMode, close: () -> Unit) {
             Column(Modifier.weight(1f, fill = false).scrollFade(scroll).verticalScroll(scroll)) {
                 MenuRow(ThorIcons.Info, "Inspect book", focusRequester = initialFocus) {
                     close()
-                    // From a collection's More button: like its own Inspect, close it and inspect within the series.
-                    val series = app.collection
-                    app.collection = null
-                    app.startInspect(book, series)
+                    app.inspectFromCollection(book)
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),

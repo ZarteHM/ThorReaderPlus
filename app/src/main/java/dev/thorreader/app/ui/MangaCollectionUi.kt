@@ -1,40 +1,35 @@
 package dev.thorreader.app.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,165 +39,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
-import dev.thorreader.app.engine.MangaCollection
-import dev.thorreader.app.engine.MangaCollection.ChapterRow
-import dev.thorreader.app.engine.MangaCollection.GapRow
-import dev.thorreader.app.engine.MangaCollection.VolumeRow
 import dev.thorreader.app.engine.MangaSeriesMap
-import dev.thorreader.app.engine.MangaUnits
-import kotlin.math.abs
-import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
-// ---- the collection (shared by the library's collection screen and Inspect) --------------------
-
-/** The collection of [series] from [books]; its chapter map is fetched (once) in the background. */
-@Composable
-fun rememberMangaCollection(series: String, books: List<Book>): Pair<MangaCollection.Collection, Boolean> {
-    val app = ThorApp.instance
-    val key = seriesKey(series)
-    val manga = remember(books, series) { MangaShelf.isManga(series, books) }
-    if (!manga) {
-        // A book series (Dune 1-6): its numbered books from Wikidata.
-        LaunchedEffect(key) { app.bookSeries.list(series) }
-        val list = key?.let { app.bookSeries.lists[it] }
-        val loading = key != null && !app.bookSeries.lists.containsKey(key) && app.settings.lookupOnline
-        val owned = remember(books, series) { MangaShelf.ownedBooks(series, books) }
-        return remember(owned, list) { dev.thorreader.app.engine.BookCollection.build(owned, list) } to loading
-    }
-    LaunchedEffect(key) { app.mangaSeries.map(series) }
-    val map = key?.let { app.mangaSeries.maps[it] }
-    val loading = key != null && !app.mangaSeries.maps.containsKey(key) && app.settings.lookupOnline
-    val owned = remember(books, series) { MangaShelf.owned(series, books) }
-    return remember(owned, map) { MangaCollection.build(owned, map) } to loading
-}
-
-
-/** "Chapters 1– Ongoing" (green) or "Chapters 1–97 Completed" (red), and what the user has. */
-@Composable
-fun CollectionInfoLine(c: MangaCollection.Collection, loading: Boolean) {
-    if (c.isBooks) {
-        // "Books 1–6" and what the user has: "In your library: 1 of 6".
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Books 1–", color = Color.White, fontSize = 15.sp)
-                Text(
-                    c.seriesBooks?.toString() ?: if (loading) "looking up…" else "?",
-                    color = if (c.seriesBooks != null) Color.White else SubtleText, fontSize = 15.sp,
-                    fontWeight = if (c.seriesBooks != null) FontWeight.Bold else FontWeight.Normal,
-                )
-            }
-            val of = c.seriesBooks?.let { " of $it" } ?: ""
-            Text("In your library: ${c.books}$of book${if (c.books == 1 && of.isEmpty()) "" else "s"}", color = SubtleText, fontSize = 13.sp)
-        }
-        return
-    }
-    val last = c.lastChapter?.let(MangaUnits::fmt)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Chapters 1–", color = Color.White, fontSize = 15.sp)
-            when (c.status) {
-                MangaSeriesMap.Status.ONGOING -> {
-                    Text("Ongoing", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    last?.let { Text("   · newest Ch. $it", color = SubtleText, fontSize = 13.sp) }
-                }
-                MangaSeriesMap.Status.COMPLETED -> Text("${last ?: "?"} Completed", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                MangaSeriesMap.Status.HIATUS -> Text("On hiatus", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                MangaSeriesMap.Status.CANCELLED -> Text("${last ?: "?"} Cancelled", color = Ink.Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                null -> Text(if (loading) "looking up…" else (last ?: "?"), color = SubtleText, fontSize = 15.sp)
-            }
-        }
-        val parts = listOfNotNull(
-            c.volumes.takeIf { it > 0 }?.let { "$it volume${if (it == 1) "" else "s"}" },
-            c.chapters.takeIf { it > 0 }?.let { "$it chapter${if (it == 1) "" else "s"}" },
-        )
-        Text("In your library: " + parts.joinToString(" · ").ifEmpty { "nothing yet" }, color = SubtleText, fontSize = 13.sp)
-    }
-}
-
-private fun rangeText(from: Float?, to: Float?): String = when {
-    from == null && to != null -> "Ch. 1–${MangaUnits.fmt(to)}"
-    from != null && to != null && from == to -> "Ch. ${MangaUnits.fmt(from)}"
-    from != null && to != null -> "Ch. ${MangaUnits.fmt(from)}–${MangaUnits.fmt(to)}"
-    else -> "Chapters"
-}
-
-private fun volumesText(v: IntRange?) = v?.let { if (it.first == it.last) "Vol. ${it.first}" else "Vol. ${it.first}–${it.last}" }
-
-/** The title and the line under it for a row. */
-private fun texts(r: MangaCollection.Row, status: MangaSeriesMap.Status?): Pair<String, String> = when (r) {
-    is VolumeRow -> "Vol. ${MangaUnits.fmt(r.volume)}" to (r.chapters?.takeIf { it.isNotEmpty() }?.let { rangeText(it.first(), it.last()) } ?: "Chapters not listed yet")
-    is ChapterRow -> "Ch. ${MangaUnits.fmt(r.chapter)}" to (r.volume?.let { "in Vol. $it" } ?: "Single chapter")
-    is GapRow -> {
-        val head = listOfNotNull(volumesText(r.volumes), if (r.from == null) "Earlier chapters" else rangeText(r.from, r.to)).joinToString(" · ")
-        val more = if (r.tail && status == MangaSeriesMap.Status.ONGOING) " · more to come" else ""
-        head to ("not in your library" + (r.count?.let { " · $it chapter${if (it == 1) "" else "s"}" } ?: "") + more)
-    }
-    is MangaCollection.BookRow -> r.title to (r.number?.let { "Book $it" } ?: "In the series")
-    is MangaCollection.MissingBooksRow -> {
-        val n = if (r.from == r.to) "Book ${r.from}" else "Books ${r.from}–${r.to}"
-        (r.title ?: n) to (if (r.title != null) "$n · not in your library" else "not in your library")
-    }
-}
-
-/**
- * The row to open a collection on: the volume / chapter being read (begun, not finished; the
- * last opened if several), else the first one after the last finished, else the first owned.
- */
-internal fun currentRow(c: MangaCollection.Collection, books: Map<Long, Book>): Int {
-    val owned = c.rows.withIndex().mapNotNull { (i, r) -> ownedId(r)?.let { books[it] }?.let { i to it } }
-    if (owned.isEmpty()) return 0
-    owned.filter { (_, b) -> !b.completed && (b.progress > 0f || b.lastPage > 0 || b.posChapter > 0 || b.posFraction > 0f) }
-        .maxByOrNull { (_, b) -> b.lastOpenedAt }?.let { return it.first }
-    val lastDone = owned.lastOrNull { (_, b) -> b.completed }?.first ?: return owned.first().first
-    return owned.firstOrNull { (i, b) -> i > lastDone && !b.completed }?.first ?: lastDone
-}
-
-private fun ownedId(r: MangaCollection.Row): Long? = when (r) {
-    is VolumeRow -> r.bookId
-    is ChapterRow -> r.bookId
-    is MangaCollection.BookRow -> r.bookId
-    is GapRow, is MangaCollection.MissingBooksRow -> null
-}
-
-/**
- * Stable list keys for [rows]: an owned row by its book, a gap by its range. (Index-based keys
- * change when the chapter map arrives, which threw the cover flow off its start position.)
- * Any repeat gets a "#n" suffix, since duplicate keys crash a lazy list.
- */
-private fun rowKeys(rows: List<MangaCollection.Row>): List<String> {
-    val seen = HashMap<String, Int>()
-    return rows.map { r ->
-        val base = when (r) {
-            is VolumeRow -> "book:${r.bookId}"
-            is ChapterRow -> "book:${r.bookId}"
-            is MangaCollection.BookRow -> "book:${r.bookId}"
-            is GapRow -> "gap:${r.from}:${r.to}:${r.volumes}:${r.tail}"
-            is MangaCollection.MissingBooksRow -> "missing:${r.from}:${r.to}"
-        }
-        val n = (seen[base] ?: 0) + 1
-        seen[base] = n
-        if (n == 1) base else "$base#$n"
-    }
-}
+// A series' collection, over the library ([CollectionScreen]) and in Inspect ([InspectCollectionTop]):
+// the same header and grid. What they say: SeriesModel.kt. What a catalog has: OnlineSeries.kt.
 
 /** A small cover for [book] (about [widthPx] wide), the user's own picture first. */
 @Composable
@@ -213,21 +74,6 @@ internal fun SmallCover(book: Book, widthPx: Int, modifier: Modifier) {
     }
     Box(modifier.clip(RoundedCornerShape(4.dp)).background(Surface.Track)) {
         img?.let { Image(it, book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } ?: BookPlaceholder(book, Modifier.fillMaxSize())
-    }
-}
-
-/** The More button: the book's own library menu (opens in, edit info, refresh, remove), beside the button. */
-@Composable
-private fun BookMenuButton(book: Book) {
-    val app = ThorApp.instance
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconChip(ThorIcons.More, "More options") { open = true }
-        if (open) {
-            MenuPopup(besideAnchor(), onDismiss = { open = false }) {
-                BookPopup(book, app.settings.modeFor(book)) { open = false }
-            }
-        }
     }
 }
 
@@ -246,233 +92,295 @@ internal fun AbsentCover(modifier: Modifier) {
     )
 }
 
-/** The list: owned volumes / chapters (cover, range, Read), the gaps dimmed. */
+// ---- the series ------------------------------------------------------------------------------------
+
+/**
+ * [page] null: the library has nothing of it (any more). [looking]: more may come from online.
+ * [waiting]: what the catalog has isn't in [page] yet, see [LOOK_UP_MS].
+ */
+private class ShownSeries(val page: SeriesPage?, val looking: Boolean, val waiting: Boolean)
+
+/**
+ * What a catalog has is shown once the list of the series' chapters has come: without it, the chapters of
+ * the volumes that are there would count as missing. Not longer than this: the look-up can be slow or stuck.
+ */
+private const val LOOK_UP_MS = 10_000L
+
+/**
+ * The page of [series] from [books] and what a catalog has ([offer]); its chapter map, or a book series'
+ * list, is fetched (once) in the background. Null until it is worked out, off the screen's thread.
+ */
 @Composable
-fun CollectionList(
-    c: MangaCollection.Collection,
-    books: Map<Long, Book>,
-    highlight: Long?,
-    onOpen: (Book) -> Unit,
-    onRead: (Book) -> Unit,
-    modifier: Modifier = Modifier,
-    /** The book's own menu (Remove, Edit info, Opens in…) behind a More button on each row; off in Inspect. */
-    withMenu: Boolean = false,
-    /** Which collection this is (the series): the gamepad lands on Read once per opening. */
-    identity: Any? = null,
-) {
-    val coverPx = with(LocalDensity.current) { 44.dp.roundToPx() }
-    val keys = remember(c.rows) { rowKeys(c.rows) }
-    // Opens on the volume / chapter being read, not the first of the series.
-    // (In Inspect: on the book inspected.)
-    val start = remember(c, highlight) {
-        highlight?.let { h -> c.rows.indexOfFirst { ownedId(it) == h }.takeIf { it >= 0 } } ?: currentRow(c, books)
+private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.Offer?): ShownSeries? {
+    val app = ThorApp.instance
+    val key = seriesKey(series)
+    val manga by produceState<Boolean?>(null, series, books) { value = withContext(Dispatchers.Default) { SeriesPage.isManga(series, books) } }
+    LaunchedEffect(key, manga) {
+        when (manga) {
+            true -> app.mangaSeries.map(series)
+            false -> app.bookSeries.list(series)
+            null -> Unit
+        }
     }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
-    // The gamepad lands on that volume's Read: A on the series, A again, and it opens.
-    val readFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    var readFocused by remember { mutableStateOf(false) }
-    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
-    // Once the reader pressed a key in the list (moved the focus), it is theirs: no more grabbing.
-    var moved by remember(identity) { mutableStateOf(false) }
-    // Again when the rows change (the catalog's chapters arrive seconds later: the row may be a
-    // new one), but only until the reader has moved - never yank the focus back to Read.
-    if (withMenu) LaunchedEffect(identity, start, c.rows) { if (!moved) grabFocus(readFocus, inputModes) { readFocused || moved } }
-    LazyColumn(
-        modifier.onPreviewKeyEvent { e ->
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moved = true
-            false
-        },
-        state = listState,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { i, r ->
-            val (title, sub) = texts(r, c.status)
-            val book = ownedId(r)?.let { books[it] }
-            if (book != null) {
-                val shape = RoundedCornerShape(10.dp)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(if (book.id == highlight) Accent.copy(alpha = 0.16f) else Surface.Row)
-                        .border(if (book.id == highlight) 2.dp else 0.dp, if (book.id == highlight) Accent else Color.Transparent, shape)
-                        .ambientFocus(book)
-                        .focusClick(shape) { onOpen(book) }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SmallCover(book, coverPx, Modifier.size(44.dp, 64.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(sub, color = SubtleText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (book.progress > 0f && !book.completed) Text("${(book.progress * 100).toInt()} % read", color = SubtleText, fontSize = 12.sp)
-                        if (book.completed) Text("Finished", color = Gold, fontSize = 12.sp)
-                    }
-                    if (withMenu) BookMenuButton(book)
-                    Box(if (i == start) Modifier.focusRequester(readFocus).onFocusChanged { readFocused = it.hasFocus } else Modifier) { Chip("Read", primary = true) { onRead(book) } }
-                }
-            } else {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Surface.Row)
-                        .border(1.dp, Glass.Hairline, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { AbsentCover(Modifier.size(20.dp, 30.dp)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = Ink.Secondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(sub, color = Ink.Disabled, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+    // Until that has come: what is on disk, as the card on the bottom screen shows it.
+    val saved by produceState<MangaSeriesMap?>(null, series) { value = app.mangaSeries.known(series) }
+    val map = key?.let { if (app.mangaSeries.maps.containsKey(it)) app.mangaSeries.maps[it] else saved }
+    val list = key?.let { app.bookSeries.lists[it] }
+    val looked = if (manga == true) app.mangaSeries.maps.containsKey(key) else app.bookSeries.lists.containsKey(key)
+    val looking = key != null && !looked && app.settings.lookupOnline
+    var late by remember(series) { mutableStateOf(false) }
+    if (looking && offer != null) LaunchedEffect(series) {
+        delay(LOOK_UP_MS)
+        late = true
+    }
+    val waiting = looking && !late
+    val ready = offer.takeIf { !waiting }
+    val shown by produceState<Pair<Boolean, SeriesPage?>?>(null, series, books, map, list, ready) {
+        value = withContext(Dispatchers.Default) { (offer != null && ready == null) to SeriesPage.of(series, books, map, list, ready) }
+    }
+    val (before, page) = shown ?: return null
+    return ShownSeries(page, looking, waiting = offer != null && (waiting || before))
+}
+
+/**
+ * The title, what is known of the series and what the library has; beside it, or under it when narrow, the
+ * buttons. [late] ones come when the catalog has answered: on the left of [main] (after it when narrow), so
+ * that it never moves under a finger. [info] comes late too.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFrame, info: @Composable () -> Unit = {}, late: @Composable () -> Unit = {}, rounds: @Composable () -> Unit, main: @Composable () -> Unit) {
+    val page = shown?.page
+    Column(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                if (LocalPanelFocus.current != null) PopupFocusAnchor()
+                Text(page?.overline ?: "SERIES", style = TypeScale.Overline, maxLines = 1)
+                Text(series, color = Ink.Primary, style = TypeScale.TitleL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                // (Both lines keep their place while they are looked up.)
+                Text(
+                    page?.span ?: if (shown?.looking == true) "Looking it up…" else "", color = Ink.Secondary, style = TypeScale.Body,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(page?.library ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (frame.wide) late()
+                info()
+                if (frame.wide) main()
+                rounds()
+            }
+        }
+        if (!frame.wide) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            main()
+            late()
         }
     }
 }
 
 /**
- * Cover flow: the series left to right, the middle cover large and facing you, the others
- * smaller and turned away; missing stretches as empty cards. Swipe or d-pad; tap the middle one.
+ * The volumes in rising order (also for manga), as in the library's grid; a run that is missing takes a
+ * row of its own. [marked]: the book with the accent's edge. [catalog]: where the missing ones can be
+ * downloaded, if anywhere. A tap does [open], A does [read]; without [read], it is for the finger only: the
+ * gamepad turns the 3D book (Inspect).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CoverFlow(c: MangaCollection.Collection, books: Map<Long, Book>, onOpen: (Book) -> Unit, onRead: (Book) -> Unit) {
-    val state = rememberLazyListState()
-    val flowReadFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    var flowFocused by remember { mutableStateOf(false) }
-    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
-    val cardW = 150.dp
-    val cardH = 225.dp
-    val coverPx = with(LocalDensity.current) { cardW.roundToPx() }
-    val keys = remember(c.rows) { rowKeys(c.rows) }
-    val centered by remember {
-        derivedStateOf {
-            val info = state.layoutInfo
-            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
-            info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - mid) }?.index ?: 0
-        }
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(cardH + 24.dp)) {
-            val side = ((maxWidth - cardW) / 2).coerceAtLeast(0.dp)
-            LazyRow(
-                state = state,
-                flingBehavior = rememberSnapFlingBehavior(state),
-                contentPadding = PaddingValues(horizontal = side),
-                horizontalArrangement = Arrangement.spacedBy((-28).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(c.rows, key = { i, _ -> keys[i] }) { i, r ->
-                    val book = ownedId(r)?.let { books[it] }
-                    val (title, sub) = texts(r, c.status)
-                    Box(
-                        Modifier
-                            .size(cardW, cardH)
-                            .graphicsLayer {
-                                // Distance from the middle, in cards (read at draw time: no recomposition).
-                                val info = state.layoutInfo
-                                val it = info.visibleItemsInfo.firstOrNull { v -> v.index == i }
-                                val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                val d = if (it == null) 0f else ((it.offset + it.size / 2f) - mid) / it.size
-                                val ad = min(abs(d), 2f)
-                                scaleX = 1f - 0.22f * min(ad, 1f)
-                                scaleY = scaleX
-                                rotationY = -d.coerceIn(-1f, 1f) * 42f
-                                cameraDistance = 14f * density
-                                alpha = 1f - 0.35f * min(ad, 1.5f) / 1.5f
-                                // The middle card on top of its neighbours.
-                                translationX = -d.coerceIn(-1f, 1f) * 6.dp.toPx()
-                            }
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (book != null) Surface.Track else Surface.RowOnBase)
-                            .border(1.dp, if (book != null) HouseStyle.Hairline else Glass.Hairline, RoundedCornerShape(8.dp))
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                if (book != null) onOpen(book)
-                            },
-                    ) {
-                        if (book != null) {
-                            SmallCover(book, coverPx, Modifier.fillMaxSize())
-                            Text(
-                                title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.align(Alignment.BottomStart).background(Color(0xAA000000), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        } else {
-                            Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(title, color = Ink.Tertiary, fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                Text(sub, color = Ink.Disabled, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
+private fun ColumnScope.SeriesGrid(
+    page: SeriesPage, frame: LibraryFrame, start: Long, marked: Long, place: SeriesPlace, guard: SettleGuard,
+    earlier: Boolean, onEarlier: () -> Unit, catalog: CatalogSeries? = null, read: ((Book) -> Unit)? = null, open: (Book) -> Unit,
+) {
+    var unfolded by remember { mutableStateOf(emptySet<String>()) }
+    val cells = remember(page, earlier, unfolded) { page.cells(earlier, unfolded) }
+    // Something has come, gone or moved: a second press isn't meant for what is there now.
+    remember(cells) { cells.also { if (place.change(it.map { c -> c.key })) guard.moved() } }
+    val at = remember { cells.indexOfFirst { it is SeriesPage.Volume && it.book.id == start }.coerceAtLeast(0) }
+    // With the row about the volumes before it, if there is one.
+    val state = rememberLazyGridState(if (at > 0 && cells[at - 1] !is SeriesPage.Volume) at - 1 else at)
+    val cellPx = with(LocalDensity.current) { frame.coverWidth.dp.roundToPx() }
+    KeepRingInView(before = 14.dp, after = 14.dp) {
+        FillGrid(
+            frame.columns, Modifier.weight(1f), state,
+            padding = PaddingValues(start = frame.margin.dp, end = frame.margin.dp, top = 14.dp, bottom = ListBottomPadding),
+            acrossGap = LibraryFrame.GAP.dp, downGap = 20.dp,
+        ) {
+            items(
+                cells, key = { it.key }, contentType = { it::class },
+                span = { GridItemSpan(if (it is SeriesPage.Volume) 1 else maxLineSpan) },
+            ) { c ->
+                val here = if (c.key == place.start) Modifier.panelStart() else Modifier
+                val fold = { unfolded = if (c.key in unfolded) unfolded - c.key else unfolded + c.key }
+                // (On the row's button too: hasFocus.)
+                Box(Modifier.onFocusChanged { place.focus(c.key, it.hasFocus) }) {
+                    when (c) {
+                        is SeriesPage.Volume ->
+                            GridCell(
+                                c.item, cellPx, here.panelPlace(), c.label, lifts = false, marked = c.book.id == marked,
+                                menu = read != null, more = read != null, title = c.title, press = read?.let { { it(c.book) } },
+                            ) { open(c.book) }
+                        is SeriesPage.Earlier -> SeriesRow(here, onClick = onEarlier) { quiet ->
+                            Text(c.label, color = quiet, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
+                            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, quiet, Modifier.folded(c.open))
                         }
+                        is SeriesPage.Gap -> GapRow(c, c.key in unfolded, frame.wide, catalog, here, fold)
+                        is SeriesPage.Line -> LineRow(c, catalog, here)
                     }
                 }
             }
         }
-        // The middle one: what it is, and Read.
-        c.rows.getOrNull(centered)?.let { r ->
-            val (title, sub) = texts(r, c.status)
-            val book = ownedId(r)?.let { books[it] }
-            // The app's colours follow the middle one (swiped, or moved to with the d-pad).
-            LaunchedEffect(book?.id, book?.let { dev.thorreader.app.io.CustomCovers.frontPath(it) }) {
-                book?.let {
-                    ThorApp.instance.ambient.show(it, focus = true)
-                    ThorApp.instance.card.follow(it.id)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(title, color = if (book != null) Color.White else Ink.Secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(sub, color = SubtleText, fontSize = 13.sp)
-                }
-                if (book != null) {
-                    BookMenuButton(book)
-                    Chip("Inspect") { onOpen(book) }
-                    Box(Modifier.focusRequester(flowReadFocus).onFocusChanged { flowFocused = it.hasFocus }) { Chip("Read", primary = true) { onRead(book) } }
-                }
-            }
-        }
-    }
-    // Start at the volume / chapter being read (else the next one to read) - again whenever the
-    // rows change (the chapter map arriving adds gaps in front), until the user has swiped it themselves.
-    var userScrolled by remember { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        state.interactionSource.interactions.collect {
-            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
-        }
-    }
-    LaunchedEffect(c.rows) {
-        if (userScrolled) return@LaunchedEffect
-        val at = currentRow(c, books)
-        if (at != state.firstVisibleItemIndex) state.scrollToItem(at)
-    }
-    LaunchedEffect(Unit) {
-        // The gamepad lands on its Read: A on the series, A again, and it opens.
-        grabFocus(flowReadFocus, inputModes) { flowFocused }
     }
 }
 
+private val SeriesRowShape = RoundedCornerShape(Radius.Row)
 
-// ---- the library's collection screen --------------------------------------------------------------
-
-/** A manga series' collection over the library (from its series tile): cover flow or list. */
+/** A row as wide as the grid: [content] is the button ([onClick]), [end] stands beside it. */
 @Composable
-fun CollectionScreen(series: String, all: List<Book>) {
+private fun SeriesRow(
+    modifier: Modifier, onClick: () -> Unit, end: @Composable () -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.RowScope.(quiet: androidx.compose.ui.graphics.Color) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).background(Surface.Row, SeriesRowShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier.weight(1f).fillMaxHeight().onFocusChanged { focused = it.isFocused }.focusClick(SeriesRowShape, onClick).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content(if (focusShown(focused)) Ink.OnFocus else Ink.Secondary) }
+        end()
+    }
+}
+
+/** A run that is missing: "Vol. 4–24 · Not in your library". Pressed, it shows them one by one. */
+@Composable
+private fun GapRow(gap: SeriesPage.Gap, open: Boolean, wide: Boolean, catalog: CatalogSeries?, here: Modifier, fold: () -> Unit) {
+    val state = if (catalog != null && gap.gets.isNotEmpty()) rememberGetState(gap.gets) else null
+    SeriesRow(
+        here, onClick = { if (gap.lines.isNotEmpty()) fold() },
+        end = { if (state != null) DownloadPart(state, gap.gets.size) { catalog?.download(it) } },
+    ) { quiet ->
+        AbsentCover(Modifier.size(28.dp, 42.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (wide) "${gap.range} · ${gap.why}" else gap.range, color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val failed = state?.failed
+            val detail = failed ?: listOfNotNull(gap.why.takeIf { !wide }, gap.detail).joinToString(" · ")
+            if (detail.isNotEmpty()) Text(
+                detail, color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (gap.lines.isNotEmpty()) ThorIcon(ThorIcons.ChevronDown, if (open) "Hide them" else "Show them", 16.dp, quiet, Modifier.folded(open))
+    }
+}
+
+/** One of a run: a volume a catalog has, with its own Download, or a book only known by its title. */
+@Composable
+private fun LineRow(line: SeriesPage.Line, catalog: CatalogSeries?, here: Modifier) {
+    val get = line.get.takeIf { catalog != null }
+    val state = get?.let { g -> rememberGetState(remember(g) { listOf(g) }) }
+    SeriesRow(
+        here, onClick = {},
+        end = { if (state != null) DownloadPart(state, 1) { catalog?.download(it) } },
+    ) { quiet ->
+        if (catalog != null && get != null) CatalogThumb(catalog.item.catalog, get.entry.thumbnail, Modifier.size(28.dp, 42.dp)) else AbsentCover(Modifier.size(28.dp, 42.dp))
+        Column(Modifier.weight(1f)) {
+            Text(line.title, color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            state?.failed?.let { Text(it, color = Ink.WarningOnFocus, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+/**
+ * The Download button of a row about [of] files, and how far they are. It stays there, dimmed, while
+ * they come in: the gamepad is still on it, so a second press does nothing.
+ */
+@Composable
+private fun DownloadPart(state: GetState, of: Int, download: (List<SeriesPage.Get>) -> Unit) {
+    Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (state.percent != null) {
+            ProgressRing(state.percent)
+            Text("${state.percent} %", color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        } else if (state.unsized) {
+            // (The button says so when it has nothing more to download.)
+            if (state.ready.isNotEmpty()) Text("Downloading…", color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
+        } else if (state.waiting > 0) Text("Waiting…", color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
+        GlassButton(downloadLabel("Download", state, of), icon = ThorIcons.Download, enabled = state.ready.isNotEmpty()) { download(state.ready) }
+    }
+}
+
+private fun downloadLabel(word: String, state: GetState, of: Int): String = when {
+    state.ready.isNotEmpty() -> if (of > 1) "$word ${state.ready.size}" else word
+    state.active -> "Downloading…"
+    else -> "Downloaded"
+}
+
+/** How far a download is, drawn only when that changes. */
+@Composable
+private fun ProgressRing(percent: Int) {
+    Canvas(Modifier.size(24.dp)) {
+        val line = 2.dp.toPx()
+        val at = Offset(line / 2, line / 2)
+        val box = Size(size.width - line, size.height - line)
+        drawArc(Surface.Track, 0f, 360f, false, at, box, style = Stroke(line))
+        drawArc(Ink.Primary, -90f, 3.6f * percent, false, at, box, style = Stroke(line))
+    }
+}
+
+/** In the header: "Download all", or why there is nothing to download from. */
+@Composable
+private fun DownloadAll(catalog: CatalogSeries, page: SeriesPage, waiting: Boolean, earlier: Boolean, guard: SettleGuard) {
+    val name = catalog.item.catalog.name
+    if (catalog.error != null) {
+        Column(Modifier.widthIn(max = 200.dp).padding(top = 6.dp)) {
+            Text(
+                if (catalog.offline) "You're offline" else "Catalog can't be reached",
+                color = if (catalog.offline) Ink.Tertiary else Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 1,
+            )
+            if (!catalog.offline) Text(catalog.error, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        RoundIconButton(ThorIcons.Refresh, "Try again", size = 44.dp) {
+            guard.moved()
+            catalog.retry()
+        }
+        return
+    }
+    if (catalog.missing == null || waiting) {
+        Text("Looking on $name…", color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp).padding(top = 14.dp))
+        return
+    }
+    val gets = remember(page, earlier) { page.downloads(earlier) }
+    if (gets.size < 2) return // one alone: its row has the button
+    val state = rememberGetState(gets)
+    val label = if (state.ready.isEmpty()) downloadLabel("", state, 1) else "Download all (${state.ready.size})"
+    GlassButton(label, icon = ThorIcons.Downloads, enabled = state.ready.isNotEmpty()) { catalog.download(state.ready) }
+}
+
+// ---- over the library --------------------------------------------------------------------------------
+
+/** The panel's own measures: the library's columns, a little narrower. */
+private fun panelFrame(library: LibraryFrame) = library.copy(width = library.width - 2 * PANEL_EDGE, height = library.height - 2 * PANEL_EDGE, columnsAs = library.columns)
+
+private const val PANEL_EDGE = 12f
+
+/** The collection of [series] over the library ([all] its books), from its tile or from the bottom screen's card. */
+@Composable
+fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = CompositionLocalProvider(LocalLibraryFocus provides null) {
     val app = ThorApp.instance
-    val (c, loading) = rememberMangaCollection(series, all)
-    val byId = remember(all) { all.associateBy { it.id } }
-    var flow by remember(series) { mutableStateOf<Boolean?>(null) }
-    val showFlow = flow ?: c.mixed // cover flow by default when volumes and chapters are mixed
+    val catalog = if (app.catalogs.list.isNotEmpty()) rememberCatalogSeries(series, all) else null
+    val shown = rememberSeries(series, all, catalog?.offer)
+    val page = shown?.page
+    val frame = remember(library) { panelFrame(library) }
+    val guard = remember { SettleGuard().also { it.moved() } }
+    var earlier by remember { mutableStateOf(false) }
+    // Back from Inspect: on the book it was about.
+    val from = remember { app.collectionAt.also { app.collectionAt = null } }
     fun close() { app.collection = null }
     DisposableEffect(Unit) {
         val prev = app.libraryBack
         app.libraryBack = {
             when {
                 app.typing != null -> Unit
-                // Edit info (from a row's More button) or Settings is on top of the collection: close that first.
+                // Edit info (from a book's menu) or Settings is on top of the collection: close that first.
                 app.editInfoBook != null -> app.editInfoBook = null
                 app.settingsOpen -> app.backInSettings()
                 else -> close()
@@ -481,80 +389,82 @@ fun CollectionScreen(series: String, all: List<Book>) {
         }
         onDispose { app.libraryBack = prev }
     }
-    fun inspect(b: Book) {
-        close()
-        app.startInspect(b, series)
-    }
+    // Its last book was removed, or all have another series now (Series info, Edit info).
+    LaunchedEffect(shown != null && page == null) { if (shown != null && page == null) close() }
     fun read(b: Book) {
         close()
         app.openBookAnimated(b.id)
     }
-    PopupPanel(::close, maxWidth = 900.dp, Modifier.padding(16.dp), spacing = 12.dp) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PopupFocusAnchor()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(series, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                CollectionInfoLine(c, loading)
-            }
-            Chip("Cover flow", showFlow) { flow = true }
-            Chip("List", !showFlow) { flow = false }
-            // (The gamepad goes on to a volume's Read, if there is one.)
-            Chip("Close", icon = ThorIcons.Close, modifier = Modifier.panelStart()) { close() }
+    // Buttons that come late must not take a press meant for something else: they come with a new page.
+    remember(page, shown?.waiting, catalog != null, catalog?.missing != null, catalog?.error) { guard.moved() }
+    PopupPanel(::close, maxWidth = 900.dp, Modifier.settling(guard)) {
+        SeriesHeader(
+            series, shown, frame,
+            info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, "Series info", size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
+            late = { if (page != null && catalog != null) DownloadAll(catalog, page, shown.waiting, earlier, guard) },
+            rounds = { RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose(), size = 44.dp) { close() } },
+        ) { if (page != null) PrimaryButton(page.action(page.now.id), icon = ThorIcons.Read) { read(page.now) } }
+        if (page == null) {
+            Spacer(Modifier.weight(1f))
+            return@PopupPanel
         }
-        if (showFlow) {
-            CoverFlow(c, byId, ::inspect, ::read)
-        } else {
-            CollectionList(c, byId, null, ::inspect, ::read, Modifier.weight(1f, fill = false), withMenu = true, identity = series)
+        val start = remember { from?.takeIf { id -> page.parts.any { it is SeriesPage.Volume && it.book.id == id } } ?: page.now.id }
+        val place = remember { SeriesPlace("book:$start") }
+        // The gamepad goes to that volume, unless the user has moved on while the page was worked out.
+        val first = LocalPanelFocus.current?.first
+        val inputModes = LocalInputModeManager.current
+        val moves = remember { app.padMoves }
+        LaunchedEffect(Unit) {
+            if (first != null && inputModes.inputMode == InputMode.Keyboard) grabFocus(first, null) { place.has("book:$start") || app.padMoves != moves }
         }
-        // The volumes a catalog (Suwayomi…) has and the library doesn't: download them here.
-        if (app.catalogs.list.isNotEmpty()) OnlineMissing(series, all)
+        SeriesGrid(page, frame, start, marked = page.now.id, place, guard, earlier, { earlier = !earlier }, catalog, read = ::read) { app.inspectFromCollection(it) }
+        // Its place is kept, so nothing moves when the gamepad is taken up.
+        Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.TopCenter) {
+            ControllerHints(
+                if (place.onBook && !MenuPopups.anyOpen) listOf(PadHint(PadButton.A, "Read"), PadHint(PadButton.X, "Options"), PadHint(PadButton.B, "Close"))
+                else listOf(PadHint(PadButton.A, "Select"), PadHint(PadButton.B, "Close")),
+                Modifier.padding(top = 6.dp),
+            )
+        }
     }
 }
 
-// ---- Inspect, manga: the collection on the top screen (the 3D book is on the bottom one) ----------
+// ---- Inspect: the collection on the top screen (the 3D book is on the bottom one) --------------------
 
+/** The same page while a volume of [series] is inspected: a tap on another one shows that in 3D. */
 @Composable
-fun InspectCollectionTop(s: InspectState) {
+fun InspectCollectionTop(s: InspectState, series: String) {
     val app = ThorApp.instance
-    val series = s.collection ?: return
     val flow = remember { app.db.books().observeAll() }
-    // null until the library has loaded: an empty first list would look like a book series and
-    // start a Wikidata lookup for a manga name.
-    val loadedAll by flow.collectAsState(initial = null)
-    val all = loadedAll ?: run {
-        Box(Modifier.fillMaxSize().background(Ink.Base))
-        return
-    }
-    val (c, loading) = rememberMangaCollection(series, all)
-    val byId = remember(all) { all.associateBy { it.id } }
-    val unit = remember(s.book) { MangaShelf.unitOf(s.book) }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Ink.Base)
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(series, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                CollectionInfoLine(c, loading)
+    val all by flow.collectAsState(initial = null)
+    // (Black behind, and no touch goes through to the library.)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Base).tapOnly {}.focusProperties { canFocus = false }) {
+        val screen = LibraryFrame(maxWidth.value, maxHeight.value)
+        val frame = remember(screen) { panelFrame(screen) }
+        // Null until the library has loaded: an empty first list would look like a series with no books.
+        val shown = all?.let { rememberSeries(series, it, null) }
+        val page = shown?.page
+        val guard = remember { SettleGuard() }
+        var earlier by remember { mutableStateOf(false) }
+        Column(
+            Modifier.fillMaxSize().padding(PANEL_EDGE.dp).glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Sheet), shadow = false).settling(guard),
+        ) {
+            SeriesHeader(
+                series, shown, frame,
+                rounds = {
+                    RoundAction(ThorIcons.Refresh, "Reset view", PadButton.Y) { app.resetInspectView("button") }
+                    RoundAction(ThorIcons.Close, "Close", PadButton.B) { app.closeInspect("X") }
+                },
+            ) {
+                PrimaryButton(page?.action(s.book.id) ?: "Read", Modifier.focusProperties { canFocus = false }, ThorIcons.Read, pad = PadButton.A) { app.readFromInspect() }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("On the bottom screen: ${unit?.label ?: s.book.title}", color = SubtleText, fontSize = 13.sp)
-                    IconChip(ThorIcons.Refresh, "Reset view") { app.resetInspectView("button") }
-                    Chip("Read", primary = true) { app.readFromInspect() }
-                    IconChip(ThorIcons.Close, "Close") { app.closeInspect("X") }
-                }
+            if (page == null) Spacer(Modifier.weight(1f)) else {
+                val place = remember { SeriesPlace("book:${s.book.id}") }
+                SeriesGrid(page, frame, s.book.id, marked = s.book.id, place, guard, earlier, { earlier = !earlier }) { app.switchInspect(it) }
+            }
+            Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.TopCenter) {
+                InspectHints("Tap another to see it in 3D", Modifier.padding(top = 6.dp), gestures = frame.wide)
             }
         }
-        CollectionList(
-            c, byId, highlight = s.book.id,
-            onOpen = { b -> app.switchInspect(b) },
-            onRead = { b -> if (b.id == s.book.id) app.readFromInspect() else { app.switchInspect(b); app.readFromInspect() } },
-            modifier = Modifier.weight(1f),
-        )
-        InspectHints(if (c.isBooks) "Tap a book to see it below" else "Tap a volume or chapter to see it below")
     }
 }

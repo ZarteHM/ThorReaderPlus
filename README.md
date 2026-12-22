@@ -65,7 +65,8 @@
 >   Pop-ups keep their title and buttons on screen while the list scrolls, open with the gamepad on
 >   something harmless and never lose it; the built-in keyboard is black, with a strip that follows
 >   the cursor. Settings are one glass sheet with a tab column, switches, and a question before
->   anything saved is removed or signed out.
+>   anything saved is removed or signed out. A series opens as one grid with a button to go on
+>   reading; the volumes you don't have take one row per run, with their download.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 

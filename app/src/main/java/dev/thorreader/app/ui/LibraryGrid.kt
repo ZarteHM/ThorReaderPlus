@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -51,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,16 +107,16 @@ object CoverThumbs {
 // ---- shared by the three views ---------------------------------------------------------------------
 
 /**
- * What every book or series of the library does: A or a tap = [open], X or holding = [options], the
+ * What every book or series of the library does: a tap = [open], A = [press] (the same if not given), X or holding = [options], the
  * background takes its colours while it has the focus, and the gamepad can come back to it.
  */
 internal fun Modifier.shelfItem(
-    item: ShelfItem, source: MutableInteractionSource, onFocus: (Boolean) -> Unit, options: (() -> Unit)?, open: () -> Unit,
+    item: ShelfItem, source: MutableInteractionSource, onFocus: (Boolean) -> Unit, options: (() -> Unit)?, press: (() -> Unit)? = null, open: () -> Unit,
 ): Modifier = composed {
     val places = LocalLibraryFocus.current
-    val go = {
+    fun go(what: () -> Unit) {
         places?.mark(item.key)
-        open()
+        what()
     }
     this
         .libraryPlace(item.key)
@@ -121,13 +124,13 @@ internal fun Modifier.shelfItem(
         .ambientFocus(item.cover, item.now)
         .onKeyEvent {
             when {
-                it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { go(); true }
+                it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { go(press ?: open); true }
                 it.key == Key.ButtonX && it.type == KeyEventType.KeyUp && options != null -> { options(); true }
                 it.key == Key.ButtonA || it.key == Key.ButtonX -> true
                 else -> false
             }
         }
-        .clickOrHold(source, options, go)
+        .clickOrHold(source, options) { go(open) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -232,16 +235,25 @@ internal fun BookGrid(items: List<ShelfItem>, frame: LibraryFrame, modifier: Mod
     }
 }
 
+/**
+ * A cover of the grid. [label]: the line under it. [lifts]: the open / close animations start and land
+ * here. [marked]: an edge in the accent. [menu]: X or holding it opens the book's popup, and with [more]
+ * a small "⋯" on the cover too. [title]: a line under the label (null: none). [press]: A, if it isn't [open].
+ */
 @Composable
-private fun GridCell(item: ShelfItem, cellPx: Int) {
-    var menu by remember { mutableStateOf(false) }
+internal fun GridCell(
+    item: ShelfItem, cellPx: Int, modifier: Modifier = Modifier, label: String = item.title, lifts: Boolean = true,
+    marked: Boolean = false, menu: Boolean = item.series == null, more: Boolean = false,
+    title: String? = null, press: (() -> Unit)? = null, open: () -> Unit = { inspectItem(item) },
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .shelfItem(item, source, { focused = it }, options = if (item.series == null) ({ menu = true }) else null) { inspectItem(item) },
+            .shelfItem(item, source, { focused = it }, options = if (menu) ({ menuOpen = true }) else null, press, open),
     ) {
         // The whole cover (or stack) grows; the ring is on the front one.
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).auroraFocus(focused, CoverShape, FocusRing.None, scale = true)) {
@@ -254,8 +266,9 @@ private fun GridCell(item: ShelfItem, cellPx: Int) {
                     Modifier
                         .fillMaxSize()
                         .padding(start = out, bottom = out, end = room, top = room)
-                        .then(if (depth == 0) Modifier.coverPlace(item.books).auroraFocus(focused, CoverShape, FocusRing.Outside, pressed = pressed, pressOver = true) else Modifier)
+                        .then(if (depth == 0) (if (lifts) Modifier.coverPlace(item.books) else Modifier).auroraFocus(focused, CoverShape, FocusRing.Outside, pressed = pressed, pressOver = true) else Modifier)
                         .shadow(if (depth == 0) 8.dp else 3.dp, CoverShape)
+                        .then(if (marked) Modifier.accentEdge(Radius.Cover) else Modifier)
                         .clip(CoverShape),
                 ) {
                     CellCover(item.books[depth], cellPx)
@@ -267,16 +280,35 @@ private fun GridCell(item: ShelfItem, cellPx: Int) {
                 item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
             if (item.series == null) ModeDisc(item.cover, Modifier.align(Alignment.BottomEnd).padding(4.dp))
-            ItemMenu(item, menu) { menu = false }
+            if (more) MoreDisc(Modifier.align(Alignment.TopStart)) { menuOpen = true }
+            ItemMenu(item, menuOpen) { menuOpen = false }
         }
         Text(
-            item.title, color = if (focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
+            label, color = if (marked || focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
         )
+        if (title != null) Text(title, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Its height is kept when there is nothing to show: every row of the grid is as tall.
         Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(2.dp)) {
             item.progress?.let { ProgressLine(it, Modifier.fillMaxSize()) }
         }
+    }
+}
+
+/** The book's menu for the finger, as in the library's list: the gamepad has X, and doesn't stop here. 40 dp to touch. */
+@Composable
+private fun MoreDisc(modifier: Modifier, open: () -> Unit) {
+    Box(
+        modifier
+            .size(40.dp)
+            .focusProperties { canFocus = false }
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = open)
+            .padding(4.dp),
+    ) {
+        Box(
+            Modifier.size(22.dp).background(HouseStyle.Background, CircleShape).border(1.dp, Glass.Hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { ThorIcon(ThorIcons.More, "Book options", 14.dp, Ink.Icon) }
     }
 }
 

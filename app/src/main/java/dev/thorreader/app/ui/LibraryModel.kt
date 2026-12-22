@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.thorreader.app.LibraryView
 import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.importer.formatNumber
 import kotlin.math.abs
@@ -25,6 +26,8 @@ data class LibraryQuery(
     val hidden: Set<String> = emptySet(),
     /** The open group's name, or null. */
     val category: String? = null,
+    /** What is known of the series: which volume each is at depends on it. */
+    val about: SeriesAbout = SeriesAbout(),
 )
 
 /** A book, or a series of 2+ books, ready to show: nothing is left to work out while scrolling. */
@@ -64,11 +67,11 @@ data class ShelfItem(
 
 object ShelfItems {
     /** [books] in their order; with [stack], a series with 2+ books is one item. */
-    fun of(books: List<Book>, stack: Boolean): List<ShelfItem> =
+    fun of(books: List<Book>, stack: Boolean, about: SeriesAbout = SeriesAbout()): List<ShelfItem> =
         if (!stack) books.map(::one) else MangaShelf.group(books).map {
             when (it) {
                 is MangaShelf.Item.One -> one(it.book)
-                is MangaShelf.Item.Series -> series(it.name, it.books)
+                is MangaShelf.Item.Series -> series(it.name, it.books, about)
             }
         }
 
@@ -78,10 +81,14 @@ object ShelfItems {
         nowLine = nowLine(b), count = null, progress = progressOf(b), finished = b.completed,
     )
 
-    fun series(name: String, books: List<Book>): ShelfItem {
-        val units = books.mapNotNull { MangaShelf.unitOf(it) }
+    fun series(name: String, books: List<Book>, about: SeriesAbout = SeriesAbout()): ShelfItem {
+        val known = books.map { it to MangaShelf.unitOf(it) }
+        val units = known.mapNotNull { it.second }
         val vols = units.count { it.kind == MangaUnits.Kind.VOLUME }
-        val now = current(books)
+        // At the same volume as its collection and its card.
+        val key = seriesKey(name).orEmpty()
+        val now = (if (units.isEmpty()) SeriesNow.novels(books, about.lists[key])
+        else SeriesNow.manga(known.mapNotNull { (b, u) -> (u ?: MangaShelf.unitOf(b, setOf(key)))?.let { b to it } }, about.maps[key])) ?: current(books)
         return ShelfItem(
             key = "series:$name", books = books, series = name, title = name,
             byline = line(books.firstNotNullOfOrNull { it.author?.takeIf(String::isNotBlank) }, counts(books.size, vols, units.size - vols)),
@@ -125,7 +132,7 @@ object ShelfItems {
     fun percent(progress: Float): String = "${(progress * 100).roundToInt().coerceIn(1, 99)} %"
 
     /**
-     * The volume a series ([books] in reading order) is at, like its collection: the one being
+     * The volume a series ([books] in reading order, one file each: [SeriesNow]) is at: the one being
      * read (the last opened if several), else the first after the last finished, else the first.
      */
     fun current(books: List<Book>): Book {
@@ -193,7 +200,7 @@ data class ShelfContent(
                 query = q, total = q.books.size, completed = completed, onShelf = onShelf.size, found = matching.size,
                 review = review.map { it.id },
                 // Inside a series, its books one by one.
-                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES),
+                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about),
                 inItems = shown.size,
                 groups = if (q.view == LibraryView.ALL || q.category != null) emptyList()
                 else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden),
@@ -203,7 +210,11 @@ data class ShelfContent(
 }
 
 /** The library's measures for a screen of [width] x [height] dp, as the reader holds it. */
-data class LibraryFrame(val width: Float, val height: Float) {
+data class LibraryFrame(
+    val width: Float, val height: Float,
+    /** For a panel over the library: as many grid columns as that has. */
+    private val columnsAs: Int? = null,
+) {
     /** One line of tabs and buttons; else (turned, or the bottom screen) they take two. */
     val wide: Boolean get() = width >= WIDE
     val portrait: Boolean get() = height > width
@@ -212,7 +223,7 @@ data class LibraryFrame(val width: Float, val height: Float) {
     val allTabNames: Boolean get() = width >= 480f
 
     /** Grid columns: covers at least 88 dp wide, 16 dp apart, 3 at least. */
-    val columns: Int get() = ((width - 2 * margin + GAP) / (MIN_COVER + GAP)).toInt().coerceAtLeast(3)
+    val columns: Int get() = columnsAs ?: ((width - 2 * margin + GAP) / (MIN_COVER + GAP)).toInt().coerceAtLeast(3)
     val coverWidth: Float get() = (width - 2 * margin - (columns - 1) * GAP) / columns
 
     /** The cover flow's book height in the [available] height, with the title block under it. */

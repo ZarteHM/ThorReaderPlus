@@ -87,6 +87,9 @@ class ThorApp : Application() {
     /** The manga or book series whose collection is open over the library (its name), or null. */
     var collection by mutableStateOf<String?>(null)
 
+    /** The book the collection about to open starts on (Inspect goes back to it), else where the series is at. */
+    var collectionAt: Long? = null
+
     val scope = MainScope()
 
     /** Covers' colours (background and accent), kept in memory and on disk. */
@@ -554,13 +557,20 @@ class ThorApp : Application() {
     var inspecting by mutableStateOf<dev.thorreader.app.ui.InspectState?>(null)
         private set
 
-    /** Inspect [book]; [series]: it belongs to this manga collection (opened from it). */
-    fun startInspect(book: Book, series: String? = null) {
+    /** Inspect [book]; [series]: it belongs to this series; [back]: the collection to go back to. */
+    fun startInspect(book: Book, series: String? = null, back: String? = null) {
         if (inspecting != null || session != null || bookAnim != null) return
         Log.i(TAG, "Inspect book '${book.title}'${series?.let { " (collection '$it')" } ?: ""}")
-        inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, series)
+        inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, series, back)
         ambient.show(book)
         card.show(book.id)
+    }
+
+    /** The same, from the open collection if there is one: within the series, and closing Inspect comes back to it. */
+    fun inspectFromCollection(book: Book) {
+        val series = collection
+        collection = null
+        startInspect(book, series, back = series)
     }
 
     /** Manga collection (Inspect): show another volume / chapter of the series as the 3D book. */
@@ -568,7 +578,7 @@ class ThorApp : Application() {
         val old = inspecting ?: return
         if (old.book.id == book.id || old.closing) return
         Log.i(TAG, "Inspect: switched to '${book.title}'")
-        inspecting = dev.thorreader.app.ui.InspectState(book, null, old.collection)
+        inspecting = dev.thorreader.app.ui.InspectState(book, null, old.collection, old.back)
         ambient.show(book)
         card.show(book.id)
         scope.launch {
@@ -590,6 +600,10 @@ class ThorApp : Application() {
     fun endInspect(s: dev.thorreader.app.ui.InspectState) {
         if (inspecting !== s) return
         inspecting = null
+        s.back?.let {
+            collectionAt = s.book.id
+            collection = it
+        }
         scope.launch {
             delay(300)
             s.textures?.recycle()

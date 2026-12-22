@@ -236,15 +236,7 @@ fun Chip(
     }
 }
 
-/** A [Chip] with only an icon; [description] says what it does. */
-@Composable
-fun IconChip(icon: ImageVector, description: String, onClick: () -> Unit) {
-    ChipBox(selected = false, primary = false, onClick) {
-        ThorIcon(icon, description, 18.dp)
-    }
-}
-
-/** The pill of [Chip] and [IconChip]. */
+/** The pill of [Chip]. */
 @Composable
 private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val ring = when {

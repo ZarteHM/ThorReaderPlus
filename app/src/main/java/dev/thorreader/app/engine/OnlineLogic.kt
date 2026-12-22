@@ -182,18 +182,22 @@ object OnlineLogic {
      * The volumes / chapters the library has of a series named any of [names]: (kind, number)
      * pairs, worked out once, so checking each of a long series' chapters is instant.
      */
-    fun ownedUnits(names: Collection<String?>, books: List<Book>): Set<Pair<MangaUnits.Kind, Float>> {
+    fun ownedUnits(names: Collection<String?>, books: List<Book>): Set<Pair<MangaUnits.Kind, Float>> = ownedBooks(names, books).keys
+
+    /** The same, with the books. */
+    private fun ownedBooks(names: Collection<String?>, books: List<Book>): Map<Pair<MangaUnits.Kind, Float>, List<Book>> {
         val keys = names.map { compact(it) }.filter { it.isNotEmpty() }.toSet()
-        if (keys.isEmpty()) return emptySet()
-        val out = HashSet<Pair<MangaUnits.Kind, Float>>()
+        if (keys.isEmpty()) return emptyMap()
+        val out = HashMap<Pair<MangaUnits.Kind, Float>, MutableList<Book>>()
+        fun add(kind: MangaUnits.Kind, n: Float, b: Book) { out.getOrPut(kind to n) { ArrayList() } += b }
         for (b in books) {
             if (compact(b.series) !in keys) continue
             val bu = MangaUnits.fromFileName(b.fileName) ?: MangaUnits.fromFileName(b.title + ".x")
             val bn = bu?.number()
             when {
-                bu != null && bn != null -> out += bu.kind to bn
+                bu != null && bn != null -> add(bu.kind, bn, b)
                 // No unit in its names: its number counts as either kind.
-                b.seriesNumber != null -> { out += MangaUnits.Kind.VOLUME to b.seriesNumber; out += MangaUnits.Kind.CHAPTER to b.seriesNumber }
+                b.seriesNumber != null -> { add(MangaUnits.Kind.VOLUME, b.seriesNumber, b); add(MangaUnits.Kind.CHAPTER, b.seriesNumber, b) }
             }
         }
         return out
@@ -205,6 +209,54 @@ object OnlineLogic {
         val u = unitOfTitle(title) ?: return false
         val n = u.number() ?: return false
         return (u.kind to n) in owned
+    }
+
+    // ---- files with the same number (a series' collection) ------------------------------------------
+
+    /** A title to tell two files of the same number apart: only the case and the spaces don't count. */
+    fun titleKey(title: String): String = Opds.cleanTitle(title).lowercase().replace(SPACES, " ").trim()
+
+    private val SPACES = Regex("""\s+""")
+    private val ASIDE = Regex("""(?<!\p{L})(extras?|specials?|spécial|spéciale|bonus|omake|gaiden|side story|hors[- ]série|part|partie|pt)(?!\p{L})""", RegexOption.IGNORE_CASE)
+
+    /** The title says it is not all of its volume or chapter, or something beside it: "Volume 2 Extra", "Chapter 90 Part 2". */
+    fun isAside(title: String): Boolean = ASIDE.containsMatchIn(Opds.cleanTitle(title))
+
+    /** A catalog's title as (kind, number), or null if it has none. */
+    fun numberOf(title: String): Pair<MangaUnits.Kind, Float>? = unitOfTitle(title)?.let { u -> u.number()?.let { u.kind to it } }
+
+    /**
+     * The numbers that files with different titles share in the list [all] of a catalog ("[Season 1] Ep. 1"
+     * and "[Season 2] Ep. 1"): the number alone doesn't say which of them the library has.
+     */
+    fun shared(all: List<Opds.Entry>): Set<Pair<MangaUnits.Kind, Float>> {
+        val titles = HashMap<Pair<MangaUnits.Kind, Float>, String>()
+        val out = HashSet<Pair<MangaUnits.Kind, Float>>()
+        for (e in all) {
+            val n = numberOf(e.title) ?: continue
+            val t = titleKey(e.title)
+            if (titles.getOrPut(n) { t } != t) out += n
+        }
+        return out
+    }
+
+    /**
+     * What the library ([books]) doesn't have of a catalog's list [all]: neither its file ([fileOf]: where
+     * it was downloaded to), nor a book of the series ([names]) with its number. A book known to be the
+     * file of another title of the list ("[Season 1] Ep. 1") doesn't hide this one ("[Season 2] Ep. 1").
+     */
+    fun missing(all: List<Opds.Entry>, names: Collection<String?>, books: List<Book>, fileOf: (Opds.Entry) -> String?): List<Opds.Entry> {
+        val uris = books.mapTo(HashSet()) { it.uri }
+        val files = all.map { e -> fileOf(e)?.takeIf { it in uris } }
+        val titleOf = HashMap<String, String>()
+        all.forEachIndexed { i, e -> files[i]?.let { titleOf[it] = titleKey(e.title) } }
+        val owned = ownedBooks(names, books)
+        return all.filterIndexed { i, e ->
+            if (files[i] != null) return@filterIndexed false
+            val same = numberOf(e.title)?.let { owned[it] } ?: return@filterIndexed true
+            val title = titleKey(e.title)
+            same.all { b -> titleOf[b.uri].let { it != null && it != title } }
+        }
     }
 
     // ---- which library series automatic downloads / removal may touch -----------------------------

@@ -129,6 +129,33 @@
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 
+### Look (Aurora redesign, part 10: series and collections)
+- **A series' collection** is a grid of its volumes, like the library's. The volume you are at has an edge in the
+  theme colour, and one main button goes on with it ("Continue · Vol. 3"). It replaces the "Cover flow" and "List"
+  views and their "Read" button on every row.
+- **A reads** a volume; a tap opens it in Inspect, as before. Its menu is on the small "⋯" on its cover, on X, or by
+  holding it. Novels have their title under the cover.
+- **Missing volumes** take one row per run: "Vol. 4–24 · Not in your library". Open the row to see them one by one. If
+  a catalog has them, the row's button downloads the run, or one alone.
+- "Earlier volumes (4)" folds the ones before your first volume.
+- **Download all** still gets what the catalog has and you don't, but nothing twice: not the chapters of a volume you
+  have, not a volume and its chapters, not two files with the same title. Those can still be picked one by one. It
+  waits for the list of the series' chapters (10 seconds at most); if none is found, it can't tell which volume a
+  chapter is in, and counts them all.
+- Files with the same number but another title ("[Season 1] Ep. 1", "[Season 2] Ep. 1") are different chapters. When
+  you have downloaded one, the other stays in the list.
+- A catalog that can't be reached says so, with "Try again".
+- **Series info** opens from the collection too.
+- Inspect on a volume shows the same page, turned the right way in the Book modes. Tapping another volume no longer
+  scrolls the list back.
+- B in Inspect goes back to the collection it was opened from, on that volume. Closing the collection goes back to the
+  series in the library.
+- The gamepad starts on the volume you are at. A double press on a series no longer opens a book, and when a volume or
+  a button goes away, the gamepad goes on beside it.
+- The library, the card on the bottom screen, the collection and Inspect always agree on the volume you are at, also
+  with two files of the same volume.
+- Two files of the same volume both show. Finished volumes have the white check, no longer gold text.
+
 ### Library
 - **Filters** pop-up on **Y** (also a round button): type, reading state, genre, needs
   review; for the Online shelf also catalog, Suwayomi categories, series / books, in library.

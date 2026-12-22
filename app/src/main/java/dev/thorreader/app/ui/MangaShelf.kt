@@ -2,7 +2,6 @@ package dev.thorreader.app.ui
 
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
-import dev.thorreader.app.engine.MangaCollection
 import dev.thorreader.app.engine.MangaUnits
 
 /**
@@ -32,16 +31,6 @@ object MangaShelf {
     fun bookSeriesOf(b: Book): String? =
         b.series?.trim()?.takeIf { it.isNotEmpty() && LibraryLogic.typeOf(b) == LibraryLogic.BOOKS && unitOf(b) == null }
 
-    /** Whether [series] is a manga series in [books] (else a book series). */
-    fun isManga(series: String, books: List<Book>): Boolean = seriesKey(series) in mangaSeriesIn(books)
-
-    /** The owned books of the book series [series] in [books], for [BookCollection.build]. */
-    fun ownedBooks(series: String, books: List<Book>): List<dev.thorreader.app.engine.BookCollection.Owned> {
-        val key = seriesKey(series)
-        return books.filter { b -> bookSeriesOf(b)?.let(::seriesKey) == key }
-            .map { dev.thorreader.app.engine.BookCollection.Owned(it.id, it.seriesNumber, it.title) }
-    }
-
     /** Book series keys in [books] -> their names (for looking their lists up). */
     fun bookSeriesIn(books: List<Book>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
@@ -51,13 +40,6 @@ object MangaShelf {
 
     /** Series keys that are manga in [books] (by their manga books). */
     fun mangaSeriesIn(books: List<Book>): Set<String> = books.mapNotNullTo(HashSet()) { b -> unitOf(b)?.series?.let(::seriesKey) }
-
-    /** The owned parts of [series] in [books], for [MangaCollection.build]. */
-    fun owned(series: String, books: List<Book>): List<MangaCollection.Owned> {
-        val key = seriesKey(series)
-        val known = mangaSeriesIn(books)
-        return books.mapNotNull { b -> unitOf(b, known)?.takeIf { seriesKey(it.series) == key }?.let { MangaCollection.Owned(b.id, it) } }
-    }
 
     sealed interface Item {
         data class One(val book: Book) : Item
