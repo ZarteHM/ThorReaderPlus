@@ -5,7 +5,8 @@
 ### Panel by panel
 - Comics and PDF: press X (or "Panels" in the reader menu) to read one panel at a time, large on the
   top screen, with the whole page and the panel marked on the bottom one. A or the d-pad go on, B
-  goes back to whole pages. Hold the Thor normally.
+  goes back to whole pages. Hold the Thor normally: from the Book or Bottom screen modes the
+  screens switch over while panels are on, and back afterwards.
 - Panels are found by the plain strips between them; a page with slanted or overlapping panels is
   shown whole.
 

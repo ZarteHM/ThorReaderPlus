@@ -2221,6 +2221,7 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 
 - `engine/PanelDetector.kt` is pure (`PanelDetectorTest`): XY cuts along white or black gutters;
   fewer than 2 panels = the whole page. `engine/PanelMode.kt` holds the state (in `ReaderSession`).
-- `ui/PanelReader.kt` draws both screens the right way up; keys in `ThorApp.handlePanelKey`. In the
+- While panels are on the mode is Top screen (`ThorApp.togglePanels`, not saved on the book).
+  `ui/PanelReader.kt` draws both screens; keys in `ThorApp.handlePanelKey`. In the
   Top screen mode the bottom screen is taken only while panels are on (`BottomUse.of`).
 - Not offered for reflowable books or while scrolling. Not yet tried on real comics or a Thor.

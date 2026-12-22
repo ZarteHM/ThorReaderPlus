@@ -34,15 +34,17 @@ import kotlin.math.roundToInt
 
 /**
  * Panel by panel: the panel fills the top screen, the bottom one shows the whole page with it
- * marked. Both the right way up, the Thor held normally, in every mode.
+ * marked. The Thor is held normally.
  */
 @Composable
 fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: ReadingMode) {
     val panels = session.panels
     val rtl = p.config.rtl
     val at = session.viewIndex.coerceIn(0, p.views.size - 1)
+    // The mode is about to be the Top screen one (ThorApp.togglePanels).
+    if (mode != ReadingMode.TOP) return
     // Looked for once per page, by one screen.
-    if (screen == Screen.TOP || mode == ReadingMode.BOTTOM) LaunchedEffect(at, p.layoutId) {
+    if (screen == Screen.TOP) LaunchedEffect(at, p.layoutId) {
         val view = p.views[at]
         val list = ArrayList<PanelMode.Shot>()
         view.units.forEachIndexed { i, unit ->
@@ -54,7 +56,7 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
         panels.found(at, list)
     }
     val shot = panels.shots?.getOrNull(panels.index)
-    RotatedBox(-mode.contentRotation) {
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().background(Color.Black).pointerInput(rtl) {
                 detectTapGestures(
@@ -76,8 +78,7 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
                 val top = (box.top * h).roundToInt()
                 val pw = ((box.right - box.left) * w).roundToInt().coerceIn(1, w - left)
                 val ph = ((box.bottom - box.top) * h).roundToInt().coerceIn(1, h - top)
-                // Read on the bottom screen alone: only the panel.
-                val whole = screen == Screen.BOTTOM && mode != ReadingMode.BOTTOM
+                val whole = screen == Screen.BOTTOM
                 val sw = if (whole) w else pw
                 val sh = if (whole) h else ph
                 val scale = min(size.width / sw, size.height / sh)

@@ -19,6 +19,9 @@ class PanelMode {
     /** The panels of the view [view]; null while they are being found. */
     var shots by mutableStateOf<List<Shot>?>(null)
         private set
+    /** The reading mode to go back to when panels are turned off. */
+    var modeBefore: dev.thorreader.app.ReadingMode? = null
+
     private var view = -1
     private var fromEnd = false
 
