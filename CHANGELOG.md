@@ -70,6 +70,24 @@
 - Inspect's details use the same card, with **Read**, **Reset view** and **Close**, their gamepad
   buttons, and a full help line (it only named Y and B before).
 
+### Look (Aurora redesign, part 7: the reading menu)
+- New reading menu: the two main buttons, the book with how far you are, the page slider, then quick
+  **tiles** (Bookmark, Go to page, Contents, Save page, Page theme, Text size, Mode, Pages / Scroll). A
+  tile shows its current value; its choices open right under the tiles, one at a time.
+- **B closes what is open first** (number pad, chapters, colours...), then the menu.
+- **Swap screens** is in the menu too, for comics in the Book modes.
+- The page slider shows where the chapters start and works with the gamepad: left / right for one step,
+  LB / RB for ten. Next to it, buttons to the previous and next chapter. It is off while the book is
+  still being laid out.
+- **One page number everywhere**: the menu counted screens ("Page 2 of 90") and the slider pages
+  ("Page 3 of 176"). Both now show the page. While a book is still being laid out they show a
+  percentage, not a made-up number.
+- The page behind the menu is a little less dark; the slider opened from the page number is glass.
+- Fixed: the hue slider of the bookmark colour ignored how the Thor is held in the Book modes.
+- Fixed: letting go of a held page button always stops the pages. They could go on to the end of the
+  book when the menu was opened with the button held. Opening the menu now stops them too.
+- The page itself, its gestures and its buttons have not changed.
+
 Nineteen pull requests from ZarteHM, merged after a full review (the review fixes are listed at
 the end).
 

@@ -47,15 +47,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.DPad
+import dev.thorreader.app.Dir
 import dev.thorreader.app.PageTheme
 import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
@@ -255,9 +255,10 @@ private fun HueSlider(hue: Float, onChange: (Float) -> Unit) {
             .onFocusChanged { focused = it.isFocused }
             .auroraFocus(focused, RoundedCornerShape(50))
             .onKeyEvent {
-                val step = when (it.key) {
-                    Key.DirectionLeft -> -10f
-                    Key.DirectionRight -> 10f
+                // Left and right as the Thor is held: the reader menu is turned in the Book modes.
+                val step = when (DPad.physical(it.nativeKeyEvent.keyCode, ThorApp.instance.settings.mode)) {
+                    Dir.LEFT -> -10f
+                    Dir.RIGHT -> 10f
                     else -> return@onKeyEvent false
                 }
                 if (it.type == KeyEventType.KeyDown) onChange(((hue + step) % 360f + 360f) % 360f)

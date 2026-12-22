@@ -1,5 +1,7 @@
 package dev.thorreader.app
 
+import android.view.KeyEvent
+
 /** What a shoulder press does. */
 enum class Turn(val label: String) {
     NEXT("next page"),
@@ -27,5 +29,55 @@ object ShoulderButtons {
         Turn.PAGE_RIGHT -> if (rtl) Turn.PREVIOUS else Turn.NEXT
         Turn.PAGE_LEFT -> if (rtl) Turn.NEXT else Turn.PREVIOUS
         else -> t
+    }
+}
+
+/**
+ * The button held down to go on turning pages: only one, the last pressed. Its release always ends it,
+ * whatever else takes that release (the reader menu, its slider, an animation, the screen saver).
+ */
+class HeldButton {
+    private var code = 0
+
+    fun press(code: Int) {
+        this.code = code
+    }
+
+    fun isHeld(code: Int): Boolean = code != 0 && this.code == code
+
+    /** Button [code] was let go: true if it was the held one, which ends here. */
+    fun release(code: Int): Boolean = isHeld(code).also { if (it) clear() }
+
+    /** Its release may never come (another window, the menu opening, the app hidden): forget it. */
+    fun clear() {
+        code = 0
+    }
+}
+
+/** A side as the reader sees it. */
+enum class Dir { LEFT, RIGHT, UP, DOWN }
+
+/** The d-pad as the Thor is held. */
+object DPad {
+    /** The direction a d-pad button points for the reader in [mode], or null for another button. */
+    fun physical(code: Int, mode: ReadingMode): Dir? {
+        val pressed = when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> Dir.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> Dir.RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> Dir.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> Dir.DOWN
+            else -> return null
+        }
+        return when (mode) {
+            // Turned counter-clockwise: the device's "up" now points left, "down" points right.
+            ReadingMode.BOOK -> when (pressed) {
+                Dir.UP -> Dir.LEFT; Dir.DOWN -> Dir.RIGHT; Dir.LEFT -> Dir.DOWN; Dir.RIGHT -> Dir.UP
+            }
+            // Turned clockwise: "up" points right, "down" points left.
+            ReadingMode.BOOK_REVERSED -> when (pressed) {
+                Dir.UP -> Dir.RIGHT; Dir.DOWN -> Dir.LEFT; Dir.LEFT -> Dir.UP; Dir.RIGHT -> Dir.DOWN
+            }
+            else -> pressed
+        }
     }
 }

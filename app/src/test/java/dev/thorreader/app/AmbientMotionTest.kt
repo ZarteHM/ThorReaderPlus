@@ -7,7 +7,9 @@ import dev.thorreader.app.ui.Ambient
 import dev.thorreader.app.ui.AmbientMath
 import dev.thorreader.app.ui.AmbientMotion
 import dev.thorreader.app.ui.AuroraArgb
+import dev.thorreader.app.ui.GlassKind
 import dev.thorreader.app.ui.GlassMath
+import dev.thorreader.app.ui.readerVeil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -378,15 +380,26 @@ class AmbientMotionTest {
 
     @Test
     fun textReadsOnTheReaderMenuOverAWhitePage() {
-        val page = AuroraArgb.over(0x99000000.toInt(), 0xFFFFFFFF.toInt()) // under the menu's scrim
-        for (p in palettes) for (i in 0..12) for (j in 0..12) {
-            for (warm in listOf(false, true)) {
-                val glass = GlassMath.readerAt(page, p, warm, i / 12f, j / 12f, 560f, 440f)
-                val row = AuroraArgb.over(AuroraArgb.SURFACE_ROW, glass)
-                check("reader glass", glass, AuroraArgb.INK_PRIMARY, AuroraArgb.INK_SECONDARY, AuroraArgb.INK_TERTIARY)
-                check("reader row", row, AuroraArgb.INK_PRIMARY, AuroraArgb.INK_SECONDARY)
-                lightest(row)
+        val primary = AuroraArgb.INK_PRIMARY
+        for (p in palettes) for (i in 0..12) for (j in 0..12) for (warm in listOf(false, true)) {
+            // A white page (Paper, or a comic) under the menu's veil.
+            val page = AuroraArgb.over(readerVeil(if (warm) GlassKind.Warm else GlassKind.AmbientOpaque), 0xFFFFFFFF.toInt())
+            val glass = GlassMath.readerAt(page, p, warm, i / 12f, j / 12f, 600f, 440f)
+            val row = AuroraArgb.over(AuroraArgb.SURFACE_ROW, glass)
+            check("reader glass", glass, primary, AuroraArgb.INK_SECONDARY, AuroraArgb.INK_TERTIARY)
+            check("reader row", row, primary, AuroraArgb.INK_SECONDARY, AuroraArgb.INK_TERTIARY)
+            check("reader row", row, AuroraArgb.INK_WARNING_ON_ROW)
+            check("reader glass", glass, AuroraArgb.INK_WARNING)
+            check("focused reader row", AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, row), primary, AuroraArgb.INK_ON_FOCUS)
+            // A tile whose pane is open, a chosen mode in its pane (on a row). With the focus they only get
+            // the ring, not the focused fill: on both, white text was under 4.5:1.
+            val chosen = AuroraArgb.over(AuroraArgb.SURFACE_SELECTED, row)
+            check("chosen reader tile", chosen, primary, AuroraArgb.INK_ON_FOCUS)
+            for (c in AccentMath.PRESETS) {
+                val icon = AccentMath.contrast(AccentMath.readableOn(c, AuroraArgb.LIGHTEST_ROW), chosen)
+                assertTrue("the chosen mode's drawing: $icon", icon >= 3.0)
             }
+            lightest(row)
         }
         allRead()
     }

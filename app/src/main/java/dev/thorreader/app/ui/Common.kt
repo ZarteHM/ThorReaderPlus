@@ -111,8 +111,8 @@ fun RotatedBox(degrees: Float, modifier: Modifier = Modifier, content: @Composab
 
 /** Small drawing of the Thor showing which screens a mode uses and which page goes where. */
 @Composable
-fun ModeIcon(mode: ReadingMode, selected: Boolean, modifier: Modifier = Modifier.size(56.dp, 44.dp)) {
-    val on = if (selected) Accent else Ink.Icon
+fun ModeIcon(mode: ReadingMode, selected: Boolean, modifier: Modifier = Modifier.size(56.dp, 44.dp), color: Color = Accent) {
+    val on = if (selected) color else Ink.Icon
     val off = Ink.Disabled
     Canvas(modifier) {
         val w = size.width
@@ -280,21 +280,24 @@ val ReadingMode.shortLabel: String
         ReadingMode.BOTTOM -> "Bottom"
     }
 
-/** One of four equal compact mode buttons (icon + short label), current one in the theme colour. */
+/**
+ * One of four equal compact mode buttons (icon + short label). The current one has a lighter fill, an
+ * accent edge and bold white text; with the focus only the ring is added, a lighter fill would be too light.
+ */
 @Composable
 fun androidx.compose.foundation.layout.RowScope.ModeTile(mode: ReadingMode, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .weight(1f)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Accent.copy(alpha = 0.18f) else Surface.Row)
+            .background(if (selected) Surface.Selected else Surface.Row)
             .border(2.dp, if (selected) Accent else Glass.Hairline, RoundedCornerShape(10.dp))
-            .focusClick(RoundedCornerShape(10.dp), onClick)
+            .focusClick(RoundedCornerShape(10.dp), FocusRing.Inside, fill = !selected, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        ModeIcon(mode, selected, Modifier.size(40.dp, 32.dp))
-        Text(mode.shortLabel, color = if (selected) AccentText else Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        ModeIcon(mode, selected, Modifier.size(40.dp, 32.dp), AccentText)
+        Text(mode.shortLabel, color = Ink.Primary, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
     }
 }

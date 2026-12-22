@@ -85,7 +85,14 @@ class BottomScreenPresentation(
 
     private var keepOnJob: kotlinx.coroutines.Job? = null
 
+    /** As in HostActivity: a held button's release may go to another window. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) ThorApp.instance.stopRepeating()
+    }
+
     override fun onStop() {
+        ThorApp.instance.stopRepeating()
         keepOnJob?.cancel() // nothing of this window outlives it
         keepOnJob = null
         window?.let { w -> if (ThorApp.instance.windows[Screen.BOTTOM] === w) ThorApp.instance.windows.remove(Screen.BOTTOM) }
