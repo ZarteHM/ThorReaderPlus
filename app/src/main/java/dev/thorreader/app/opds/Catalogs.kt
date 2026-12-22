@@ -84,7 +84,7 @@ class Catalogs(private val app: ThorApp) {
      * Check [url] is an OPDS catalog (with the sign-in, if any) and save it. Returns an error
      * message, or null when added.
      */
-    suspend fun add(name: String, url: String, user: String?, password: String?): String? {
+    suspend fun add(name: String, url: String, user: String?, password: String?, id: String? = null): String? {
         // Plain http:// only for a catalog on the home network (Suwayomi, Kavita, Komga…).
         val trimmed = url.trim()
         if (trimmed.startsWith("http://", ignoreCase = true) &&
@@ -95,7 +95,7 @@ class Catalogs(private val app: ThorApp) {
         // encrypted), and the saved address is without it.
         val (u, urlUser, urlPassword) = Opds.splitSignIn(typed)
         var c = Catalog(
-            UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
+            id?.takeIf { wanted -> list.none { it.id == wanted } } ?: UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
             user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
         )
         // Over plain http the sign-in only goes to an IP address (never sent in the clear to a

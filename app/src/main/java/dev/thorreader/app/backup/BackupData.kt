@@ -1,0 +1,366 @@
+package dev.thorreader.app.backup
+
+import dev.thorreader.app.AnimSpeed
+import dev.thorreader.app.BackgroundMotion
+import dev.thorreader.app.BookAnimStyle
+import dev.thorreader.app.ComicSource
+import dev.thorreader.app.LibraryChip
+import dev.thorreader.app.LibraryLayout
+import dev.thorreader.app.MangaSource
+import dev.thorreader.app.PageTheme
+import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Settings
+import dev.thorreader.app.Shelf
+import dev.thorreader.app.SortOrder
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.SplitWide
+import dev.thorreader.app.engine.TurnSpeed
+import dev.thorreader.app.engine.TurnStyle
+import dev.thorreader.app.importer.BookFormat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+
+/**
+ * What a backup holds. Every value is written by its name (never a whole preference file), so
+ * nothing secret can slip in: no password, token, key, account name or server path.
+ */
+data class BackupData(
+    val appVersion: String,
+    val madeAt: Long,
+    val books: List<BackupBook>,
+    /** Settings, by preference key; only the keys of [BackupSettings]. */
+    val settings: Map<String, Any> = emptyMap(),
+    /** [dev.thorreader.app.data.seriesKey] -> right to left. */
+    val seriesDirections: Map<String, Boolean> = emptyMap(),
+    /** Series keys whose L1 / R1 swap is off (books without a series are in [BackupBook]). */
+    val shoulderOffSeries: Set<String> = emptySet(),
+    /** Series pictures: "<series hash>-<part>" -> entry in the file. */
+    val seriesImages: Map<String, String> = emptyMap(),
+    /** Followed manga series (keys "m:…"). */
+    val tracked: List<BackupWork> = emptyList(),
+    /** Online series links: "<catalog id>|<series key>" -> series name and author. */
+    val onlineLinks: Map<String, Pair<String, String>> = emptyMap(),
+    val watchedFolders: Set<String> = emptySet(),
+    val removedUris: Set<String> = emptySet(),
+    val catalogs: List<BackupCatalog> = emptyList(),
+    val syncByName: Boolean? = null,
+    val syncSendInfo: Boolean? = null,
+)
+
+/** A catalog without its sign-in; [url] is only "scheme://host:port" (see [backupAddress]). */
+data class BackupCatalog(val id: String, val name: String, val url: String)
+
+/** A linked (or named) work on a tracking service. */
+data class BackupWork(
+    val key: String,
+    val name: String? = null,
+    /** Service name -> "id|title". */
+    val links: Map<String, String> = emptyMap(),
+    val hardcoverPages: Int = 0,
+)
+
+/**
+ * One book of a backup. [book] has no database id, uri or cover path: the file found on this
+ * console gives those.
+ */
+data class BackupBook(
+    val book: Book,
+    /** Name of the folder the file is in. */
+    val folder: String? = null,
+    /** The watched folder (tree uri) it came from, [DOWNLOADS], or null. */
+    val source: String? = null,
+    val movedAt: Long = 0,
+    val modeChosen: Boolean = false,
+    /** Scroll (true) or pages (false) chosen by hand; null = the type's default. */
+    val scroll: Boolean? = null,
+    val splitWide: String? = null,
+    val turnStyle: String? = null,
+    val shoulderOff: Boolean = false,
+    val work: BackupWork? = null,
+    /** "front" / "spine" / "back" (pictures chosen), "cover" (TXT only) -> entry in the file. */
+    val images: Map<String, String> = emptyMap(),
+) {
+    companion object {
+        const val DOWNLOADS = "downloads"
+    }
+}
+
+/** The settings a backup carries, each with what makes its value acceptable. */
+object BackupSettings {
+    private fun interface Rule {
+        fun clean(v: Any): Any?
+    }
+
+    private val bool = Rule { it as? Boolean }
+    private fun int(range: IntRange) = Rule { v -> (v as? Number)?.toInt()?.takeIf { it in range && it.toDouble() == (v).toDouble() } }
+    private val colour = Rule { v -> (v as? Number)?.toLong()?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() }
+    private fun float(min: Float, max: Float) = Rule { v -> (v as? Number)?.toFloat()?.takeIf { it in min..max } }
+    private fun oneOf(names: List<String>) = Rule { v -> (v as? String)?.takeIf { it in names } }
+    private inline fun <reified T : Enum<T>> enum() = oneOf(enumValues<T>().map { it.name })
+    private val names = Rule { v ->
+        (v as? Collection<*>)?.filterIsInstance<String>()?.filter { it.length <= 500 }?.take(10_000)?.toSet()
+    }
+
+    private val floats = setOf("font_pt", "font_pt_bottom")
+
+    private val rules: Map<String, Rule> = buildMap {
+        floats.forEach { put(it, float(Settings.MIN_FONT_PT, Settings.MAX_FONT_PT)) }
+        put("margin_level", int(0..Settings.MARGIN_DP.lastIndex))
+        put("theme", enum<PageTheme>())
+        put("last_book_mode", enum<ReadingMode>())
+        listOf("Manga", "Comics", "Books").forEach {
+            put("type_mode_$it", enum<ReadingMode>())
+            put("type_scroll_$it", bool)
+        }
+        listOf(
+            "bottom_two_page", "show_header", "auto_refresh_folders", "flat_asc", "group_asc", "select_cycles_mode",
+            "turn_corner_bottom", "grid_mode_icons", "book_card", "update_check", "accent_from_cover", "swap_anim",
+            "edge_shadow", "book_anim", "turn_low_battery", "swipe_swap", "mode_badge", "lookup_online", "same_font",
+        ).forEach { put(it, bool) }
+        put("download_ahead", int(0..100))
+        put("menu_hold_ms", int(Settings.MIN_HOLD_MS..Settings.MAX_HOLD_MS))
+        put("lib_shelf", enum<Shelf>())
+        put("lib_chip", enum<LibraryChip>())
+        put("flat_sort", enum<SortOrder>())
+        put("library_layout", enum<LibraryLayout>())
+        put("screen_saver_min", Rule { v -> (v as? Number)?.toInt()?.takeIf { it in Settings.SCREEN_SAVER_CHOICES } })
+        put("turn_style", enum<TurnStyle>())
+        put("turn_speed", enum<TurnSpeed>())
+        put("accent_color", colour)
+        put("bookmark_color", colour)
+        put("ambient_motion", enum<BackgroundMotion>())
+        put("book_anim_speed", enum<AnimSpeed>())
+        put("swap_anim_speed", enum<AnimSpeed>())
+        put("book_anim_style", enum<BookAnimStyle>())
+        put("cache_limit_mb", int(50..100_000))
+        put("manga_source", enum<MangaSource>())
+        put("comic_source", enum<ComicSource>())
+        put("tutorial_done", int(0..0xFFFF))
+        listOf("hidden_authors", "hidden_series", "hidden_genres").forEach { put(it, names) }
+    }
+
+    val keys: Set<String> get() = rules.keys
+
+    /** Is [key] stored as a float (JSON doesn't say)? */
+    fun isFloat(key: String) = key in floats
+
+    /** The entries of [prefs] that belong in a backup, with a usable value. */
+    fun clean(prefs: Map<String, Any?>): Map<String, Any> = buildMap {
+        rules.forEach { (key, rule) -> prefs[key]?.let { rule.clean(it) }?.let { put(key, it) } }
+    }
+}
+
+/**
+ * The part of a catalog's address a backup keeps: "scheme://host:port". Some servers (Kavita)
+ * put their access key in the path, so nothing after the host is kept, nor a sign-in. The free
+ * catalogs built in ([free]) are public: kept whole. Null when it isn't a web address.
+ */
+fun backupAddress(url: String, free: List<String>): String? {
+    if (url in free) return url
+    val u = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+    val scheme = u.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
+    // rawAuthority: hosts with "_" have no URI.host.
+    val host = u.rawAuthority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() } ?: return null
+    return "$scheme://$host"
+}
+
+// ---- JSON ------------------------------------------------------------------------------------
+
+/** The `backup.json` of a backup, and back. Reading trusts nothing: odd values are left out. */
+object BackupJson {
+    const val KIND = "thor-reader-plus-backup"
+    const val FORMAT = 1
+
+    class NotABackup : Exception()
+    class Newer : Exception()
+
+    private const val MAX_NAME = 1000
+    private const val MAX_TEXT = 20_000
+    private const val MAX_BOOKS = 100_000
+    private val LOOKUP_STATES = listOf("pending", "done", "nomatch", "review", "retry", "off")
+    private val TYPES = listOf("Manga", "Comics", "Books")
+
+    fun write(d: BackupData): String {
+        val o = JSONObject()
+            .put("kind", KIND).put("format", FORMAT).put("app", d.appVersion).put("madeAt", d.madeAt).put("bookCount", d.books.size)
+        o.put("books", JSONArray().also { a -> d.books.forEach { a.put(book(it)) } })
+        o.put("settings", JSONObject().also { s ->
+            BackupSettings.clean(d.settings).forEach { (k, v) -> s.put(k, if (v is Set<*>) JSONArray(v.toList()) else v) }
+        })
+        o.put("seriesDirections", map(d.seriesDirections))
+        o.put("shoulderOff", JSONArray(d.shoulderOffSeries.toList()))
+        o.put("seriesImages", map(d.seriesImages))
+        o.put("tracked", JSONArray().also { a -> d.tracked.forEach { a.put(work(it)) } })
+        o.put("onlineLinks", JSONObject().also { l ->
+            d.onlineLinks.forEach { (k, v) -> l.put(k, JSONArray().put(v.first).put(v.second)) }
+        })
+        o.put("watchedFolders", JSONArray(d.watchedFolders.toList()))
+        o.put("removed", JSONArray(d.removedUris.toList()))
+        o.put("catalogs", JSONArray().also { a ->
+            d.catalogs.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url)) }
+        })
+        o.putOpt("syncByName", d.syncByName).putOpt("syncSendInfo", d.syncSendInfo)
+        return o.toString()
+    }
+
+    private fun map(m: Map<String, Any>) = JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, v) } }
+
+    private fun work(w: BackupWork) = JSONObject().put("key", w.key).putOpt("name", w.name)
+        .put("links", map(w.links)).put("pages", w.hardcoverPages)
+
+    private fun book(b: BackupBook): JSONObject {
+        val k = b.book
+        return JSONObject()
+            .put("fileName", k.fileName).put("size", k.sizeBytes).put("format", k.format)
+            .putOpt("folder", b.folder).putOpt("source", b.source)
+            .put("posChapter", k.posChapter).put("posFraction", k.posFraction.toDouble()).put("progress", k.progress.toDouble())
+            .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt)
+            .putOpt("bookmarkChapter", k.bookmarkChapter).putOpt("bookmarkFraction", k.bookmarkFraction?.toDouble())
+            .put("lastPage", k.lastPage).put("layoutPages", k.layoutPages).put("movedAt", b.movedAt)
+            .put("title", k.title).putOpt("author", k.author).putOpt("series", k.series)
+            .putOpt("seriesNumber", k.seriesNumber?.toDouble()).putOpt("genres", k.genres).putOpt("description", k.description)
+            .put("isManga", k.isManga).put("mangaRtl", k.mangaRtl).putOpt("country", k.country).putOpt("publisher", k.publisher)
+            .putOpt("year", k.year).putOpt("isbn", k.isbn).putOpt("storyArc", k.storyArc).putOpt("typeOverride", k.typeOverride)
+            .putOpt("editedFields", k.editedFields).putOpt("lookupState", k.lookupState).put("needsReview", k.needsReview)
+            .put("lookupAt", k.lookupAt).put("addedAt", k.addedAt)
+            .putOpt("mode", k.mode).put("modeChosen", b.modeChosen).putOpt("rtlOverride", k.rtlOverride)
+            .putOpt("fontTop", k.fontTop?.toDouble()).putOpt("fontBottom", k.fontBottom?.toDouble())
+            .putOpt("sameFont", k.sameFont).putOpt("marginLevel", k.marginLevel)
+            .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
+            .put("shoulderOff", b.shoulderOff)
+            .putOpt("work", b.work?.let(::work))
+            .put("images", map(b.images))
+    }
+
+    /** Throws [NotABackup], [Newer], or anything else for a damaged file. */
+    fun read(text: String): BackupData {
+        val o = JSONObject(text)
+        if (o.opt("kind") != KIND) throw NotABackup()
+        val format = o.long("format") ?: throw NotABackup()
+        if (format > FORMAT) throw Newer()
+        val books = o.getJSONArray("books")
+        require(books.length() <= MAX_BOOKS) { "too many books" }
+        val settings = o.optJSONObject("settings")
+        return BackupData(
+            appVersion = o.str("app") ?: "",
+            madeAt = o.long("madeAt") ?: 0,
+            books = (0 until books.length()).mapNotNull { book(books.getJSONObject(it)) },
+            settings = BackupSettings.clean(
+                settings?.keyList()?.associateWith { k ->
+                    val v = settings.opt(k)
+                    if (v is JSONArray) (0 until v.length()).map { v.opt(it) } else v
+                }.orEmpty(),
+            ),
+            seriesDirections = o.entries("seriesDirections") { it as? Boolean },
+            shoulderOffSeries = o.strings("shoulderOff"),
+            seriesImages = o.entries("seriesImages") { (it as? String)?.takeIf(BackupZip::isImageName) },
+            tracked = o.objects("tracked").mapNotNull(::work),
+            onlineLinks = o.entries("onlineLinks") { v ->
+                (v as? JSONArray)?.let { a -> (a.opt(0) as? String)?.let { s -> s to (a.opt(1) as? String ?: "") } }
+            },
+            watchedFolders = o.strings("watchedFolders").filter { it.startsWith("content://") }.toSet(),
+            removedUris = o.strings("removed"),
+            catalogs = o.objects("catalogs").mapNotNull { c ->
+                BackupCatalog(c.str("id") ?: return@mapNotNull null, c.str("name") ?: "", c.str("url") ?: return@mapNotNull null)
+            },
+            syncByName = o.opt("syncByName") as? Boolean,
+            syncSendInfo = o.opt("syncSendInfo") as? Boolean,
+        )
+    }
+
+    private fun work(o: JSONObject): BackupWork? {
+        val key = o.str("key") ?: return null
+        return BackupWork(
+            key = key,
+            name = o.str("name"),
+            links = o.entries("links") { (it as? String)?.take(MAX_NAME) },
+            hardcoverPages = o.long("pages")?.coerceIn(0, 1_000_000)?.toInt() ?: 0,
+        )
+    }
+
+    private fun book(o: JSONObject): BackupBook? {
+        val fileName = o.str("fileName")?.takeIf { it.isNotEmpty() } ?: return null
+        val format = o.str("format")?.takeIf { f -> BookFormat.entries.any { it.name == f } } ?: return null
+        val images = o.entries("images") { (it as? String)?.takeIf(BackupZip::isImageName) }
+        val book = Book(
+            uri = "",
+            fileName = fileName,
+            format = format,
+            sizeBytes = o.count("size"),
+            title = o.str("title") ?: fileName,
+            author = o.str("author"),
+            series = o.str("series"),
+            seriesNumber = o.number("seriesNumber")?.toFloat(),
+            genres = o.str("genres"),
+            description = o.str("description", MAX_TEXT),
+            posChapter = o.small("posChapter"),
+            posFraction = o.fraction("posFraction"),
+            progress = o.fraction("progress"),
+            lastOpenedAt = o.count("lastOpenedAt"),
+            completedAt = o.long("completedAt")?.takeIf { it > 0 },
+            bookmarkChapter = o.long("bookmarkChapter")?.takeIf { it in 0..Int.MAX_VALUE }?.toInt(),
+            bookmarkFraction = o.number("bookmarkFraction")?.toFloat()?.coerceIn(0f, 1f),
+            lastPage = o.small("lastPage"),
+            layoutPages = o.small("layoutPages"),
+            isManga = o.opt("isManga") == true,
+            mangaRtl = o.opt("mangaRtl") == true,
+            country = o.str("country"),
+            publisher = o.str("publisher"),
+            year = o.long("year")?.takeIf { it in 0..9999 }?.toInt(),
+            isbn = o.str("isbn"),
+            storyArc = o.str("storyArc"),
+            typeOverride = o.str("typeOverride")?.takeIf { it in TYPES },
+            editedFields = o.str("editedFields"),
+            lookupState = o.str("lookupState")?.takeIf { it in LOOKUP_STATES },
+            needsReview = o.opt("needsReview") == true,
+            lookupAt = o.count("lookupAt"),
+            addedAt = o.count("addedAt"),
+            mode = o.str("mode")?.takeIf { m -> ReadingMode.entries.any { it.name == m } },
+            rtlOverride = o.opt("rtlOverride") as? Boolean,
+            fontTop = o.font("fontTop"),
+            fontBottom = o.font("fontBottom"),
+            sameFont = o.opt("sameFont") as? Boolean,
+            marginLevel = o.long("marginLevel")?.takeIf { it in 0..Settings.MARGIN_DP.lastIndex }?.toInt(),
+        )
+        return BackupBook(
+            book = book,
+            folder = o.str("folder"),
+            source = o.str("source")?.takeIf { it == BackupBook.DOWNLOADS || it.startsWith("content://") },
+            movedAt = o.count("movedAt"),
+            modeChosen = o.opt("modeChosen") == true,
+            scroll = o.opt("scroll") as? Boolean,
+            splitWide = o.str("splitWide")?.takeIf { s -> SplitWide.entries.any { it.name == s } },
+            turnStyle = o.str("turnStyle")?.takeIf { s -> TurnStyle.entries.any { it.name == s } },
+            shoulderOff = o.opt("shoulderOff") == true,
+            work = o.optJSONObject("work")?.let(::work),
+            images = images,
+        )
+    }
+
+    private fun JSONObject.str(k: String, max: Int = MAX_NAME): String? = (opt(k) as? String)?.take(max)
+    private fun JSONObject.number(k: String): Double? = (opt(k) as? Number)?.toDouble()?.takeIf { it.isFinite() }
+    private fun JSONObject.long(k: String): Long? = (opt(k) as? Number)?.toLong()
+    private fun JSONObject.count(k: String): Long = (long(k) ?: 0).coerceAtLeast(0)
+    private fun JSONObject.small(k: String): Int = count(k).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    private fun JSONObject.fraction(k: String): Float = (number(k) ?: 0.0).toFloat().coerceIn(0f, 1f)
+    private fun JSONObject.font(k: String): Float? =
+        number(k)?.toFloat()?.takeIf { it in Settings.MIN_FONT_PT..Settings.MAX_FONT_PT }
+
+    private fun JSONObject.keyList(): List<String> = keys().asSequence().toList()
+
+    private fun <T : Any> JSONObject.entries(k: String, value: (Any?) -> T?): Map<String, T> {
+        val o = optJSONObject(k) ?: return emptyMap()
+        return buildMap { o.keyList().forEach { key -> value(o.opt(key))?.let { put(key, it) } } }
+    }
+
+    private fun JSONObject.strings(k: String): Set<String> {
+        val a = optJSONArray(k) ?: return emptySet()
+        return (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet()
+    }
+
+    private fun JSONObject.objects(k: String): List<JSONObject> {
+        val a = optJSONArray(k) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }
+}

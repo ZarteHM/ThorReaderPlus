@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Backup and restore** (Settings → Backup): your places, bookmarks, book info, covers and
+>   settings in one file, without your books, passwords or sign-ins. The file is not encrypted.
 > - **Watched folders**: folders added with "Add folder" are re-scanned when the app comes back
 >   and every 15 minutes: new books are added, deleted files leave the library, changed files are
 >   read again (Settings → Library → Watched folders).

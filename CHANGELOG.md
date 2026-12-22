@@ -2,6 +2,13 @@
 
 ## Next (not released yet)
 
+### Backup
+- **Settings → Backup**, a new tab: save your places, bookmarks, series, book info, your own covers and
+  settings to one file, and restore it after removing the app or on another console.
+- Not in the file: your book files, passwords and sign-ins, and what follows the host in a catalog's
+  address. The file is not encrypted: it holds book titles, folder names and catalog hosts.
+- After a restore, give access to your folders again: each book found takes back its place and details.
+
 ### Fixes
 - The colours no longer stay on the same book ("From cover": buttons, halo, background). It could happen
   when two copies of the app were open, one over the other.

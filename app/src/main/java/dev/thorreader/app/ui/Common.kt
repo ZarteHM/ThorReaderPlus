@@ -48,6 +48,11 @@ interface HostActions {
 
     /** The system picker for one picture (internal storage, SD card...); [onPicked] gets it. */
     fun pickImage(onPicked: (android.net.Uri) -> Unit)
+
+    /** Settings → Backup: where to save it, which one to read, and a folder to give access to again. */
+    fun pickBackupToWrite(name: String)
+    fun pickBackupToRead()
+    fun pickRestoreFolder(source: String, start: android.net.Uri?)
 }
 
 val LocalHost = compositionLocalOf<HostActions?> { null }

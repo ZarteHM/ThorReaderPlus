@@ -1,0 +1,187 @@
+package dev.thorreader.app
+
+import dev.thorreader.app.backup.BackupBook
+import dev.thorreader.app.backup.BackupCatalog
+import dev.thorreader.app.backup.BackupData
+import dev.thorreader.app.backup.BackupSettings
+import dev.thorreader.app.backup.BackupWork
+import dev.thorreader.app.backup.BackupZip
+import dev.thorreader.app.backup.HereBook
+import dev.thorreader.app.backup.Restore
+import dev.thorreader.app.backup.backupAddress
+import dev.thorreader.app.backup.matchBackup
+import dev.thorreader.app.backup.mergeBook
+import dev.thorreader.app.data.Book
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** T14: the backup file and the rules that put it back. */
+class BackupTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun book(name: String, size: Long = 100_000, id: Long = 0) =
+        Book(id = id, uri = "content://x/$name", fileName = name, format = "CBZ", sizeBytes = size, title = name, addedAt = 5)
+
+    private val sample = BackupData(
+        appVersion = "0.3.1-plus.6",
+        madeAt = 123,
+        books = listOf(
+            BackupBook(
+                book("a.cbz").copy(
+                    uri = "", posChapter = 12, progress = 0.5f, lastOpenedAt = 9, bookmarkChapter = 3, bookmarkFraction = 0.25f,
+                    series = "Blame", seriesNumber = 2f, rtlOverride = true, mode = "BOOK", fontTop = 12f, editedFields = "title",
+                ),
+                folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL",
+                work = BackupWork("b:", "A", mapOf("HARDCOVER" to "4|A"), 200),
+                images = mapOf("front" to "covers/1.jpg"),
+            ),
+        ),
+        settings = mapOf("theme" to "NIGHT", "font_pt" to 14f, "hidden_series" to setOf("x"), "download_ahead" to 2),
+        seriesDirections = mapOf("blame" to true),
+        onlineLinks = mapOf("c1|blame" to ("Blame" to "Nihei")),
+        watchedFolders = setOf("content://tree/manga"),
+        catalogs = listOf(BackupCatalog("c1", "Komga", "http://192.168.1.2:25600")),
+        syncByName = true,
+    )
+
+    private fun written(data: BackupData, images: Map<String, File> = emptyMap()) =
+        tmp.newFile().also { f -> f.outputStream().use { BackupZip.write(it, data, images) } }
+
+    private fun refusal(f: File) = runCatching { BackupZip.read(f, tmp.newFolder()) }
+        .exceptionOrNull().let { (it as BackupZip.Refused).why }
+
+    private fun zipOf(vararg entries: Pair<String, String>) = tmp.newFile().also { f ->
+        ZipOutputStream(f.outputStream()).use { z ->
+            entries.forEach { (n, text) ->
+                z.putNextEntry(ZipEntry(n))
+                z.write(text.toByteArray())
+                z.closeEntry()
+            }
+        }
+    }
+
+    @Test
+    fun everythingComesBack() {
+        val picture = tmp.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val dir = tmp.newFolder()
+        val read = BackupZip.read(written(sample, mapOf("covers/1.jpg" to picture)), dir)
+        assertEquals(sample.copy(settings = read.settings), read)
+        assertEquals("NIGHT", read.settings["theme"])
+        assertEquals(14f, read.settings["font_pt"])
+        assertEquals(setOf("x"), read.settings["hidden_series"])
+        assertEquals(3, File(dir, "covers/1.jpg").length())
+    }
+
+    @Test
+    fun onlyListedSettingsAreKept() {
+        val prefs = mapOf<String, Any?>(
+            "theme" to "SEPIA", "password" to "s3cret", "token" to "s3cret", "remove_finished" to 0,
+            "remove_from_folders" to true, "a_new_key" to "s3cret", "margin_level" to 99, "font_pt" to "big",
+        )
+        assertEquals(mapOf<String, Any>("theme" to "SEPIA"), BackupSettings.clean(prefs))
+        assertFalse("remove_finished" in BackupSettings.keys)
+    }
+
+    @Test
+    fun anAddressKeepsNothingAfterTheHost() {
+        assertEquals("https://books.example.org", backupAddress("https://me:pw@books.example.org/api/opds/KEY?x=1#y", emptyList()))
+        assertEquals("http://192.168.1.2:5000", backupAddress("HTTP://192.168.1.2:5000/api/opds/KEY", emptyList()))
+        assertEquals("http://my_nas:80", backupAddress("http://my_nas:80/opds", emptyList()))
+        assertEquals("https://g.org/opds", backupAddress("https://g.org/opds", listOf("https://g.org/opds")))
+        assertNull(backupAddress("ftp://x/y", emptyList()))
+        assertNull(backupAddress("nonsense", emptyList()))
+    }
+
+    @Test
+    fun badFilesAreRefused() {
+        assertEquals(BackupZip.Refusal.NOT_A_BACKUP, refusal(tmp.newFile().apply { writeText("hello") }))
+        assertEquals(BackupZip.Refusal.NOT_A_BACKUP, refusal(zipOf("page.jpg" to "x")))
+        assertEquals(BackupZip.Refusal.NOT_A_BACKUP, refusal(zipOf("backup.json" to """{"kind":"other"}""")))
+        assertEquals(BackupZip.Refusal.DAMAGED, refusal(zipOf("backup.json" to "{\"kind\":")))
+        assertEquals(
+            BackupZip.Refusal.NEWER,
+            refusal(zipOf("backup.json" to """{"kind":"thor-reader-plus-backup","format":2,"books":[]}""")),
+        )
+        val whole = written(sample).readBytes()
+        assertEquals(BackupZip.Refusal.DAMAGED, refusal(tmp.newFile().apply { writeBytes(whole.copyOf(whole.size / 2)) }))
+    }
+
+    @Test
+    fun oddValuesAndPathsAreLeftOut() {
+        val json = """{"kind":"thor-reader-plus-backup","format":1,"books":[
+            {"fileName":"a.cbz","format":"CBZ","progress":7,"marginLevel":40,"mode":"SIDEWAYS",
+             "images":{"front":"covers/../../x.jpg"}},
+            {"format":"CBZ"}],
+            "settings":{"theme":3},"watchedFolders":["/etc"]}"""
+        val dir = tmp.newFolder()
+        val read = BackupZip.read(zipOf("backup.json" to json, "covers/../../evil.jpg" to "x"), dir)
+        val b = read.books.single()
+        assertEquals(1f, b.book.progress)
+        assertNull(b.book.marginLevel)
+        assertNull(b.book.mode)
+        assertTrue(b.images.isEmpty())
+        assertTrue(read.settings.isEmpty())
+        assertTrue(read.watchedFolders.isEmpty())
+        assertTrue(dir.walk().none { it.isFile })
+    }
+
+    @Test
+    fun booksAreRecognisedOnlyWhenThereIsOneAnswer() {
+        fun backup(name: String, size: Long, folder: String? = null) = BackupBook(book(name, size), folder = folder)
+        val here = listOf(
+            HereBook(book("Chapter 1.cbz", 200_000, 1), "Blame"),
+            HereBook(book("Chapter 1.cbz", 300_000, 2), "Akira"),
+            HereBook(book("renamed.cbz", 400_000, 3)),
+            HereBook(book("changed.cbz", 999, 4), "Dune"),
+            HereBook(book("twin.cbz", 1000, 5), "one"),
+            HereBook(book("twin.cbz", 1000, 6), "two"),
+        )
+        val found = matchBackup(
+            listOf(
+                backup("Chapter 1.cbz", 300_000), backup("Chapter 1.cbz", 200_000), backup("old name.cbz", 400_000),
+                backup("changed.cbz", 500, "Dune"), backup("twin.cbz", 1000), backup("Chapter 1.cbz", 555),
+            ),
+            here,
+        )
+        assertEquals(mapOf(0 to 2L, 1 to 1L, 2 to 3L, 3 to 4L), found)
+    }
+
+    @Test
+    fun keepingWhatIsHere() {
+        val here = book("a.cbz", id = 7).copy(posChapter = 4, lastOpenedAt = 50, mode = "TOP", title = "Mine", editedFields = "title")
+        val backup = book("a.cbz").copy(
+            posChapter = 9, lastOpenedAt = 10, bookmarkChapter = 2, mode = "BOOK", fontTop = 12f, title = "Theirs",
+        )
+        val kept = mergeBook(here, backup, Restore.KEEP_HERE)
+        assertEquals(4, kept.posChapter)
+        assertEquals("Mine", kept.title)
+        assertEquals("TOP", kept.mode)
+        assertEquals(12f, kept.fontTop) // only fills what was empty
+        assertEquals(7L, kept.id)
+        // A book never opened here takes the backup's place.
+        assertEquals(9, mergeBook(book("a.cbz"), backup, Restore.KEEP_HERE).posChapter)
+    }
+
+    @Test
+    fun usingTheBackupNeverErases() {
+        val here = book("a.cbz", id = 7).copy(posChapter = 4, lastOpenedAt = 50, bookmarkChapter = 1, author = "Here")
+        val opened = book("b.cbz").copy(posChapter = 9, lastOpenedAt = 10, title = "Theirs")
+        val used = mergeBook(here, opened, Restore.USE_BACKUP)
+        assertEquals(9, used.posChapter)
+        assertEquals(1, used.bookmarkChapter)
+        assertEquals("Here", used.author)
+        assertEquals("Theirs", used.title)
+        assertEquals("a.cbz", used.fileName) // the file is the one found here
+        // Never opened in the backup: the place here stays.
+        assertEquals(4, mergeBook(here, book("b.cbz"), Restore.USE_BACKUP).posChapter)
+    }
+}

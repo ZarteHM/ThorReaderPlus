@@ -1,0 +1,127 @@
+package dev.thorreader.app.backup
+
+import dev.thorreader.app.data.Book
+
+/** A library book and the name of the folder its file is in. */
+data class HereBook(val book: Book, val folder: String? = null)
+
+/**
+ * Which book of the backup is which book here: backup index -> book id. Each rule links two books
+ * only when each is the other's single answer; the file name alone is never enough ("Chapter
+ * 1.cbz" is in ten series, and a wrong position is worse than none).
+ */
+fun matchBackup(backup: List<BackupBook>, here: List<HereBook>): Map<Int, Long> {
+    val out = LinkedHashMap<Int, Long>()
+    val used = HashSet<Long>()
+    fun stem(n: String) = n.substringBeforeLast('.').trim().lowercase()
+    fun pass(key: (name: String, size: Long, folder: String?) -> Any?) {
+        val wanted = backup.indices.filter { it !in out }
+            .groupBy { i -> backup[i].let { key(it.book.fileName, it.book.sizeBytes, it.folder) } }
+        val free = here.filter { it.book.id !in used }
+            .groupBy { key(it.book.fileName, it.book.sizeBytes, it.folder) }
+        wanted.forEach { (k, indices) ->
+            if (k == null || indices.size != 1) return@forEach
+            val found = free[k]?.singleOrNull() ?: return@forEach
+            out[indices[0]] = found.book.id
+            used += found.book.id
+        }
+    }
+    pass { name, size, _ -> if (size > 0) listOf(name.lowercase(), size) else null }
+    pass { name, size, _ -> if (size > 0) listOf(stem(name), size) else null }
+    pass { name, _, folder -> folder?.let { listOf(it.lowercase(), name.lowercase()) } }
+    pass { _, size, _ -> size.takeIf { it >= 64L * 1024 } }
+    return out
+}
+
+/** Who wins where both sides have something. */
+enum class Restore {
+    /** A file that just arrived: nothing here is the user's yet, so the backup gives everything. */
+    NEW_FILE,
+
+    /** "Keep what's here, add the rest". */
+    KEEP_HERE,
+
+    /** "Use the backup". */
+    USE_BACKUP,
+}
+
+/** Has this book been opened, finished or bookmarked? */
+val Book.wasRead: Boolean get() = lastOpenedAt > 0 || completedAt != null || bookmarkChapter != null
+
+/** Does the backup's reading place replace the one [here]? */
+fun takesReading(here: Book, backup: Book, how: Restore): Boolean =
+    backup.wasRead && (how != Restore.KEEP_HERE || !here.wasRead)
+
+/** Do the backup's book details replace the ones [here]? */
+fun takesInfo(here: Book, backup: Book, how: Restore): Boolean = when (how) {
+    Restore.KEEP_HERE -> here.editedFields.isNullOrBlank() && !backup.editedFields.isNullOrBlank()
+    else -> true
+}
+
+/**
+ * [here] with what the backup knows. The file (uri, name, size, format, cover) stays the one
+ * found here, and something the backup doesn't have never erases something here.
+ */
+fun mergeBook(here: Book, backup: Book, how: Restore): Book {
+    var b = here
+    if (takesReading(here, backup, how)) {
+        b = b.copy(
+            posChapter = backup.posChapter,
+            posFraction = backup.posFraction,
+            progress = backup.progress,
+            lastOpenedAt = backup.lastOpenedAt,
+            completedAt = backup.completedAt ?: here.completedAt,
+            bookmarkChapter = backup.bookmarkChapter ?: here.bookmarkChapter,
+            bookmarkFraction = if (backup.bookmarkChapter != null) backup.bookmarkFraction else here.bookmarkFraction,
+            lastPage = backup.lastPage,
+            layoutPages = backup.layoutPages,
+        )
+    }
+    if (takesInfo(here, backup, how)) {
+        val edited = (here.editedFields.fields() + backup.editedFields.fields()).distinct()
+        b = b.copy(
+            title = backup.title.ifBlank { here.title },
+            author = backup.author ?: here.author,
+            series = backup.series ?: here.series,
+            seriesNumber = backup.seriesNumber ?: here.seriesNumber,
+            genres = backup.genres ?: here.genres,
+            description = backup.description ?: here.description,
+            isManga = backup.isManga || here.isManga,
+            mangaRtl = backup.mangaRtl || here.mangaRtl,
+            country = backup.country ?: here.country,
+            publisher = backup.publisher ?: here.publisher,
+            year = backup.year ?: here.year,
+            isbn = backup.isbn ?: here.isbn,
+            storyArc = backup.storyArc ?: here.storyArc,
+            typeOverride = backup.typeOverride ?: here.typeOverride,
+            editedFields = edited.joinToString(",").ifEmpty { null },
+            // Already looked up in the backup: not looked up again.
+            lookupState = backup.lookupState ?: here.lookupState,
+            needsReview = if (backup.lookupState != null) backup.needsReview else here.needsReview,
+            lookupAt = if (backup.lookupState != null) backup.lookupAt else here.lookupAt,
+        )
+    }
+    b = if (how == Restore.KEEP_HERE) {
+        b.copy(
+            mode = here.mode ?: backup.mode,
+            rtlOverride = here.rtlOverride ?: backup.rtlOverride,
+            fontTop = here.fontTop ?: backup.fontTop,
+            fontBottom = here.fontBottom ?: backup.fontBottom,
+            sameFont = here.sameFont ?: backup.sameFont,
+            marginLevel = here.marginLevel ?: backup.marginLevel,
+        )
+    } else {
+        b.copy(
+            mode = backup.mode ?: here.mode,
+            rtlOverride = backup.rtlOverride ?: here.rtlOverride,
+            fontTop = backup.fontTop ?: here.fontTop,
+            fontBottom = backup.fontBottom ?: here.fontBottom,
+            sameFont = backup.sameFont ?: here.sameFont,
+            marginLevel = backup.marginLevel ?: here.marginLevel,
+        )
+    }
+    // The date it joined the library is the first one, so "Recently added" keeps its order.
+    return b.copy(addedAt = if (how != Restore.KEEP_HERE && backup.addedAt > 0) backup.addedAt else here.addedAt)
+}
+
+private fun String?.fields() = this?.split(',')?.filter { it.isNotBlank() }.orEmpty()

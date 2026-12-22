@@ -120,6 +120,7 @@ internal fun SettingsTabContent(tab: SettingsTab) = when (tab) {
     }
     SettingsTab.LISTS -> TrackingSection()
     SettingsTab.SYNC -> SyncSection()
+    SettingsTab.BACKUP -> BackupTab()
     SettingsTab.ABOUT -> AboutTab()
 }
 
@@ -624,6 +625,16 @@ private fun CatalogsSection() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
+    val setup = app.backupModel.setup
+    androidx.compose.runtime.LaunchedEffect(setup) {
+        if (setup != null) {
+            adding = true
+            name = setup.name
+            url = setup.url
+            message = "Backups leave out the end of the address and the sign-in. Complete them, then Add."
+        }
+    }
+
     SectionLabel("Catalogs (OPDS)", first = true)
     HelpText(
         "Browse a book catalog and download books straight into your library (they are saved in Download/Thor Reader): " +
@@ -656,7 +667,7 @@ private fun CatalogsSection() {
             GlassButton("Add a catalog", step.start, ThorIcons.Add) { adding = true }
             said()
         } else {
-            BackLevel { adding = false; message = null }
+            BackLevel { adding = false; message = null; app.backupModel.setup = null }
             Field("Name (optional)", name, { name = it }, hint = "e.g. My Calibre", modifier = step.start, setting = true)
             Field("Catalog address", url, { url = it }, hint = "https://your-server/opds", setting = true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -665,18 +676,21 @@ private fun CatalogsSection() {
             }
             said()
             ButtonRow {
-                GlassButton("Cancel") { adding = false; message = null }
+                GlassButton("Cancel") { adding = false; message = null; app.backupModel.setup = null }
                 PrimaryButton(if (busy) "Checking…" else "Add") {
                     if (busy) return@PrimaryButton
                     busy = true
                     message = null
                     scope.launch {
-                        val err = catalogs.add(name, url, user, password)
+                        // A restored catalog keeps its id, and with it its series links.
+                        val restored = app.backupModel.setup?.id
+                        val err = catalogs.add(name, url, user, password, restored)
                         busy = false
                         if (err == null) {
                             adding = false
                             name = ""; url = "https://"; user = ""; password = ""
                             message = "Catalog added."
+                            restored?.let(app.backupModel::catalogDone)
                         } else {
                             message = err
                         }

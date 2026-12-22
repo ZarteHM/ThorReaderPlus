@@ -9,6 +9,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.thorreader.app.ReadingMode
@@ -125,6 +126,13 @@ interface BookDao {
 
     @Query("UPDATE books SET rtlOverride = :rtl WHERE id = :id")
     suspend fun setRtlOverride(id: Long, rtl: Boolean?)
+
+    /** The whole row, for a restored backup. */
+    @Update
+    suspend fun update(book: Book)
+
+    @Query("SELECT * FROM series_direction")
+    suspend fun seriesDirections(): List<SeriesDirection>
 
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
