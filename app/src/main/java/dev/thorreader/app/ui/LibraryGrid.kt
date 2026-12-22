@@ -112,16 +112,22 @@ object CoverThumbs {
  */
 internal fun Modifier.shelfItem(
     item: ShelfItem, source: MutableInteractionSource, onFocus: (Boolean) -> Unit, options: (() -> Unit)?, press: (() -> Unit)? = null, open: () -> Unit,
+): Modifier = shelfItem(item.key, Modifier.ambientFocus(item.cover, item.now), source, onFocus, options, press, open)
+
+/** The same for what isn't a book of the library: [key] is its place, [follow] what its focus changes elsewhere. */
+internal fun Modifier.shelfItem(
+    key: String, follow: Modifier, source: MutableInteractionSource, onFocus: (Boolean) -> Unit, options: (() -> Unit)?,
+    press: (() -> Unit)? = null, open: () -> Unit,
 ): Modifier = composed {
     val places = LocalLibraryFocus.current
     fun go(what: () -> Unit) {
-        places?.mark(item.key)
+        places?.mark(key)
         what()
     }
     this
-        .libraryPlace(item.key)
+        .libraryPlace(key)
         .onFocusChanged { onFocus(it.isFocused) }
-        .ambientFocus(item.cover, item.now)
+        .then(follow)
         .onKeyEvent {
             when {
                 it.key == Key.ButtonA && it.type == KeyEventType.KeyUp -> { go(press ?: open); true }
@@ -297,7 +303,7 @@ internal fun GridCell(
 
 /** The book's menu for the finger, as in the library's list: the gamepad has X, and doesn't stop here. 40 dp to touch. */
 @Composable
-private fun MoreDisc(modifier: Modifier, open: () -> Unit) {
+internal fun MoreDisc(modifier: Modifier, open: () -> Unit) {
     Box(
         modifier
             .size(40.dp)

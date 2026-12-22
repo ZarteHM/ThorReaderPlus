@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.engine.Opds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,18 +27,27 @@ import kotlinx.coroutines.withContext
 class Downloads(private val app: ThorApp) {
     enum class State { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
 
-    class Job(val key: String, val title: String, val source: String) {
+    /** Where a small picture of it is: the catalog's own, asked for only when its row shows. */
+    data class Picture(val catalog: Catalog, val url: String) {
+        companion object {
+            fun of(c: Catalog, e: Opds.Entry): Picture? = e.thumbnail?.let { Picture(c, it) }
+        }
+    }
+
+    class Job(val key: String, val title: String, val source: String, val picture: Picture? = null) {
         var state by mutableStateOf(State.QUEUED)
         var bytes by mutableLongStateOf(0L)
         /** Total size in bytes; -1 unknown. Page by page it is an estimate from the pages so far. */
         var total by mutableLongStateOf(-1L)
+        /** [total] is that estimate. */
+        var estimated by mutableStateOf(false)
         /** Bytes per second, over the last second or so. */
         var speed by mutableLongStateOf(0L)
         var error by mutableStateOf<String?>(null)
         var endedAt = 0L
 
         @Volatile var cancelled = false
-        internal var retry: (() -> Unit)? = null
+        internal var retry: ((Job) -> Unit)? = null
         internal var lastAt = 0L
         internal var lastBytes = 0L
 
@@ -46,8 +56,57 @@ class Downloads(private val app: ThorApp) {
         val canRetry: Boolean get() = (state == State.FAILED || state == State.CANCELLED) && retry != null
     }
 
+    /** The rows, and what happens to them; without the app, so that it can be tested. Main thread only. */
+    internal class JobList {
+        /** Newest first. */
+        val jobs = mutableStateListOf<Job>()
+
+        private fun activeOne(key: String) = jobs.firstOrNull { it.key == key }?.takeIf { it.active }
+
+        /** The row of [key] that is waiting or running, else a new one: [make]. */
+        fun queue(key: String, make: () -> Job): Job = activeOne(key) ?: make().also(::add)
+
+        /**
+         * The row of a file that starts now: [job], its own if it had one, else the active one, else a new one.
+         * Null: [job] was cancelled before it could start, and must not come back.
+         */
+        fun start(key: String, job: Job?, make: () -> Job): Job? {
+            if (job?.cancelled == true) return null
+            val j = queue(key, make)
+            j.state = State.RUNNING
+            j.cancelled = false
+            j.error = null
+            j.bytes = 0
+            j.total = -1
+            j.estimated = false
+            j.speed = 0
+            j.lastBytes = 0
+            return j
+        }
+
+        /** True if it hadn't started: it ends here. A running one ends when its download sees it. */
+        fun cancel(j: Job): Boolean {
+            j.cancelled = true
+            if (j.state != State.QUEUED) return false
+            j.state = State.CANCELLED
+            return true
+        }
+
+        private fun add(j: Job) {
+            jobs.removeAll { it.key == j.key && !it.active }
+            jobs.add(0, j)
+            // Keep the screen short: the oldest finished ones go.
+            while (jobs.size > MAX_JOBS) {
+                val old = jobs.lastOrNull { !it.active } ?: break
+                jobs.remove(old)
+            }
+        }
+    }
+
+    private val list = JobList()
+
     /** Newest first. */
-    val jobs = mutableStateListOf<Job>()
+    val jobs get() = list.jobs
 
     var screenOpen by mutableStateOf(false)
 
@@ -56,35 +115,20 @@ class Downloads(private val app: ThorApp) {
     private fun find(key: String) = jobs.firstOrNull { it.key == key }
 
     /** Waiting for its turn ("Download all", automatic downloads). */
-    suspend fun queue(key: String, title: String, source: String): Job = withContext(Dispatchers.Main) {
-        find(key)?.takeIf { it.active } ?: Job(key, title, source).also { add(it) }
+    suspend fun queue(key: String, title: String, source: String, picture: Picture? = null): Job = withContext(Dispatchers.Main) {
+        list.queue(key) { Job(key, title, source, picture) }
     }
 
-    /** Starting now (reuses its waiting entry). */
-    suspend fun start(key: String, title: String, source: String, retry: () -> Unit): Job = withContext(Dispatchers.Main) {
-        val j = find(key)?.takeIf { it.active } ?: Job(key, title, source).also { add(it) }
-        j.state = State.RUNNING
-        j.cancelled = false
-        j.error = null
-        j.bytes = 0
-        j.total = -1
-        j.speed = 0
+    /** Starting now, in its waiting row [job] if it has one. Null: that one was cancelled meanwhile, don't download it. */
+    suspend fun start(
+        key: String, title: String, source: String, picture: Picture? = null, job: Job? = null, retry: (Job) -> Unit,
+    ): Job? = withContext(Dispatchers.Main) {
+        val j = list.start(key, job) { Job(key, title, source, picture) } ?: return@withContext null
         j.lastAt = System.currentTimeMillis()
-        j.lastBytes = 0
         j.retry = retry
         askForNotifications()
         notifyNow()
         j
-    }
-
-    private fun add(j: Job) {
-        jobs.removeAll { it.key == j.key && !it.active }
-        jobs.add(0, j)
-        // Keep the screen short: the oldest finished ones go.
-        while (jobs.size > MAX_JOBS) {
-            val old = jobs.lastOrNull { !it.active } ?: break
-            jobs.remove(old)
-        }
     }
 
     /** Bytes so far (and the size, when known). Speed and the notification follow, a few times a second at most. */
@@ -108,7 +152,7 @@ class Downloads(private val app: ThorApp) {
             error == null -> State.DONE
             else -> State.FAILED
         }
-        if (j.state == State.DONE && j.total <= 0) j.total = j.bytes
+        if (j.state == State.DONE && (j.total <= 0 || j.estimated)) j.total = j.bytes
         j.error = error.takeIf { j.state == State.FAILED }
         j.speed = 0
         j.endedAt = System.currentTimeMillis()
@@ -118,18 +162,27 @@ class Downloads(private val app: ThorApp) {
     }
 
     fun cancel(j: Job) {
-        j.cancelled = true
-        if (j.state == State.QUEUED) {
-            j.state = State.CANCELLED
+        if (list.cancel(j)) {
             j.endedAt = System.currentTimeMillis()
             notifyNow()
         }
     }
 
+    /** Its row stays where it is, waiting again: nothing moves under a finger. */
     fun retry(j: Job) {
-        val r = j.retry ?: return
-        jobs.remove(j)
-        r()
+        if (!j.canRetry) return
+        j.cancelled = false
+        j.error = null
+        j.speed = 0
+        j.state = State.QUEUED
+        notifyNow()
+        j.retry?.invoke(j)
+    }
+
+    /** A retry of [key] has ended with [error] (null: well). If it never started (it was in the library already), its row says so. */
+    suspend fun retried(key: String, error: String?) {
+        if (error != null) withContext(Dispatchers.Main) { app.online.downloadFailed(key, error) }
+        withContext(Dispatchers.Main) { find(key)?.takeIf { it.state == State.QUEUED } }?.let { finish(it, error) }
     }
 
     fun clearFinished() {
@@ -213,6 +266,21 @@ class Downloads(private val app: ThorApp) {
             b >= 1L shl 10 -> "${b shr 10} KB"
             else -> "$b B"
         }
+
+        /** The Downloads screen's line under a title: "12.4 MB of 30.0 MB · 1.2 MB/s". Only what is known. */
+        fun rowLine(j: Job): String = if (j.state != State.RUNNING) statusLine(j) else listOfNotNull(
+            when {
+                j.total > 0 -> "${size(j.bytes)} of ${if (j.estimated) "about " else ""}${size(j.total)}"
+                j.bytes > 0 -> size(j.bytes)
+                else -> null
+            },
+            j.speed.takeIf { it > 0 }?.let { "${size(it)}/s" },
+        ).joinToString(" · ").ifEmpty { "Starting…" }
+
+        /** "2 running · 3 waiting · 3.1 MB/s". */
+        fun summary(running: Int, waiting: Int, speed: Long): String = listOfNotNull(
+            "$running running".takeIf { running > 0 }, "$waiting waiting".takeIf { waiting > 0 }, "${size(speed)}/s".takeIf { speed > 0 },
+        ).joinToString(" · ").ifEmpty { "Nothing downloading." }
 
         /** "45 % · 12.3 / 27.0 MB · 3.1 MB/s", "Waiting…", "Done · 27.0 MB"… */
         fun statusLine(j: Job): String = when (j.state) {

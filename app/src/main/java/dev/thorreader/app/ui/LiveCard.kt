@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -113,10 +115,12 @@ object CardArt {
 
     suspend fun load(book: Book, w: Int, h: Int): Art {
         val cover = CustomCovers.frontPath(book)?.let { path -> CoverThumbs.load(path, w, h)?.let { path to it } }
-        return withContext(Dispatchers.Default) {
-            if (cover == null) Art(null, neutral)
-            else Art(cover.second, backs.get(cover.first) ?: blurred(cover.second).also { backs.put(cover.first, it) })
-        }
+        return of(cover?.first.orEmpty(), cover?.second)
+    }
+
+    /** The same for a [cover] already in memory, [key] being where it is from. */
+    suspend fun of(key: String, cover: Bitmap?): Art = withContext(Dispatchers.Default) {
+        if (cover == null) Art(null, neutral) else Art(cover, backs.get(key) ?: blurred(cover).also { backs.put(key, it) })
     }
 
     fun trim() = backs.trimToSize(backs.size() / 2)
@@ -136,11 +140,19 @@ object CardArt {
 @Immutable
 private data class ShownCard(val content: CardContent, val art: CardArt.Art)
 
+/** The same for an item of the Online shelf. */
+@Immutable
+private data class ShownOnline(val item: OnlineItem, val art: CardArt.Art)
+
+/** The Online shelf has nothing to show: why. */
+@Immutable
+private data class ShownNote(val text: String)
+
 // ---- the card at rest ----------------------------------------------------------------------------
 
 /**
- * The bottom screen while the library is on the top one: the card of the book with the focus
- * ([LiveCard]). Touch only: the gamepad stays in the library, so nothing here takes the focus. No
+ * The bottom screen while the library is on the top one: the card of the book (Online: of the catalog's
+ * item, [OnlineCard]) with the focus ([LiveCard]). Touch only: the gamepad stays in the library, so nothing here takes the focus. No
  * animation but a short fade to the next book; black after [CardLight.OFF_AFTER_MS] without input.
  */
 @OptIn(ExperimentalAnimationApi::class)
@@ -155,7 +167,12 @@ fun LiveCardPanel() {
             if (left > 0) delay(left) else app.darkenCard()
         }
     }
-    val card = rememberLiveCard()
+    val book = rememberLiveCard()
+    val online = rememberOnlineCard()
+    // Online: never black for want of something new to show. The card before stays until there is.
+    val before = remember { arrayOfNulls<Any>(1) }
+    val card: Any? = if (app.card.away) online ?: app.card.note?.let(::ShownNote) ?: before[0] else book
+    SideEffect { before[0] = card }
     val light = animateFloatAsState(if (dark) 0f else 1f, tween(if (dark) CardLight.FADE_OUT_MS else CardLight.FADE_IN_MS), label = "card light")
     val lit by remember { derivedStateOf { light.value > 0f } }
     Box(Modifier.fillMaxSize().background(Ink.Base)) {
@@ -163,8 +180,20 @@ fun LiveCardPanel() {
         if (lit) updateTransition(card, label = "card").Crossfade(
             Modifier.fillMaxSize().graphicsLayer { alpha = light.value },
             animationSpec = tween(Motion.Content, easing = Motion.ContentEasing),
-            contentKey = { it?.content?.book?.id },
-        ) { shown -> if (shown != null) BookCard(shown.content, shown.art, active = false) }
+            contentKey = { if (it is ShownOnline) it.item.key else if (it is ShownNote) it else (it as? ShownCard)?.content?.book?.id },
+        ) { shown ->
+            when (shown) {
+                is ShownCard -> BookCard(shown.content, shown.art, active = false)
+                is ShownOnline -> OnlineCard(shown.item, shown.art)
+                is ShownNote -> Column(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ThorIcon(ThorIcons.Online, null, 32.dp, Ink.Tertiary)
+                    Text(shown.text, color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
@@ -190,6 +219,17 @@ private fun rememberLiveCard(): ShownCard? {
             if (value?.content?.book?.id != book.id) Log.i(TAG, "Book card: '${book.title}'")
             value = ShownCard(content, art)
         }
+    }
+    return shown
+}
+
+/** The Online shelf's item to show; its cover is the one the shelf has loaded. Null: none, or its catalog was removed. */
+@Composable
+private fun rememberOnlineCard(): ShownOnline? {
+    val app = ThorApp.instance
+    val on = app.card.online?.takeIf { o -> app.catalogs.list.any { it.id == o.item.item.catalog.id } }
+    val shown by produceState<ShownOnline?>(null, on) {
+        value = on?.let { ShownOnline(it.item, CardArt.of(it.item.item.entry.thumbnail ?: it.item.key, it.cover)) }
     }
     return shown
 }
@@ -230,70 +270,86 @@ private val Veil = Brush.verticalGradient(
 )
 
 /**
- * A book's card, wide (538 x 468 dp, the bottom screen) or tall (turned, for the Book modes).
- * [active]: in Inspect, with its buttons and the whole description. The gamepad's buttons go to
+ * A book's card. [active]: in Inspect, with its buttons and the whole description. The gamepad's buttons go to
  * [ThorApp.handleKey] either way: nothing here can take the focus.
  */
 @Composable
-private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean) {
+private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean) = CardLayout(
+    art.back, hints = active,
+    cover = { w, h -> CardCover(art.cover, c.book.title, w, h) { BookPlaceholder(c.book, Modifier.fillMaxSize()) } },
+    heading = { tall -> Heading(c.overline, c.title, c.subtitle, c.author, c.facts, tall) },
+    progress = { Progress(c) },
+    actions = { stretch -> Actions(c, active, stretch) },
+) { margin, tall ->
+    val frieze = c.frieze
+    if (frieze != null) VolumeRow(frieze, margin, if (tall) 52.dp else 56.dp)
+    else Description(c.description, active, Modifier.padding(horizontal = margin))
+}
+
+/**
+ * What every card of the bottom screen looks like, wide (538 x 468 dp, the bottom screen) or tall (turned, for the
+ * Book modes), over [back]. [hints]: Inspect's help line at the bottom.
+ */
+@Composable
+internal fun CardLayout(
+    back: Bitmap, hints: Boolean = false, cover: @Composable (Dp, Dp) -> Unit, heading: @Composable (tall: Boolean) -> Unit,
+    progress: @Composable () -> Unit, actions: @Composable (stretch: Boolean) -> Unit, below: @Composable (margin: Dp, tall: Boolean) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().focusProperties { canFocus = false }) {
         val tall = maxHeight > maxWidth
         val margin = if (tall) 16.dp else 24.dp
-        Image(remember(art.back) { art.back.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Image(remember(back) { back.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Veil))
-        Column(Modifier.fillMaxSize().padding(top = margin, bottom = if (active) 40.dp else 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = margin, bottom = if (hints) 40.dp else 16.dp)) {
             Row(
                 Modifier.padding(horizontal = margin).heightIn(min = if (tall) 144.dp else 188.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (tall) 16.dp else 20.dp),
             ) {
-                CardCover(c.book, art.cover, if (tall) 96.dp else CoverW, if (tall) 144.dp else CoverH)
+                cover(if (tall) 96.dp else CoverW, if (tall) 144.dp else CoverH)
                 Column(Modifier.weight(1f)) {
-                    Heading(c, tall)
+                    heading(tall)
                     if (!tall) {
                         Spacer(Modifier.height(10.dp))
-                        Progress(c)
+                        progress()
                         Spacer(Modifier.height(14.dp))
-                        Actions(c, active, stretch = false)
+                        actions(false)
                     }
                 }
             }
             if (tall) {
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.padding(horizontal = margin)) { Actions(c, active, stretch = true) }
+                Box(Modifier.padding(horizontal = margin)) { actions(true) }
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.padding(horizontal = margin)) { Progress(c) }
+                Box(Modifier.padding(horizontal = margin)) { progress() }
             }
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                val frieze = c.frieze
-                if (frieze != null) VolumeRow(frieze, margin, if (tall) 52.dp else 56.dp)
-                else Description(c.description, active, Modifier.padding(horizontal = margin))
-            }
+            Box(Modifier.fillMaxWidth().weight(1f)) { below(margin, tall) }
         }
-        if (active) InspectHints(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
+        if (hints) InspectHints(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
     }
 }
 
+/** [cover], or [none]. */
 @Composable
-private fun CardCover(book: Book, cover: Bitmap?, w: Dp, h: Dp) {
+internal fun CardCover(cover: Bitmap?, title: String, w: Dp, h: Dp, none: @Composable () -> Unit) {
     val shape = RoundedCornerShape(Radius.Cover)
     Box(Modifier.size(w, h).shadow(16.dp, shape).clip(shape)) {
-        if (cover != null) Image(remember(cover) { cover.asImageBitmap() }, book.title, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
-        else BookPlaceholder(book, Modifier.fillMaxSize())
+        if (cover != null) Image(remember(cover) { cover.asImageBitmap() }, title, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+        else none()
     }
 }
 
 @Composable
-private fun Heading(c: CardContent, tall: Boolean) {
-    Text(c.overline, style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun Heading(overline: String, title: String, subtitle: String?, author: String?, facts: List<String>, tall: Boolean) {
+    Text(overline, style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
-        c.title, color = Ink.Primary, style = if (tall) TypeScale.Title else TypeScale.TitleL,
+        title, color = Ink.Primary, style = if (tall) TypeScale.Title else TypeScale.TitleL,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
     )
-    c.subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    c.author?.let { Text(it, color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (c.facts.isNotEmpty()) Row(Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        c.facts.forEach {
+    subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    author?.let { Text(it, color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (facts.isNotEmpty()) Row(Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        facts.forEach {
             Box(Modifier.height(24.dp).background(Surface.Row, Radius.Pill).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(it, color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
             }
@@ -349,7 +405,7 @@ internal fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** The description, fading out at the bottom. [scrolls]: all of it, under the finger; else its beginning. */
 @Composable
-private fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
+internal fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
     if (text == null) {
         Text("No description.", color = Ink.Tertiary, style = TypeScale.Description, modifier = modifier)
         return
@@ -444,7 +500,7 @@ private fun Volume(item: Frieze.Item, series: String, w: Dp) {
  * While [off]: faded, and touches do nothing, not even the light press (the buttons also check it
  * themselves, for a screen reader's tap).
  */
-private fun Modifier.offWhen(off: () -> Boolean): Modifier = this
+internal fun Modifier.offWhen(off: () -> Boolean): Modifier = this
     .graphicsLayer { alpha = if (off()) 0.4f else 1f }
     .pointerInput(Unit) {
         awaitPointerEventScope {

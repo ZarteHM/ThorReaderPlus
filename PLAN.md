@@ -281,7 +281,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L6 "series and collections", L7 "reader", L8 "pop-ups and keyboard" and L9 "Settings" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L6 "series and collections", L7 "reader", L8 "pop-ups and keyboard", L9 "Settings" and L10 "Online and downloads" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -444,7 +444,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   import, downloads, info lookup, "128 books"), `BelowAnchor` (menu under its button), `libraryHints`
   (only what works where the gamepad is: `LibraryFocus.on`).
   Wide: one line of buttons, then the sort chip. Compact: tabs + Settings, then sort chip + 4 buttons,
-  then (portrait) the status. The Online shelf keeps its own chips until L10.
+  then (portrait) the status. On the Online shelf the second line has its quick filters (`OnlineChips`).
 - `ui/LibraryGrid.kt`: `BookGrid`, `CoverThumbs` (grid covers are scaled to the cell), and what the three
   views share: `Modifier.shelfItem` (A, X, hold, focus), `coverPlace` (for the open / close animation),
   `ItemMenu`, `ModeDisc`, `KeepRingInView` (a focused item is scrolled in with room for its ring).
@@ -474,7 +474,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   `MainActivity.showBottom` keeps one window; the old one goes once the new one has drawn (300 ms at most).
 - The window can't take the focus (`FLAG_NOT_FOCUSABLE`): the gamepad stays on the top screen.
 - Text and pictures are ready before the card changes: never the cover of another book. The blur is done
-  once per book on the CPU (48 x 72), not live. The card never goes online (`MangaSeries.known`).
+  once per book on the CPU (48 x 72), not live. The card of a book never goes online (`MangaSeries.known`); the online one asks its catalog only, see L10.
 - The 45 s are counted by the card itself, so not when it isn't shown. Black = nothing composed.
 - Another app becomes active on the bottom screen while the library or a Top screen book shows
   (`onTopResumedActivityChanged`): the card stays away (`CardYield`, pure). Android doesn't say which app, so
@@ -517,7 +517,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - **In the centre**: `PopupPanel` (`Popups.kt`): `Glass.PopupVeil` (black 40 %), glass, 640 dp wide at most, 12 dp
   from the edges. `OverlayPanel` = `PanelHeader` (title, round Close), content that scrolls (and fades at an
   edge with more: `scrollFade`), `PanelFooter` (quiet button left, the main one right, always on screen).
-  Downloads, a catalog and a series use it too, with their own width; their insides come with L6 and L10.
+  Downloads, a catalog and a series use it too, with their own width; a catalog is a `SheetPanel` (L10).
   `SheetPanel` (Settings) shares the same host (`PanelHost`), so the same focus rules.
 - **The gamepad in a panel** (`PanelFocus`, `PopupTest`): `panelStart()` marks where it starts: something A can't
   do harm with (never a match, "Move", "Cancel all" or a picture), else the Close button. `focusClick`
@@ -564,7 +564,8 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   chapters when the catalog has the volume, and a second file with the same number **and title** (`GetState.of`). All
   stay in the unfolded lines. "Download all" (`downloads`) also leaves out what is before the first owned, unless it is
   shown. **In doubt a file is kept**: `Offer.isSure` is false when files with other titles share the number
-  (`OnlineLogic.shared`) or the title says "Part 2", "Extra"...
+  (`OnlineLogic.shared`) or the title says "Part 2", "Extra"... `shared` lets one case through: "Chapter 5" next to
+  "Chapter 5: Name" in the list (two groups, one chapter), with no other title, season or number in the name.
 - `OnlineLogic.missing`: a book that is the known download of another title doesn't hide a file with its number. That
   one is a `twin`: in the run that follows, or a row of its own ("Same number, another title"); only its row's button
   gets it, not "Download all". Automatic downloads keep the stricter `ownedChecker`.
@@ -574,12 +575,44 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   `SeriesGrid`. The covers are the library's `GridCell` (`lifts = false`: the open animation starts from the tile).
   In the collection a tap inspects and A reads (`GridCell(press =)`); "⋯" is for the finger, X for the gamepad.
   In Inspect the grid is for touch only, as before: the d-pad turns the 3D book.
-- `ui/OnlineSeries.kt`: `rememberCatalogSeries` (what a catalog has, worked out off the screen's thread).
+- `ui/OnlineSeries.kt`: `rememberCatalogSeries` (what a catalog has, worked out off the screen's thread) and
+  `rememberKnownSeries` (its chapter map or list; null until the disk has been read, so the first volume shown is right).
 - `SeriesPlace`: where the gamepad goes when what it was on goes away. `SettleGuard` (Settings) covers the panel: presses
-  do nothing for 400 ms after it opens, after buttons arrive and after rows change. A Download button stays, dimmed,
+  do nothing for 400 ms after it opens, after a header button comes or changes (`SeriesButtons`) and after rows or their buttons do. A Download button stays, dimmed,
   while its files come in, so the focus doesn't jump to a cover.
 - `InspectState.back`: the collection to go back to; `ThorApp.collectionAt`: the volume it starts on then.
 - `SeriesInfoPanel` is drawn after the collection, as it can open from it.
+
+**Online and downloads** (L10):
+- `ui/OnlineModel.kt` is pure (`OnlineModelTest`): `OnlineContent` (the shelf's list for one `OnlineQuery`), `OnlineTexts`,
+  `Coming` (how far a file is), `OnlinePick` and `OnlineMain` (what the card downloads, and its main button).
+- `ui/OnlineShelf.kt`: `rememberOnlineShelf` is called by the library, as the bar shows its counts too. `PlacesArrival`
+  puts the gamepad in it. What is done with an item is in one place (`open`, `OnlineMenu`): a book is never downloaded by
+  the press that lands on it. `Troubles`: offline, or a row per catalog in error; the row stays while it tries again.
+- `OnlineIndex.offline` follows Android's network callback: nothing is asked to know it. `errors` stay until a try works.
+  `chaptersKnown` / `complete`: the lists of the last 24 series asked for, one hour, in memory only. `batches`: a series'
+  files on their way (the ring on its cover).
+- `ui/OnlineCard.kt`: the bottom screen's card (`LiveCard.followOnline`, same `CardLayout` as a book's). The cover is the
+  one the shelf has loaded. Moving the focus asks for nothing: the series' list is requested after 800 ms at rest,
+  only while the card shows, not when it is in memory, and the request is dropped when the focus leaves.
+  "Download all" = `SeriesPage.downloads(false)`, as in the collection. A series that isn't in the library goes through
+  `SeriesPage.fresh`, the same rules with nothing owned.
+- The card looks nothing up on Wikipedia, AniList or Wikidata: `rememberKnownSeries(lookUp = false)` = memory and disk
+  (`MangaSeries.known`, `BookSeries.known`). Books owned and no list (`OnlinePick.sure` false; always so for comics, which
+  have none) = "Open in library", no number, and the catalog isn't asked either: without the list, chapters of owned
+  volumes would count as missing. The collection still looks it up.
+- `OnlineAsk`: the question before the card's "Download all (N)", N > 1. Its files are those of when it opened; it closes
+  when the item, the button (N too), `card.locked` or `cardDark` changes. The collection's button has no question.
+- `OnlineIndex.Unreached`: a catalog that didn't answer isn't asked again by the card until "Try again", Refresh, the
+  network or a list that came. A `Refused` (HTTP 404...) only counts for that series.
+- `LiveCard.listed` / `note` (`CardKeepsUp`): the card's item is always one of the shelf's list, else a short text.
+- `ui/CatalogBrowser.kt`: a stack of `BrowsePage`s that keep their rows, scroll and place, so going up asks for nothing.
+  Its downloads are in `OnlineIndex.progress` too: closing and opening it again still shows them.
+- `ui/DownloadsPanel.kt`: `Downloads.rowLine` says only what is known; `Job.estimated` = a size guessed page by page.
+  `retry` keeps the row (waiting) rather than add a new one at the top. `Downloads.JobList` (`DownloadsTest`): the rows
+  without the app. A file's own row is given to `Catalogs.download` (`waiting`): cancelled meanwhile, it doesn't start.
+- `opds/CoverCache.kt`: covers by address with the width they were loaded for; a small one never serves a larger place.
+- Presses held back: `SettleGuard` on the sheet, the panel and the shelf's "Download" (the list moved), `rememberTooSoon` on each button that changes in place.
 
 **Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
 strip; in half a screen (mode 4) all is squeezed (28 dp keys, 25 before). `TypedLine`: the strip shows 200 letters each
@@ -602,7 +635,7 @@ A then only shows it. No accented letters on it (never had any); a physical keyb
 - `BatteryIcon(level)` (`Battery.kt`): the outline icon plus a fill drawn from the level.
 - `ui/Aurora.kt`: `PadGlyph` (a drawn gamepad button) and `ControllerHints` (the help line, only while
   the gamepad is in use, from its first button). In the library since L4.
-- Still text: the keyboard's key signs (delete, shift, enter), the "›" of the Online rows, the swap sign
+- Still text: the keyboard's key signs (delete, shift, enter), the "›" in a catalog's path, the swap sign
   on spreads.
 
 **Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
@@ -686,7 +719,8 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   `Common` (RotatedBox, mode icons, mode toast, `Chip` / `IconChip`), `ThorIcons` (the icon set,
   `ThorIcon`), `Aurora` (shared Aurora components: `PadGlyph`, `ControllerHints`), `Ambient` (the
   current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`),
-  `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details).
+  `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details), `OnlineModel` / `OnlineShelf` /
+  `OnlineCard` (the catalogs' items and their card), `CatalogBrowser`, `DownloadsPanel`.
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

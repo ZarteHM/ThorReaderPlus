@@ -47,8 +47,9 @@ import dev.thorreader.app.LibraryChip
 import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.engine.OnlineLogic.Kind
 
-// The library's bar: tabs and round buttons, then the sort chip. One line of buttons on a wide
+// The library's bar: tabs and round buttons, then the sort chip (Online: its quick filters). One line of buttons on a wide
 // screen, two on a narrow one ([LibraryFrame]).
 
 /** What the bar shows and does; the screen keeps the state. */
@@ -56,6 +57,8 @@ internal class LibraryBarState(
     val frame: LibraryFrame,
     val shelf: Shelf,
     val content: ShelfContent,
+    /** The Online shelf's list; null: another shelf, or not worked out yet. */
+    val found: OnlineContent?,
     /** Items on the Online shelf; null: no catalog, no Online tab. */
     val online: Int?,
     val searchOpen: Boolean,
@@ -83,17 +86,16 @@ internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
 @Composable
 internal fun LibraryBar(s: LibraryBarState) {
     val margin = s.frame.margin.dp
-    val recall = cardCanComeBack(s.shelf)
+    val recall = cardCanComeBack()
+    // How many show, at the right of the second line.
+    val count = if (s.shelf == Shelf.ONLINE) s.found?.let { OnlineContent.titles(it.items.size) } else ShelfItems.booksLabel(s.content.found)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         // --- line 1 ---
         Row(Modifier.fillMaxWidth().padding(horizontal = margin).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.frame.wide) {
                 if (s.searchOpen) Spacer(Modifier.weight(1f)) else {
                     ShelfTabs(s)
-                    // Online has no second line: what is going on shows here.
-                    Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                        if (s.shelf == Shelf.ONLINE) LibraryStatus(null)
-                    }
+                    Spacer(Modifier.weight(1f))
                 }
                 // First of the buttons, against the free space: the others stay where they are.
                 if (recall) CardButton()
@@ -110,21 +112,22 @@ internal fun LibraryBar(s: LibraryBarState) {
         }
         // --- line 2 ---
         if (s.frame.wide) {
-            if (s.shelf != Shelf.ONLINE) Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                SortRow(s)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chips(s)
                 // Not wider: an import shows its file's name, which would push the sort chip away.
-                Box(Modifier.widthIn(max = 230.dp)) { LibraryStatus(s.content.found) }
-            } else Spacer(Modifier.height(8.dp))
+                Box(Modifier.widthIn(max = 230.dp)) { LibraryStatus(s.shelf, count) }
+            }
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.searchOpen) {
                 SearchField(s, Modifier.padding(start = margin).weight(1f))
             } else {
-                if (s.shelf != Shelf.ONLINE) SortRow(s) else Spacer(Modifier.weight(1f))
+                Chips(s)
                 // The bottom screen has no third line: here if there is room.
                 if (!s.frame.portrait) Box(Modifier.padding(end = 10.dp).widthIn(max = 130.dp)) {
-                    LibraryStatus(s.content.found.takeIf { s.shelf != Shelf.ONLINE && s.content.review.isEmpty() })
+                    // (Online: "All 312" says it, and the chips need the room.)
+                    LibraryStatus(s.shelf, count.takeIf { s.shelf != Shelf.ONLINE && s.content.review.isEmpty() })
                 }
                 SearchButton(s)
             }
@@ -134,7 +137,7 @@ internal fun LibraryBar(s: LibraryBarState) {
         // --- line 3 ---
         if (s.frame.portrait) Row(Modifier.fillMaxWidth().padding(start = margin, end = margin, top = 4.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
             // (The downloads badge is taller to the finger than this line.)
-            Box(Modifier.wrapContentHeight(unbounded = true)) { LibraryStatus(s.content.found.takeIf { s.shelf != Shelf.ONLINE }) }
+            Box(Modifier.wrapContentHeight(unbounded = true)) { LibraryStatus(s.shelf, count) }
         }
     }
 }
@@ -147,17 +150,20 @@ private fun searchWidth(full: Float): Float {
     return lerp(40.dp, full.dp, grow.value).value
 }
 
-/** One thing at a time: the import, else the downloads, else the info lookup, else how many books show ([found]). */
+/** One thing at a time: the import, else the downloads, else the catalogs loading (Online), else the info lookup, else how many show ([count]). */
 @Composable
-private fun LibraryStatus(found: Int?) {
+private fun LibraryStatus(shelf: Shelf, count: String?) {
     val app = ThorApp.instance
     val importing = app.importer.status
     val lookup = app.lookup.status
+    val loading = if (shelf != Shelf.ONLINE) null
+    else OnlineTexts.loading(app.catalogs.list.filter { app.online.loading[it.id] == true }.map { it.name })
     when {
         importing != null -> HouseBadge(importing)
         app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
+        loading != null -> HouseProgressBadge(loading)
         lookup != null -> HouseProgressBadge(lookup)
-        found != null -> Text(ShelfItems.booksLabel(found), color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        count != null -> Text(count, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
@@ -207,15 +213,14 @@ private fun SearchButton(s: LibraryBarState) =
     RoundIconButton(ThorIcons.Search, "Search", Modifier.libraryPlace(PLACE_SEARCH)) { s.onSearch(true) }
 
 /**
- * The card has left the bottom screen to another app: the bar has a button to bring it back (not on
- * the Online shelf, which has no card). When the button goes while the gamepad is on it, the gamepad
+ * The card has left the bottom screen to another app: the bar has a button to bring it back. When the button goes while the gamepad is on it, the gamepad
  * goes to Settings, like for any button of the bar that has gone.
  */
 @Composable
-private fun cardCanComeBack(shelf: Shelf): Boolean {
+private fun cardCanComeBack(): Boolean {
     val app = ThorApp.instance
     val places = LocalLibraryFocus.current
-    val offered = shelf != Shelf.ONLINE && app.cardYield.offered(app.settings.mode, app.settings.bookCard)
+    val offered = app.cardYield.offered(app.settings.mode, app.settings.bookCard)
     // Looked at now: the button is still there until this composition is applied.
     val lost = remember(offered) { !offered && places != null && !places.covered && places.current == PLACE_CARD }
     LaunchedEffect(offered) { if (lost) places?.go(PLACE_SETTINGS) }
@@ -263,35 +268,72 @@ private fun ViewButtons(s: LibraryBarState) {
     }
 }
 
-/** The sort chip with its menu, and what needs a look. Scrolls sideways if it doesn't fit. */
+/** The chips of the second line. They scroll sideways if they don't fit. */
 @Composable
-private fun RowScope.SortRow(s: LibraryBarState) {
-    val settings = ThorApp.instance.settings
+private fun RowScope.Chips(s: LibraryBarState) {
+    val online = s.shelf == Shelf.ONLINE
     // The space around lets the focus rings out of the scrolling row (with the chip grown by 1.04).
     val side = 14.dp
-    Row(
-        Modifier.weight(1f).padding(start = s.frame.margin.dp - side).horizontalScroll(rememberScrollState()).padding(horizontal = side),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box {
-            BarChip({ s.onSort(true) }, Modifier.libraryPlace(LibraryFocus.BAR + "sort")) { color ->
-                SortIcon(settings.chipAscending, 18, color)
-                Text(settings.libraryChip.label, color = color, style = TypeScale.Label, maxLines = 1)
-                ThorIcon(ThorIcons.ChevronDown, null, 16.dp, color)
-            }
-            if (s.sortOpen) MenuPopup(belowAnchor(end = false), onDismiss = { s.onSort(false) }) {
-                SortMenu { s.onSort(false); s.onChip(it) }
-            }
+    androidx.compose.runtime.key(online) {
+        Row(
+            Modifier.weight(1f).padding(start = s.frame.margin.dp - side).horizontalScroll(rememberScrollState()).padding(horizontal = side),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (online) 8.dp else 12.dp),
+        ) { if (online) OnlineChips(s.found) else SortChips(s) }
+    }
+}
+
+/** The Online shelf's quick filters (all of them: the Filters pop-up), then "Refresh" and "Downloads". */
+@Composable
+private fun OnlineChips(found: OnlineContent?) {
+    val app = ThorApp.instance
+    val f = app.onlineFilter
+    fun set(to: OnlineFilter) { app.onlineFilter = to }
+    fun <T> Set<T>.flip(v: T) = if (v in this) this - v else this + v
+    @Composable
+    fun chip(name: String, on: Boolean = false, key: String = name, count: Int? = null, onClick: () -> Unit) =
+        BarChip(onClick, Modifier.libraryPlace("${LibraryFocus.BAR}online:$key"), on) { color ->
+            Text(name, color = color, style = TypeScale.Label, maxLines = 1)
+            count?.let { Text("$it", color = if (on) color else Ink.Secondary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
         }
-        val review = s.content.review
-        if (review.isNotEmpty()) {
-            BarChip(s.onReview, Modifier.libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
-                Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.WarningOnRow, style = TypeScale.Label, maxLines = 1)
-            }
-            BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.libraryPlace(LibraryFocus.BAR + "matches")) { color ->
-                Text("Choose matches", color = color, style = TypeScale.Label, maxLines = 1)
-            }
+    chip("All", f.count == 0, count = found?.total) { set(OnlineFilter()) }
+    chip("Series", Kind.SERIES in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.SERIES))) }
+    chip("Books", Kind.BOOK in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.BOOK))) }
+    chip("Not in library", f.inLibrary == false) { set(f.copy(inLibrary = if (f.inLibrary == false) null else false)) }
+    if (app.catalogs.list.size > 1) app.catalogs.list.forEach { c ->
+        chip(c.name, c.id in f.catalogs, key = "catalog:${c.id}", count = found?.perCatalog?.get(c.id)) { set(f.copy(catalogs = f.catalogs.flip(c.id))) }
+    }
+    BarChip({ app.online.refresh(force = true) }, Modifier.libraryPlace(LibraryFocus.BAR + "online:refresh")) { color ->
+        ThorIcon(ThorIcons.Refresh, null, 16.dp, color)
+        Text("Refresh", color = color, style = TypeScale.Label, maxLines = 1)
+    }
+    BarChip({ app.downloads.screenOpen = true }, Modifier.libraryPlace(LibraryFocus.BAR + "online:downloads")) { color ->
+        ThorIcon(ThorIcons.Downloads, null, 16.dp, color)
+        Text("Downloads", color = color, style = TypeScale.Label, maxLines = 1)
+    }
+}
+
+/** The sort chip with its menu, and what needs a look. */
+@Composable
+private fun SortChips(s: LibraryBarState) {
+    val settings = ThorApp.instance.settings
+    Box {
+        BarChip({ s.onSort(true) }, Modifier.libraryPlace(LibraryFocus.BAR + "sort")) { color ->
+            SortIcon(settings.chipAscending, 18, color)
+            Text(settings.libraryChip.label, color = color, style = TypeScale.Label, maxLines = 1)
+            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, color)
+        }
+        if (s.sortOpen) MenuPopup(belowAnchor(end = false), onDismiss = { s.onSort(false) }) {
+            SortMenu { s.onSort(false); s.onChip(it) }
+        }
+    }
+    val review = s.content.review
+    if (review.isNotEmpty()) {
+        BarChip(s.onReview, Modifier.libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
+            Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.WarningOnRow, style = TypeScale.Label, maxLines = 1)
+        }
+        BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.libraryPlace(LibraryFocus.BAR + "matches")) { color ->
+            Text("Choose matches", color = color, style = TypeScale.Label, maxLines = 1)
         }
     }
 }
@@ -473,8 +515,11 @@ internal fun libraryHints(
         else -> Unit
     }
     when {
-        shelf == Shelf.ONLINE -> add(PadHint(PadButton.A, "Open"))
         on == FocusOn.BAR -> add(PadHint(PadButton.A, "Select"))
+        shelf == Shelf.ONLINE -> {
+            add(PadHint(PadButton.A, "Open"))
+            add(PadHint(PadButton.X, "Options"))
+        }
         groups -> {
             add(PadHint(PadButton.A, "Open"))
             if (canHide) add(PadHint(PadButton.X, "Hide"))

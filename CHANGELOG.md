@@ -139,7 +139,9 @@ the end).
   a catalog has them, the row's button downloads the run, or one alone.
 - "Earlier volumes (4)" folds the ones before your first volume.
 - **Download all** still gets what the catalog has and you don't, but nothing twice: not the chapters of a volume you
-  have, not a volume and its chapters, not two files with the same title. Those can still be picked one by one. It
+  have, not a volume and its chapters, not two files with the same title. Those can still be picked one by one. A
+  chapter that one group titles "Chapter 5" and another "Chapter 5: Name" counts as one chapter when the catalog lists
+  them together; with other titles for the same number it can't tell, and keeps them all. It
   waits for the list of the series' chapters (10 seconds at most); if none is found, it can't tell which volume a
   chapter is in, and counts them all.
 - Files with the same number but another title ("[Season 1] Ep. 1", "[Season 2] Ep. 1") are different chapters. When
@@ -155,6 +157,33 @@ the end).
 - The library, the card on the bottom screen, the collection and Inspect always agree on the volume you are at, also
   with two files of the same volume.
 - Two files of the same volume both show. Finished volumes have the white check, no longer gold text.
+
+### Look (Aurora redesign, part 11: Online and downloads)
+- **The Online shelf** looks like the library: the same grid and rows, quick filters in the second line ("All 312",
+  "Series", "Books", "Not in library", your catalogs if you have more than one), "3 in library" on a cover, a check when
+  you have it all, and a ring while it downloads.
+- **The bottom screen** shows the card of the online series or book with the focus: what you have of it, "Download all
+  (6)" for the rest or "Open in library", and "Series info". "Download all" asks first ("Download 6"), and gets the
+  same files as in the series' collection. The card asks nothing but the catalog: for a series you have books of and
+  whose list of volumes isn't known yet, it has "Open in library", and the collection looks the list up as before.
+  A catalog that doesn't answer isn't asked again at each series: "Try again", "Refresh" or the network coming back does.
+- **X, holding, or "⋯"** opens an item's menu: open the series, open it in the library, Series info, download. A book
+  you don't have no longer downloads on the first press on its cover: its menu opens, with the gamepad on "Cancel". A
+  book you have opens in Inspect.
+- **Offline**, the shelf says so and shows what was found last time. A catalog that can't be reached has its own row.
+  Both have "Try again". A refresh no longer empties the list while it runs.
+- **A catalog** opens in a sheet over the whole library, with where you are in it at the top. Going up a folder is
+  instant, and the gamepad is back on the folder you came from; in a new folder it starts on the first row. "Load more"
+  goes on from the first new row. Press a book to read its description. A tap outside no longer closes it.
+- **Downloads**: covers, one line per file ("12.4 MB of 30.0 MB · 1.2 MB/s", and only what is known: "about" when the
+  size is a guess), one round button to cancel or retry. A retried file keeps its place. "Cancel all" and "Clear
+  finished" are at the bottom. A double press no longer answers the button that has just changed.
+- **Fixed**: "Cancel" or "Cancel all" on a file that was still getting ready ("Waiting…") didn't stop it. A cancelled
+  book no longer shows "Cancelled." as an error on the shelf. Covers seen small in a catalog were blurred on the shelf. A
+  catalog added from the Online shelf loads at once. "Download" in the list does nothing right after the list has moved.
+- The "free Metron token" notice has the new look.
+- In a series' collection, the gamepad always starts on the volume you are at, and a press is only held back when a
+  button or a row has really moved.
 
 ### Library
 - **Filters** pop-up on **Y** (also a round button): type, reading state, genre, needs

@@ -3,7 +3,6 @@ package dev.thorreader.app.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -382,27 +381,22 @@ private fun MetronTokenBlock(typed: MutableState<String>) {
 internal fun SectionLabel(t: String, icon: ImageVector? = null, first: Boolean = false) =
     SectionTitle(t, Modifier.padding(top = if (first) 0.dp else 16.dp), icon)
 
-/** One-time hint after importing comics without a ComicVine key. House style. */
+/** One-time hint after importing comics without a ComicVine key, over the books. When it closes, the gamepad goes on in them. */
 @Composable
-fun ComicVineHint() {
+fun ComicVineHint(wide: Boolean) {
     val app = ThorApp.instance
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(HouseStyle.PanelShape)
-            .background(HouseStyle.Background)
-            .border(1.dp, HouseStyle.Hairline, HouseStyle.PanelShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            "Comic info (writer, artist, genre) needs a free Metron token or ComicVine key.",
-            color = HouseStyle.TextColor, fontSize = HouseStyle.ItemTextSize, modifier = Modifier.weight(1f),
-        )
-        Chip("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
-        Chip("Settings") { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
-        RoundIconButton(ThorIcons.Close, "Close") { app.lookup.showKeyHint = false }
+    val places = LocalLibraryFocus.current
+    fun place(name: String) = Modifier.libraryPlace(LibraryFocus.BAR + "key-hint:" + name)
+    fun close() {
+        // (Not after a tap: nothing had the focus, and the books must not move.)
+        val on = places?.current?.startsWith(LibraryFocus.BAR + "key-hint:") == true
+        app.lookup.showKeyHint = false
+        if (on) places?.want()
+    }
+    NoticeRow(ThorIcons.Info, "Comic info (writer, artist, genre) needs a free Metron token or ComicVine key.", wide) {
+        GlassButton("Get a free key", place("get")) { app.openWebPage(COMICVINE_KEY_URL) }
+        GlassButton("Settings", place("settings")) { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
+        RoundIconButton(ThorIcons.Close, "Close", place("close"), size = 44.dp) { close() }
     }
 }
 

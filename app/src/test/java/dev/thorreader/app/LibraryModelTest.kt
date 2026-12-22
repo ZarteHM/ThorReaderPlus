@@ -263,7 +263,7 @@ class LibraryModelTest {
         assertEquals("Select, Filters, Shelves", text(hints(LibraryFocus.BAR + "sort", groups = true)))
         assertEquals("Inspect, Options, Back", text(hints("book:1", searching = true)))
         assertEquals("Select, Back", text(hints(LibraryFocus.BAR + "field", searching = true)))
-        assertEquals("Open, Filters, Shelves", text(hints("online:x", shelf = Shelf.ONLINE)))
+        assertEquals("Open, Options, Filters, Shelves", text(hints("online:x", shelf = Shelf.ONLINE)))
         assertEquals(listOf(PadButton.LB, PadButton.RB), hints("book:1").last().buttons)
     }
 

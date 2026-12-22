@@ -1,5 +1,9 @@
 package dev.thorreader.app.opds
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -24,7 +28,57 @@ import java.io.IOException
  * shelf shows at once, and fetched again when older than [STALE_MS] or on Refresh.
  */
 class OnlineIndex(private val app: ThorApp) {
-    data class Item(val catalog: Catalog, val entry: Opds.Entry, val kind: OnlineLogic.Kind)
+    data class Item(val catalog: Catalog, val entry: Opds.Entry, val kind: OnlineLogic.Kind) {
+        /** Its key in [progress] and [failed], and on the shelf. */
+        val key: String get() = catalog.id + "|" + entry.id
+    }
+
+    /**
+     * The catalogs that didn't answer, and the series whose list was refused, with the error: the card on the bottom
+     * screen doesn't ask again at each series the focus rests on. Forgotten when it works, on "Try again" and Refresh,
+     * and when the network is back. A state map. Main thread only.
+     */
+    internal class Unreached {
+        private val said = mutableStateMapOf<String, String>()
+
+        /** [item]: an [Item.key]; null: the catalog's own list. */
+        fun failed(catalog: String, item: String?, e: IOException) {
+            said[if (item != null && e is Refused) item else catalog] = e.message ?: "It can't be reached."
+        }
+
+        fun of(catalog: String, item: String): String? = said[catalog] ?: said[item]
+
+        /** [item]'s list came: the catalog is there. */
+        fun worked(catalog: String, item: String) {
+            said.remove(catalog)
+            said.remove(item)
+        }
+
+        /** Everything of [catalog] may be asked for again. */
+        fun clear(catalog: String) = said.keys.filter { it == catalog || it.startsWith("$catalog|") }.forEach { said.remove(it) }
+
+        fun clear() = said.clear()
+    }
+
+    internal val unreached = Unreached()
+
+    /** No network at all (Android says so when it changes; nothing is asked). */
+    var offline by mutableStateOf(false)
+        private set
+
+    init {
+        runCatching {
+            val net = app.getSystemService(ConnectivityManager::class.java)
+            offline = net.activeNetwork == null
+            net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    offline = false
+                    unreached.clear()
+                }
+                override fun onLost(network: Network) { offline = true }
+            }, Handler(Looper.getMainLooper()))
+        }.onFailure { Log.w(TAG, "Online: can't follow the network", it) }
+    }
 
     /** What an online series' chapters become in the library (Series info): series name, author. */
     data class SeriesLink(val series: String, val author: String?)
@@ -166,7 +220,14 @@ class OnlineIndex(private val app: ThorApp) {
     private fun linkedNames(): Map<String, String> = OnlineLogic.linkedNames(links.toMap().mapValues { it.value.series })
 
     /** All the chapters / volumes of an online series (every page of its list). */
-    suspend fun chaptersOf(item: Item): List<Opds.Entry> {
+    suspend fun chaptersOf(item: Item): List<Opds.Entry> = try {
+        askChapters(item).also { unreached.worked(item.catalog.id, item.key) }
+    } catch (e: IOException) {
+        unreached.failed(item.catalog.id, item.key, e)
+        throw e
+    }
+
+    private suspend fun askChapters(item: Item): List<Opds.Entry> {
         val got = ArrayList<Opds.Entry>()
         var url: String? = item.entry.navigation?.href ?: return emptyList()
         var pages = 0
@@ -176,7 +237,41 @@ class OnlineIndex(private val app: ThorApp) {
             url = f.next?.takeIf { it != url }
             pages++
         }
+        listed[item.key] = Listed(System.currentTimeMillis(), got)
+        if (listed.size > MAX_LISTED) listed.minByOrNull { it.value.at }?.let { listed.remove(it.key) }
         return got
+    }
+
+    private class Listed(val at: Long, val list: List<Opds.Entry>)
+
+    /** The last lists [chaptersOf] got (main thread; a state map: the shelf's checks follow it). */
+    private val listed = mutableStateMapOf<String, Listed>()
+
+    /** What [chaptersOf] gave less than an hour ago, or null. Asks nothing. */
+    fun chaptersKnown(item: Item): List<Opds.Entry>? = listed[item.key]?.takeIf { System.currentTimeMillis() - it.at < STALE_MS }?.list
+
+    /** The series of [all] whose list is known and that the library has all of. Off the screen's thread. */
+    fun complete(all: List<Item>, books: List<Book>): Set<String> {
+        val known = listed.toMap()
+        if (known.isEmpty()) return emptySet()
+        return all.filter { i -> known[i.key]?.list.orEmpty().let { it.isNotEmpty() && missing(i, it, books).isEmpty() } }.mapTo(HashSet()) { it.key }
+    }
+
+    /** Changes when [complete] may. */
+    val listedKeys: Set<String> get() = listed.keys.toSet()
+
+    /** A series' files on their way: [done] of the [total] asked for. */
+    data class Batch(val total: Int, val done: Int) {
+        val percent: Int get() = done * 100 / total
+    }
+
+    /** By the series' [Item.key], while [downloadChapters] works on it. */
+    val batches = mutableStateMapOf<String, Batch>()
+
+    private fun count(key: String, more: Int = 0, done: Int = 0) {
+        val b = batches[key] ?: Batch(0, 0)
+        val now = Batch(b.total + more, b.done + done)
+        if (now.done >= now.total) batches.remove(key) else batches[key] = now
     }
 
     /** Waiting for their turn in a "Download all" (key as [keyOf]). */
@@ -192,15 +287,17 @@ class OnlineIndex(private val app: ThorApp) {
         val c = item.catalog
         val todo = chapters.filter { e -> val k = chapterKey(c, e); progress[k] == null && queued[k] != true }
         todo.forEach { queued[chapterKey(c, it)] = true }
+        count(item.key, more = todo.size)
         app.scope.launch {
             val waiting = todo.associateWith { e ->
-                app.downloads.queue(chapterKey(c, e), targetSeries(c, item.entry.title) + " - " + Opds.cleanTitle(e.title), c.name)
+                app.downloads.queue(chapterKey(c, e), targetSeries(c, item.entry.title) + " - " + Opds.cleanTitle(e.title), c.name, Downloads.Picture.of(c, e))
             }
-            for (e in todo) {
+            for (e in todo) try {
                 val k = chapterKey(c, e)
                 queued.remove(k)
                 val job = waiting[e]
                 if (job?.cancelled == true) { onResult?.invoke(e, Catalogs.CANCELLED); continue } // cancelled while waiting
+                // (Looked at again once its details are here, in [Downloads.start]: they can take a while.)
                 failed.remove(k)
                 progress[k] = 0f
                 val err = try {
@@ -211,10 +308,11 @@ class OnlineIndex(private val app: ThorApp) {
                             applyLink(c, item.entry.title)
                             withContext(Dispatchers.Main) { progress.remove(k) } // the library says it's there now
                         },
-                        source = item.entry.title,
+                        source = item.entry.title, waiting = job,
                     ) { p -> progress[k] = p }
                 } catch (ex: IOException) {
-                    (ex.message ?: "The download failed.").also { m -> job?.let { if (it.active) app.downloads.finish(it, m) } }
+                    if (job?.cancelled == true) Catalogs.CANCELLED
+                    else (ex.message ?: "The download failed.").also { m -> job?.let { if (it.active) app.downloads.finish(it, m) } }
                 }
                 if (err == Catalogs.ALREADY) job?.let { if (it.active) app.downloads.finish(it, null) }
                 onResult?.invoke(e, err)
@@ -223,6 +321,8 @@ class OnlineIndex(private val app: ThorApp) {
                     progress.remove(k)
                     failed[k] = err
                 }
+            } finally {
+                count(item.key, done = 1)
             }
         }
     }
@@ -244,6 +344,8 @@ class OnlineIndex(private val app: ThorApp) {
     /** Per catalog id: its items (state: the shelf updates as they come). */
     val entries = mutableStateMapOf<String, List<Opds.Entry>>()
     val loading = mutableStateMapOf<String, Boolean>()
+
+    /** What went wrong the last time, until a try works. */
     val errors = mutableStateMapOf<String, String>()
 
     /** Downloads started from the shelf: 0..1 (-1 size unknown); an error message in [failed]. */
@@ -273,6 +375,8 @@ class OnlineIndex(private val app: ThorApp) {
                 loadedFromDisk = true
             }
             if (!fetch) return@launch
+            if (force && !offline) listed.clear()
+            if (force) unreached.clear()
             val now = System.currentTimeMillis()
             app.catalogs.list.toList().forEach { c ->
                 if (loading[c.id] == true) return@forEach
@@ -282,15 +386,21 @@ class OnlineIndex(private val app: ThorApp) {
         }
     }
 
+    /** "Try again" for one catalog. */
+    fun retry(c: Catalog) {
+        if (loading[c.id] == true) return
+        unreached.clear(c.id)
+        app.scope.launch { fetch(c) }
+    }
+
     private suspend fun fetch(c: Catalog) {
         loading[c.id] = true
-        errors.remove(c.id)
         try {
             val root = app.catalogs.feed(c, c.url)
             val all = OnlineLogic.allFeed(c.url, root)
             if (all == null) {
                 entries[c.id] = emptyList()
-                errors[c.id] = "No list of all its books"
+                errors[c.id] = NO_LIST
                 Log.i(TAG, "Online: '${c.host}' has no 'all books' list; skipped")
                 return
             }
@@ -298,14 +408,16 @@ class OnlineIndex(private val app: ThorApp) {
             val seen = HashSet<String>()
             var url: String? = all
             var pages = 0
+            val first = entries[c.id].isNullOrEmpty()
             while (url != null && pages < MAX_PAGES && got.size < MAX_ITEMS) {
                 val f = if (url == c.url) root else app.catalogs.feed(c, url)
                 f.entries.forEach { e -> if (OnlineLogic.kindOf(e) != null && seen.add(e.id + "|" + e.title)) got += e }
-                // The shelf fills while the rest comes.
-                entries[c.id] = got.toList()
+                // The first time, the shelf fills while the rest comes; else what was there stays until all of it has.
+                if (first) entries[c.id] = got.toList()
                 url = f.next?.takeIf { it != url }
                 pages++
             }
+            entries[c.id] = got.toList()
             // Its categories too (a failure there doesn't lose the list).
             OnlineLogic.categoriesFeed(root)?.let { href ->
                 runCatching { fetchCategories(c, href) }
@@ -313,10 +425,13 @@ class OnlineIndex(private val app: ThorApp) {
                     .onFailure { Log.w(TAG, "Online: categories of '${c.host}' not read: ${it.message}") }
             }
             fetchedAt[c.id] = System.currentTimeMillis()
+            errors.remove(c.id)
+            unreached.clear(c.id)
             withContext(Dispatchers.IO) { writeCache(c, got) }
             Log.i(TAG, "Online: '${c.host}': ${got.size} items in $pages page(s), ${categories[c.id]?.size ?: 0} categories")
         } catch (e: IOException) {
             errors[c.id] = e.message ?: "Couldn't reach it"
+            unreached.failed(c.id, null, e)
             Log.w(TAG, "Online: '${c.host}' failed: ${e.message}")
         } finally {
             loading[c.id] = false
@@ -399,6 +514,12 @@ class OnlineIndex(private val app: ThorApp) {
     fun downloadDone(jobKey: String) {
         failed.remove(jobKey)
         failed.remove("$jobKey:metadata")
+    }
+
+    /** One retried from the Downloads screen has failed again, or was cancelled. */
+    fun downloadFailed(jobKey: String, error: String) {
+        progress.remove(jobKey)
+        failure(error)?.let { failed[jobKey] = it }
     }
 
     private class AutoWork(val books: List<Book>, val plan: OnlineLogic.Plan, val source: String, val remove: List<Pair<Book, Boolean>>)
@@ -498,7 +619,9 @@ class OnlineIndex(private val app: ThorApp) {
         entries.remove(id)
         categories.remove(id)
         errors.remove(id)
+        unreached.clear(id)
         fetchedAt.remove(id)
+        listed.keys.filter { it.startsWith("$id|") }.forEach { listed.remove(it) }
         File(dir, "$id.json").delete()
     }
 
@@ -514,12 +637,42 @@ class OnlineIndex(private val app: ThorApp) {
             val err = app.catalogs.download(item.catalog, item.entry, link, after = settle) { p -> progress[key] = p }
             if (err == null) progress[key] = DONE else {
                 progress.remove(key)
-                failed[key] = err
+                failure(err)?.let { failed[key] = it }
             }
         }
     }
 
-    fun keyOf(item: Item) = item.catalog.id + "|" + item.entry.id
+    /**
+     * Download [e] from the catalog's window; in an online series ([series]: its name there), it gets the name chosen in
+     * Series info. Goes on when the window closes.
+     */
+    fun download(c: Catalog, e: Opds.Entry, series: String?) {
+        val link = e.best ?: e.stream ?: return
+        val k = chapterKey(c, e)
+        if (queued[k] == true || (progress[k] ?: DONE) != DONE) return
+        failed.remove(k)
+        progress[k] = 0f
+        // A Suwayomi chapter names only itself: the series is the folder it was opened from, and its info is applied once in.
+        val after: suspend () -> Unit = {
+            series?.let { applyLink(c, it) }
+            withContext(Dispatchers.Main) { progress.remove(k) }
+        }
+        app.scope.launch {
+            val err = app.catalogs.download(c, e, link, series?.takeIf { e.isSuwayomiChapter }?.let { targetSeries(c, it) }, after, source = series) { p -> progress[k] = p }
+            if (err == null) progress[k] = DONE else {
+                progress.remove(k)
+                failure(err)?.let { failed[k] = it }
+            }
+        }
+    }
+
+    /** The library's book that the catalog's book [item] is: its file, else the same title and author. */
+    fun bookOf(item: Item, books: List<Book>): Book? {
+        val uri = app.catalogs.downloadedUri(item.catalog, item.entry)
+        return books.firstOrNull { uri != null && it.uri == uri } ?: books.firstOrNull { OnlineLogic.bookInLibrary(item.entry, listOf(it)) }
+    }
+
+    fun keyOf(item: Item) = item.key
 
     // ---- disk cache ------------------------------------------------------------------------------
 
@@ -570,7 +723,14 @@ class OnlineIndex(private val app: ThorApp) {
     }.onFailure { Log.w(TAG, "Online: couldn't read the saved list of '${c.host}'", it) }
 
     companion object {
+        /** What to say on the shelf after a download ended with [error]: cancelled, or there already, is no failure. */
+        internal fun failure(error: String?): String? = error?.takeIf { it != Catalogs.ALREADY && it != Catalogs.CANCELLED }
+
         const val DONE = 2f
+
+        /** In [errors]: it answers, but only has shelves. */
+        const val NO_LIST = "No list of all its books"
+        private const val MAX_LISTED = 24
         private const val STALE_MS = 60L * 60 * 1000
         private const val MAX_PAGES = 80
         private const val MAX_ITEMS = 5000

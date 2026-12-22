@@ -1,25 +1,37 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.opds.Downloads
 import dev.thorreader.app.opds.Downloads.State
@@ -38,72 +50,104 @@ fun DownloadsPanel() {
     val jobs = d.jobs.toList()
     val running = jobs.filter { it.state == State.RUNNING }
     val waiting = jobs.count { it.state == State.QUEUED }
-    val speed = running.sumOf { it.speed }
-    OverlayPanel(
-        // (Not on "Cancel all".)
-        "Downloads", onClose = ::close, maxWidth = 720.dp, startOnClose = true,
-        header = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    when {
-                        running.isEmpty() && waiting == 0 -> "Nothing downloading."
-                        else -> "${running.size} downloading" + (if (waiting > 0) " · $waiting waiting" else "") +
-                            (if (speed > 0) " · ${Downloads.size(speed)}/s" else "")
-                    },
-                    color = HouseStyle.Subtle, fontSize = 14.sp, modifier = Modifier.weight(1f),
-                )
-                if (jobs.any { it.active }) Chip("Cancel all") { jobs.filter { it.active }.forEach(d::cancel) }
-                if (jobs.any { !it.active }) Chip("Clear finished") { d.clearFinished() }
+    // A second press isn't meant for what has just come under it: the panel itself, or a row that moved.
+    val guard = remember { SettleGuard() }
+    remember(jobs.map { it.key }) { guard.moved() }
+    // Where the gamepad starts, chosen once: what is coming in, else "Clear finished" (nothing to clear: Close).
+    val start = remember { jobs.firstOrNull { it.active }?.key }
+    val startOnClear = remember { start == null && jobs.isNotEmpty() }
+    PopupPanel(::close, maxWidth = 640.dp, Modifier.settling(guard)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+            PanelHeader("Downloads", ::close, startOnClose = jobs.isEmpty())
+            Text(
+                Downloads.summary(running.size, waiting, running.sumOf { it.speed }),
+                color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1,
+            )
+        }
+        if (jobs.isEmpty()) Text(
+            "Downloads from your catalogs show here: from the catalog window, the Online shelf, a collection's " +
+                "missing volumes and automatic downloads.",
+            color = Ink.Tertiary, style = TypeScale.Caption, modifier = Modifier.padding(16.dp),
+        ) else {
+            val list = rememberLazyListState(jobs.indexOfFirst { it.key == start }.let { if (it > 2) it - 1 else 0 })
+            KeepRingInView(before = 14.dp, after = 14.dp) {
+                LazyColumn(
+                    Modifier.weight(1f, fill = false), list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(jobs, key = { it.key }) { DownloadRow(it, if (it.key == start) Modifier.panelStart() else Modifier) }
+                }
             }
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (jobs.isEmpty()) {
-                Text(
-                    "Downloads from your catalogs show here: from the catalog window, the Online shelf, a collection's " +
-                        "missing volumes and automatic downloads.",
-                    color = HouseStyle.Subtle, fontSize = 14.sp,
-                )
-            }
-            jobs.forEach { j -> DownloadRow(j) }
+        }
+        val active = jobs.any { it.active }
+        val finished = jobs.any { !it.active }
+        // (Dimmed rather than gone: the gamepad stays on the one it pressed. And not at once when they light up.)
+        val cancelSoon = rememberTooSoon(active)
+        val clearSoon = rememberTooSoon(finished)
+        PanelFooter {
+            GlassButton("Cancel all", icon = ThorIcons.Close, enabled = active) { if (!cancelSoon()) jobs.filter { it.active }.forEach(d::cancel) }
+            Spacer(Modifier.weight(1f))
+            GlassButton("Clear finished", if (startOnClear) Modifier.panelStart() else Modifier, ThorIcons.Trash, enabled = finished) { if (!clearSoon()) d.clearFinished() }
         }
     }
 }
 
+/** What a row's round button does. */
+private enum class RowAct(val label: String) { CANCEL("Cancel"), RETRY("Retry"), DONE("Done"), NONE("Can't be tried again") }
+
 @Composable
-private fun DownloadRow(j: Downloads.Job) {
+private fun DownloadRow(j: Downloads.Job, here: Modifier) {
     val d = ThorApp.instance.downloads
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface.Row).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val act = when {
+        j.active -> RowAct.CANCEL
+        j.canRetry -> RowAct.RETRY
+        j.state == State.DONE -> RowAct.DONE
+        else -> RowAct.NONE
+    }
+    // The button changes under the finger: the second press of a double one was meant for what it was.
+    val tooSoon = rememberTooSoon(act)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).background(Surface.Row, RoundedCornerShape(Radius.Row)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(j.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    j.source + " · " + Downloads.statusLine(j),
-                    color = when (j.state) {
-                        State.FAILED -> Ink.WarningOnRow
-                        State.DONE -> Ink.Primary
-                        else -> SubtleText
-                    },
-                    fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            when {
-                j.active -> Chip("Cancel") { d.cancel(j) }
-                j.canRetry -> Chip("Retry") { d.retry(j) }
+        Picture(j.picture)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(j.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                j.source + " · " + Downloads.rowLine(j), color = if (j.state == State.FAILED) Ink.WarningOnRow else Ink.Secondary,
+                style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            // (No bar when the size isn't known.)
+            if (j.state == State.RUNNING && j.total > 0) ProgressLine(j.fraction, Modifier.padding(top = 1.dp).fillMaxWidth().height(3.dp))
+        }
+        RoundIconButton(
+            when (act) {
+                RowAct.CANCEL -> ThorIcons.Close
+                RowAct.DONE -> ThorIcons.Check
+                else -> ThorIcons.Refresh
+            },
+            act.label, here, enabled = act == RowAct.CANCEL || act == RowAct.RETRY,
+        ) {
+            if (!tooSoon()) when (act) {
+                RowAct.CANCEL -> d.cancel(j)
+                RowAct.RETRY -> d.retry(j)
+                else -> Unit
             }
         }
-        if (j.state == State.RUNNING) ProgressLine(j.fraction)
     }
 }
 
-/** A thin bar: [f] 0..1, or a short moving-less stripe when the size is unknown (f < 0). */
+/** The catalog's cover of the file, if it has one. */
 @Composable
-private fun ProgressLine(f: Float) {
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Surface.Track)) {
-        Box(Modifier.fillMaxWidth(if (f < 0f) 0.15f else f.coerceAtLeast(0.01f)).height(4.dp).clip(RoundedCornerShape(50)).accentFill())
+private fun Picture(p: Downloads.Picture?) {
+    val widthPx = with(LocalDensity.current) { 32.dp.roundToPx() }
+    val thumb by produceState<ImageBitmap?>(null, p) {
+        value = p?.let { ThorApp.instance.catalogs.thumbnail(it.catalog, it.url, widthPx)?.asImageBitmap() }
+    }
+    Box(Modifier.size(32.dp, 48.dp).clip(RoundedCornerShape(Radius.CoverSmall)).background(Surface.Track), contentAlignment = Alignment.Center) {
+        val img = thumb
+        if (img != null) Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else ThorIcon(ThorIcons.Library, null, 16.dp, Ink.Tertiary)
     }
 }
 

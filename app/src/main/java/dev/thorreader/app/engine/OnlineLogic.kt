@@ -225,17 +225,45 @@ object OnlineLogic {
     /** A catalog's title as (kind, number), or null if it has none. */
     fun numberOf(title: String): Pair<MangaUnits.Kind, Float>? = unitOfTitle(title)?.let { u -> u.number()?.let { u.kind to it } }
 
+    /** After "Chapter 5": ": The Exam", " - The Exam". */
+    private val CHAPTER_NAME = Regex("""\s*(?::|\s[-–—])\s*([^\d]*\p{L}[^\d]*)""")
+    private val OTHER_PLACE = Regex("""(?<!\p{L})(seasons?|saisons?|volumes?|vol|tomes?|arcs?|acts?|actes?|books?|livres?)(?!\p{L})""")
+
     /**
-     * The numbers that files with different titles share in the list [all] of a catalog ("[Season 1] Ep. 1"
-     * and "[Season 2] Ep. 1"): the number alone doesn't say which of them the library has.
+     * Two titles ([titleKey]) of one chapter, one with its name and the other without: "Chapter 5" and "Chapter 5: The
+     * Exam". All that comes before the name (season, volume) is the same, and the name says nothing of another place.
+     */
+    private fun onlyNamed(a: String, b: String): Boolean {
+        val (bare, named) = if (a.length < b.length) a to b else b to a
+        if (!named.startsWith(bare) || !bare.last().isDigit() || isAside(named)) return false
+        val name = CHAPTER_NAME.matchEntire(named.substring(bare.length)) ?: return false
+        return !OTHER_PLACE.containsMatchIn(name.groupValues[1])
+    }
+
+    /**
+     * The numbers that files with different titles share in the list [all] of a catalog, in its order
+     * ("[Season 1] Ep. 1" and "[Season 2] Ep. 1"): the number alone doesn't say which of them the library has.
+     * Not a chapter that two groups title with and without its name, when the list has the two side by side: a
+     * numbering that starts again puts them far apart.
      */
     fun shared(all: List<Opds.Entry>): Set<Pair<MangaUnits.Kind, Float>> {
-        val titles = HashMap<Pair<MangaUnits.Kind, Float>, String>()
+        class Seen(val title: String, var last: Int, var other: String? = null, var apart: Boolean = false)
+        val seen = HashMap<Pair<MangaUnits.Kind, Float>, Seen>()
         val out = HashSet<Pair<MangaUnits.Kind, Float>>()
-        for (e in all) {
-            val n = numberOf(e.title) ?: continue
+        all.forEachIndexed { i, e ->
+            val n = numberOf(e.title) ?: return@forEachIndexed
             val t = titleKey(e.title)
-            if (titles.getOrPut(n) { t } != t) out += n
+            val s = seen[n]
+            if (s == null) {
+                seen[n] = Seen(t, i)
+                return@forEachIndexed
+            }
+            if (t != s.title && t != s.other) {
+                if (s.other == null && n.first == MangaUnits.Kind.CHAPTER && onlyNamed(s.title, t)) s.other = t else out += n
+            }
+            if (s.last != i - 1) s.apart = true
+            if (s.other != null && s.apart) out += n
+            s.last = i
         }
         return out
     }
@@ -327,7 +355,7 @@ object OnlineLogic {
 
     /**
      * The library worked out once (off the screen's thread) for the Online shelf: each row's
-     * "3 in library" and "In library ✓" are then lookups, not a pass over every book with regexes.
+     * "3 in library" and "In library" are then lookups, not a pass over every book with regexes.
      */
     class LibraryIndex(books: List<Book>, sourceOf: (String) -> String?) {
         private val bySeries = HashMap<String, MutableList<Int>>()

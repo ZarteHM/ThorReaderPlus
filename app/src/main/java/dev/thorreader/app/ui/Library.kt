@@ -236,6 +236,8 @@ fun LibraryScreen() {
         onDispose { app.card.locked = false }
     }
 
+    val onlineShelf = if (shelf == Shelf.ONLINE) rememberOnlineShelf(query, books) else null
+
     CompositionLocalProvider(LocalLibraryFocus provides places) {
     LibraryFocusKeeper(places, covered = popupOver)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -255,7 +257,7 @@ fun LibraryScreen() {
     } else if (c != null) Column(Modifier.fillMaxSize()) {
         LibraryBar(
             LibraryBarState(
-                frame, shelf, c, app.online.count().takeIf { app.catalogs.list.isNotEmpty() },
+                frame, shelf, c, onlineShelf?.content, app.online.count().takeIf { app.catalogs.list.isNotEmpty() },
                 searchOpen, query, reviewOnly, sortOpen, addOpen,
                 onShelf = { settings.updateShelf(it); category = null },
                 onSearch = { if (it) searchOpen = true else closeSearch() },
@@ -266,16 +268,13 @@ fun LibraryScreen() {
                 onAdd = { addOpen = it },
             ),
         )
-        if (app.lookup.showKeyHint) Box(Modifier.padding(horizontal = frame.margin.dp, vertical = 8.dp)) { ComicVineHint() }
+        if (app.lookup.showKeyHint) Box(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp)) { ComicVineHint(frame.wide) }
         // The bottom strip is kept for the help line, so nothing moves when it shows.
         Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = HintStrip)) {
             val q = c.query
             val group = q.category
             when {
-                shelf == Shelf.ONLINE -> {
-                    ArriveOn(tabPlace(Shelf.ONLINE))
-                    Box(Modifier.padding(horizontal = 16.dp)) { OnlineShelf(query, books) }
-                }
+                onlineShelf != null -> OnlineShelf(onlineShelf, frame, books)
                 c.onShelf == 0 -> EmptyMessage(
                     if (q.completedOnly) "No completed books yet.\nA book moves here when you reach its last page,\nor with \"Mark as completed\" in its popup."
                     else "No books yet.",

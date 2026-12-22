@@ -11,6 +11,7 @@ import dev.thorreader.app.ui.GetState
 import dev.thorreader.app.ui.LibraryFrame
 import dev.thorreader.app.ui.MangaShelf
 import dev.thorreader.app.ui.SeriesAbout
+import dev.thorreader.app.ui.SeriesButtons
 import dev.thorreader.app.ui.SeriesPage
 import dev.thorreader.app.ui.SeriesPlace
 import dev.thorreader.app.ui.ShelfItems
@@ -273,6 +274,38 @@ class SeriesPageTest {
         }
     }
 
+    /** Two groups title the same chapters, one with their names: what the volumes there hold isn't downloaded (L6, R1). */
+    @Test
+    fun aChapterWithAndWithoutItsName() {
+        val named = (1..80).flatMap { listOf(entry("Chapter $it", "a$it"), entry("Chapter $it: The Exam", "b$it")) }
+        val books = (1..19).map { vol(it) }
+        // (Volume 20, which is missing, has its four chapters in both files, as before.)
+        assertEquals((77..80).flatMap { listOf("Chapter $it", "Chapter $it: The Exam") }, page(books, list, named).asked())
+        // Season and volume, when said, are the same.
+        assertTrue(OnlineLogic.shared(listOf(entry("Vol.2 Ch.5"), entry("Vol.2 Ch.5: The Exam"))).isEmpty())
+        assertTrue(OnlineLogic.shared(listOf(entry("Chapter 5"), entry("Chapter 5 - The Exam"))).isEmpty())
+        fun doubt(vararg titles: String) = assertTrue(titles.toList().toString(), OnlineLogic.shared(titles.map { entry(it) }).isNotEmpty())
+        doubt("[Season 1] Chapter 5", "[Season 2] Chapter 5: The Exam")
+        doubt("Vol.1 Ch.5", "Vol.2 Ch.5: The Exam")
+        doubt("Chapter 5", "Chapter 5: Season Two")
+        doubt("Chapter 5", "Chapter 5: Part Two")
+        doubt("Chapter 5", "Chapter 5: Extra")
+        doubt("Chapter 5: The Exam", "Chapter 5: The Return")
+        doubt("Chapter 5", "Chapter 5: The Exam", "Chapter 5: The Return")
+        // A numbering that starts again, with names only the second time: far apart in the list.
+        val again = (1..12).map { entry("Chapter $it", "a$it") } + (1..12).map { entry("Chapter $it: The Exam", "b$it") }
+        assertEquals(12, OnlineLogic.shared(again).size)
+    }
+
+    /** The Online card: a series the library has nothing of is offered by the same rules, each file once. */
+    @Test
+    fun aSeriesThatIsNotThere() {
+        val all = volumes(1, 3) + entry("Volume 2", "again") + entry("Chapter 12") + entry("Guidebook")
+        val asked = GetState.of(SeriesPage.fresh(offer(emptyList(), all)), { null }, { false }, { null }).ready.map { it.entry.title }
+        assertEquals(listOf("Chapter 12", "Guidebook", "Volume 1", "Volume 2", "Volume 3"), asked.sorted())
+        assertTrue(SeriesPage.fresh(offer(emptyList(), emptyList())).isEmpty())
+    }
+
     @Test
     fun aVolumeAndItsExtra() {
         val extra = file("Blue Period v02 extra")
@@ -401,6 +434,10 @@ class SeriesPageTest {
         val p = SeriesPlace("book:2")
         assertTrue(p.change(listOf("book:1", "book:2", "gap:v9")))
         assertFalse(p.change(listOf("book:1", "book:2", "gap:v9")))
+        // A button has come on a row, or gone: a press waits too (L6, R3).
+        assertTrue(p.change(listOf("book:1", "book:2", "gap:v9"), setOf("gap:v9")))
+        assertFalse(p.change(listOf("book:1", "book:2", "gap:v9"), setOf("gap:v9")))
+        assertTrue(p.change(listOf("book:1", "book:2", "gap:v9")))
         p.focus("book:2", true)
         assertTrue(p.onBook)
         // (The new one can say it has the focus before the old one says it hasn't.)
@@ -412,6 +449,21 @@ class SeriesPageTest {
         assertEquals("book:2", p.start)
         p.change(listOf("book:1", "book:3")) // removed
         assertEquals("book:3", p.start)
+    }
+
+    /** Only a header button that comes, goes or changes holds up the presses: not a file that arrives (L6, R3). */
+    @Test
+    fun theHeadersButtons() {
+        fun late(catalog: Boolean = true, error: Boolean = false, offline: Boolean = false, answered: Boolean = true, waiting: Boolean = false, gets: Int = 5) =
+            SeriesButtons.late(catalog, error, offline, answered, waiting, gets)
+        assertEquals(SeriesButtons.Late.NONE, late(catalog = false))
+        assertEquals(SeriesButtons.Late.LOOKING, late(answered = false))
+        assertEquals(SeriesButtons.Late.LOOKING, late(waiting = true))
+        assertEquals(SeriesButtons.Late.NONE, late(gets = 1))
+        assertEquals(SeriesButtons.Late.ERROR, late(error = true, answered = false))
+        assertEquals(SeriesButtons.Late.OFFLINE, late(error = true, offline = true))
+        assertEquals(SeriesButtons(3, true, late(gets = 5)), SeriesButtons(3, true, late(gets = 4)))
+        assertFalse(SeriesButtons(3, true, late()) == SeriesButtons(4, true, late()))
     }
 
     @Test
