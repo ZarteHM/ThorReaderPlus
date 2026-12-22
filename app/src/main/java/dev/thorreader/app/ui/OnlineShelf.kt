@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,11 +55,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
+import dev.thorreader.app.opds.coverLater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,6 +120,14 @@ internal fun OnlineShelf(shelf: OnlineShelfState, frame: LibraryFrame, books: Li
     val ids = app.catalogs.list.map { it.id }
     LaunchedEffect(index.offline, ids) { if (!index.offline) index.refresh() }
     if (app.catalogs.list.isEmpty()) return NoCatalogs()
+    // Back from another app, or from a series' page. Not the first time: every cover is being asked for then.
+    val here = app.browsing == null
+    val arrived = remember { booleanArrayOf(false) }
+    LifecycleStartEffect(here) {
+        if (here && arrived[0]) index.returned()
+        arrived[0] = true
+        onStopOrDispose {}
+    }
     val c = shelf.content
     CardKeepsUp(c)
     val list = app.settings.libraryLayout == LibraryLayout.LIST
@@ -264,7 +275,19 @@ private fun OnlineGrid(c: OnlineContent, complete: Set<String>, frame: LibraryFr
 @Composable
 private fun cover(i: OnlineItem, widthPx: Int): ImageBitmap? {
     val bmp by produceState<ImageBitmap?>(null, i.key, i.item.entry.thumbnail) {
-        value = ThorApp.instance.catalogs.cover(i.item.catalog, i.item.entry, widthPx)?.asImageBitmap()
+        val app = ThorApp.instance
+        val catalogs = app.catalogs
+        val seen = app.online.returns
+        // The card may still have the picture this shelf gave it: they never show two different things.
+        val onCard = app.card.coverOf(i.key)?.asImageBitmap()
+        if (value == null) value = onCard
+        value = catalogs.cover(i.item.catalog, i.item.entry, widthPx)?.asImageBitmap() ?: onCard
+        // The server refused it: until another place loads it (its series' page, the downloads), or the user is back.
+        if (value == null) coverLater(
+            late = { catalogs.lateCover(i.item.catalog, i.item.entry, widthPx) },
+            returns = snapshotFlow { if (app.online.offline) seen else app.online.returns }, seen = seen,
+            again = { catalogs.coverAgain(i.item.catalog, i.item.entry, widthPx) },
+        ) { value = it.asImageBitmap() }
     }
     return bmp
 }

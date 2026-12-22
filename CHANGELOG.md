@@ -2,6 +2,15 @@
 
 ## Next (not released yet)
 
+### Fixes
+- The colours no longer stay on the same book ("From cover": buttons, halo, background). It could happen
+  when two copies of the app were open, one over the other.
+- The app's icon no longer opens a second copy over the first one, for example after closing a book read on
+  the bottom screen.
+- Online: a cover the server refused at first now shows on the shelf as soon as another part of the
+  app has loaded it. The shelf also asks for its missing covers once more when you come back to the app
+  or close a series' page.
+
 ### Updates from the app
 - Thor Reader+ can look for its own new versions on GitHub, download one and hand it to Android to
   install. A row over the books says so ("Update available"); **Later** hides it for 7 days.

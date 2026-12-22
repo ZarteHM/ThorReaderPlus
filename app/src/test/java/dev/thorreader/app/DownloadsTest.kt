@@ -2,9 +2,17 @@ package dev.thorreader.app
 
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.CoverCache
+import dev.thorreader.app.opds.LateCover
+import dev.thorreader.app.opds.coverLater
 import dev.thorreader.app.opds.Downloads
 import dev.thorreader.app.opds.Downloads.State
 import dev.thorreader.app.opds.OnlineIndex
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -146,6 +154,59 @@ class DownloadsTest {
         // A small one that was on its way doesn't take its place.
         c.put("u", 32, "small")
         assertEquals("large", c.get("u", 200))
+    }
+
+    @Test
+    fun aCoverLoadedByAnotherPlaceIsToldToTheOneThatWaits() = runBlocking {
+        val c = CoverCache<String>(100) { it.length }
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { c.await(listOf("cover", "page")) }
+        c.put("another", 200, "another")
+        yield()
+        assertFalse(waiting.isCompleted)
+        c.put("page", 32, "small") // of any size: the one that waits decides
+        assertEquals("page" to "small", waiting.await())
+        // It came between the failure and the wait: at once.
+        c.put("cover", 200, "large")
+        assertEquals("cover" to "large", c.await(listOf("cover", "page")))
+    }
+
+    @Test
+    fun aMissingCoverIsAskedForOncePerReturn() = runBlocking {
+        val returns = MutableStateFlow(4)
+        var asked = 0
+        var shown: String? = null
+        val place = async(start = CoroutineStart.UNDISPATCHED) {
+            coverLater(late = { awaitCancellation() }, returns = returns, seen = 4, again = { if (++asked == 2) "cover" else null }) { shown = it }
+        }
+        suspend fun settle() = repeat(20) { yield() }
+        settle()
+        assertEquals("nothing while the user stays", 0, asked)
+        returns.value = 5 // still refused
+        settle()
+        assertEquals(1, asked)
+        assertNull(shown)
+        returns.value = 6
+        place.await()
+        assertEquals("cover", shown)
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun aSmallCoverShowsUntilASharpOneComes() = runBlocking {
+        val returns = MutableStateFlow(0)
+        val shown = ArrayList<String>()
+        val place = async(start = CoroutineStart.UNDISPATCHED) {
+            coverLater(late = { LateCover("small", false) }, returns = returns, seen = 0, again = { "large" }) { shown += it }
+        }
+        repeat(20) { yield() }
+        assertEquals(listOf("small"), shown)
+        assertFalse(place.isCompleted)
+        returns.value = 1
+        place.await()
+        assertEquals(listOf("small", "large"), shown)
+        // One large enough: nothing is asked any more.
+        coverLater(late = { LateCover("sharp", true) }, returns = returns, seen = 1, again = { error("asked") }) { shown += it }
+        assertEquals("sharp", shown.last())
     }
 
     @Test

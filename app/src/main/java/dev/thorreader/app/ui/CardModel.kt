@@ -236,6 +236,9 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     /** The catalog's series or book to show while [away], or null: none yet. */
     internal val online: OnlineOnCard? get() = if (away) item else null
 
+    /** The picture it has of the shelf's [key], if it is about that one. */
+    internal fun coverOf(key: String): android.graphics.Bitmap? = item?.takeIf { it.item.key == key }?.cover
+
     private var bookId by mutableStateOf<Long?>(null)
     private var job: Job? = null
 

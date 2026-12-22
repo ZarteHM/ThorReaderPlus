@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.thorreader.app.TAG
@@ -79,6 +80,12 @@ class OnlineIndex(private val app: ThorApp) {
             }, Handler(Looper.getMainLooper()))
         }.onFailure { Log.w(TAG, "Online: can't follow the network", it) }
     }
+
+    /** How many times the user came back to the shelf (from another app, or a series' page): the covers still missing are asked for once more. */
+    var returns by mutableIntStateOf(0)
+        private set
+
+    fun returned() { returns++ }
 
     /** What an online series' chapters become in the library (Series info): series name, author. */
     data class SeriesLink(val series: String, val author: String?)

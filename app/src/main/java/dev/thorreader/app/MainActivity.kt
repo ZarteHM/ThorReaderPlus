@@ -1,5 +1,7 @@
 package dev.thorreader.app
 
+import android.app.ActivityManager
+import android.content.Intent
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -20,6 +22,18 @@ class MainActivity : HostActivity() {
 
     override val screen = Screen.TOP
     private var bottomLaunched = false
+
+    /**
+     * Started with another intent than the home screen's (by [BottomActivity] when its book closes, by adb), the
+     * app gets a second copy from its icon: Android puts it over the first instead of bringing that back. Only
+     * for the app's icon, and only over our own copy: an app that starts us inside its own task still can.
+     */
+    override fun alreadyOpen(): Boolean {
+        if (isTaskRoot || intent?.action != Intent.ACTION_MAIN || !intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return false
+        return runCatching {
+            getSystemService(ActivityManager::class.java).appTasks.any { it.taskInfo.taskId == taskId && it.taskInfo.baseActivity == componentName }
+        }.getOrDefault(false)
+    }
 
     override fun reconcile() {
         val mode = app.settings.mode

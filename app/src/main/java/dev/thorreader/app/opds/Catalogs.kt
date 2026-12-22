@@ -18,7 +18,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -158,22 +160,46 @@ class Catalogs(private val app: ThorApp) {
     /**
      * The cover of a catalog row: its own picture, else - a Suwayomi series whose server can't
      * serve its cover (its thumbnails folder missing: "HTTP 500") - the first page of its first
-     * volume (asking for that volume's details first makes the server fetch its pages).
+     * volume (asking for that volume's details first makes the server fetch its pages), asked for [tries] times.
      */
-    suspend fun cover(c: Catalog, e: Opds.Entry, widthPx: Int): Bitmap? {
+    suspend fun cover(c: Catalog, e: Opds.Entry, widthPx: Int, tries: Int = 4): Bitmap? {
         e.thumbnail?.let { u -> thumbnail(c, u, widthPx)?.let { return it } }
-        val id = e.id.removePrefix("urn:suwayomi:manga:").takeIf { e.id.startsWith("urn:suwayomi:manga:") && it.all(Char::isDigit) } ?: return null
-        val base = e.navigation?.href?.substringBefore("/api/opds/")?.takeIf { it.startsWith("http") } ?: return null
-        val page = "$base/api/v1/manga/$id/chapter/1/page/0"
+        val (base, id) = suwayomi(e) ?: return null
+        val page = firstPage(base, id)
         thumbs.get(page, widthPx)?.let { return it }
         runCatching { feed(c, "$base/api/opds/v1.2/series/$id/chapter/1/metadata") }
         // The server may still be fetching that volume's pages from its source: a few tries.
-        repeat(4) { attempt ->
+        repeat(tries) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(1500L * attempt)
             thumbnail(c, page, widthPx)?.let { return it }
-            kotlinx.coroutines.delay(1500L * (attempt + 1))
         }
         return null
     }
+
+    /**
+     * After [cover] found nothing: waits until another part of the app has loaded that picture. The server
+     * is not asked again and again: at most once, when the one that came is too small for [widthPx].
+     */
+    internal suspend fun lateCover(c: Catalog, e: Opds.Entry, widthPx: Int): LateCover<Bitmap>? {
+        val urls = listOfNotNull(e.thumbnail, suwayomi(e)?.let { (base, id) -> firstPage(base, id) })
+        if (urls.isEmpty()) return null
+        val (url, picture) = thumbs.await(urls)
+        return thumbnail(c, url, widthPx)?.let { LateCover(it, true) } ?: LateCover(picture, false)
+    }
+
+    /** [cover] once more, with a single try: the user is back, the server may be too. A few at a time, a screen of covers can be missing. */
+    suspend fun coverAgain(c: Catalog, e: Opds.Entry, widthPx: Int): Bitmap? = again.withPermit { cover(c, e, widthPx, tries = 1) }
+
+    private val again = Semaphore(3)
+
+    /** A Suwayomi series: its server's address and its number there. */
+    private fun suwayomi(e: Opds.Entry): Pair<String, String>? {
+        val id = e.id.removePrefix("urn:suwayomi:manga:").takeIf { e.id.startsWith("urn:suwayomi:manga:") && it.all(Char::isDigit) } ?: return null
+        val base = e.navigation?.href?.substringBefore("/api/opds/")?.takeIf { it.startsWith("http") } ?: return null
+        return base to id
+    }
+
+    private fun firstPage(base: String, id: String) = "$base/api/v1/manga/$id/chapter/1/page/0"
 
     /** A cover thumbnail (for a place [widthPx] wide), cached in memory; null if it can't be loaded. */
     suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
