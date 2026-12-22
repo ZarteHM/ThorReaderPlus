@@ -58,7 +58,15 @@ fun PhysicalScreen(screen: Screen) {
             val inspect = ThorApp.instance.inspecting
             // (Not once "Read" has handed over to the open animation.)
             if (inspect != null && !inspect.handingOff && screen == Screen.TOP && ThorApp.instance.session == null) {
-                if (inspect.collection != null) androidx.compose.runtime.key(inspect) { InspectCollectionTop(inspect) } else InspectOverlay(inspect)
+                val series = inspect.collection
+                when {
+                    series == null -> InspectOverlay(inspect)
+                    // (By series, not by book: tapping another volume leaves the list where it is.)
+                    mode.isBook -> CompositionLocalProvider(LocalScreenTurn provides mode.contentRotation) {
+                        RotatedBox(mode.contentRotation) { androidx.compose.runtime.key(series) { InspectCollectionTop(inspect, series) } }
+                    }
+                    else -> androidx.compose.runtime.key(series) { InspectCollectionTop(inspect, series) }
+                }
             }
         }
         // Book open / close animation: over everything, in unrotated screen pixels (also on a

@@ -281,7 +281,7 @@ page" always moves the right way physically.
 ## Visual style
 
 **Aurora** (redesign started 2026-12-21; L0 "tokens and focus", L1 "icons", L2
-"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L7 "reader", L8 "pop-ups and keyboard" and L9 "Settings" done). The chrome (library, book
+"cover colours", L3 "aurora and glass", L4 "library", L5 "book card and Inspect", L6 "series and collections", L7 "reader", L8 "pop-ups and keyboard" and L9 "Settings" done). The chrome (library, book
 card, settings, pop-ups) is always dark; only the page follows its theme (Paper, Sepia, Night).
 All tokens live in `ui/Style.kt`; raw ARGB values are in `AuroraArgb` (pure, unit-tested in
 `AuroraTokensTest`), wrapped as Compose colours by the objects below. No grey or green is written
@@ -437,7 +437,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `ui/LibraryModel.kt` (pure, `LibraryModelTest`): `LibraryQuery` -> `ShelfContent.of` = filter, search,
   sort, group and stack, on `Dispatchers.Default`; the old content stays until the new is ready. A
   `ShelfItem` (a book or a stacked series) has its texts and progress ready: nothing is worked out while
-  scrolling. A series shows its current volume's line and progress (same rule as `currentRow`).
+  scrolling. A series shows its current volume's line and progress (`SeriesNow`, as for the card and the collection; `LibraryQuery.about`: what is known of the series, from memory or disk).
   `LibraryFrame`: the measures for the space given (`wide` from 640 dp, margins, grid columns, cover flow
   height). `FocusScroll`, `FlowProbe`: scrolling to the focus, and the book in the middle.
 - `ui/LibraryBar.kt`: tabs, round buttons, sort chip and menu, search field, status (one at a time:
@@ -552,6 +552,35 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   tested; Reading lists looks again for unlinked series.
 - Tests: `SettingsTest`.
 
+**Series and collections** (L6; replaces `engine/MangaCollection`, `engine/BookCollection` and `OnlineMissing`):
+- `ui/SeriesModel.kt` is pure (`SeriesPageTest`). `SeriesStock`: what the library has of a series, by number, and which
+  one it is at. The card's row (`Frieze`) and the collection (`SeriesPage`) are both made from it, with the same
+  `SeriesRuns` (runs of missing numbers) and `SeriesCount`: change the rules there, never in one of them.
+- `SeriesPage.parts`: volumes, then chapters, as in the library. `cells` adds the folds. A `Gap`'s key is its **last**
+  number: volumes arrive from the first on, so the row (and the gamepad on it) stays. `gets`: what its button downloads.
+- `SeriesNow` is the only place that says which volume a series is at: chapters at their place between the volumes when
+  the list is known, one file for each number (being read, else finished, else first by title).
+- What a download never takes twice: `held` (there in another form: a chapter of an owned volume), a missing volume's
+  chapters when the catalog has the volume, and a second file with the same number **and title** (`GetState.of`). All
+  stay in the unfolded lines. "Download all" (`downloads`) also leaves out what is before the first owned, unless it is
+  shown. **In doubt a file is kept**: `Offer.isSure` is false when files with other titles share the number
+  (`OnlineLogic.shared`) or the title says "Part 2", "Extra"...
+- `OnlineLogic.missing`: a book that is the known download of another title doesn't hide a file with its number. That
+  one is a `twin`: in the run that follows, or a row of its own ("Same number, another title"); only its row's button
+  gets it, not "Download all". Automatic downloads keep the stricter `ownedChecker`.
+- What a catalog has goes in the page once the chapter list has been looked up, or after `LOOK_UP_MS`. In the header
+  the late buttons come on the left of the main one, so that it doesn't move.
+- `ui/MangaCollectionUi.kt`: `CollectionScreen` (over the library) and `InspectCollectionTop` share `SeriesHeader` and
+  `SeriesGrid`. The covers are the library's `GridCell` (`lifts = false`: the open animation starts from the tile).
+  In the collection a tap inspects and A reads (`GridCell(press =)`); "⋯" is for the finger, X for the gamepad.
+  In Inspect the grid is for touch only, as before: the d-pad turns the 3D book.
+- `ui/OnlineSeries.kt`: `rememberCatalogSeries` (what a catalog has, worked out off the screen's thread).
+- `SeriesPlace`: where the gamepad goes when what it was on goes away. `SettleGuard` (Settings) covers the panel: presses
+  do nothing for 400 ms after it opens, after buttons arrive and after rows change. A Download button stays, dimmed,
+  while its files come in, so the focus doesn't jump to a cover.
+- `InspectState.back`: the collection to go back to; `ThorApp.collectionAt`: the volume it starts on then.
+- `SeriesInfoPanel` is drawn after the collection, as it can open from it.
+
 **Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
 strip; in half a screen (mode 4) all is squeezed (28 dp keys, 25 before). `TypedLine`: the strip shows 200 letters each
 side of the cursor (a long description on one line is wider than Compose can measure) and scrolls to it. The d-pad's key
@@ -569,7 +598,7 @@ A then only shows it. No accented letters on it (never had any); a physical keyb
 - `description` (English) when the icon stands alone; null next to a text that says the same.
 - `Modifier.mirrored`: `Back` pointing right (keyboard). `Modifier.folded(open)`: `ChevronDown` turned
   right while closed. Never auto-mirrored: right-to-left books turn their pages, not the app's arrows.
-- `Chip(icon =, trailing =)` puts one beside the label; `IconChip` is a chip with only an icon.
+- `Chip(icon =, trailing =)` puts one beside the label. An icon alone is a `RoundIconButton` (40 dp or more).
 - `BatteryIcon(level)` (`Battery.kt`): the outline icon plus a fill drawn from the level.
 - `ui/Aurora.kt`: `PadGlyph` (a drawn gamepad button) and `ControllerHints` (the help line, only while
   the gamepad is in use, from its first button). In the library since L4.
@@ -577,8 +606,7 @@ A then only shows it. No accented letters on it (never had any); a physical keyb
   on spreads.
 
 **Exceptions** (hard-coded colours that stay): the page themes (`Settings.kt` `PageTheme`), the
-generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, the
-gold "Finished" in collections (`Gold`, until L6), and translucent black scrims / shadows
+generated covers (`PlaceholderCover` hues), the placeholder spine `#3A3A40` in the cover flow, and translucent black scrims / shadows
 over covers and pages (`#99000000` and friends).
 
 ## Milestones
@@ -1592,6 +1620,7 @@ Changes:
   fixes), "quasi-fief", "fief-complete", "bird-bright" correct, same reading position; the
   second open skipped the check and used the saved layout (12 ms).
 ### v0.3.0: book series collections (main)
+(The collection's screens and `BookCollection` were replaced in Aurora L6, see "Series and collections".)
 - Book series like the manga ones, for books (not manga / comics): `engine/BookSeriesList`,
   `engine/BookCollection`, `manga/BookSeries` (only with "Look up book info online").
 - Series lists from Wikidata: the series name is searched (wbsearchentities), then SPARQL for
@@ -1615,6 +1644,7 @@ Changes:
   Stone detected as Harry Potter #1 (7-book list); Inspect on Dune and Harry Potter (list on
   top, 3D book below); the Blue Period manga collection unchanged.
 ### v0.3.0: manga series collections (main)
+(The collection's screens and `MangaCollection` were replaced in Aurora L6, see "Series and collections".)
 - Volumes vs chapters (`engine/MangaUnits`, from the file name, computed when needed - no DB
   change, existing books covered): "v01", "Vol. 1", "Volume 3", "第3巻" → volume; "Ch. 1 Title",
   "c047", "Chapter 47", "Vol.02 Ch.012.5", "第47話", a bare 3+-digit number → chapter. Only for

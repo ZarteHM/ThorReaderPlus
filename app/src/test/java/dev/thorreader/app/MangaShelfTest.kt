@@ -36,7 +36,7 @@ class MangaShelfTest {
         val ch47 = book("Blue Period - c047.cbz", rtl = false)
         val tile = MangaShelf.group(listOf(ch47, v1, v2)).single() as MangaShelf.Item.Series
         assertEquals(listOf(v1, v2, ch47), tile.books)
-        assertEquals(3, MangaShelf.owned("Blue Period", listOf(v1, v2, ch47)).size)
+        assertEquals(3, dev.thorreader.app.ui.SeriesPage.of("Blue Period", listOf(v1, v2, ch47))!!.parts.count { it is dev.thorreader.app.ui.SeriesPage.Volume })
         // A western comic with the same kind of name is left alone.
         assertEquals(2, MangaShelf.group(listOf(book("Saga 047.cbz", rtl = false), v1)).size)
     }

@@ -121,6 +121,16 @@ class OnlineIndex(private val app: ThorApp) {
         }
     }
 
+    /** What the library doesn't have of [list], all that [item] has: see [OnlineLogic.missing]. Off the screen's thread. */
+    fun missing(item: Item, list: List<Opds.Entry>, books: List<Book>): List<Opds.Entry> {
+        val c = item.catalog
+        val title = item.entry.title
+        val uris = books.mapTo(HashSet()) { it.uri }
+        return OnlineLogic.missing(list, namesOf(c, title, books), books) { e ->
+            app.catalogs.downloadedUri(c, e)?.also { if (it in uris && app.catalogs.sourceOf(it) == null) app.catalogs.recordSource(c, it, title) }
+        }
+    }
+
     /** How many library books are chapters of the online series [item]. */
     fun ownedCount(item: Item, books: List<Book>): Int = fromSeries(item.catalog, item.entry.title, books).size
 

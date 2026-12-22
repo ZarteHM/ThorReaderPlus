@@ -19,7 +19,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // The book card of the bottom screen as plain values: what it says, when it shows, when it goes dark.
@@ -48,7 +47,7 @@ data class Frieze(
         val finished: Boolean,
         /** 0..1 while it is being read, else null. */
         val progress: Float?,
-        /** The one the series is at ([ShelfItems.current]). */
+        /** The one the series is at ([SeriesNow]), or the same volume in another file. */
         val current: Boolean,
         /** The card's own book. */
         val shown: Boolean,
@@ -62,90 +61,43 @@ data class Frieze(
     }
 
     companion object {
-        /** Past this many numbers the gaps are not worked out (a wrong number in a file name). */
-        private const val LONGEST = 5000
-
         /**
          * The row for [b] of [series], from [books] (the whole library) and what is known of the
          * series; null when there is nothing but [b] to show. In rising order, also for manga.
          */
         fun of(b: Book, series: String, books: List<Book>, map: MangaSeriesMap?, list: BookSeriesList?, known: Set<String> = MangaShelf.mangaSeriesIn(books)): Frieze? {
             val key = seriesKey(series) ?: return null
-            val row = if (MangaShelf.unitOf(b, known) != null) manga(b, key, books, map, known) else novels(b, key, books, list)
-            val (title, count, items) = row
+            val manga = MangaShelf.unitOf(b, known) != null
+            val s = SeriesStock.of(key, manga, books, map, list, known, prefer = b)
+            val now = s.now ?: b
+            fun owned(x: Book, label: String) = Owned(
+                x, label, x.completed, ShelfItems.progressOf(x)?.takeIf { !x.completed },
+                current = x.id == now.id || s.copies[x.id].orEmpty().any { it.id == now.id }, shown = x.id == b.id,
+            )
+            // [have] by number, and between them (and up to [total]) the runs of numbers that are missing, but for [skip].
+            fun row(have: Map<Float, Book>, total: Int?, skip: Set<Int> = emptySet()): List<Item> =
+                SeriesRuns.of(have.keys, SeriesRuns.absent(have.keys, total, skip)).map { p ->
+                    when (p) {
+                        is SeriesRuns.At -> owned(have.getValue(p.number), MangaUnits.fmt(p.number))
+                        is SeriesRuns.Gap -> Missing(p.numbers.map(MangaUnits::fmt).let { if (it.size == 1) it[0] else "${it.first()}–${it.last()}" })
+                    }
+                }
+            fun count(have: Set<Float>, total: Int?, more: Int = 0) =
+                SeriesCount.of(have, total, more).let { c -> (if (c.total != null) "${c.have} of ${c.total}" else "${c.have}") + " in library" }
+
+            val chapters = map?.lastChapter?.toInt()
+            val (title, count, items) = when {
+                !manga -> Triple(
+                    "Books", count(s.volumes.keys, s.total, s.loose.size),
+                    row(s.volumes, s.total) + s.loose.map { owned(it, it.seriesNumber?.let(::formatNumber) ?: "") },
+                )
+                s.volumes.isEmpty() -> Triple("Chapters", count(s.chapters.keys, chapters), row(s.chapters, chapters))
+                // A volume the library has chapter by chapter isn't missing.
+                else -> Triple("Volumes", count(s.volumes.keys, s.total), row(s.volumes, s.total, s.covered) + s.chapters.map { (n, x) -> owned(x, "Ch. ${MangaUnits.fmt(n)}") })
+            }
             if (items.size < 2) return null
             val at = items.indexOfFirst { it is Owned && it.shown }.coerceAtLeast(0)
             return Frieze(series, title, count, items, at)
-        }
-
-        private fun manga(b: Book, key: String, books: List<Book>, map: MangaSeriesMap?, known: Set<String>): Triple<String, String, List<Item>> {
-            val units = books.mapNotNull { x -> MangaShelf.unitOf(x, known)?.takeIf { seriesKey(it.series) == key }?.let { x to it } }
-            fun numbered(kind: MangaUnits.Kind) = units.filter { it.second.kind == kind }
-                .mapNotNull { (x, u) -> (if (kind == MangaUnits.Kind.VOLUME) u.volume else u.chapter)?.let { it to x } }
-                .oneEach(b)
-            val volumes = numbered(MangaUnits.Kind.VOLUME)
-            val chapters = numbered(MangaUnits.Kind.CHAPTER)
-            val now = ShelfItems.current(volumes.values + chapters.values)
-            if (volumes.isEmpty()) {
-                val total = map?.lastChapter
-                return Triple("Chapters", count(chapters.keys, total?.toInt()), row(chapters, total?.toInt(), emptySet(), b, now))
-            }
-            val total = map?.volumes?.keys?.maxOrNull()
-            // A volume the library has chapter by chapter isn't missing.
-            val covered = map?.volumes?.filterValues { c -> c.isNotEmpty() && c.all { it in chapters } }?.keys.orEmpty()
-            return Triple("Volumes", count(volumes.keys, total), row(volumes, total, covered, b, now) + chapters.map { (n, x) -> owned(x, "Ch. ${MangaUnits.fmt(n)}", b, now) })
-        }
-
-        private fun novels(b: Book, key: String, books: List<Book>, list: BookSeriesList?): Triple<String, String, List<Item>> {
-            val mine = books.filter { x -> MangaShelf.bookSeriesOf(x)?.let(::seriesKey) == key }.sortedWith(MangaShelf.readingOrder)
-            val numbers = mine.mapNotNull { x -> numberOf(x, list)?.let { it to x } }.oneEach(b)
-            val placed = numbers.values.mapTo(HashSet()) { it.id }
-            val loose = mine.filter { it.id !in placed }
-            val now = ShelfItems.current((numbers.values + loose).ifEmpty { listOf(b) })
-            return Triple(
-                "Books", count(numbers.keys, list?.last, loose.size),
-                row(numbers, list?.last, emptySet(), b, now) + loose.map { owned(it, it.seriesNumber?.let(::formatNumber) ?: "", b, now) },
-            )
-        }
-
-        /** By number, one book for each ([b] itself if it is one of several). */
-        private fun List<Pair<Float, Book>>.oneEach(b: Book): Map<Float, Book> =
-            groupBy({ it.first }, { it.second }).mapValues { (_, same) -> same.firstOrNull { it.id == b.id } ?: same.first() }.toSortedMap()
-
-        private fun count(have: Set<Float>, total: Int?, more: Int = 0): String {
-            val whole = have.count { it >= 1f && it == floor(it) }
-            return if (total != null && total >= whole) "$whole of $total in library" else "${have.size + more} in library"
-        }
-
-        private fun owned(x: Book, label: String, b: Book, now: Book) = Owned(
-            x, label, x.completed, ShelfItems.progressOf(x)?.takeIf { !x.completed }, current = x.id == now.id, shown = x.id == b.id,
-        )
-
-        /** [have] by number, and between them (and up to [total]) the runs of numbers that are missing, but for [skip]. */
-        private fun row(have: Map<Float, Book>, total: Int?, skip: Set<Int>, b: Book, now: Book): List<Item> {
-            val out = ArrayList<Item>()
-            val last = maxOf(total ?: 0, have.keys.maxOrNull()?.toInt() ?: 0)
-            var from = 0
-            var to = 0
-            fun flush() {
-                if (from > 0) out += Missing(if (from == to) "$from" else "$from–$to")
-                from = 0
-            }
-            val places = if (last > LONGEST) have.keys.toList() else (have.keys + (1..last).filter { it !in skip }.map { it.toFloat() }).distinct().sorted()
-            for (n in places) {
-                val x = have[n]
-                if (x != null) {
-                    flush()
-                    out += owned(x, MangaUnits.fmt(n), b, now)
-                } else {
-                    val i = n.toInt()
-                    if (from > 0 && i != to + 1) flush()
-                    if (from == 0) from = i
-                    to = i
-                }
-            }
-            flush()
-            return out
         }
 
         /** The number of a novel in its series: the library's, else its title's on the series' list. */

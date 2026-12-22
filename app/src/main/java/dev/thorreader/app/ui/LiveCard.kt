@@ -207,11 +207,11 @@ fun InspectInfo(s: InspectState) {
     }
 }
 
-/** What the buttons and the fingers do to the 3D book; [first]: something to say before the gestures. */
+/** What the buttons and the fingers do to the 3D book; [first]: something to say before the [gestures]. */
 @Composable
-fun InspectHints(first: String? = null, modifier: Modifier = Modifier) = ControllerHints(
+fun InspectHints(first: String? = null, modifier: Modifier = Modifier, gestures: Boolean = true) = ControllerHints(
     listOf(PadHint(PadButton.A, "Read"), PadHint(PadButton.Y, "Reset view"), PadHint(PadButton.B, "Close")),
-    modifier, always = true, notes = listOfNotNull(first, "Drag to spin", "Pinch to zoom"),
+    modifier, always = true, notes = listOfNotNull(first, "Drag to spin".takeIf { gestures }, "Pinch to zoom".takeIf { gestures }),
 )
 
 // ---- the layout ----------------------------------------------------------------------------------
@@ -338,8 +338,9 @@ private fun Actions(c: CardContent, active: Boolean, stretch: Boolean) {
     }
 }
 
+/** A round button of Inspect, with the gamepad button that does the same under it. */
 @Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, pad: PadButton?, onClick: () -> Unit) {
+internal fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, pad: PadButton?, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         RoundIconButton(icon, description, Modifier.focusProperties { canFocus = false }, size = 44.dp, onClick = onClick)
         pad?.let { PadGlyph(it, size = 14.dp) }
@@ -465,7 +466,7 @@ private fun Modifier.cardTap(shape: Shape, onClick: () -> Unit): Modifier = comp
 }
 
 /** A 2 dp edge in the accent, over the content; it fades with the cover's colour without recomposing. */
-private fun Modifier.accentEdge(radius: Dp): Modifier = drawWithCache {
+internal fun Modifier.accentEdge(radius: Dp): Modifier = drawWithCache {
     val line = 2.dp.toPx()
     val stroke = Stroke(line)
     val corner = CornerRadius(radius.toPx())

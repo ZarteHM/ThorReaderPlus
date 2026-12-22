@@ -1,11 +1,9 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.data.Book
-import dev.thorreader.app.engine.BookCollection
 import dev.thorreader.app.engine.BookSeriesList
-import dev.thorreader.app.engine.MangaCollection.BookRow
-import dev.thorreader.app.engine.MangaCollection.MissingBooksRow
 import dev.thorreader.app.ui.MangaShelf
+import dev.thorreader.app.ui.SeriesPage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -113,44 +111,48 @@ class BookSeriesTest {
         assertEquals(1, mistborn.numberOfTitle("The Final Empire"))
     }
 
+    private var id = 0L
+    private fun book(title: String, series: String?, number: Float? = null, format: String = "EPUB") =
+        Book(id = ++id, uri = "u$id", fileName = "$title.epub", format = format, sizeBytes = 1, title = title, series = series, seriesNumber = number)
+
+    /** The collection in short: "Book 1", "-Book 2: Dune Messiah". */
+    private fun shown(p: SeriesPage) = p.parts.map {
+        when (it) {
+            is SeriesPage.Volume -> it.label
+            is SeriesPage.Gap -> "-" + it.range + (it.detail?.let { d -> ": $d" } ?: "")
+            else -> error("folded parts are not in the page")
+        }
+    }
+
     @Test
     fun ownedBooksAndTheMissingOnesByTitle() {
         // The user has Dune (no number, found by title) and God Emperor (#4 from its metadata).
-        val c = BookCollection.build(listOf(BookCollection.Owned(10, null, "Dune"), BookCollection.Owned(11, 4f, "God Emperor of Dune")), dune)
-        assertEquals(
-            listOf(
-                BookRow(1, "Dune", 10), MissingBooksRow(2, 2, "Dune Messiah"), MissingBooksRow(3, 3, "Children of Dune"),
-                BookRow(4, "God Emperor of Dune", 11), MissingBooksRow(5, 5, "Heretics of Dune"), MissingBooksRow(6, 6, "Chapterhouse: Dune"),
-            ),
-            c.rows,
-        )
-        assertTrue(c.isBooks)
-        assertEquals(2, c.books)
-        assertEquals(6, c.seriesBooks)
+        val p = SeriesPage.of("Dune", listOf(book("Dune", "Dune"), book("God Emperor of Dune", "Dune", 4f)), list = dune)!!
+        assertEquals(listOf("Book 1", "-Books 2–3: Dune Messiah, Children of Dune", "Book 4", "-Books 5–6: Heretics of Dune, Chapterhouse: Dune"), shown(p))
+        assertEquals("BOOK SERIES", p.overline)
+        assertEquals("Books 1–6", p.span)
+        assertEquals("In your library: 2 of 6 books", p.library)
+        // Unfolded: each with its number and title.
+        val gap = p.parts[1] as SeriesPage.Gap
+        assertEquals(listOf("Book 2 · Dune Messiah", "Book 3 · Children of Dune"), gap.lines.map { it.title })
+        assertTrue(gap.gets.isEmpty())
+        // Under their covers: the number, then the title.
+        assertEquals(listOf("Dune", "God Emperor of Dune"), p.parts.filterIsInstance<SeriesPage.Volume>().map { it.title })
     }
 
     @Test
     fun withoutAListTheGapsAreRanges() {
-        val c = BookCollection.build(
-            listOf(BookCollection.Owned(1, 3f, "Three"), BookCollection.Owned(2, 7f, "Seven"), BookCollection.Owned(3, null, "Companion")),
-            null,
-        )
-        assertEquals(
-            listOf(MissingBooksRow(1, 2, null), BookRow(3, "Three", 1), MissingBooksRow(4, 6, null), BookRow(7, "Seven", 2), BookRow(null, "Companion", 3)),
-            c.rows,
-        )
-        assertNull(c.seriesBooks)
-        // A list with a hole: a known number in between keeps its title, unknown ones are a range.
+        val p = SeriesPage.of("S", listOf(book("Three", "S", 3f), book("Seven", "S", 7f), book("Companion", "S")))!!
+        assertEquals(listOf("-Books 1–2", "Book 3", "-Books 4–6", "Book 7", "Companion"), shown(p))
+        assertNull(p.span)
+        assertEquals("In your library: 3 books", p.library)
+        assertEquals(listOf("Three", "Seven", ""), p.parts.filterIsInstance<SeriesPage.Volume>().map { it.title }) // (the last one's label is its title)
+        // A list with holes: the book it knows keeps its title, the others are a range.
         val holey = BookSeriesList(listOf(BookSeriesList.Entry(1, "One"), BookSeriesList.Entry(4, "Four")))
-        assertEquals(
-            listOf(BookRow(1, "One", 9), MissingBooksRow(2, 3, null), MissingBooksRow(4, 4, "Four")),
-            BookCollection.build(listOf(BookCollection.Owned(9, 1f, "One")), holey).rows,
-        )
+        val h = SeriesPage.of("S", listOf(book("One", "S", 1f)), list = holey)!!
+        assertEquals(listOf("Book 1", "-Books 2–4: Four"), shown(h))
+        assertEquals(listOf("Books 2–3", "Book 4 · Four"), (h.parts[1] as SeriesPage.Gap).lines.map { it.title })
     }
-
-    private var id = 0L
-    private fun book(title: String, series: String?, number: Float? = null, format: String = "EPUB") =
-        Book(id = ++id, uri = "u$id", fileName = "$title.epub", format = format, sizeBytes = 1, title = title, series = series, seriesNumber = number)
 
     @Test
     fun twoBooksOfASeriesAreOneTileInReadingOrder() {
@@ -165,8 +167,10 @@ class BookSeriesTest {
         assertEquals(listOf(dune1, messiah), tile.books)
         assertEquals(MangaShelf.Item.One(other), items[1])
         assertEquals(MangaShelf.Item.One(hp), items[2])
-        assertEquals(false, MangaShelf.isManga("Dune", listOf(messiah, dune1)))
-        assertEquals(2, MangaShelf.ownedBooks("dune", listOf(messiah, other, dune1)).size)
+        assertEquals(false, SeriesPage.isManga("Dune", listOf(messiah, dune1)))
+        assertNull(SeriesPage.isManga("Emma", listOf(messiah, dune1)))
+        // The series' name in any case.
+        assertEquals(2, SeriesPage.of("dune", listOf(messiah, other, dune1))!!.parts.count { it is SeriesPage.Volume })
         assertEquals(mapOf("dune" to "Dune", "harry potter" to "Harry Potter").keys.size, MangaShelf.bookSeriesIn(listOf(messiah, dune1, hp)).size)
         // A comic's series isn't a book series.
         assertNull(MangaShelf.bookSeriesOf(book("Saga #1", "Saga", 1f, format = "CBZ")))
