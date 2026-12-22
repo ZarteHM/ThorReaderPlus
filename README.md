@@ -71,6 +71,9 @@
 >   the cursor. Settings are one glass sheet with a tab column, switches, and a question before
 >   anything saved is removed or signed out. A series opens as one grid with a button to go on
 >   reading; the volumes you don't have take one row per run, with their download.
+> - **Updates from the app** (Settings → About): it looks for its own new versions on GitHub (once a day
+>   at most, can be turned off) and says so over the books. It shows what's new, downloads the version when
+>   you ask, checks it, and Android asks before installing it.
 > - Fixed: a catalog search template with leftover parameters crashed on Android (a regex Android
 >   rejects).
 
@@ -205,14 +208,24 @@ server you chose.
   (unpacked comics, page layouts, converted books, saved online answers - limit and
   **Clear cache** in Settings).
 - Permissions: Internet (book info, sync and catalogs), network state (to retry a lookup when
-  you're back online, and to say so on the Online shelf when you're not), vibration (the small tick at the end of a book) and notifications (the
-  progress of downloads from a catalog; asked the first time something downloads). Nothing else.
+  you're back online, and to say so on the Online shelf when you're not), vibration (the small tick at the end of a book), notifications (the
+  progress of downloads from a catalog; asked the first time something downloads) and installing
+  apps (only updates of Thor Reader+ itself, when you ask for one; you allow it in Android's
+  settings, and Android asks again before it installs). Nothing else.
 
-**Network calls** - book info only when **Look up book info online** is on (Settings), HTTPS
+**Updates** - this is on by default; turn it off in **Settings → About** ("Check when the app opens"). When the app opens or comes back (once a
+day at most, and only if the check is on), it asks api.github.com for the list of Thor Reader+
+versions. The request carries no account, no identifier, and neither your device model nor the
+version you have; like any website, GitHub sees your internet address. The new version itself is
+downloaded from GitHub (github.com, githubusercontent.com) only when you ask.
+
+**Network calls** - updates as above; book info only when **Look up book info online** is on (Settings), HTTPS
 only:
 
 | Service | When | What is sent |
 |---|---|---|
+| api.github.com | when the app opens or comes back, once a day at most (on by default), or when you press **Check now** | nothing but the request |
+| github.com, release-assets.githubusercontent.com | when you press **Download** for a new version | nothing but the request |
 | graphql.anilist.co | manga and unlabelled comics | the series name |
 | openlibrary.org, covers.openlibrary.org | books; manga volumes | the title and author, or the ISBN; for a manga volume, the series name (or one of its other names) and the volume number; cover download |
 | api.mangaupdates.com | manga, with the manga source on "Best match" or MangaUpdates | the series name |

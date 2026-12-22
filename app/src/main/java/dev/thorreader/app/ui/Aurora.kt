@@ -135,18 +135,18 @@ fun TapTarget(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
     ) { content(focused, pressed) }
 }
 
-/** Something to know, over the books: a glass row with its [buttons] at its end (not [wide]: under the text). [detail]: more of it, in small. */
+/** Something to know, over the books: a glass row with its [buttons] at its end (not [wide]: under the text). [detail]: more of it, in small. [lines]: at most, for each. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NoticeRow(
-    icon: ImageVector, text: String, wide: Boolean, detail: String? = null, warning: Boolean = false, buttons: @Composable () -> Unit = {},
+    icon: ImageVector, text: String, wide: Boolean, detail: String? = null, warning: Boolean = false, lines: Int = 2, buttons: @Composable () -> Unit = {},
 ) {
     @Composable
     fun words(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ThorIcon(icon, null, 20.dp, if (warning) Ink.WarningOnRow else Ink.Tertiary)
         Column {
-            Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Body, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = lines, overflow = TextOverflow.Ellipsis) }
         }
     }
     val row = Modifier

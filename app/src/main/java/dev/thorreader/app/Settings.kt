@@ -581,6 +581,15 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("book_card", show).apply()
     }
 
+    /** Look for a new version of the app when it opens, once a day at most (default on); off = only when asked. */
+    var updateCheck by mutableStateOf(prefs.getBoolean("update_check", true))
+        private set
+
+    fun updateUpdateCheck(on: Boolean) {
+        updateCheck = on
+        prefs.edit().putBoolean("update_check", on).apply()
+    }
+
     // ---- theme colour (step 24) -----------------------------------------------------------
 
     /** The fixed accent colour (ARGB), used while [accentFromCover] is off. Read by `ui.Accent`. */

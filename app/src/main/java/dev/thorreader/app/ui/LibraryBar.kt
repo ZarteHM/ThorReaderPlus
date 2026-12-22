@@ -80,6 +80,7 @@ internal const val PLACE_FIELD = LibraryFocus.BAR + "field"
 internal const val PLACE_CLOSE_SEARCH = LibraryFocus.BAR + "close-search"
 internal const val PLACE_BACK = LibraryFocus.BAR + "back"
 internal const val PLACE_SETTINGS = LibraryFocus.BAR + "settings"
+internal const val PLACE_SORT = LibraryFocus.BAR + "sort"
 internal const val PLACE_CARD = LibraryFocus.BAR + "card"
 internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
 
@@ -318,7 +319,7 @@ private fun OnlineChips(found: OnlineContent?) {
 private fun SortChips(s: LibraryBarState) {
     val settings = ThorApp.instance.settings
     Box {
-        BarChip({ s.onSort(true) }, Modifier.libraryPlace(LibraryFocus.BAR + "sort")) { color ->
+        BarChip({ s.onSort(true) }, Modifier.downToNotice().libraryPlace(PLACE_SORT)) { color ->
             SortIcon(settings.chipAscending, 18, color)
             Text(settings.libraryChip.label, color = color, style = TypeScale.Label, maxLines = 1)
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, color)
@@ -329,10 +330,10 @@ private fun SortChips(s: LibraryBarState) {
     }
     val review = s.content.review
     if (review.isNotEmpty()) {
-        BarChip(s.onReview, Modifier.libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
+        BarChip(s.onReview, Modifier.downToNotice().libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
             Text("Needs review ${review.size}", color = if (s.reviewOnly) color else Ink.WarningOnRow, style = TypeScale.Label, maxLines = 1)
         }
-        BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.libraryPlace(LibraryFocus.BAR + "matches")) { color ->
+        BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.downToNotice().libraryPlace(LibraryFocus.BAR + "matches")) { color ->
             Text("Choose matches", color = color, style = TypeScale.Label, maxLines = 1)
         }
     }

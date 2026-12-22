@@ -61,7 +61,7 @@ import dev.thorreader.app.ThorApp
 /** Settings is split into these tabs (the long groups get their own). */
 enum class SettingsTab(val label: String) {
     GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"),
-    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"),
+    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"), ABOUT("About"),
 }
 
 private val SettingsTab.icon: ImageVector
@@ -72,6 +72,7 @@ private val SettingsTab.icon: ImageVector
         SettingsTab.CATALOGS -> ThorIcons.Online
         SettingsTab.LISTS -> ThorIcons.ViewList
         SettingsTab.SYNC -> ThorIcons.Sync
+        SettingsTab.ABOUT -> ThorIcons.Info
     }
 
 /** The sheet's measures on a screen of [width] x [height] dp, as the reader holds it. Pure, unit-tested. */

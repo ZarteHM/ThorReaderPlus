@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,6 +18,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import dev.thorreader.app.ThorApp
@@ -72,6 +76,12 @@ internal class LibraryFocus {
 
     fun add(key: String, r: FocusRequester) { places[key] = r }
     fun remove(key: String, r: FocusRequester) { if (places[key] === r) places.remove(key) }
+
+    /** The button to come to in the row over the books ("Update available", the free key hint), or null: no such row. */
+    val notice: FocusRequester? get() = NOTICES.firstNotNullOfOrNull { places[it] }
+
+    /** The first chip over that row, or null (search is open in its place). */
+    val chips: FocusRequester? get() = places[PLACE_SORT]
 
     fun gained(key: String) {
         if (covered && key != asked) return
@@ -212,6 +222,9 @@ internal class LibraryFocus {
         /** Keys of the tabs, buttons and chips over the books. */
         const val BAR = "bar:"
 
+        /** Not "Later": a press too many must not hide it. */
+        val NOTICES = listOf(BAR + "update:go", BAR + "key-hint:get")
+
         /** The item to go to when [gone], one of [old], isn't in [now] any more: the next one still there, else the one before. */
         fun neighbour(old: List<String>, gone: String, now: List<String>): String? {
             val i = old.indexOf(gone)
@@ -247,6 +260,29 @@ internal fun Modifier.libraryPlace(key: String): Modifier = composed {
         onDispose { f.remove(key, r) }
     }
     this.focusRequester(r).onFocusChanged { if (it.hasFocus) f.gained(key) else f.lost(key) }
+}
+
+/**
+ * The way up and down between the chips, the row over the books and the books. Android takes the nearest
+ * control by its centre: with the row's buttons at its right end, a chip or a book as wide as the screen
+ * was always nearer, and the gamepad jumped over the row. Without a row, nothing changes.
+ */
+internal fun Modifier.downToNotice(): Modifier = composed {
+    val f = LocalLibraryFocus.current ?: return@composed this
+    focusProperties { f.notice?.let { down = it } }
+}
+
+/** On the row itself. */
+internal fun Modifier.upToChips(): Modifier = composed {
+    val f = LocalLibraryFocus.current ?: return@composed this
+    focusProperties { f.chips?.let { up = it } }
+}
+
+/** On all the books: only the way out of them, at the top. */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun Modifier.upToNotice(): Modifier = composed {
+    val f = LocalLibraryFocus.current ?: return@composed this
+    focusProperties { exit = { if (it == FocusDirection.Up) f.notice ?: FocusRequester.Default else FocusRequester.Default } }.focusGroup()
 }
 
 /** Follows the pop-ups ([covered]) and touch / gamepad changes for [f]. */

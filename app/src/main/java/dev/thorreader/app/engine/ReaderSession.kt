@@ -1331,15 +1331,26 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     private fun scheduleSave() {
         saveJob?.cancel()
+        // While Android replaces the app (an update), it can end at any moment: at once.
+        val wait = if (app.updates.state is dev.thorreader.app.update.UpdateState.Confirming) 0L else 600L
         saveJob = scope.launch {
-            delay(600)
+            delay(wait)
             savePosition()
         }
     }
 
-    private fun savePosition() {
-        val p = pagination ?: return
-        val a = p.anchorOf(viewIndex) ?: return
+    /** Saves the place now and waits until it is written (Android is about to replace the app). */
+    suspend fun saveNow() {
+        if (scrubPos != null) return // a preview; the place to keep was saved before it
+        saveJob?.cancel()
+        savePosition()?.join()
+        app.progressSync.flush("app update")
+    }
+
+    /** Returns the write, or null if there is nothing to save. */
+    private fun savePosition(): Job? {
+        val p = pagination ?: return null
+        val a = p.anchorOf(viewIndex) ?: return null
         val prog = progress
         val moved = a.chapter != book.posChapter || a.fraction != book.posFraction
         book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
@@ -1348,7 +1359,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor)
         syncJumpAnchor = null
         val id = book.id
-        app.scope.launch(Dispatchers.IO + NonCancellable) {
+        return app.scope.launch(Dispatchers.IO + NonCancellable) {
             app.db.books().savePosition(id, a.chapter, a.fraction, prog, System.currentTimeMillis())
         }
     }
