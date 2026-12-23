@@ -2051,13 +2051,17 @@ Changes:
   books, `AboutTab`). The row is decided once when the library shows (composed, or the app comes back); after that it can
   only go away. `PressGate`: "Download" becomes "Install" under the finger, so a press counts only if it began 400 ms after
   the last change, and one that doesn't starts the wait again. Each block of notes takes the focus: that scrolls them.
+- **Pop-up** (`AnnounceUpdate`, `UpdatePopup`; 2026-12-23): opens over the library, once per start of the app and per
+  version (`Updates.news` / `told`), from the saved answer or when GitHub answers; it waits while anything else is open.
+  "Download" / "Install" start that step and open About; "Later" is the row's (7 days); B, Close or a tap outside leave the
+  row. `PressGate` there too: it can open under the finger. A version already seen in About isn't announced again.
 - Gamepad, for any row over the books (`LibraryFocus.NOTICES`; also the free key hint): Compose takes the nearest control
   by its centre, so a row with its buttons at the right end is jumped over, both ways. `downToNotice` (chips), `upToChips`
   (the row) and `upToNotice` (all the books) say the way; without a row they do nothing.
 - **GitHub**: all our releases are pre-releases, so `/releases/latest` misses them: the list is read. A release
   counts if its tag is `X.Y[.Z]-plus.N`, it isn't a draft, and it has ONE non-debug APK (or one named
   `ThorReaderPlus-<tag>.apk`) with GitHub's `digest`. Without a digest it is never offered.
-- **When**: `onHostStart` and book closed, not while reading, 24 h after the last answer. No answer: silent, tried
+- **When**: `onHostStart` and book closed, not while reading, 1 h after the last answer (24 h until 0.3.1-plus.13). No answer: silent, tried
   again at a later opening (15 min at least; up to 1 h when GitHub says "too many requests"). No timer.
 - **State**: `UpdateState`; the settled ones (Idle, UpToDate, Available, Ready) are kept in prefs "updates" with
   the release and "Later" (7 days, one version); the others carry the settled one behind them (`base`).

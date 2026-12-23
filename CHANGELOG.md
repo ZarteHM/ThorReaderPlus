@@ -2,6 +2,11 @@
 
 ## Next (not released yet)
 
+### Updates
+- A pop-up tells you when there is a new version as the app opens, with what's new. **Download** starts it, **Later** hides
+  it for 7 days, B closes it until the next start.
+- The app looks for a new version once an hour at most when it opens or comes back, instead of once a day.
+
 ### Fixes
 - Bottom screen: the volumes missing after your last one show in the card's row, like those before your first one. They
   only came once the series' collection had been opened. Rest on a series for a moment: the app looks up how many there are.

@@ -123,11 +123,11 @@ sealed interface UpdateState {
 
 /** The decisions, without Android, so that they can be tested. */
 object UpdateLogic {
-    const val CHECK_EVERY_MS = 24 * 3_600_000L
+    const val CHECK_EVERY_MS = 3_600_000L
 
     /** After a check without an answer, an automatic one waits at least this long. */
     const val RETRY_MS = 15 * 60_000L
-    const val LATER_MS = 7 * CHECK_EVERY_MS
+    const val LATER_MS = 7 * 24 * 3_600_000L
     const val LIMIT_MS = 3_600_000L
 
     /** No APK of this app is near that. */
@@ -135,7 +135,7 @@ object UpdateLogic {
     private const val MAX_NOTES = 20_000
 
     /**
-     * An automatic check is due: the last answer is a day old, and the last try not a moment ago.
+     * An automatic check is due: the last answer is an hour old, and the last try not a moment ago.
      * 0: never. A clock set back counts as due, not as "wait for years".
      */
     fun due(now: Long, answeredAt: Long, triedAt: Long): Boolean =
