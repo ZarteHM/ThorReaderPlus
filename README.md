@@ -5,6 +5,7 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
 > - **Reading journal** (Settings → Journal): time, pages and finished books, kept on the console.
 > - **Panel by panel** (X, comics and PDF): one panel at a time on the top screen, the whole page
 >   with that panel marked on the bottom one.
