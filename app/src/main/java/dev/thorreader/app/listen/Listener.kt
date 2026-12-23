@@ -3,6 +3,7 @@ package dev.thorreader.app.listen
 import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,6 +88,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     private var book: OverlayBook? = null
     private var clips: List<Clip>? = null
     private var idsOf: Map<String, Set<String>> = emptyMap()
+    private var stepMs = 0L
     private var index = -1
     private var closed = false
 
@@ -116,10 +118,15 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         val b = book ?: return emptyList()
         val list = withContext(Dispatchers.IO) { b.clips() }
         idsOf = list.filter { it.id != null }.groupBy({ it.chapter }, { it.id!! }).mapValues { it.value.toSet() }
+        stepMs = ClipOrder.stepMs(list)
+        chapterNumbers = session.chaptersOf(idsOf.keys + list.map { it.chapter })
         clips = list
         Log.i(TAG, "Read-aloud: ${list.size} clips in ${idsOf.size} chapters")
         return list
     }
+
+    /** The book's chapter files with audio, in reading order, and their numbers. */
+    private var chapterNumbers: Map<String, Int> = emptyMap()
 
     private suspend fun marksIn(chapter: String): ChapterMarks? = session.marksOf(chapter, idsOf[chapter] ?: emptySet())
 
@@ -184,15 +191,16 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         Thread { b.close() }.start()
     }
 
+    private fun fileOf(chapter: Int): String? = chapterNumbers.entries.firstOrNull { it.value == chapter }?.key
+
     private suspend fun firstHere(list: List<Clip>): Int? {
         val p = session.pagination ?: return 0
         val view = p.views.getOrNull(session.viewIndex) ?: return 0
         val units = view.units.filterIsInstance<SliceUnit>()
         val saved = savedClip(list)
         if (saved != null && untouched(p)) return saved
-        val chapters = list.map { it.chapter }.distinct().map { it to session.chapterOf(it) }
         for (u in units) {
-            val path = chapters.firstOrNull { it.second == u.chapter }?.first ?: continue
+            val path = fileOf(u.chapter) ?: continue
             val lines = marksIn(path)?.lines ?: continue
             fun here(i: Int) = list[i].chapter == path && lines[list[i].id]?.any { ReadAloudPages.holds(u, u.chapter, it) } == true
             if (saved != null && here(saved)) return saved
@@ -200,10 +208,9 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         }
         // No audio on this page (a cover, a picture): the next place that has some.
         val at = units.lastOrNull() ?: return saved ?: 0
-        val number = chapters.toMap()
-        val lines = chapters.firstOrNull { it.second == at.chapter }?.first?.let { marksIn(it)?.lines }
+        val lines = fileOf(at.chapter)?.let { marksIn(it)?.lines }
         return list.indices.firstOrNull { i ->
-            val ch = number[list[i].chapter] ?: -1
+            val ch = chapterNumbers[list[i].chapter] ?: -1
             ch > at.chapter || (ch == at.chapter && lines?.get(list[i].id)?.firstOrNull()?.let { it.page > at.page || (it.page == at.page && it.y0 >= at.y0) } == true)
         }
     }
@@ -212,8 +219,11 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
 
     private val openedAt = Anchor(session.book.posChapter, session.book.posFraction)
 
+    private var savedAt = 0L
+
     private fun savePlace() {
         val c = clip ?: return
+        savedAt = SystemClock.elapsedRealtime()
         prefs.edit().putString(placeKey, "${session.book.posChapter}|${session.book.posFraction}|${c.key}").apply()
     }
 
@@ -309,6 +319,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
 
     private fun end() {
         stopPlaying()
+        savePlace()
         message = ListenMessage.END
     }
 
@@ -324,6 +335,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     private fun go(i: Int) {
         val c = clips?.getOrNull(i) ?: return
         setCurrent(i)
+        savePlace()
         message = null
         tickJob?.cancel()
         if (opened == c.audio) {
@@ -411,18 +423,17 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         start()
     }
 
-    fun next() = move { i, _ -> i + 1 }
-    fun previous() = move(ClipOrder::previous)
+    fun next() = move { list, i, _ -> ClipOrder.next(list, i, stepMs) }
+    fun previous() = move { list, i, elapsed -> ClipOrder.previous(list, i, elapsed, stepMs) }
 
-    private fun move(to: (Int, Long) -> Int) {
+    private fun move(to: (List<Clip>, Int, Long) -> Int?) {
         touches++
         if (!on) return
         // On other pages: the first press only comes back to the sentence.
         if (!following) return returnToAudio()
         val list = clips ?: return
         val c = clip ?: return
-        val i = to(index, player.positionMs - c.beginMs)
-        if (i in list.indices) go(i)
+        to(list, index, player.positionMs - c.beginMs)?.let(::go)
     }
 
     /** "Back to audio": the pages go to the sentence being read, and with it again. */
@@ -451,7 +462,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         val u = unit as? SliceUnit ?: return
         scope.launch {
             val list = loadClips()
-            val path = list.map { it.chapter }.distinct().firstOrNull { session.chapterOf(it) == u.chapter } ?: return@launch
+            val path = fileOf(u.chapter) ?: return@launch
             val lines = marksIn(path)?.lines ?: return@launch
             val pl = SlicePlace.of(u, p.config)
             val hit = list.indices.filter { list[it].chapter == path }.mapNotNull { i ->
@@ -481,10 +492,12 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     private fun setCurrent(i: Int) {
         val chapterChanged = clips?.getOrNull(i)?.chapter != clip?.chapter
         index = i
-        savePlace()
+        // (Word by word, sentences would follow each other several times a second.)
+        val rested = SystemClock.elapsedRealtime() - savedAt > 3000
+        if (rested) savePlace()
         if (chapterChanged) current = null
         place()
-        if (playing) app.listening()
+        if (playing && rested) app.listening()
         ListenService.changed()
     }
 

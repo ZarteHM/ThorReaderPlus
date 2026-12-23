@@ -6,7 +6,7 @@ import dev.thorreader.app.TAG
 import java.io.File
 
 /**
- * One size limit for everything the app can re-create: unpacked comics, layout caches, page
+ * One size limit for everything the app can re-create: unpacked comics and audio, layout caches, page
  * sizes, converted EPUBs and the online-lookup cache. Covers and the library are never counted
  * or deleted. Least recently used first; anything used in the last [RECENT_MS] is kept (it may
  * belong to the open book).
@@ -36,6 +36,7 @@ object CacheBudget {
     private fun dirs(context: Context): List<File> = listOf(
         File(context.cacheDir, "comics"),
         File(context.cacheDir, "lookup"),
+        File(context.cacheDir, "listen"),
         File(context.filesDir, "layouts"),
         File(context.filesDir, "pagesizes"),
         File(context.filesDir, "converted"),
