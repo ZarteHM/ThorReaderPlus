@@ -237,10 +237,10 @@ only:
 | github.com, release-assets.githubusercontent.com | when you press **Download** for a new version | nothing but the request |
 | graphql.anilist.co | manga and unlabelled comics | the series name |
 | openlibrary.org, covers.openlibrary.org | books; manga volumes | the title and author, or the ISBN; for a manga volume, the series name (or one of its other names) and the volume number; cover download |
-| api.mangaupdates.com | manga, with the manga source on "Best match" or MangaUpdates; manga series collections, when AniList has no number of volumes | the series name (or AniList's name for it) |
+| api.mangaupdates.com | manga, with the manga source on "Best match" or MangaUpdates; manga series (their collection, or their card on the bottom screen), when AniList has no number of volumes | the series name (or AniList's name for it) |
 | metron.cloud | comics, only if you entered a Metron token | the series name and issue number, your token |
 | comicvine.gamespot.com | comics, only if you entered a key | the series name and issue number, your key |
-| en.wikipedia.org | manga series collections | the series name (or AniList's name for it) |
+| en.wikipedia.org | manga series (their collection, or their card on the bottom screen) | the series name (or AniList's name for it) |
 | www.wikidata.org, query.wikidata.org | book series collections | the series name, or a book's title (for a book with no series) |
 
 Each book is looked up once, answers are cached (30 days for book info), and failures are

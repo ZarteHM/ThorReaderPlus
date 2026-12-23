@@ -84,7 +84,9 @@ import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.CoverPalette
 import dev.thorreader.app.io.CustomCovers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
@@ -139,7 +141,8 @@ object CardArt {
 
 /** A card with everything it needs: its text and its pictures always change together. */
 @Immutable
-private data class ShownCard(val content: CardContent, val art: CardArt.Art, val next: NextPlace? = null)
+/** [manga]: the manga series it is in, for [LookUpSeries]. */
+private data class ShownCard(val content: CardContent, val art: CardArt.Art, val next: NextPlace? = null, val manga: String? = null)
 
 /** The same for an item of the Online shelf. */
 @Immutable
@@ -169,6 +172,7 @@ fun LiveCardPanel() {
         }
     }
     val book = rememberLiveCard()
+    if (!app.card.away && !dark) LookUpSeries(book)
     val online = rememberOnlineCard()
     // Online: never black for want of something new to show. The card before stays until there is.
     val before = remember { arrayOfNulls<Any>(1) }
@@ -198,6 +202,29 @@ fun LiveCardPanel() {
     }
 }
 
+/**
+ * How many volumes the manga series on the card has, looked up once the card has rested (if allowed, and only when it
+ * isn't known yet): the volumes after the library's last show in its row without opening the collection first.
+ */
+@Composable
+private fun LookUpSeries(shown: ShownCard?) {
+    val app = ThorApp.instance
+    val series = shown?.manga ?: return
+    // The focus is already on another book: its card is on its way.
+    if (app.card.book?.id != shown.content.book.id) return
+    LaunchedEffect(series, app.settings.lookupOnline) {
+        delay(LOOK_UP_AFTER_MS)
+        // One at a time; a question under way is finished when the focus moves on, one that waits is dropped.
+        while (true) (lookingUp?.takeIf { it.isActive } ?: break).join()
+        lookingUp = app.scope.launch { app.mangaSeries.map(series) }
+    }
+}
+
+private var lookingUp: Job? = null
+
+/** Passing over a series asks for nothing. */
+private const val LOOK_UP_AFTER_MS = 1_200L
+
 /** The card to show. The one before stays until the text and the pictures of the next are ready. */
 @Composable
 private fun rememberLiveCard(): ShownCard? {
@@ -212,6 +239,7 @@ private fun rememberLiveCard(): ShownCard? {
             return@produceState
         }
         val key = withContext(Dispatchers.Default) { CardContent.seriesOf(book, MangaShelf.mangaSeriesIn(books)) }
+        val manga = key?.takeIf { withContext(Dispatchers.Default) { MangaShelf.unitOf(book, MangaShelf.mangaSeriesIn(books)) != null } }
         val art = CardArt.load(book, w, h)
         // The catalog's series it is in, from the saved lists: the place for what comes next is kept from the start.
         // Decided once, or as soon as these lists are read (the app is starting).
@@ -226,7 +254,7 @@ private fun rememberLiveCard(): ShownCard? {
             val map = found?.first ?: key?.let { app.mangaSeries.known(it) }
             val content = withContext(Dispatchers.Default) { CardContent.of(book, books, map, found?.second) }
             if (value?.content?.book?.id != book.id) Log.i(TAG, "Book card: '${book.title}'")
-            value = ShownCard(content, art, offered?.takeIf { content.numbered })
+            value = ShownCard(content, art, offered?.takeIf { content.numbered }, manga)
         }
     }
     return shown
