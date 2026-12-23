@@ -757,6 +757,10 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details), `OnlineModel` / `OnlineShelf` /
   `OnlineCard` (the catalogs' items and their card), `NextModel` / `NextRow` (what comes after the card's book), `CatalogBrowser`, `DownloadsPanel`.
 - `update/` — updates of the app itself (see "Updates from the app").
+- `journal/` — reading journal (`files/journal.json`, day -> book; `ui/JournalUi.kt`). No timer: time is
+  counted between touches / buttons while a book is open (more than 5 minutes of silence counts
+  nothing); pages when the saved place moves forward 1-2 views after 2 s. Backups carry it and a
+  restore merges both, keeping the larger value.
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

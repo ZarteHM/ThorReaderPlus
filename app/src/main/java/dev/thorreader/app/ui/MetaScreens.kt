@@ -114,6 +114,7 @@ internal fun SettingsTabContent(tab: SettingsTab) = when (tab) {
     SettingsTab.GENERAL -> GeneralTab()
     SettingsTab.ANIMATIONS -> AnimationsTab()
     SettingsTab.LIBRARY -> LibraryTab()
+    SettingsTab.JOURNAL -> JournalTab()
     SettingsTab.CATALOGS -> {
         CatalogsSection()
         AutoDownloadSection()

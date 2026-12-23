@@ -2,6 +2,10 @@
 
 ## Next (not released yet)
 
+### Reading journal
+- **Settings → Journal**, a new tab: time read, pages and finished books (today, last 7 days, this
+  month, all time). It stays on the console and is part of backups. It can be switched off or cleared.
+
 ### Panel by panel
 - Comics and PDF: press X (or "Panels" in the reader menu) to read one panel at a time, large on the
   top screen, with the whole page and the panel marked on the bottom one. A or the d-pad go on, B

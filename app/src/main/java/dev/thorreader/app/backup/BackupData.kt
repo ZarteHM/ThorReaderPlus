@@ -17,6 +17,7 @@ import dev.thorreader.app.engine.SplitWide
 import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.journal.JournalData
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -46,6 +47,7 @@ data class BackupData(
     val catalogs: List<BackupCatalog> = emptyList(),
     val syncByName: Boolean? = null,
     val syncSendInfo: Boolean? = null,
+    val journal: JournalData = JournalData(),
 )
 
 /** A catalog without its sign-in; [url] is only "scheme://host:port" (see [backupAddress]). */
@@ -201,6 +203,7 @@ object BackupJson {
             d.catalogs.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url)) }
         })
         o.putOpt("syncByName", d.syncByName).putOpt("syncSendInfo", d.syncSendInfo)
+        o.put("journal", d.journal.toJson())
         return o.toString()
     }
 
@@ -266,6 +269,7 @@ object BackupJson {
             },
             syncByName = o.opt("syncByName") as? Boolean,
             syncSendInfo = o.opt("syncSendInfo") as? Boolean,
+            journal = JournalData.parse(o.optJSONObject("journal")),
         )
     }
 
