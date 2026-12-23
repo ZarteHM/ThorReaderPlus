@@ -3,8 +3,8 @@ package dev.thorreader.app.engine
 /**
  * A manga series' chapter map: which chapters each volume holds, the chapters not yet in a
  * volume, and whether the series is still running. Built from Wikipedia's "Graphic novel list"
- * tables (the volume lists of manga articles and "List of … chapters" pages) and AniList's
- * status. Pure parsing here (unit-tested); the fetching is in manga/MangaSeries.
+ * tables (the volume lists of manga articles and "List of … chapters" pages), AniList's
+ * status, and the number of volumes from AniList or MangaUpdates. Pure parsing here (unit-tested); the fetching is in manga/MangaSeries.
  */
 data class MangaSeriesMap(
     /** Volume number → its chapter numbers, in order. */
@@ -16,6 +16,8 @@ data class MangaSeriesMap(
     val totalChapters: Int?,
     /** Where it came from, for the info line ("Wikipedia", "AniList"). */
     val source: String,
+    /** How many volumes AniList or MangaUpdates count; [volumes] may stop earlier, or be empty. */
+    val totalVolumes: Int? = null,
 ) {
     enum class Status { ONGOING, COMPLETED, HIATUS, CANCELLED }
 
@@ -25,6 +27,16 @@ data class MangaSeriesMap(
     /** The last chapter known: the end of the series when completed. */
     val lastChapter: Float?
         get() = listOfNotNull(chapters.maxOrNull(), totalChapters?.toFloat()).maxOrNull()
+
+    /** The last volume known, from the list or the count. */
+    val lastVolume: Int?
+        get() = listOfNotNull(volumes.keys.maxOrNull(), totalVolumes).maxOrNull()
+
+    /** This, and from [older] what this doesn't know. */
+    fun orElse(older: MangaSeriesMap?): MangaSeriesMap = if (older == null) this else copy(
+        volumes = volumes.ifEmpty { older.volumes }, loose = if (volumes.isEmpty()) older.loose else loose, status = status ?: older.status,
+        totalChapters = totalChapters ?: older.totalChapters, totalVolumes = totalVolumes ?: older.totalVolumes,
+    )
 
     fun volumeOf(chapter: Float): Int? = volumes.entries.firstOrNull { chapter in it.value }?.key
 

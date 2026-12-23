@@ -233,7 +233,8 @@ internal fun rememberKnownSeries(series: String, books: List<Book>, offered: Boo
     val map = key?.let { if (app.mangaSeries.maps.containsKey(it)) app.mangaSeries.maps[it] else saved?.first() }
     val list = key?.let { app.bookSeries.lists[it] } ?: savedList?.first()
     val listed = when (manga) {
-        true -> map != null
+        // How many volumes there are says nothing of their chapters.
+        true -> map != null && (map.volumes.isNotEmpty() || map.status != null)
         false -> list != null
         null -> false
     }

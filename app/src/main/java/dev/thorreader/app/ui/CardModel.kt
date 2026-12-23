@@ -178,7 +178,7 @@ data class CardContent(
             val volume = unit?.volume
             val chapter = unit?.chapter
             return when {
-                unit?.kind == MangaUnits.Kind.VOLUME && volume != null -> "Manga · Volume ${ofTotal(volume, map?.volumes?.keys?.maxOrNull())}"
+                unit?.kind == MangaUnits.Kind.VOLUME && volume != null -> "Manga · Volume ${ofTotal(volume, map?.lastVolume)}"
                 unit?.kind == MangaUnits.Kind.CHAPTER && chapter != null -> "Manga · Chapter ${MangaUnits.fmt(chapter)}"
                 unit != null || LibraryLogic.typeOf(b) == LibraryLogic.MANGA -> "Manga"
                 LibraryLogic.typeOf(b) == LibraryLogic.COMICS -> "Comic"
