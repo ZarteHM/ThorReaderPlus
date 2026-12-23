@@ -83,7 +83,7 @@ object TextMatch {
         return Html(letters.copyOf(n), ranges)
     }
 
-    private fun entity(name: String): Int? = when {
+    fun entity(name: String): Int? = when {
         name.startsWith("#x", ignoreCase = true) -> name.drop(2).toIntOrNull(16)
         name.startsWith("#") -> name.drop(1).toIntOrNull()
         // Any other name is punctuation, or a letter the matching gets past.
