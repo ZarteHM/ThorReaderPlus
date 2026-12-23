@@ -60,7 +60,7 @@ import dev.thorreader.app.ThorApp
 
 /** Settings is split into these tabs (the long groups get their own). */
 enum class SettingsTab(val label: String) {
-    GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"),
+    GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"), JOURNAL("Journal"),
     CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"), BACKUP("Backup"), ABOUT("About"),
 }
 
@@ -69,6 +69,7 @@ private val SettingsTab.icon: ImageVector
         SettingsTab.GENERAL -> ThorIcons.Settings
         SettingsTab.ANIMATIONS -> ThorIcons.ViewFlow
         SettingsTab.LIBRARY -> ThorIcons.Library
+        SettingsTab.JOURNAL -> ThorIcons.Read
         SettingsTab.CATALOGS -> ThorIcons.Online
         SettingsTab.LISTS -> ThorIcons.ViewList
         SettingsTab.SYNC -> ThorIcons.Sync

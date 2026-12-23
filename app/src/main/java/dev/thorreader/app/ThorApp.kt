@@ -47,6 +47,7 @@ class ThorApp : Application() {
     lateinit var db: AppDatabase
         private set
     lateinit var backup: dev.thorreader.app.backup.BackupStore
+    lateinit var journal: dev.thorreader.app.journal.ReadingJournal
     val backupModel by lazy { dev.thorreader.app.ui.BackupModel(this) }
     lateinit var importer: Importer
         private set
@@ -287,6 +288,7 @@ class ThorApp : Application() {
         // (only at the one start that follows it).
         runCatching { runBlocking(Dispatchers.IO) { backup.applyDecision() } }
             .onFailure { Log.e(TAG, "Backup: restore failed", it) }
+        journal = dev.thorreader.app.journal.ReadingJournal(this) // after a restore, which may add to it
         dev.thorreader.app.io.CustomCovers.load(this) // the user's own cover / spine / back pictures
         settings = Settings(getSharedPreferences("thor_reader", MODE_PRIVATE))
         importer = Importer(this, db.books(), scope)
@@ -1193,6 +1195,7 @@ class ThorApp : Application() {
             keepScreenOn = false
             return
         }
+        session?.let { journal.active(it.book) }
         if (!keepScreenOn) keepScreenOn = true
         keepOnJob?.cancel()
         keepOnJob = scope.launch {
@@ -1265,6 +1268,7 @@ class ThorApp : Application() {
         session?.finishTurnNow("leaving: $reason") // lid closed mid-turn: finish instantly (position is saved below)
         progressSync.flush("leaving: $reason") // the X4 can pick up from here right away
         session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
+        journal.left()
         val s = session ?: return
         returnJob?.cancel()
         if (autoBookmarkBook == s.book.id && s.bookmarkHere) return // already done (screen off + stop)
@@ -1312,6 +1316,7 @@ class ThorApp : Application() {
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps its bookmark
         closedBookId = s.book.id
+        journal.left()
         returnJob?.cancel()
         s.close()
         session = null

@@ -287,6 +287,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (book.completedAt != null || !(atEnd || p.isLastView(viewIndex))) return
         val at = System.currentTimeMillis()
         book = book.copy(completedAt = at)
+        // The last view is never "passed": its pages are counted here.
+        p.views.getOrNull(viewIndex)?.let { app.journal.pages(book, it.units.size) }
+        app.journal.finished(book)
         val id = book.id
         app.scope.launch(Dispatchers.IO + NonCancellable) {
             app.db.books().setCompleted(id, at)
@@ -1356,6 +1359,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val a = p.anchorOf(viewIndex) ?: return null
         val prog = progress
         val moved = a.chapter != book.posChapter || a.fraction != book.posFraction
+        countPages(p, a)
         book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
         saveCurrentPage()
         // Progress sync: a move made here is sent (soon); one from a sync jump isn't.
@@ -1365,6 +1369,25 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         return app.scope.launch(Dispatchers.IO + NonCancellable) {
             app.db.books().savePosition(id, a.chapter, a.fraction, prog, System.currentTimeMillis())
         }
+    }
+
+    /** Where the journal last counted up to, and when. */
+    private var countedAt = Anchor(initialBook.posChapter, initialBook.posFraction)
+    private var countedTime = SystemClock.uptimeMillis()
+
+    /**
+     * Pages for the reading journal: those passed by going forward a view or two, after long
+     * enough to have read them. A jump or a quick flip through counts nothing.
+     */
+    private fun countPages(p: Pagination, now: Anchor) {
+        if (now == countedAt) return
+        val from = p.findView(countedAt)
+        val time = SystemClock.uptimeMillis()
+        if (viewIndex - from in 1..2 && time - countedTime >= MIN_READ_MS) {
+            app.journal.pages(book, (from until viewIndex).sumOf { p.views[it].units.size })
+        }
+        countedAt = now
+        countedTime = time
     }
 
     /** The library shows "277 / 1794": remember the page number at the reading position. */
@@ -1400,6 +1423,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     private companion object {
         const val SETTINGS_DEBOUNCE_MS = 400L
+        const val MIN_READ_MS = 2000L
         const val BACK_PILL_MS = 6000L
 
         /** Rendered pages kept in memory: enough for the current view ±2 plus a zoom (~120 MB). */

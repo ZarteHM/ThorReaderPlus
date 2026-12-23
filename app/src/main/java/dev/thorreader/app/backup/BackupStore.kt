@@ -13,6 +13,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.journal.JournalFile
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.tracking.Service
 import org.json.JSONArray
@@ -186,6 +187,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             catalogs = catalogs,
             syncByName = sync.getBoolean("by_name", false),
             syncSendInfo = sync.getBoolean("send_info", true),
+            journal = JournalFile(app).read(),
         )
         return data to images
     }
@@ -257,6 +259,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val use = how == Restore.USE_BACKUP
         applySettings(data, use)
         applyLinks(data, use)
+        // Both journals together, whoever wins.
+        JournalFile(app).let { it.write(it.read().merge(data.journal)) }
 
         // Pictures of what will wait move out of the staging folder first.
         pendingImages.mkdirs()
