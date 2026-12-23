@@ -14,7 +14,7 @@ import java.net.UnknownHostException
 import java.security.MessageDigest
 
 /** The server says "too many requests" / is down: try this source again later. */
-class RetryLaterException(msg: String) : IOException(msg)
+class RetryLaterException(msg: String, val waitMs: Long = 0) : IOException(msg)
 
 /** No network (or the server can't be reached). */
 class OfflineException(msg: String) : IOException(msg)
@@ -76,7 +76,7 @@ class Http(private val cacheDir: File) {
         val h = host(URL(url).host)
         return h.lock.withLock {
             val now = System.currentTimeMillis()
-            if (now < h.blockedUntil) throw RetryLaterException("${URL(url).host} asked us to wait")
+            if (now < h.blockedUntil) throw RetryLaterException("${URL(url).host} asked us to wait", h.blockedUntil - now)
             val wait = h.last + h.minGapMs - now
             if (wait > 0) delay(wait)
             h.last = System.currentTimeMillis()
@@ -116,7 +116,7 @@ class Http(private val cacheDir: File) {
                         h.blockedUntil = System.currentTimeMillis() + pause
                         h.backoffMs = (h.backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
                         Log.w(TAG, "Lookup: ${URL(url).host} answered $code; pausing that source for ${pause / 1000} s")
-                        throw RetryLaterException("HTTP $code")
+                        throw RetryLaterException("HTTP $code", pause)
                     }
                     code == 401 || code == 403 -> throw BadKeyException("HTTP $code")
                     code >= 400 -> throw IOException("HTTP $code")

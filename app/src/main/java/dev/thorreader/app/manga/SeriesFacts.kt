@@ -71,6 +71,25 @@ internal object SeriesFacts {
         JSONObject(answer).str("status")?.let { volumeLine.find(it) }?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
     }.getOrNull()
 
+    /**
+     * Pages from Wikipedia's answer about several titles at once: the title asked for -> the page's own title and
+     * its wikitext. Redirects are followed; a title without a page isn't there.
+     */
+    fun wikiPages(titles: List<String>, answer: String): Map<String, Pair<String, String>> {
+        val query = runCatching { JSONObject(answer) }.getOrNull()?.optJSONObject("query") ?: return emptyMap()
+        val moved = listOf("normalized", "redirects").map { k -> query.optJSONArray(k).objects().associate { it.optString("from") to it.optString("to") } }
+        val texts = query.optJSONArray("pages").objects().mapNotNull { p ->
+            val main = p.optJSONArray("revisions")?.optJSONObject(0)?.optJSONObject("slots")?.optJSONObject("main")
+            main?.str("content")?.let { p.optString("title") to it }
+        }.toMap()
+        val out = LinkedHashMap<String, Pair<String, String>>()
+        for (t in titles) {
+            val end = moved.fold(t) { at, to -> to[at] ?: at }
+            texts[end]?.let { out[t] = end to it }
+        }
+        return out
+    }
+
     private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).takeIf { it.isNotBlank() }
 
     private fun JSONObject.count(k: String): Int? = optInt(k, 0).takeIf { it > 0 }

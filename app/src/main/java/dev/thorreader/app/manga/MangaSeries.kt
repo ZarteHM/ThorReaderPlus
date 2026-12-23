@@ -1,16 +1,20 @@
 package dev.thorreader.app.manga
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
+import dev.thorreader.app.metadata.AniList
 import dev.thorreader.app.metadata.MangaUpdates
+import dev.thorreader.app.metadata.RetryLaterException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -18,8 +22,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
 /**
@@ -37,12 +39,17 @@ class MangaSeries(private val app: ThorApp) {
     val maps = mutableStateMapOf<String, MangaSeriesMap?>()
     private val lock = Mutex()
 
+    /** Series that a site didn't answer for: when they may be asked about again (elapsed time). */
+    private val again = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun settled(key: String): Boolean = maps.containsKey(key) && again[key].let { it == null || SystemClock.elapsedRealtime() < it }
+
     /** The map for [series], from memory, disk, or online (if allowed). Null if unknown. */
     suspend fun map(series: String): MangaSeriesMap? {
         val key = seriesKey(series) ?: return null
-        if (maps.containsKey(key)) return maps[key]
+        if (settled(key)) return maps[key]
         return lock.withLock {
-            if (maps.containsKey(key)) return@withLock maps[key]
+            if (settled(key)) return@withLock maps[key]
             val cached = withContext(Dispatchers.IO) { readCache(key) }
             if (cached != null && !cached.second) {
                 withContext(Dispatchers.Main) { maps[key] = cached.first }
@@ -55,9 +62,11 @@ class MangaSeries(private val app: ThorApp) {
             looked.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val answer = looked.getOrNull()
             // What a site that didn't answer said before still counts.
-            val fresh = if (answer?.whole == true) answer.map else answer?.map?.orElse(cached?.first) ?: cached?.first
-            // Offline / a server error isn't "nothing found": not kept on disk, so it is asked
-            // again next time the app starts (this session shows what is known, or "?").
+            val before = maps[key] ?: cached?.first
+            val fresh = if (answer?.whole == true) answer.map else answer?.map?.orElse(before) ?: before
+            // Offline / a server error isn't "nothing found": not kept on disk, so it is asked again
+            // when the series is next opened, a minute later at least (until then: what is known, or "?").
+            if (answer?.whole == true) again -= key else again[key] = SystemClock.elapsedRealtime() + ASK_AGAIN_MS
             if (answer?.whole == true) withContext(Dispatchers.IO) { writeCache(key, fresh) }
             withContext(Dispatchers.Main) { maps[key] = fresh }
             fresh
@@ -83,13 +92,13 @@ class MangaSeries(private val app: ThorApp) {
     private suspend fun lookUp(series: String): Looked = coroutineScope {
         val body = JSONObject().put("query", SeriesFacts.ANILIST_QUERY).put("variables", JSONObject().put("s", series)).toString()
         // An odd answer is just no work.
-        val asked = ask(series, "AniList") { SeriesFacts.aniList(series, post("https://graphql.anilist.co", body)) }
+        val asked = ask(series, "AniList") { SeriesFacts.aniList(series, request(AniList.URL, body)) }
         val work = asked.getOrNull()
         val counted = async { if (work?.volumes != null) Result.success(null) else ask(series, "MangaUpdates") { mangaUpdates(series, work) } }
         // Wikipedia is in English: a French name ("L'Attaque des Titans") finds nothing there.
         val listed = ask(series, "Wikipedia") {
             wikipedia(series) ?: listOfNotNull(work?.english, work?.romaji)
-                .firstOrNull { SeriesFacts.norm(it) != SeriesFacts.norm(series) && !MangaSeriesMap.titleMatches(it, "") }?.let(::wikipedia)
+                .firstOrNull { SeriesFacts.norm(it) != SeriesFacts.norm(series) && !MangaSeriesMap.titleMatches(it, "") }?.let { wikipedia(it) }
         }
         val count = counted.await()
         val sites = listOf(asked, listed, count)
@@ -114,43 +123,52 @@ class MangaSeries(private val app: ThorApp) {
             Log.w(TAG, "Manga series '$series': $site failed (${it.message})")
         }
 
-    /** How many volumes MangaUpdates counts; null: it doesn't know the series. Through the lookup's [Http][dev.thorreader.app.metadata.Http], which spaces the requests. */
+    /** How many volumes MangaUpdates counts; null: it doesn't know the series. */
     private suspend fun mangaUpdates(series: String, work: SeriesFacts.Work?): Int? {
-        val http = app.lookup.http
         // Its own titles are the romaji ones.
         val term = work?.romaji ?: series
-        val found = http.request(MangaUpdates.SEARCH_URL, "mangaupdates:$term", MangaUpdates.searchBody(term), useCache = false)
+        val found = request(MangaUpdates.SEARCH_URL, MangaUpdates.searchBody(term))
         val id = SeriesFacts.mangaUpdatesId(listOfNotNull(series, work?.romaji, work?.english), work?.year, found) ?: return null
-        val url = MangaUpdates.seriesUrl(id)
-        return SeriesFacts.mangaUpdatesVolumes(http.request(url, url, useCache = false))
+        return SeriesFacts.mangaUpdatesVolumes(request(MangaUpdates.seriesUrl(id)))
     }
 
     // ---- Wikipedia -------------------------------------------------------------------------------
 
-    private fun wikitext(title: String): Pair<String, String>? {
-        val u = "https://en.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&redirects=1&prop=wikitext&page=" + enc(title)
-        val text = get(u) // a network failure is thrown: not the same as "no such page"
-        val j = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        val p = j.optJSONObject("parse") ?: return null
-        return p.optString("title") to p.optString("wikitext")
-    }
+    /**
+     * The wikitext of [titles], by the title asked for. Several pages in one request: Wikipedia refuses
+     * everything ("HTTP 429") for some ten seconds after about ten requests in a row. A network failure is
+     * thrown: not the same as "no such page".
+     */
+    private suspend fun pages(titles: List<String>): Map<String, Pair<String, String>> =
+        titles.distinct().chunked(PAGES_AT_ONCE).map { some ->
+            SeriesFacts.wikiPages(some, request(
+                "$WIKIPEDIA?action=query&format=json&formatversion=2&redirects=1&prop=revisions&rvprop=content&rvslots=main&titles=" + enc(some.joinToString("|")),
+            ))
+        }.fold(emptyMap()) { all, more -> all + more }
 
     /** Volumes → chapters (and loose chapters) from the series' Wikipedia pages, or null. */
-    private fun wikipedia(series: String): Pair<Map<Int, List<Float>>, List<Float>>? {
+    private suspend fun wikipedia(series: String): Pair<Map<Int, List<Float>>, List<Float>>? {
         val tried = HashSet<String>()
-        val candidates = ArrayList<String>().apply {
-            add("List of $series chapters")
-            add("$series (manga)")
-            add(series)
-        }
-        val search = get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=" + enc("$series manga"))
-        runCatching {
+        // ("|" separates titles, and no title has one.)
+        val name = series.replace('|', ' ')
+        volumeList(series, listOf("List of $name chapters", "$name (manga)", name), tried)?.let { return it }
+        // Under another title: only then is it searched for.
+        val search = request("$WIKIPEDIA?action=query&list=search&format=json&srlimit=5&srsearch=" + enc("$series manga"))
+        val found = runCatching {
             val arr = JSONObject(search).optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
-            for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("title")?.let(candidates::add)
-        }
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("title") }
+        }.getOrDefault(emptyList())
+        // (A page about something else isn't worth loading.)
+        return volumeList(series, found.filter { it.lowercase() !in tried && MangaSeriesMap.titleMatches(series, it) }, tried)
+    }
+
+    /** From the first of [candidates] that has a volume list. */
+    private suspend fun volumeList(series: String, candidates: List<String>, tried: MutableSet<String>): Pair<Map<Int, List<Float>>, List<Float>>? {
+        if (candidates.isEmpty()) return null
+        val texts = pages(candidates)
         for (c in candidates) {
             if (!tried.add(c.lowercase())) continue
-            val (title, text) = wikitext(c) ?: continue
+            val (title, text) = texts[c] ?: continue
             if (!MangaSeriesMap.titleMatches(series, title)) continue // a different article
             var parsed = MangaSeriesMap.fromWikitext(text)
             // A main article that points to separate chapter lists: read those (several pages for
@@ -160,9 +178,10 @@ class MangaSeries(private val app: ThorApp) {
             if (lists.isNotEmpty()) {
                 val vols = LinkedHashMap<Int, List<Float>>(parsed?.first ?: emptyMap())
                 val loose = ArrayList<Float>(parsed?.second ?: emptyList())
-                for (l in lists) {
-                    if (!tried.add(l.lowercase())) continue
-                    val more = wikitext(l)?.second?.let { MangaSeriesMap.fromWikitext(it) } ?: continue
+                val fresh = lists.filter { tried.add(it.lowercase()) }
+                val linked = texts + pages(fresh.filter { it !in texts })
+                for (l in fresh) {
+                    val more = linked[l]?.second?.let { MangaSeriesMap.fromWikitext(it) } ?: continue
                     MangaSeriesMap.mergeVolumes(vols, more.first)
                     loose += more.second
                 }
@@ -183,28 +202,18 @@ class MangaSeries(private val app: ThorApp) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun get(url: String): String = request(url, null)
-
-    private fun post(url: String, body: String): String = request(url, body)
-
-    private fun request(url: String, body: String?): String {
-        val conn = (URL(dev.thorreader.app.metadata.Http.requireHttps(url)).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 20_000
-            setRequestProperty("User-Agent", dev.thorreader.app.metadata.Http.USER_AGENT)
-            setRequestProperty("Accept", "application/json")
-            if (body != null) {
-                requestMethod = "POST"
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(body.toByteArray()) }
-            }
-        }
-        try {
-            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
-            return conn.inputStream.use { String(dev.thorreader.app.io.Limits.readCapped(it, 4L shl 20, "a series answer"), Charsets.UTF_8) }
-        } finally {
-            conn.disconnect()
+    /**
+     * Through the lookup's client, which spaces the requests to a site. One that asks to wait a little
+     * (Wikipedia: some ten seconds) is asked once more after that.
+     */
+    private suspend fun request(url: String, body: String? = null): String {
+        val http = app.lookup.http
+        return try {
+            http.request(url, url, body, useCache = false)
+        } catch (e: RetryLaterException) {
+            if (e.waitMs !in 1..LONGEST_WAIT_MS) throw e
+            delay(e.waitMs + 500)
+            http.request(url, url, body, useCache = false)
         }
     }
 
@@ -250,5 +259,9 @@ class MangaSeries(private val app: ThorApp) {
     private companion object {
         const val DAY = 24L * 3600 * 1000
         const val VERSION = 2
+        const val WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
+        const val PAGES_AT_ONCE = 6
+        const val ASK_AGAIN_MS = 60_000L
+        const val LONGEST_WAIT_MS = 20_000L
     }
 }

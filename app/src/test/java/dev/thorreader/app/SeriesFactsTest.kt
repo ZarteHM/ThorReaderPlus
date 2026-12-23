@@ -29,6 +29,17 @@ class SeriesFactsTest {
         assertNull(SeriesFacts.aniList("One Piece", "<html>"))
     }
 
+    @Test
+    fun severalWikipediaPagesInOneAnswer() {
+        fun page(title: String, text: String) = """{"title":"$title","revisions":[{"slots":{"main":{"content":"$text"}}}]}"""
+        val answer = """{"query":{"normalized":[{"from":"nana (manga)","to":"Nana (manga)"}],
+            "redirects":[{"from":"Nana (manga)","to":"Nana (series)"}],
+            "pages":[${page("Nana", "a name")},{"title":"List of Nana chapters","missing":true},${page("Nana (series)", "volumes")}]}}"""
+        val asked = listOf("List of Nana chapters", "nana (manga)", "Nana")
+        assertEquals(mapOf("nana (manga)" to ("Nana (series)" to "volumes"), "Nana" to ("Nana" to "a name")), SeriesFacts.wikiPages(asked, answer))
+        assertEquals(emptyMap<String, Any>(), SeriesFacts.wikiPages(asked, "<html>"))
+    }
+
     private fun result(id: Long, title: String, hit: String, type: String, year: String) =
         """{"record":{"series_id":$id,"title":"$title","type":"$type","year":"$year"},"hit_title":"$hit"}"""
     private fun results(vararg r: String) = """{"results":[${r.joinToString(",")}]}"""
