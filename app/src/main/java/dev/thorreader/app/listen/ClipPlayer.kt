@@ -35,6 +35,9 @@ class ClipPlayer(private val context: Context, private val events: Events) {
     private var prepared = false
     private var seeking = false
 
+    /** Where to start once the file is ready: another sentence can be asked for before that. */
+    private var startAt = 0L
+
     val ready: Boolean get() = prepared && !seeking
     val positionMs: Long get() = if (prepared) mp?.currentPosition?.toLong() ?: 0L else 0L
     val durationMs: Long get() = if (prepared) mp?.duration?.toLong() ?: 0L else 0L
@@ -45,12 +48,13 @@ class ClipPlayer(private val context: Context, private val events: Events) {
         release()
         val p = MediaPlayer()
         mp = p
+        startAt = atMs
         try {
             p.setAudioAttributes(attributes)
             p.setOnPreparedListener {
                 if (mp === p) {
                     prepared = true
-                    seek(atMs)
+                    seek(startAt)
                 }
             }
             p.setOnSeekCompleteListener {
@@ -77,7 +81,10 @@ class ClipPlayer(private val context: Context, private val events: Events) {
 
     fun seek(ms: Long) {
         val p = mp ?: return
-        if (!prepared) return
+        if (!prepared) {
+            startAt = ms
+            return
+        }
         seeking = true
         p.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
     }

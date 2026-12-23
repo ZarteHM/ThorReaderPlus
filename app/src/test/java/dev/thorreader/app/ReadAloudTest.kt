@@ -63,6 +63,8 @@ class ReadAloudTest {
         assertEquals("OEBPS/book.opf", Overlays.packagePath(container.toByteArray()))
         assertEquals(listOf("OEBPS/smil/two b.smil"), Overlays.smilPaths(opf("""media-overlay="s2"""").toByteArray(), "OEBPS/book.opf"))
         assertTrue("an ordinary book", Overlays.smilPaths(opf("").toByteArray(), "OEBPS/book.opf").isEmpty())
+        assertTrue("texts for a speaking voice only", !Overlays.hasAudio(opf("""media-overlay="s2"""").toByteArray()))
+        assertTrue(Overlays.hasAudio("""<package><manifest><item id="a" href="a.mp4" media-type="audio/mp4"/></manifest></package>""".toByteArray()))
         assertTrue("overlay missing from the manifest", Overlays.smilPaths(opf("""media-overlay="nope"""").toByteArray(), "OEBPS/book.opf").isEmpty())
     }
 
@@ -111,6 +113,24 @@ class ReadAloudTest {
         assertEquals(1, ClipOrder.previous(1, 2500))
         assertEquals(0, ClipOrder.previous(1, 1500))
         assertEquals(0, ClipOrder.previous(0, 10))
+    }
+
+    @Test
+    fun wordByWordBooksMoveBySeconds() {
+        val words = List(40) { clip("a", it * 300L, it * 300L + 300) } + clip("b", 0, 300)
+        val step = ClipOrder.stepMs(words)
+        assertEquals(5000L, step)
+        assertEquals("the word 5 seconds on", 17, ClipOrder.next(words, 0, step))
+        assertEquals("the next file ends the search", 40, ClipOrder.next(words, 35, step))
+        assertNull(ClipOrder.next(words, 40, step))
+        assertEquals(4, ClipOrder.previous(words, 20, 0, step))
+        assertEquals(0, ClipOrder.previous(words, 3, 0, step))
+        assertEquals("the file before", 39, ClipOrder.previous(words, 40, 0, step))
+        val sentences = List(40) { clip("a", it * 3000L, it * 3000L + 3000) }
+        assertEquals(0L, ClipOrder.stepMs(sentences))
+        assertEquals(1, ClipOrder.next(sentences, 0, 0))
+        assertEquals(3, ClipOrder.previous(sentences, 3, 2500, 0))
+        assertEquals("too few to tell", 0L, ClipOrder.stepMs(words.take(5)))
     }
 
     // ---- sentences in the text ----

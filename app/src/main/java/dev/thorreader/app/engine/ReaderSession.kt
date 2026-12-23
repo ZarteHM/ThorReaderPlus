@@ -185,8 +185,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Read-aloud books: where the elements [ids] of the file [path] are on the current pages. */
     suspend fun marksOf(path: String, ids: Set<String>): ChapterMarks? = onEngine { (engine as? ReflowEngine)?.marksOf(path, ids) }
 
-    /** Read-aloud books: the chapter that is the file [path], or -1. */
-    suspend fun chapterOf(path: String): Int = onEngine { (engine as? ReflowEngine)?.chapterOf(path) ?: -1 }
+    /** Read-aloud books: the chapters that are the files [paths] (-1: not in the book). */
+    suspend fun chaptersOf(paths: Collection<String>): Map<String, Int> =
+        onEngine { paths.associateWith { (engine as? ReflowEngine)?.chapterOf(it) ?: -1 } }
 
     private suspend fun <T> onEngine(block: () -> T): T = withContext(engineDispatcher) {
         coroutineContext.ensureActive()

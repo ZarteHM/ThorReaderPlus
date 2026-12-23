@@ -149,7 +149,7 @@ object UpdateLogic {
 
     /**
      * The newest version in GitHub's answer that is newer than [installed], or null. Pre-releases
-     * count (all of ours are). Drafts, tags that aren't ours, releases without a finished APK or
+     * count (most of ours are). Drafts, tags that aren't ours, releases without a finished APK or
      * without GitHub's checksum of it are skipped. Throws [JSONException] if it isn't that answer.
      */
     fun newest(json: String, installed: AppVersion): Release? {
@@ -262,7 +262,7 @@ class UpdateServer(val releases: String, private val allowed: (URI) -> Boolean) 
     }.getOrNull()?.takeIf { it.host != null && it.rawUserInfo == null && allowed(it) }
 
     companion object {
-        /** Every release of the fork is a pre-release, which "/releases/latest" leaves out: the list is read. */
+        /** Most releases of the fork are pre-releases, which "/releases/latest" leaves out: the list is read. */
         val GITHUB = UpdateServer("https://api.github.com/repos/ZarteHM/ThorReaderPlus/releases") { u ->
             val host = u.host.lowercase()
             u.scheme.equals("https", ignoreCase = true) && (u.port == -1 || u.port == 443) &&

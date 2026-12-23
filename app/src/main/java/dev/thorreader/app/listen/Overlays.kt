@@ -55,6 +55,18 @@ object Overlays {
         return spine.mapNotNull { overlayOf[it]?.let(hrefs::get) }.distinct().map { resolveEpubPath(dir, it) }
     }
 
+    /** Does the package list an audio file? (Some books only have texts to be spoken by the reading app.) */
+    fun hasAudio(opf: ByteArray): Boolean {
+        var found = false
+        parse(opf) { name, a ->
+            if (name == "item") {
+                val type = a.getValue("media-type").orEmpty().trim().lowercase()
+                if (type.startsWith("audio/") || type.startsWith("video/") || type == "application/ogg") found = true
+            }
+        }
+        return found
+    }
+
     /** The clips of one SMIL file, in order. A `par` without audio, or with a broken time, is left out. */
     fun clips(smil: ByteArray, smilPath: String): List<Clip> {
         val dir = smilPath.substringBeforeLast('/', "")

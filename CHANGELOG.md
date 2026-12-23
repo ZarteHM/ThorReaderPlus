@@ -8,7 +8,11 @@
 - A plays or pauses, Y / X go to the sentence before / after, B stops. Touch a sentence to hear it from there. Speed
   from 0.75× to 2×.
 - It goes on with the screens off, with Android's media controls, and starts again where you stopped.
+- Books read word by word: Y / X go back and on by about 5 seconds.
 - Other books don't change.
+
+### Page theme
+- Continuous scroll: books now use the page theme (Paper, Sepia, Night). They were always black on white.
 
 ### Updates
 - A pop-up tells you when there is a new version as the app opens, with what's new. **Download** starts it, **Later** hides

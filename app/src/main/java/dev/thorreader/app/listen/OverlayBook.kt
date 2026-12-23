@@ -105,7 +105,7 @@ class OverlayBook private constructor(
                 fun read(path: String) = z.getEntry(path)?.let { e -> z.getInputStream(e).use { Limits.readCapped(it, Limits.MAX_XML, "an entry") } }
                 val opfPath = read("META-INF/container.xml")?.let(Overlays::packagePath)
                 val opf = opfPath?.let(::read)
-                val smils = if (opf == null) emptyList() else Overlays.smilPaths(opf, opfPath)
+                val smils = if (opf == null || !Overlays.hasAudio(opf)) emptyList() else Overlays.smilPaths(opf, opfPath)
                 if (smils.isNotEmpty()) return OverlayBook(context, file, z, smils, name)
             } catch (t: Exception) {
                 Log.w(TAG, "Read-aloud: can't tell if the book has audio (${t.message})")

@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.ScrollItem
 import dev.thorreader.app.engine.Side
@@ -72,8 +73,10 @@ private const val MAX_KEY_SPEED_SCREENS = 4f
 fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
     val app = ThorApp.instance
     val listen = session.listen
+    // Behind the pages: the paper of a text, black around pictures.
+    val behind = if (session.reflowable) app.settings.theme.paper else Color.Black
     // Listening: the bar has its own room under the pages.
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).padding(bottom = if (listen.on) ListenRoom else 0.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(behind).padding(bottom = if (listen.on) ListenRoom else 0.dp)) {
         val widthPx = constraints.maxWidth
         val heightPx = constraints.maxHeight
         // Every page once, in reading order (the same list the session pre-renders).
@@ -179,11 +182,11 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                         Image(
                             b, null,
                             contentScale = ContentScale.FillWidth,
+                            colorFilter = if (stretch) null else ColorFilter.colorMatrix(app.settings.theme.colorMatrix),
                             modifier = Modifier.width(with(density) { shownW.toDp() }).drawWithContent {
                                 drawContent()
-                                // (Pages are always black on white here, whatever the page theme.)
                                 if (listen.on) drawListenLines(
-                                    listen, it.unit, p, dev.thorreader.app.PageTheme.PAPER, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
+                                    listen, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )
                             },
                         )
