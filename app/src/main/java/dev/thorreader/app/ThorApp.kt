@@ -174,6 +174,9 @@ class ThorApp : Application() {
     var libraryFilter by mutableStateOf(dev.thorreader.app.ui.LibraryFilter())
     var onlineFilter by mutableStateOf(dev.thorreader.app.ui.OnlineFilter())
 
+    /** The pop-up about a new version of the app. */
+    var updateOpen by mutableStateOf(false)
+
     /** Library overlays: the Settings sheet and the "Edit info" panel for one book. */
     var settingsOpen by mutableStateOf(false)
 
@@ -1332,7 +1335,7 @@ class ThorApp : Application() {
 
     /** Something drawn over Settings (the library draws these after it), or typing in it. */
     private fun popupOverSettings(): Boolean =
-        browsing != null || seriesInfo != null || downloads.screenOpen || filtersOpen || collection != null ||
+        browsing != null || seriesInfo != null || downloads.screenOpen || filtersOpen || updateOpen || collection != null ||
             editInfoBook != null || lookup.reviewing != null || typing != null || inspecting != null
 
     /** Uptime of the last automatic watched-folder refresh (0: none yet). */

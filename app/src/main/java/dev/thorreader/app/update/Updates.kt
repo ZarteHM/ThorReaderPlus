@@ -58,6 +58,15 @@ class Updates(private val app: ThorApp) {
      */
     val offer: Release? get() = UpdateLogic.offer(state, app.settings.updateCheck, hidden, hiddenAt, System.currentTimeMillis())
 
+    /** The version the pop-up was last about, or that Settings showed: once per start of the app is enough. */
+    private var told by mutableStateOf<String?>(null)
+
+    /** [offer], if the pop-up hasn't been about it yet. */
+    val news: Release? get() = offer?.takeIf { it.name != told }
+
+    /** What there is to announce is on screen. */
+    fun told() { state.release?.let { told = it.name } }
+
     /** Books are being added: [install] waits, or it would cut them off. */
     val installBlocked: Boolean get() = app.importer.importing || app.downloads.active.isNotEmpty()
 

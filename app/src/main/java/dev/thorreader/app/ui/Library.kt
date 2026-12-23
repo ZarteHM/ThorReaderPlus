@@ -192,7 +192,7 @@ fun LibraryScreen() {
     // Another pop-up is open (app-wide panels, or this screen's own: "+" menu, Add author /
     // series, the sort menu, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
     fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
-        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen ||
+        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.updateOpen ||
         addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
     DisposableEffect(Unit) {
@@ -227,7 +227,7 @@ fun LibraryScreen() {
     var left by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(category) { category?.let { left = it } }
     val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
-        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.inspecting != null || addFlow
+        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow
 
     // Things to fill in are open: the card's buttons are off meanwhile.
     val filling = app.settingsOpen || app.editInfoBook != null || app.seriesInfo != null || app.lookup.reviewing != null || addFlow
@@ -237,6 +237,7 @@ fun LibraryScreen() {
     }
 
     val updateBanner = rememberUpdateBanner(noBooks = loaded?.isEmpty() == true)
+    AnnounceUpdate(free = loaded?.isNotEmpty() == true && !popupOver && !otherPopupOpen() && app.bookAnim == null)
     val onlineShelf = if (shelf == Shelf.ONLINE) rememberOnlineShelf(query, books) else null
 
     CompositionLocalProvider(LocalLibraryFocus provides places) {
@@ -338,6 +339,7 @@ fun LibraryScreen() {
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     if (app.downloads.screenOpen) DownloadsPanel()
     if (app.filtersOpen) FiltersPanel(shelf, books)
+    if (app.updateOpen) UpdatePopup(updateBanner)
     app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books, frame) } }
     // After the collection: it can open from there too.
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }

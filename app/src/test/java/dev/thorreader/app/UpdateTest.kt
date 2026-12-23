@@ -156,11 +156,12 @@ class UpdateTest {
     private val now = 1_800_000_000_000L
 
     @Test
-    fun onceADayAfterAnAnswer() {
+    fun onceAnHourAfterAnAnswer() {
+        val hour = 3_600_000L
         assertTrue(UpdateLogic.due(now, 0, 0))
-        assertFalse(UpdateLogic.due(now, now - day + 1, now - day + 1))
-        assertTrue(UpdateLogic.due(now, now - day, now - day))
-        assertTrue(UpdateLogic.due(now, now + day, 0)) // the clock was set back
+        assertFalse(UpdateLogic.due(now, now - hour + 1, now - hour + 1))
+        assertTrue(UpdateLogic.due(now, now - hour, now - hour))
+        assertTrue(UpdateLogic.due(now, now + 24 * hour, 0)) // the clock was set back
         // Without an answer: at a later opening, not at once.
         assertFalse(UpdateLogic.due(now, 0, now - 60_000))
         assertTrue(UpdateLogic.due(now, 0, now - 15 * 60_000))

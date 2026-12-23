@@ -581,7 +581,7 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("book_card", show).apply()
     }
 
-    /** Look for a new version of the app when it opens, once a day at most (default on); off = only when asked. */
+    /** Look for a new version of the app when it opens, once an hour at most (default on); off = only when asked. */
     var updateCheck by mutableStateOf(prefs.getBoolean("update_check", true))
         private set
 

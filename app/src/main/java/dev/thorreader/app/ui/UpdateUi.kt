@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -54,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// Updates of the app (PLAN.md "Updates from the app"): the library's row, and Settings → About. What
+// Updates of the app (PLAN.md "Updates from the app"): the library's pop-up and row, and Settings → About. What
 // they say and when: UpdateModel.kt; what happens: `ThorApp.updates`.
 
 // ---- the library's row ---------------------------------------------------------------------------
@@ -149,6 +150,70 @@ internal fun UpdateNotice(banner: UpdateBanner, modifier: Modifier) {
 
 private val NOTICE_HEIGHT = 52.dp
 
+// ---- the pop-up ------------------------------------------------------------------------------------
+
+/**
+ * Opens the pop-up when there is a version it hasn't been about yet: as the app opens, or as soon as GitHub has
+ * answered. It waits until the library is [free]: nothing else open over it, no search, no book opening.
+ */
+@Composable
+internal fun AnnounceUpdate(free: Boolean) {
+    val app = ThorApp.instance
+    val news by remember { derivedStateOf { app.updates.news != null && !app.tutorialShows(TutorialStep.OPEN_BOOK) } }
+    val show = free && news && app.session == null
+    LaunchedEffect(show) {
+        if (!show) return@LaunchedEffect
+        app.updates.told()
+        app.updateOpen = true
+    }
+}
+
+/**
+ * "Update available", what's new, "Later" and "Download" (or "Install"): that one goes on in Settings → About.
+ * Closed without an answer, the row over the books still says it.
+ */
+@Composable
+internal fun UpdatePopup(banner: UpdateBanner) {
+    val app = ThorApp.instance
+    val updates = app.updates
+    val r = updates.state.release
+    // It can come under the finger: a press begun before it, or just after, does nothing.
+    val gate = remember { PressGate(SystemClock::uptimeMillis).apply { changed() } }
+    fun close() { app.updateOpen = false }
+    DisposableEffect(Unit) {
+        val prev = app.libraryBack
+        app.libraryBack = { close(); true }
+        onDispose { app.libraryBack = prev }
+    }
+    if (r == null) { // GitHub took it back meanwhile
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    val ready = updates.state.base is UpdateState.Ready
+    Box(Modifier.presses(gate)) {
+        OverlayPanel(
+            UpdateBannerRules.title(ready), onClose = { if (gate.click()) close() },
+            header = { Text(UpdateBannerRules.detail(r, ready), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number)) },
+            footer = {
+                GlassButton("Later") {
+                    if (!gate.click()) return@GlassButton
+                    updates.later()
+                    banner.decide(false)
+                    close()
+                }
+                Spacer(Modifier.weight(1f))
+                PrimaryButton(if (ready) "Install" else "Download", Modifier.panelStart()) {
+                    if (!gate.click()) return@PrimaryButton
+                    close()
+                    app.settingsTab = SettingsTab.ABOUT
+                    app.settingsOpen = true
+                    if (ready) updates.install() else updates.download()
+                }
+            },
+        ) { Notes(r) }
+    }
+}
+
 // ---- Settings → About ------------------------------------------------------------------------------
 
 @Composable
@@ -157,16 +222,19 @@ internal fun AboutTab() {
     val guard = LocalSettleGuard.current
     // The second tap of a double tap on the library's "Update" must do nothing here.
     remember { guard?.moved() }
+    // Seen here: no pop-up about it once Settings close.
+    val release = app.updates.state.release
+    LaunchedEffect(release?.name) { app.updates.told() }
 
     SectionLabel("Updates", first = true)
     UpdateSection()
     OnOffRow("Check when the app opens", app.settings.updateCheck) { app.settings.updateUpdateCheck(it) }
     HelpText(
-        "Once a day at most, never in the background. The app only asks GitHub for its latest version. " +
+        "Once an hour at most, never in the background. The app only asks GitHub for its latest version. " +
             "Nothing about you or your books is sent; like any website, GitHub sees your internet address.",
     )
 
-    app.updates.state.release?.let { WhatsNew(it) }
+    release?.let { WhatsNew(it) }
 
     SectionLabel("About")
     HelpText(
@@ -276,13 +344,18 @@ private fun Modifier.presses(gate: PressGate): Modifier = this
 @Composable
 private fun WhatsNew(r: Release) {
     SectionLabel("What's new in ${r.name}")
+    Notes(r)
+    if (r.page.startsWith("https://github.com/")) GlassButton("See on GitHub") { ThorApp.instance.openWebPage(r.page) }
+}
+
+@Composable
+private fun Notes(r: Release) {
     val blocks by produceState<List<NoteBlock>?>(null, r.notes) {
         value = withContext(Dispatchers.Default) { NoteBlock.of(r.notes) }
     }
     val b = blocks ?: return
     if (b.isEmpty()) HelpText("No notes for this version.")
     b.forEach { NoteBlockRow(it) }
-    if (r.page.startsWith("https://github.com/")) GlassButton("See on GitHub") { ThorApp.instance.openWebPage(r.page) }
 }
 
 @Composable
