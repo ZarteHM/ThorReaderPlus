@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -209,6 +210,7 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                     val ribbonThere = session.bookmark?.let { a -> topLeftUnit?.let { unitHolds(it, a) } } == true
                     CornerBadge(s, Modifier.align(Alignment.TopStart).padding(start = if (ribbonThere) 50.dp else 3.dp, top = 2.dp))
                 }
+                ListenBarOverlay(session, view, screen)
             }
         }
     }
@@ -292,6 +294,13 @@ fun PageSlot(
     val ribbonSide = if (edges.size == 1) edges.first() else if (rtl) Side.RIGHT else Side.LEFT
     val currentMarked by rememberUpdatedState(marked)
     val currentRibbonSide by rememberUpdatedState(ribbonSide)
+    // Listening with small margins: the page a little smaller, so that the bar never covers its text.
+    val lift = if (reflow && session.listen.on && listenBarOn(screen, app.settings.mode)) {
+        with(LocalDensity.current) { (ListenRoom.toPx() - p.config.marginPx - p.config.headerPx).coerceAtLeast(0f) }
+    } else {
+        0f
+    }
+    val currentLift by rememberUpdatedState(lift)
     val dpi = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.xdpi
 
     /** How far an overflowing page can scroll, for a box of [size]. */
@@ -479,6 +488,21 @@ fun PageSlot(
                         session.beginScrub(screen)
                         return@awaitEachGesture
                     }
+                    // Listening: a touch chooses a sentence; only the page's sides still turn it.
+                    if (session.listen.on) {
+                        val side = ListenEdge.toPx()
+                        if (down.position.x > side && down.position.x < size.width - side) {
+                            currentRendered?.let { r ->
+                                val rect = pictureIn(r, size.width.toFloat(), size.height.toFloat(), scroll, currentLift)
+                                val k = r.bitmap.width.toFloat() / rect.w
+                                session.listen.touched(
+                                    unit, currentP, Offset((down.position.x - rect.x) * k, (down.position.y - rect.y) * k), ListenSlop.toPx() * k,
+                                )
+                            }
+                            return@awaitEachGesture
+                        }
+                        session.listen.barTouched()
+                    }
                     val tap = dev.thorreader.app.engine.TurnCause.BUTTON // tap zones curl from a corner, like buttons
                     if (down.position.x < size.width / 2f) session.physicalLeft(tap) else session.physicalRight(tap)
                 }
@@ -493,10 +517,10 @@ fun PageSlot(
             val bh = r.bitmap.height.toFloat()
             // Normal pages fit the area; overflowing pages fill its width and scroll. The same
             // rectangle as the page-turn pictures (no jump when the animation hands over).
-            val dh = bh * (if (r.overflow) boxW / bw else min(boxW / bw, boxH / bh))
+            val dh = bh * (if (r.overflow) boxW / bw else min(boxW / bw, (boxH - lift) / bh))
             val maxScroll = if (r.overflow) max(0f, dh - boxH) else 0f
             val sc = scroll.coerceIn(0f, maxScroll)
-            val rect = dev.thorreader.app.engine.PageTurnMath.fitRect(bw, bh, boxW, boxH, r.overflow, sc)
+            val rect = pictureIn(r, boxW, boxH, sc, lift)
             val filter = if (reflow) ColorFilter.colorMatrix(theme.colorMatrix) else null
             // Night: the front cover keeps its own colours (just the picture, on the black page).
             val cover = remember(r.bitmap, unit, theme) { if (reflow) NightCover.bounds(unit, r.bitmap, theme) else null }
@@ -531,6 +555,10 @@ fun PageSlot(
                         filterQuality = FilterQuality.Low, // bilinear, as in the turn pictures
                     )
                 }
+                if (session.listen.on) drawListenLines(
+                    session.listen, unit, p, theme, Size(bw, bh),
+                    Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat()),
+                )
             }
             if (maxScroll > 1f) OverflowHints(sc, maxScroll, background)
         }
@@ -541,6 +569,12 @@ fun PageSlot(
         hold?.let { HoldRing(it, holdMs) }
     }
 }
+
+/** Where a page's picture is drawn in an area [w] x [h], [lift] pixels being kept free under it. */
+private fun pictureIn(r: Rendered, w: Float, h: Float, scroll: Float, lift: Float) =
+    dev.thorreader.app.engine.PageTurnMath.fitRect(
+        r.bitmap.width.toFloat(), r.bitmap.height.toFloat(), w, if (r.overflow) h else h - lift, r.overflow, scroll,
+    )
 
 /**
  * Comics / PDF only: the page number as a small house-style pill over the art (bottom-right,

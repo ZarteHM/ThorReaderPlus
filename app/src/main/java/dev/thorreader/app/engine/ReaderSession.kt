@@ -69,6 +69,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Reading panel by panel (comics). */
     val panels = PanelMode()
 
+    /** The audio of a read-aloud EPUB. */
+    val listen = dev.thorreader.app.listen.Listener(app, this)
+
     /** Edge feedback: a quick pulse (tap/button) ... */
     var edgePulse by mutableStateOf<EdgePulse?>(null)
         private set
@@ -148,6 +151,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 showStatus(null) // also clears "Unpacking comic…" if unpacking failed
             }
             Log.i(TAG, "Opened '${initialBook.title}' (${format.label}) in ${SystemClock.uptimeMillis() - t0} ms")
+            if (format == BookFormat.EPUB) listen.look()
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id))
@@ -177,6 +181,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** What to tell the reader when the book can't be opened (the technical details go to the log). */
     private fun openErrorMessage(t: Throwable): String = bookOpenErrorMessage(t, format == BookFormat.PDF)
+
+    /** Read-aloud books: where the elements [ids] of the file [path] are on the current pages. */
+    suspend fun marksOf(path: String, ids: Set<String>): ChapterMarks? = onEngine { (engine as? ReflowEngine)?.marksOf(path, ids) }
+
+    /** Read-aloud books: the chapter that is the file [path], or -1. */
+    suspend fun chapterOf(path: String): Int = onEngine { (engine as? ReflowEngine)?.chapterOf(path) ?: -1 }
 
     private suspend fun <T> onEngine(block: () -> T): T = withContext(engineDispatcher) {
         coroutineContext.ensureActive()
@@ -971,14 +981,15 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     // ---- navigation -----------------------------------------------------------------------
 
-    fun goTo(index: Int, cause: TurnCause = TurnCause.NORMAL) {
+    /** [animate] = false: the pages change at once (nobody is looking). */
+    fun goTo(index: Int, cause: TurnCause = TurnCause.NORMAL, animate: Boolean = true) {
         val p = pagination ?: return
         val target = index.coerceIn(0, p.views.size - 1)
         if (target == viewIndex) return
         logTurn(viewIndex, target, p)
         viewIndex = target
         turnStartedAt = SystemClock.uptimeMillis()
-        commitWhenReady(if (repeatingTurns && (cause == TurnCause.NORMAL || cause == TurnCause.BUTTON)) TurnCause.REPEAT else cause)
+        commitWhenReady(if (!animate) null else if (repeatingTurns && (cause == TurnCause.NORMAL || cause == TurnCause.BUTTON)) TurnCause.REPEAT else cause)
         dev.thorreader.app.Background.markBusy() // background work waits while pages are being turned
         prefetch()
         scheduleSave()
@@ -1400,6 +1411,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     }
 
     fun close() {
+        listen.close()
         finishTurnNow("book closed")
         // Closed while scrubbing: the scrub was never confirmed, so the place to keep (and
         // sync) is where scrubbing began, not the preview page.

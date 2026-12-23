@@ -104,10 +104,12 @@ object BackupSettings {
         (v as? Collection<*>)?.filterIsInstance<String>()?.filter { it.length <= 500 }?.take(10_000)?.toSet()
     }
 
-    private val floats = setOf("font_pt", "font_pt_bottom")
+    private val fonts = setOf("font_pt", "font_pt_bottom")
+    private val floats = fonts + "listen_speed"
 
     private val rules: Map<String, Rule> = buildMap {
-        floats.forEach { put(it, float(Settings.MIN_FONT_PT, Settings.MAX_FONT_PT)) }
+        fonts.forEach { put(it, float(Settings.MIN_FONT_PT, Settings.MAX_FONT_PT)) }
+        put("listen_speed", Rule { v -> (v as? Number)?.toFloat()?.takeIf { it in Settings.LISTEN_SPEEDS } })
         put("margin_level", int(0..Settings.MARGIN_DP.lastIndex))
         put("theme", enum<PageTheme>())
         put("last_book_mode", enum<ReadingMode>())

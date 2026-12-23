@@ -949,6 +949,14 @@ class ThorApp : Application() {
 
     private var startedActivities = 0
 
+    /** Is the app on screen (a window of it at least, screens on)? */
+    val shown: Boolean get() = startedActivities > 0 && getSystemService(android.os.PowerManager::class.java).isInteractive
+
+    /** A read-aloud book goes on to another sentence: reading, like a touch (the screens stay on). */
+    fun listening() {
+        if (shown && !screenSaver) userActive()
+    }
+
     /** Id of the open book whose bookmark was set automatically on leaving, or null. */
     private var autoBookmarkBook: Long? = null
     private var returnJob: Job? = null
@@ -1273,6 +1281,7 @@ class ThorApp : Application() {
         session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
         journal.left()
         val s = session ?: return
+        if (s.listen.playing) return // the book goes on being read: nothing to come back to
         returnJob?.cancel()
         if (autoBookmarkBook == s.book.id && s.bookmarkHere) return // already done (screen off + stop)
         if (s.setBookmarkOnLaterPage("auto, $reason")) autoBookmarkBook = s.book.id
@@ -1397,6 +1406,7 @@ class ThorApp : Application() {
             db.books().delete(book.id)
             book.coverPath?.let { File(it).delete() }
             dev.thorreader.app.io.CustomCovers.removeAll(book.id)
+            getSharedPreferences("listen", MODE_PRIVATE).edit().remove("place_${book.id}").apply()
             palettes.remove(book.id)
             dev.thorreader.app.convert.BookSource.convertedFile(this@ThorApp, book.uri, book.sizeBytes).let { f ->
                 f.delete()
@@ -1448,6 +1458,10 @@ class ThorApp : Application() {
             session == null && libraryBack?.invoke() == true -> true
             menuScreen != null -> {
                 if (menuBack?.invoke() != true) menuScreen = null
+                true
+            }
+            session?.listen?.on == true -> {
+                leaveListening("Back ($source)")
                 true
             }
             session != null -> {
@@ -1545,6 +1559,7 @@ class ThorApp : Application() {
             }
         }
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
+        if (s != null && menuScreen == null && handleListenKey(s, e)) return true
         // Settings: LB / RB go to the previous / next tab - not while a pop-up is open on top of
         // it (a catalog, Series info, Downloads…): the tab behind must not change unseen.
         if (s == null && settingsOpen && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
@@ -1666,6 +1681,33 @@ class ThorApp : Application() {
             panels.step(delta, s.viewIndex) { if (delta > 0) s.forward(TurnCause.BUTTON) else s.back(TurnCause.BUTTON) }
         }
         return true
+    }
+
+    /** Read-aloud books: X listens; then A plays / pauses, Y / X are the sentences before / after, B stops. */
+    private fun handleListenKey(s: ReaderSession, e: KeyEvent): Boolean {
+        val listen = s.listen
+        if (!listen.available) return false
+        val act: () -> Unit = when (e.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_X -> if (listen.on) listen::next else listen::start
+            else -> if (!listen.on) return false else when (e.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_Y -> listen::previous
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> listen::playPause
+                // On release, so that the release can't also close the book.
+                KeyEvent.KEYCODE_BUTTON_B -> {
+                    if (e.action == KeyEvent.ACTION_UP) leaveListening("button B")
+                    return true
+                }
+                else -> return false
+            }
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) act()
+        return true
+    }
+
+    /** B / Back while listening: closes the speeds if they are open, else stops. */
+    private fun leaveListening(reason: String) {
+        val listen = session?.listen ?: return
+        if (listen.speedsOpen) listen.speedsOpen = false else listen.stop(reason)
     }
 
     /**

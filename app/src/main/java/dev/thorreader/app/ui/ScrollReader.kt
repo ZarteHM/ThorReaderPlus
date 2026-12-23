@@ -33,11 +33,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.FixedUnit
 import dev.thorreader.app.engine.Pagination
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.ScrollItem
 import dev.thorreader.app.engine.Side
@@ -65,7 +71,9 @@ private const val MAX_KEY_SPEED_SCREENS = 4f
 @Composable
 fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
     val app = ThorApp.instance
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    val listen = session.listen
+    // Listening: the bar has its own room under the pages.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).padding(bottom = if (listen.on) ListenRoom else 0.dp)) {
         val widthPx = constraints.maxWidth
         val heightPx = constraints.maxHeight
         // Every page once, in reading order (the same list the session pre-renders).
@@ -84,8 +92,12 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         }
         // The buttons and taps that turn pages scroll instead; held, they scroll smoothly on.
         val keys = remember(state) { KeyScroller(state, scope) }
+        val byHand = remember { booleanArrayOf(false) }
         DisposableEffect(keys, heightPx) {
-            session.scrollHook = { delta -> keys.add(delta * heightPx * STEP_SCREENS, heightPx.toFloat()) }
+            session.scrollHook = { delta ->
+                byHand[0] = true
+                keys.add(delta * heightPx * STEP_SCREENS, heightPx.toFloat())
+            }
             onDispose { session.scrollHook = null }
         }
         // The last position the list itself reported (scrolling), so it isn't "jumped" to again.
@@ -122,12 +134,29 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                 .collect { atEnd -> if (atEnd) session.scrolledToEnd() }
         }
 
+        if (listen.on) FollowListening(session, p, pages, state, heightPx, byHand)
+
         val density = LocalDensity.current
+        val currentP by rememberUpdatedState(p)
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { o -> if (o.y > size.height / 2f) session.forward() else session.back() },
+                    onTap = { o ->
+                        if (listen.on) {
+                            // A sentence is chosen: the pages scroll with a finger or the buttons.
+                            listen.barTouched()
+                            val item = state.layoutInfo.visibleItemsInfo.firstOrNull { o.y >= it.offset && o.y < it.offset + it.size }
+                            val page = item?.let { currentPages.getOrNull(it.index) }
+                            val bmp = page?.let { session.cached(currentP, it.unit, it.slot, 1f)?.bitmap }
+                            if (item != null && page != null && bmp != null) {
+                                val shownW = min(size.width, bmp.width)
+                                val k = bmp.width.toFloat() / shownW
+                                val at = Offset((o.x - (size.width - shownW) / 2f) * k, (o.y - item.offset) * k)
+                                listen.touched(page.unit, currentP, at, ListenSlop.toPx() * k)
+                            }
+                        } else if (o.y > size.height / 2f) session.forward() else session.back()
+                    },
                     onLongPress = { app.menuScreen = screen },
                 )
             },
@@ -150,7 +179,13 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                         Image(
                             b, null,
                             contentScale = ContentScale.FillWidth,
-                            modifier = Modifier.width(with(density) { shownW.toDp() }),
+                            modifier = Modifier.width(with(density) { shownW.toDp() }).drawWithContent {
+                                drawContent()
+                                // (Pages are always black on white here, whatever the page theme.)
+                                if (listen.on) drawListenLines(
+                                    listen, it.unit, p, dev.thorreader.app.PageTheme.PAPER, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
+                                )
+                            },
                         )
                     } else {
                         Text("…", color = Ink.Disabled, fontSize = 20.sp)
@@ -160,6 +195,49 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         }
         // Trying to scroll past the first / last page: the usual edge shadow.
         EdgeShadow(session, setOf(Side.LEFT, Side.RIGHT))
+    }
+    ListenBarOverlay(session, null, screen)
+}
+
+/**
+ * Listening: the sentence being read is kept in view, a third down the screen when it has to be
+ * scrolled to. Scrolling by hand ([byHand]) stops that until the sentence is in view again.
+ */
+@Composable
+private fun FollowListening(session: ReaderSession, p: Pagination, pages: List<ScrollItem>, state: LazyListState, heightPx: Int, byHand: BooleanArray) {
+    val listen = session.listen
+    val now by rememberUpdatedState(p to pages)
+
+    /** The page with the start of the sentence, and where on it (top, bottom); null: not laid out. */
+    fun place(): Triple<Int, Float, Float>? {
+        val (pagination, items) = now
+        items.forEachIndexed { i, item -> listen.linesOn(item.unit, pagination).firstOrNull()?.let { return Triple(i, it.top, it.bottom) } }
+        return null
+    }
+
+    fun visible(at: Triple<Int, Float, Float>): Boolean {
+        val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at.first } ?: return false
+        return item.offset + at.second >= 0 && item.offset + at.third <= heightPx
+    }
+    LaunchedEffect(listen.current, listen.scrollTo, pages) {
+        val at = place() ?: return@LaunchedEffect
+        if (visible(at)) listen.scrolledByHand(true)
+        else if (listen.following) state.animateScrollToItem(at.first, (at.second - heightPx / 3f).toInt())
+    }
+    LaunchedEffect(state) {
+        state.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) {
+                byHand[0] = true
+                listen.scrolledByHand(false)
+            }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { moving ->
+            if (moving || !byHand[0]) return@collect
+            byHand[0] = false
+            place()?.let { listen.scrolledByHand(visible(it)) }
+        }
     }
 }
 

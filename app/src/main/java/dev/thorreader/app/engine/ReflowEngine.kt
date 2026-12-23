@@ -169,6 +169,69 @@ class ReflowEngine(
         override fun onVector(bbox: Rect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
     }
 
+    // ---- read-aloud books ------------------------------------------------------------------
+
+    private var marksLayout: String? = null
+    private val marks = HashMap<String, ChapterMarks>()
+
+    /** MuPDF's chapter for the file [path] of the EPUB, or -1. */
+    fun chapterOf(path: String): Int {
+        val i = epub?.spine?.indexOf(path) ?: -1
+        return if (i < 0) -1 else chapterToSpine.indexOf(i)
+    }
+
+    /** Where the elements [ids] of the file [path] are on the pages of the current layout, or null. */
+    fun marksOf(path: String, ids: Set<String>): ChapterMarks? {
+        val layout = layoutId ?: return null
+        if (marksLayout != layout) {
+            marks.clear()
+            marksLayout = layout
+        }
+        marks[path]?.let { return it }
+        val ch = chapterOf(path)
+        if (ch < 0) return null
+        val t0 = System.currentTimeMillis()
+        val html = epub?.sectionHtml(chapterToSpine[ch]) ?: return null
+        val glyphs = dev.thorreader.app.listen.ChapterGlyphs()
+        for (p in 0 until doc.countPages(ch)) {
+            val page = doc.loadPage(ch, p)
+            try {
+                val st = page.toStructuredText()
+                try {
+                    st.walk(GlyphCollector(p, glyphs))
+                } finally {
+                    st.destroy()
+                }
+            } finally {
+                page.destroy()
+            }
+        }
+        val found = ChapterMarks(ch, glyphs.marks(html, ids))
+        if (marks.size >= 3) marks.clear()
+        marks[path] = found
+        Log.d(TAG, "Read-aloud: ${found.lines.size} of ${ids.size} sentences placed in chapter ${ch + 1} (${System.currentTimeMillis() - t0} ms)")
+        return found
+    }
+
+    private class GlyphCollector(val page: Int, val out: dev.thorreader.app.listen.ChapterGlyphs) : StructuredTextWalker {
+        override fun beginLine(bbox: Rect?, wmode: Int, dir: Point?) {
+            if (bbox != null) out.line(page, bbox.y0, bbox.y1)
+        }
+
+        override fun onChar(c: Int, origin: Point?, font: Font?, size: Float, quad: Quad?, argb: Int, flags: Int, p7: Int) {
+            val r = quad?.toRect() ?: return
+            out.char(c, r.x0, r.y0, r.x1, r.y1)
+        }
+
+        override fun onImageBlock(bbox: Rect?, transform: Matrix?, image: Image?) = Unit
+        override fun beginTextBlock(bbox: Rect?, p1: Int) = Unit
+        override fun endTextBlock() = Unit
+        override fun endLine() = Unit
+        override fun beginStruct(standard: String?, raw: String?, idx: Int) = Unit
+        override fun endStruct() = Unit
+        override fun onVector(bbox: Rect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
+    }
+
     // ---- table of contents & running headers ---------------------------------------------
 
     /** All TOC entries in order, with depth, located to their spine item (cheap: no fragments). */
@@ -319,22 +382,21 @@ class ReflowEngine(
         }
         val w = unit.slot.w
         val m = (cfg.marginPx + cfg.headerPx).toFloat() // top/bottom: margin + header band
-        var s = cfg.pxPerPt * unit.scale
+        val place = SlicePlace.of(unit, cfg)
+        val s = place.scale
         // A scrolling page taller than the biggest picture we make (a huge table or image):
         // draw it smaller so it fits whole, instead of cutting off its bottom.
         if (unit.overflow) {
-            val tallPx = (unit.y1 - unit.y0) * s
+            val tallPx = (unit.y1 - unit.y0) * cfg.pxPerPt * unit.scale
             val room = (MAX_BITMAP - 2 * m).coerceAtLeast(1f)
             if (tallPx > room) {
-                s *= room / tallPx
                 if (loggedOverflow.add("shrunk:$layoutId:${unit.key}")) {
                     Log.w(TAG, "OVERFLOW '$title' chapter ${unit.chapter + 1}: %.0f px is taller than %d px, drawn at %.0f%% so it fits"
                         .format(tallPx, MAX_BITMAP, 100 * room / tallPx))
                 }
             }
         }
-        // The column is centred: a smaller text size on this screen leaves wider side margins.
-        val mx = maxOf(cfg.marginPx.toFloat(), (w - widthPt(cfg) * s) / 2f)
+        val mx = place.left
         val contentPx = (unit.y1 - unit.y0) * s
         val h = if (unit.overflow) ceil(contentPx + 2 * m).toInt().coerceAtMost(MAX_BITMAP) else unit.slot.h
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -538,7 +600,7 @@ class ReflowEngine(
         /** Bump when the layout rules change so old caches are ignored. */
         const val LAYOUT_VERSION = 4
         const val CACHE_MAGIC = 0x54524C32 // "TRL2"
-        const val MAX_BITMAP = 8192
+        const val MAX_BITMAP = SlicePlace.MAX_BITMAP
 
         /** Sections with fewer lines are covers / title pages: no "Chapter N". */
         const val REAL_SECTION_LINES = 12

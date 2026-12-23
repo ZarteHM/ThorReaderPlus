@@ -2239,3 +2239,16 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   `ui/PanelReader.kt` draws both screens; keys in `ThorApp.handlePanelKey`. In the
   Top screen mode the bottom screen is taken only while panels are on (`BottomUse.of`).
 - Not offered for reflowable books or while scrolling. Not yet tried on real comics or a Thor.
+
+## Read-aloud EPUBs (Media Overlays)
+
+- `listen/`: `SmilTime`, `Overlays` (package and SMIL files), `TextMatch` and `ClipOrder` are pure (`ReadAloudTest`).
+  `OverlayBook` reads the original EPUB: a stored audio file is played in place, a compressed one is unpacked to
+  `cache/listen` first, never into memory. `ClipPlayer` is Android's MediaPlayer and the sharing of the sound.
+  `Listener` (one per `ReaderSession`) does the rest; `ListenService` keeps the app alive and shows the media controls.
+- MuPDF draws EPUB pages as pictures and knows nothing of overlays: a sentence is found by matching the letters of the
+  chapter's HTML with those on the pages (`ReflowEngine.marksOf`). `engine/ReadAloudPages.kt`: from lines to views.
+- Screen: `ui/ListenBar.kt` (bar and marks), touches in `ui/Reader.kt` and `ui/ScrollReader.kt`, keys in
+  `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (not in backups), the speed in Settings.
+- Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
+  an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
