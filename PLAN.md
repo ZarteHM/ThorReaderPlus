@@ -1733,7 +1733,8 @@ Changes:
   Completed with its chapter count). How many volumes (`totalVolumes`): AniList's count, else MangaUpdates'
   (`SeriesFacts`, pure: exact name only, same start year, first line "N Volumes" of its free-text status); the end shown is
   `lastVolume`, the higher of the list and the count. AniList's names also find the Wikipedia page of a French name.
-  A site failing (429): what the others say is shown with what it said before (`orElse`), not kept on disk. Cache files without `v` 2 are old. Checked on real pages: Blue Period (20 vols, v1 = 1–4,
+  A site failing (429): what the others say is shown with what it said before (`orElse`), not kept on disk. Wikipedia refuses
+  for ~12 s after ~10 requests in a row: pages are asked for together (`pages`), one more try after `Retry-After`. Cache files without `v` 2 are old. Checked on real pages: Blue Period (20 vols, v1 = 1–4,
   86–92 loose), Chainsaw Man (v1 = 1–7 … 232), Jujutsu Kaisen (… 271), Frieren, One Piece.
 - The collection (`engine/MangaCollection`): chapter 1 to the end; an owned volume stands in for
   its chapters ("Vol. 1 · Ch. 1–4"), owned chapters ("Ch. 47 · in Vol. 11"), gaps ("Vol. 3–10 ·

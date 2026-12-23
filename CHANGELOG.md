@@ -2,6 +2,11 @@
 
 ## Next (not released yet)
 
+### Fixes
+- Manga series: Wikipedia often refused the app's questions ("HTTP 429"), so volumes lacked their chapters. The app now
+  asks for several pages at once, searches only when it has to, and waits when a site asks it to. If
+  one still doesn't answer, opening the series again asks it again, without restarting the app.
+
 ### Missing volumes
 - The volumes after your last one show for many more manga: when Wikipedia has no list, or a shorter one, the number of
   volumes comes from AniList (finished series) or MangaUpdates (running ones). No catalog needed.
