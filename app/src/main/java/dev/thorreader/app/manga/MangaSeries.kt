@@ -6,7 +6,11 @@ import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
+import dev.thorreader.app.metadata.MangaUpdates
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,8 +25,9 @@ import java.net.URLEncoder
 /**
  * A manga series' chapter map, looked up online (only with Settings → Library → Book info →
  * "Look up book info online" on): Wikipedia's volume list (which chapters each volume holds,
- * the newest chapters not in a volume yet) and AniList's status (Ongoing / Completed and the
- * final chapter count). Only the series name is sent. Kept on disk: a week for a running
+ * the newest chapters not in a volume yet), AniList's status (Ongoing / Completed and the final
+ * counts), and MangaUpdates' number of volumes when AniList has none (a running series). Only the
+ * series' name is sent (the library's, or AniList's name for it). Kept on disk: a week for a running
  * series, three months for a finished one.
  */
 class MangaSeries(private val app: ThorApp) {
@@ -47,10 +52,13 @@ class MangaSeries(private val app: ThorApp) {
             val looked = withContext(Dispatchers.IO) {
                 runCatching { lookUp(series) }.onFailure { Log.w(TAG, "Manga series '$series': lookup failed (${it.message})") }
             }
-            val fresh = looked.getOrNull() ?: cached?.first
+            looked.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            val answer = looked.getOrNull()
+            // What a site that didn't answer said before still counts.
+            val fresh = if (answer?.whole == true) answer.map else answer?.map?.orElse(cached?.first) ?: cached?.first
             // Offline / a server error isn't "nothing found": not kept on disk, so it is asked
             // again next time the app starts (this session shows what is known, or "?").
-            if (looked.isSuccess) withContext(Dispatchers.IO) { writeCache(key, fresh) }
+            if (answer?.whole == true) withContext(Dispatchers.IO) { writeCache(key, fresh) }
             withContext(Dispatchers.Main) { maps[key] = fresh }
             fresh
         }
@@ -68,17 +76,53 @@ class MangaSeries(private val app: ThorApp) {
         return maps.containsKey(key) || withContext(Dispatchers.IO) { readCache(key) }?.second == false
     }
 
-    private fun lookUp(series: String): MangaSeriesMap? {
-        val volumes = wikipedia(series)
-        val (status, total) = aniList(series)
-        if (volumes == null && status == null) {
-            Log.i(TAG, "Manga series '$series': no volume list or status found")
-            return null
+    /** [whole]: every site answered; if not, it is not kept on disk. */
+    private class Looked(val map: MangaSeriesMap?, val whole: Boolean)
+
+    /** Each site on its own: one that is down or asks to wait ("HTTP 429") doesn't lose what the others say. */
+    private suspend fun lookUp(series: String): Looked = coroutineScope {
+        val body = JSONObject().put("query", SeriesFacts.ANILIST_QUERY).put("variables", JSONObject().put("s", series)).toString()
+        // An odd answer is just no work.
+        val asked = ask(series, "AniList") { SeriesFacts.aniList(series, post("https://graphql.anilist.co", body)) }
+        val work = asked.getOrNull()
+        val counted = async { if (work?.volumes != null) Result.success(null) else ask(series, "MangaUpdates") { mangaUpdates(series, work) } }
+        // Wikipedia is in English: a French name ("L'Attaque des Titans") finds nothing there.
+        val listed = ask(series, "Wikipedia") {
+            wikipedia(series) ?: listOfNotNull(work?.english, work?.romaji)
+                .firstOrNull { SeriesFacts.norm(it) != SeriesFacts.norm(series) && !MangaSeriesMap.titleMatches(it, "") }?.let(::wikipedia)
         }
-        val map = MangaSeriesMap(volumes?.first ?: emptyMap(), volumes?.second ?: emptyList(), status, total,
-            listOfNotNull(volumes?.let { "Wikipedia" }, status?.let { "AniList" }).joinToString(" + "))
-        Log.i(TAG, "Manga series '$series': ${map.volumes.size} volumes, ${map.loose.size} chapters not in a volume, last ${map.lastChapter}, $status (${map.source})")
-        return map
+        val count = counted.await()
+        val sites = listOf(asked, listed, count)
+        if (sites.all { it.isFailure }) throw IOException("no site answered")
+        val whole = sites.all { it.isSuccess }
+        val volumes = listed.getOrNull()
+        val status = work?.status
+        val total = work?.volumes ?: count.getOrNull()
+        if (volumes == null && status == null && total == null) {
+            Log.i(TAG, "Manga series '$series': no volume list or status found")
+            return@coroutineScope Looked(null, whole)
+        }
+        val source = listOfNotNull(volumes?.let { "Wikipedia" }, work?.let { "AniList" }, count.getOrNull()?.let { "MangaUpdates" }).joinToString(" + ")
+        val map = MangaSeriesMap(volumes?.first ?: emptyMap(), volumes?.second ?: emptyList(), status, work?.chapters, source, total)
+        Log.i(TAG, "Manga series '$series': ${map.volumes.size} volumes listed, $total counted, ${map.loose.size} chapters not in a volume, last ${map.lastChapter}, $status (${map.source})")
+        Looked(map, whole)
+    }
+
+    private suspend fun <T> ask(series: String, site: String, question: suspend () -> T): Result<T> =
+        runCatching { question() }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Manga series '$series': $site failed (${it.message})")
+        }
+
+    /** How many volumes MangaUpdates counts; null: it doesn't know the series. Through the lookup's [Http][dev.thorreader.app.metadata.Http], which spaces the requests. */
+    private suspend fun mangaUpdates(series: String, work: SeriesFacts.Work?): Int? {
+        val http = app.lookup.http
+        // Its own titles are the romaji ones.
+        val term = work?.romaji ?: series
+        val found = http.request(MangaUpdates.SEARCH_URL, "mangaupdates:$term", MangaUpdates.searchBody(term), useCache = false)
+        val id = SeriesFacts.mangaUpdatesId(listOfNotNull(series, work?.romaji, work?.english), work?.year, found) ?: return null
+        val url = MangaUpdates.seriesUrl(id)
+        return SeriesFacts.mangaUpdatesVolumes(http.request(url, url, useCache = false))
     }
 
     // ---- Wikipedia -------------------------------------------------------------------------------
@@ -135,37 +179,6 @@ class MangaSeries(private val app: ThorApp) {
         return null
     }
 
-    // ---- AniList ---------------------------------------------------------------------------------
-
-    /** Status and (finished series) chapter count from AniList: the best title match. */
-    private fun aniList(series: String): Pair<MangaSeriesMap.Status?, Int?> {
-        val q = "query(\$s:String){Page(perPage:8){media(search:\$s,type:MANGA,sort:SEARCH_MATCH){status chapters format title{romaji english native} synonyms}}}"
-        val body = JSONObject().put("query", q).put("variables", JSONObject().put("s", series)).toString()
-        // A network failure is thrown (not "nothing found"); an odd answer is just no status.
-        val answer = post("https://graphql.anilist.co", body)
-        return aniListStatus(series, answer)
-    }
-
-    private fun aniListStatus(series: String, answer: String): Pair<MangaSeriesMap.Status?, Int?> = runCatching {
-        val j = JSONObject(answer)
-        val media = j.optJSONObject("data")?.optJSONObject("Page")?.optJSONArray("media") ?: return@runCatching null to null
-        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
-        val want = norm(series)
-        // A work whose own title is the series beats one that only lists it as an alternative name
-        // (AniList's top hit for "Blue Period" is "A Bitter Fruit"); the light novel adaptation
-        // and one-shots never count; the comic (MANGA) before other formats.
-        val all = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("format") !in setOf("NOVEL", "ONE_SHOT") }
-        fun titles(m: JSONObject) = m.optJSONObject("title").let { t -> listOfNotNull(t?.optString("english"), t?.optString("romaji"), t?.optString("native")) }
-        fun synonyms(m: JSONObject) = m.optJSONArray("synonyms")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-        fun hits(names: List<String>) = names.any { it.isNotBlank() && norm(it) == want }
-        val byTitle = all.filter { hits(titles(it)) }
-        val bySynonym = all.filter { hits(synonyms(it)) }
-        val m = (byTitle.firstOrNull { it.optString("format") == "MANGA" } ?: byTitle.firstOrNull()
-            ?: bySynonym.firstOrNull { it.optString("format") == "MANGA" } ?: bySynonym.firstOrNull())
-            ?: return@runCatching null to null
-        MangaSeriesMap.status(m.optString("status")) to (m.optInt("chapters", 0).takeIf { it > 0 })
-    }.getOrDefault(null to null)
-
     // ---- HTTP and cache --------------------------------------------------------------------------
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -210,21 +223,24 @@ class MangaSeries(private val app: ThorApp) {
                     vols.toSortedMap(), floats(m.getJSONArray("loose")),
                     m.optString("status").ifEmpty { null }?.let { runCatching { MangaSeriesMap.Status.valueOf(it) }.getOrNull() },
                     m.optInt("total", 0).takeIf { it > 0 }, m.optString("source"),
+                    m.optInt("totalVolumes", 0).takeIf { it > 0 },
                 )
             }
             val age = System.currentTimeMillis() - j.getLong("at")
             val ttl = if (map?.status == MangaSeriesMap.Status.COMPLETED) 90L * DAY else 7L * DAY
-            map to (age > ttl)
+            // From a version that didn't ask how many volumes there are: old.
+            map to (age > ttl || j.optInt("v") < VERSION)
         }.getOrNull()
     }
 
     private fun writeCache(key: String, map: MangaSeriesMap?) {
-        val j = JSONObject().put("at", System.currentTimeMillis())
+        val j = JSONObject().put("at", System.currentTimeMillis()).put("v", VERSION)
         if (map != null) {
             val vols = JSONObject()
             map.volumes.forEach { (k, v) -> vols.put(k.toString(), JSONArray(v.map { it.toDouble() })) }
             j.put("map", JSONObject().put("volumes", vols).put("loose", JSONArray(map.loose.map { it.toDouble() }))
-                .put("status", map.status?.name ?: "").put("total", map.totalChapters ?: 0).put("source", map.source))
+                .put("status", map.status?.name ?: "").put("total", map.totalChapters ?: 0).put("source", map.source)
+                .put("totalVolumes", map.totalVolumes ?: 0))
         }
         runCatching { file(key).writeText(j.toString()) }
     }
@@ -233,5 +249,6 @@ class MangaSeries(private val app: ThorApp) {
 
     private companion object {
         const val DAY = 24L * 3600 * 1000
+        const val VERSION = 2
     }
 }

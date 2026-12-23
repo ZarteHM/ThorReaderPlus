@@ -80,6 +80,25 @@ class SeriesPageTest {
     }
 
     @Test
+    fun aCountAloneShowsTheEnd() {
+        val count = MangaSeriesMap(emptyMap(), emptyList(), MangaSeriesMap.Status.ONGOING, null, "MangaUpdates", 9)
+        val p = page(listOf(vol(4), vol(5)), count)
+        assertEquals(listOf("+Earlier volumes (3)", "Vol. 4", "Vol. 5", "-Vol. 6–9"), p.shown())
+        assertEquals("In your library: 2 of 9 volumes", p.library)
+        assertEquals("more to come", (p.parts.last() as SeriesPage.Gap).detail)
+        // More volumes than were counted: no end is made up.
+        assertEquals(listOf("Vol. 1", "Vol. 2"), page(listOf(vol(1), vol(2)), count.copy(totalVolumes = 1)).shown())
+    }
+
+    @Test
+    fun aCountGoesOnAfterTheList() {
+        val p = page((1..19).map { vol(it) }, list.copy(totalVolumes = 21))
+        assertEquals("-Vol. 20–21", p.shown()[19])
+        assertNull((p.parts[19] as SeriesPage.Gap).detail) // volume 21's chapters aren't known
+        assertEquals("-Vol. 20", page((1..19).map { vol(it) }, list.copy(totalVolumes = 12)).shown()[19])
+    }
+
+    @Test
     fun theVolumesBeforeTheFirstOneAreFolded() {
         val p = page(listOf(vol(5), vol(6)), list)
         assertEquals("+Earlier volumes (4)", p.shown().first())

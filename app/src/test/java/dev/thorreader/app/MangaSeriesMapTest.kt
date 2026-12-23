@@ -64,6 +64,16 @@ class MangaSeriesMapTest {
     }
 
     @Test
+    fun aSiteThatDidNotAnswerKeepsWhatItSaidBefore() {
+        val old = MangaSeriesMap(mapOf(1 to listOf(1f, 2f)), listOf(3f), MangaSeriesMap.Status.ONGOING, null, "Wikipedia + AniList", 5)
+        val count = MangaSeriesMap(emptyMap(), emptyList(), null, null, "MangaUpdates", 6)
+        assertEquals(old.copy(source = "MangaUpdates", totalVolumes = 6), count.orElse(old))
+        val list = MangaSeriesMap(mapOf(1 to listOf(1f), 2 to listOf(2f)), emptyList(), MangaSeriesMap.Status.COMPLETED, 2, "Wikipedia + AniList")
+        assertEquals(list.copy(totalVolumes = 5), list.orElse(old))
+        assertEquals(list, list.orElse(null))
+    }
+
+    @Test
     fun numberedListTemplates() {
         val text = """
             {{Graphic novel list

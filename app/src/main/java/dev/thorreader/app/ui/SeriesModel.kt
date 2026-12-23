@@ -154,7 +154,7 @@ internal class SeriesStock(
             val volumes = oneEach(v, prefer, now, copies)
             val chapters = oneEach(c, prefer, now, copies)
             val covered = map?.volumes?.filterValues { x -> x.isNotEmpty() && x.all { it in chapters } }?.keys.orEmpty()
-            return SeriesStock(volumes, chapters, emptyList(), copies, map?.volumes?.keys?.maxOrNull(), covered, now)
+            return SeriesStock(volumes, chapters, emptyList(), copies, map?.lastVolume, covered, now)
         }
 
         private fun novels(key: String, books: List<Book>, list: BookSeriesList?, prefer: Book?): SeriesStock {
@@ -506,7 +506,9 @@ internal data class SeriesPage(
                 (listOf(b) + s.copies[b.id].orEmpty()).map { volume(it, now, label, label, spot = spot) }
 
             private fun volumeGap(n: List<Float>, twins: List<Float>, first: Float?): Gap {
-                val inside = n.sumOf { v -> if (v == floor(v)) map?.volumes?.get(v.toInt()).orEmpty().count { it !in s.chapters } else 0 }
+                // Not when a volume is only known from the count: its chapters would be left out.
+                val inside = if (n.any { v -> v == floor(v) && v.toInt() !in map?.volumes.orEmpty() }) 0
+                else n.sumOf { v -> if (v == floor(v)) map?.volumes?.get(v.toInt()).orEmpty().count { it !in s.chapters } else 0 }
                 val all = twins + n
                 return Gap(
                     "gap:v${all.last()}", range("Vol.", "Vol.", n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,

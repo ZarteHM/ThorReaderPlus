@@ -2,6 +2,13 @@
 
 ## Next (not released yet)
 
+### Missing volumes
+- The volumes after your last one show for many more manga: when Wikipedia has no list, or a shorter one, the number of
+  volumes comes from AniList (finished series) or MangaUpdates (running ones). No catalog needed.
+- A series under its French name (or another one AniList knows) is found too.
+- The count is that of the first edition, in Japan: some volumes may not be out in your language, and a reissue in fewer,
+  thicker volumes shows too many missing.
+
 ### Reading journal
 - **Settings → Journal**, a new tab: time read, pages and finished books (today, last 7 days, this
   month, all time). It stays on the console and is part of backups. It can be switched off or cleared.
