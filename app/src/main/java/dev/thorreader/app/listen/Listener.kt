@@ -1,0 +1,579 @@
+package dev.thorreader.app.listen
+
+import android.content.Context
+import android.net.Uri
+import android.os.PowerManager
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import dev.thorreader.app.TAG
+import dev.thorreader.app.ThorApp
+import dev.thorreader.app.engine.Anchor
+import dev.thorreader.app.engine.ChapterMarks
+import dev.thorreader.app.engine.PageUnit
+import dev.thorreader.app.engine.Pagination
+import dev.thorreader.app.engine.ReadAloudPages
+import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.engine.SlicePlace
+import dev.thorreader.app.engine.SliceUnit
+import dev.thorreader.app.engine.TurnCause
+import dev.thorreader.app.engine.ViewStep
+import dev.thorreader.app.io.SafFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
+import kotlin.math.abs
+
+/** What the bar says instead of its buttons. */
+enum class ListenMessage(val text: String) {
+    PREPARING("Preparing audio…"),
+    MISSING("Audio file missing"),
+    BROKEN("Can’t play this audio"),
+    END("End of audio"),
+}
+
+/**
+ * Listening to a read-aloud EPUB: plays its clips one after the other, marks the sentence being
+ * read and turns the pages with it. Belongs to the open book ([ReaderSession.listen]), so it goes
+ * on when the app is hidden or the screens are off. Main thread only.
+ */
+class Listener(private val app: ThorApp, private val session: ReaderSession) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs = app.getSharedPreferences("listen", Context.MODE_PRIVATE)
+    private val placeKey = "place_${session.book.id}"
+
+    /** This book has audio: everything else here is only for such books. */
+    var available by mutableStateOf(false)
+        private set
+
+    /** Listening is open: the bar shows, and touching a sentence plays it. */
+    var on by mutableStateOf(false)
+        private set
+
+    /** It plays, or will as soon as the audio is ready. */
+    var playing by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<ListenMessage?>(null)
+        private set
+
+    /** The pages go with the audio (false: the reader turned to other pages meanwhile). */
+    var following by mutableStateOf(true)
+        private set
+
+    /** The row of speeds over the bar is open. */
+    var speedsOpen by mutableStateOf(false)
+
+    /** Grows with each touch or button: the bar lights up again. */
+    var touches by mutableIntStateOf(0)
+        private set
+
+    /** The lines of the sentence being read. */
+    var current by mutableStateOf<Lines?>(null)
+        private set
+
+    class Lines(val chapter: Int, val marks: List<Mark>)
+
+    private var book: OverlayBook? = null
+    private var clips: List<Clip>? = null
+    private var idsOf: Map<String, Set<String>> = emptyMap()
+    private var index = -1
+    private var closed = false
+
+    private val clip: Clip? get() = clips?.getOrNull(index)
+
+    // ---- finding the audio ------------------------------------------------------------------
+
+    /** Does the book have audio? Looked up once the book is open. */
+    fun look() {
+        val b = session.book
+        scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                runCatching { OverlayBook.open(app, SafFile.open(app, Uri.parse(b.uri)), "b${b.id}-${b.sizeBytes}") }.getOrNull()
+            } ?: return@launch
+            if (closed) {
+                found.close()
+                return@launch
+            }
+            book = found
+            available = true
+            Log.i(TAG, "Read-aloud: '${b.title}' has audio")
+        }
+    }
+
+    private suspend fun loadClips(): List<Clip> {
+        clips?.let { return it }
+        val b = book ?: return emptyList()
+        val list = withContext(Dispatchers.IO) { b.clips() }
+        idsOf = list.filter { it.id != null }.groupBy({ it.chapter }, { it.id!! }).mapValues { it.value.toSet() }
+        clips = list
+        Log.i(TAG, "Read-aloud: ${list.size} clips in ${idsOf.size} chapters")
+        return list
+    }
+
+    private suspend fun marksIn(chapter: String): ChapterMarks? = session.marksOf(chapter, idsOf[chapter] ?: emptySet())
+
+    // ---- open, close ------------------------------------------------------------------------
+
+    private var startJob: Job? = null
+
+    /** Opens listening and plays: from the sentence reached last time if it is here, else from the first one of the page. */
+    fun start() {
+        if (!available || on) return
+        on = true
+        following = true
+        message = null
+        touches++
+        willPlay()
+        preparing()
+        ListenService.start(app)
+        startJob = scope.launch {
+            val list = loadClips()
+            if (list.isEmpty()) return@launch fail(ListenMessage.BROKEN)
+            val first = firstHere(list)
+            if (first == null) {
+                stopPlaying()
+                message = ListenMessage.END
+                return@launch
+            }
+            go(first)
+        }
+        watchPages()
+    }
+
+    /** B, the bar's cross...: the audio stops, its place is kept. */
+    fun stop(reason: String) {
+        if (!on) return
+        Log.i(TAG, "Read-aloud: stopped ($reason)")
+        on = false
+        savePlace()
+        stopPlaying()
+        startJob?.cancel()
+        watchJob?.cancel()
+        openJob?.cancel()
+        marksJob?.cancel()
+        prepareJob?.cancel()
+        message = null
+        speedsOpen = false
+        current = null
+        steps = emptyList()
+        player.release()
+        player.giveSoundBack()
+        opened = null
+        ListenService.stop(app)
+    }
+
+    /** The book closes. */
+    fun close() {
+        stop("book closed")
+        closed = true
+        scope.cancel()
+        val b = book ?: return
+        book = null
+        // (Off the main thread, after a read still going on.)
+        Thread { b.close() }.start()
+    }
+
+    private suspend fun firstHere(list: List<Clip>): Int? {
+        val p = session.pagination ?: return 0
+        val view = p.views.getOrNull(session.viewIndex) ?: return 0
+        val units = view.units.filterIsInstance<SliceUnit>()
+        val saved = savedClip(list)
+        if (saved != null && untouched(p)) return saved
+        val chapters = list.map { it.chapter }.distinct().map { it to session.chapterOf(it) }
+        for (u in units) {
+            val path = chapters.firstOrNull { it.second == u.chapter }?.first ?: continue
+            val lines = marksIn(path)?.lines ?: continue
+            fun here(i: Int) = list[i].chapter == path && lines[list[i].id]?.any { ReadAloudPages.holds(u, u.chapter, it) } == true
+            if (saved != null && here(saved)) return saved
+            list.indices.firstOrNull(::here)?.let { return it }
+        }
+        // No audio on this page (a cover, a picture): the next place that has some.
+        val at = units.lastOrNull() ?: return saved ?: 0
+        val number = chapters.toMap()
+        val lines = chapters.firstOrNull { it.second == at.chapter }?.first?.let { marksIn(it)?.lines }
+        return list.indices.firstOrNull { i ->
+            val ch = number[list[i].chapter] ?: -1
+            ch > at.chapter || (ch == at.chapter && lines?.get(list[i].id)?.firstOrNull()?.let { it.page > at.page || (it.page == at.page && it.y0 >= at.y0) } == true)
+        }
+    }
+
+    // ---- the place reached, kept for the next time --------------------------------------------
+
+    private val openedAt = Anchor(session.book.posChapter, session.book.posFraction)
+
+    private fun savePlace() {
+        val c = clip ?: return
+        prefs.edit().putString(placeKey, "${session.book.posChapter}|${session.book.posFraction}|${c.key}").apply()
+    }
+
+    private fun savedClip(list: List<Clip>): Int? {
+        val key = prefs.getString(placeKey, null)?.split('|', limit = 3)?.getOrNull(2) ?: return null
+        return list.indexOfFirst { it.key == key }.takeIf { it >= 0 }
+    }
+
+    /** The book is still where the audio left it (it may have gone on with the screens off, before its pages were laid out). */
+    private fun untouched(p: Pagination): Boolean {
+        val (ch, f) = prefs.getString(placeKey, null)?.split('|', limit = 3)?.takeIf { it.size == 3 } ?: return false
+        return ch.toIntOrNull() == openedAt.chapter && f.toFloatOrNull() == openedAt.fraction && p.findView(openedAt) == session.viewIndex
+    }
+
+    // ---- playing ------------------------------------------------------------------------------
+
+    private var opened: String? = null
+    private var openJob: Job? = null
+    private var tickJob: Job? = null
+    private var preparingJob: Job? = null
+    private var prepareJob: Job? = null
+    private var resumeAfter = false
+
+    private val player: ClipPlayer = ClipPlayer(app, object : ClipPlayer.Events {
+        override fun ready() {
+            preparingJob?.cancel()
+            message = null
+            if (playing) startPlayer()
+        }
+
+        override fun ended() {
+            val list = clips ?: return
+            if (!playing) return
+            ClipOrder.afterFile(list, index, player.durationMs)?.let(::go) ?: end()
+        }
+
+        override fun failed(what: String) {
+            Log.w(TAG, "Read-aloud: can't play ${clip?.audio} ($what)")
+            opened = null
+            fail(ListenMessage.BROKEN)
+        }
+
+        override fun interrupted(back: Boolean) {
+            if (!playing) {
+                if (!back) resumeAfter = false
+                return
+            }
+            stopPlaying()
+            resumeAfter = back
+            savePlace()
+        }
+
+        override fun givenBack() {
+            if (resumeAfter && on) play()
+        }
+    })
+
+    private fun startPlayer() {
+        if (!player.play(app.settings.listenSpeed)) {
+            stopPlaying()
+            return
+        }
+        ListenService.changed()
+        tick()
+    }
+
+    /** Keeps the processor awake with the screens off, also between two audio files. */
+    private val awake = app.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ThorReader:listen").apply { setReferenceCounted(false) }
+
+    @android.annotation.SuppressLint("WakelockTimeout") // released by [stopPlaying], whatever ends the listening
+    private fun willPlay() {
+        resumeAfter = false
+        playing = true
+        awake.acquire()
+    }
+
+    private fun stopPlaying() {
+        playing = false
+        resumeAfter = false
+        awake.release()
+        tickJob?.cancel()
+        preparingJob?.cancel()
+        if (message == ListenMessage.PREPARING) message = null
+        player.pause()
+        ListenService.changed()
+    }
+
+    private fun fail(m: ListenMessage) {
+        stopPlaying()
+        message = m
+    }
+
+    private fun end() {
+        stopPlaying()
+        message = ListenMessage.END
+    }
+
+    private fun preparing() {
+        preparingJob?.cancel()
+        preparingJob = scope.launch {
+            delay(300)
+            message = ListenMessage.PREPARING
+        }
+    }
+
+    /** Clip [i] becomes the one being read, wherever its audio is. */
+    private fun go(i: Int) {
+        val c = clips?.getOrNull(i) ?: return
+        setCurrent(i)
+        message = null
+        tickJob?.cancel()
+        if (opened == c.audio) {
+            openJob?.cancel()
+            player.pause()
+            player.seek(c.beginMs)
+            return
+        }
+        open(c)
+    }
+
+    private fun open(c: Clip) {
+        opened = null
+        player.release()
+        preparing()
+        openJob?.cancel()
+        openJob = scope.launch {
+            val b = book ?: return@launch
+            val source = try {
+                withContext(Dispatchers.IO) { b.audio(c.audio) }
+            } catch (e: FileNotFoundException) {
+                Log.w(TAG, "Read-aloud: no ${c.audio} in the book")
+                return@launch fail(ListenMessage.MISSING)
+            } catch (e: java.io.IOException) {
+                Log.w(TAG, "Read-aloud: can't read ${c.audio}", e)
+                return@launch fail(ListenMessage.BROKEN)
+            }
+            opened = c.audio
+            // (The sentence can have changed meanwhile, within the same file.)
+            player.open(source, (clip?.takeIf { it.audio == c.audio } ?: c).beginMs)
+            val next = clips?.drop(index)?.firstOrNull { it.audio != c.audio }?.audio ?: return@launch
+            prepareJob?.cancel()
+            prepareJob = scope.launch(Dispatchers.IO) { runCatching { b.prepare(next) } }
+        }
+    }
+
+    /** While it plays: sleeps until the sentence ends or goes on to another page, no longer than a second. */
+    private fun tick() {
+        tickJob?.cancel()
+        tickJob = scope.launch {
+            while (playing) {
+                val list = clips ?: return@launch
+                val pos = player.positionMs
+                val at = if (player.ready) ClipOrder.at(list, index, pos) else index
+                if (at == null) {
+                    if (index + 1 > list.lastIndex) end() else go(index + 1)
+                    return@launch
+                }
+                if (at != index) setCurrent(at)
+                follow()
+                val c = list[index]
+                val end = if (c.endMs >= 0) c.endMs else player.durationMs
+                val turn = steps.map { c.beginMs + ((end - c.beginMs) * it.from).toLong() }.filter { it > pos }.minOrNull() ?: Long.MAX_VALUE
+                val next = list.getOrNull(index + 1)?.takeIf { ClipOrder.follows(c, it) }?.beginMs?.takeIf { it > pos }
+                val due = minOf(next ?: end, turn)
+                delay(((due - pos) / app.settings.listenSpeed).toLong().coerceIn(20, 1000))
+            }
+        }
+    }
+
+    // ---- what the buttons do ----------------------------------------------------------------------
+
+    fun playPause() {
+        touches++
+        if (playing) {
+            stopPlaying()
+            savePlace()
+        } else {
+            play()
+        }
+    }
+
+    fun play() {
+        if (!on || playing || message == ListenMessage.END) return
+        val c = clip ?: return retry()
+        willPlay()
+        message = null
+        returnToAudio()
+        if (opened != c.audio) open(c) else if (player.ready) startPlayer()
+        ListenService.changed()
+    }
+
+    private fun retry() {
+        on = false
+        start()
+    }
+
+    fun next() = move { i, _ -> i + 1 }
+    fun previous() = move(ClipOrder::previous)
+
+    private fun move(to: (Int, Long) -> Int) {
+        touches++
+        if (!on) return
+        // On other pages: the first press only comes back to the sentence.
+        if (!following) return returnToAudio()
+        val list = clips ?: return
+        val c = clip ?: return
+        val i = to(index, player.positionMs - c.beginMs)
+        if (i in list.indices) go(i)
+    }
+
+    /** "Back to audio": the pages go to the sentence being read, and with it again. */
+    fun returnToAudio() {
+        touches++
+        following = true
+        follow()
+        scrollTo++
+    }
+
+    fun changeSpeed(speed: Float) {
+        app.settings.updateListenSpeed(speed)
+        speedsOpen = false
+        touches++
+        if (playing && player.ready) startPlayer() else ListenService.changed()
+    }
+
+    fun barTouched() {
+        touches++
+    }
+
+    /** A touch at [at] (pixels of the page's picture) on [unit]: plays the sentence there, if any ([slop] around it). */
+    fun touched(unit: PageUnit, p: Pagination, at: Offset, slop: Float) {
+        touches++
+        speedsOpen = false
+        val u = unit as? SliceUnit ?: return
+        scope.launch {
+            val list = loadClips()
+            val path = list.map { it.chapter }.distinct().firstOrNull { session.chapterOf(it) == u.chapter } ?: return@launch
+            val lines = marksIn(path)?.lines ?: return@launch
+            val pl = SlicePlace.of(u, p.config)
+            val hit = list.indices.filter { list[it].chapter == path }.mapNotNull { i ->
+                val d = lines[list[i].id].orEmpty().filter { ReadAloudPages.holds(u, u.chapter, it) }.minOfOrNull { distance(pl.rect(it), at) }
+                d?.let { i to it }
+            }.minByOrNull { it.second }?.takeIf { it.second <= slop } ?: return@launch
+            if (!on) return@launch
+            following = true
+            willPlay()
+            go(hit.first)
+        }
+    }
+
+    private fun distance(r: Rect, o: Offset): Float =
+        maxOf(maxOf(r.left - o.x, o.x - r.right, 0f), maxOf(r.top - o.y, o.y - r.bottom, 0f))
+
+    // ---- the pages ----------------------------------------------------------------------------------
+
+    private var steps: List<ViewStep> = emptyList()
+    private var marksJob: Job? = null
+    private var watchJob: Job? = null
+
+    /** Grows when the scrolling screen has to show the sentence again. */
+    var scrollTo by mutableIntStateOf(0)
+        private set
+
+    private fun setCurrent(i: Int) {
+        val chapterChanged = clips?.getOrNull(i)?.chapter != clip?.chapter
+        index = i
+        savePlace()
+        if (chapterChanged) current = null
+        place()
+        if (playing) app.listening()
+        ListenService.changed()
+    }
+
+    /** Finds the lines of the sentence being read on the current pages. */
+    private fun place() {
+        val c = clip ?: return
+        marksJob?.cancel()
+        marksJob = scope.launch {
+            val m = marksIn(c.chapter)
+            if (clip !== c) return@launch
+            val lines = m?.lines?.get(c.id).orEmpty()
+            current = m?.let { Lines(it.chapter, lines) }
+            findSteps()
+            // The audio reaches the pages the reader went to.
+            if (!following && steps.any { it.view == session.viewIndex }) following = true
+            follow()
+        }
+    }
+
+    private fun findSteps() {
+        val p = session.pagination
+        val c = current
+        steps = when {
+            p == null || c == null -> emptyList()
+            c.marks.isNotEmpty() -> ReadAloudPages.steps(p, c.chapter, c.marks)
+            // No text of its own (a picture): at least the right chapter.
+            p.views.getOrNull(session.viewIndex)?.units?.any { it is SliceUnit && it.chapter == c.chapter } == true -> emptyList()
+            p.views.any { v -> v.units.any { it is SliceUnit && it.chapter == c.chapter } } -> listOf(ViewStep(p.findView(Anchor(c.chapter, 0f)), 0f))
+            else -> emptyList()
+        }
+    }
+
+    /** Turns to the page being read, if the pages go with the audio. */
+    private fun follow() {
+        if (!on || !following || session.scrolling || session.scrubbing || steps.isEmpty()) return
+        val c = clip ?: return
+        val end = if (c.endMs >= 0) c.endMs else player.durationMs
+        val pos = if (player.ready) player.positionMs else c.beginMs
+        val at = ReadAloudPages.stepAt(steps, ((pos - c.beginMs).toFloat() / (end - c.beginMs).coerceAtLeast(1)).coerceIn(0f, 1f))
+        // (A page ahead of the voice but still on the sentence: the reader reads faster.)
+        if (steps.drop(at).any { it.view == session.viewIndex }) return
+        val view = steps[at].view
+        followedTo = view
+        session.goTo(view, if (abs(view - session.viewIndex) == 1) TurnCause.NORMAL else TurnCause.JUMP, animate = app.shown)
+    }
+
+    private var followedTo = -1
+
+    /** New pages (text size, mode, more chapters laid out), or pages turned by hand. */
+    private fun watchPages() {
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            var pages = session.pagination
+            var layout = pages?.layoutId
+            var view = session.viewIndex
+            snapshotFlow { session.pagination to session.viewIndex }.collect { (p, v) ->
+                if (p !== pages) {
+                    pages = p
+                    view = v
+                    if (p?.layoutId != layout) {
+                        layout = p?.layoutId
+                        current = null
+                        place()
+                    } else {
+                        findSteps()
+                        follow()
+                    }
+                } else if (v != view) {
+                    view = v
+                    if (session.scrolling) return@collect
+                    if (v == followedTo) followedTo = -1
+                    else following = steps.isEmpty() && following || steps.any { it.view == v }
+                }
+            }
+        }
+    }
+
+    /** The scrolling screen was moved by hand; [visible]: the sentence is still in view. */
+    fun scrolledByHand(visible: Boolean) {
+        following = visible
+    }
+
+    /** Lines of the sentence on [unit], in pixels of its picture. */
+    fun linesOn(unit: PageUnit, p: Pagination): List<Rect> {
+        val c = current ?: return emptyList()
+        if (!on || unit !is SliceUnit || unit.chapter != c.chapter) return emptyList()
+        val pl = SlicePlace.of(unit, p.config)
+        return c.marks.filter { ReadAloudPages.holds(unit, c.chapter, it) }.map { pl.rect(it) }
+    }
+
+    private fun SlicePlace.rect(m: Mark) = Rect(x(m.x0), y(m.y0), x(m.x1), y(m.y1))
+}

@@ -276,6 +276,23 @@ object ThorIcons {
         }
     }
 
+    /** Read-aloud books: listen, play, pause, back to the sentence being read. */
+    val Listen: ImageVector by lazy {
+        icon("Listen") {
+            s("M4 15v-3a8 8 0 0 1 16 0v3")
+            d("M5,14H6.5A1.5,1.5 0 0 1 8,15.5V18.5A1.5,1.5 0 0 1 6.5,20H6A2,2 0 0 1 4,18V15A1,1 0 0 1 5,14Z")
+            d("M17.5,14H19A1,1 0 0 1 20,15V18A2,2 0 0 1 18,20H17.5A1.5,1.5 0 0 1 16,18.5V15.5A1.5,1.5 0 0 1 17.5,14Z")
+        }
+    }
+    val Play: ImageVector by lazy { icon("Play") { d("M7.5 5.5l11 6.5-11 6.5z") } }
+    val Pause: ImageVector by lazy { icon("Pause") { s("M8.5 5.5v13M15.5 5.5v13") } }
+    val BackToAudio: ImageVector by lazy {
+        icon("BackToAudio") {
+            s("M9 5.5L4.5 10 9 14.5")
+            s("M4.5 10H14a5.5 5.5 0 0 1 5.5 5.5v2.5")
+        }
+    }
+
     /** Screen settings. */
     val Brightness: ImageVector by lazy {
         icon("Brightness") {

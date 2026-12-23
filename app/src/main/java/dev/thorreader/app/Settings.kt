@@ -124,6 +124,15 @@ class Settings(private val prefs: SharedPreferences) {
         private set
 
     /** Running header (chapter) and page number on pages. */
+    /** Read-aloud books: how fast the audio plays (one speed for all books). */
+    var listenSpeed by mutableFloatStateOf(prefs.getFloat("listen_speed", 1f).let { if (it in LISTEN_SPEEDS) it else 1f })
+        private set
+
+    fun updateListenSpeed(speed: Float) {
+        listenSpeed = speed
+        prefs.edit().putFloat("listen_speed", speed).apply()
+    }
+
     var showHeader by mutableStateOf(prefs.getBoolean("show_header", true))
         private set
 
@@ -801,6 +810,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val DEFAULT_FONT_PT = 10f
         const val MIN_FONT_PT = 6f
         const val MAX_FONT_PT = 24f
+        val LISTEN_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
         val MARGIN_DP = listOf(6, 14, 24, 36)
         val MARGIN_LABELS = listOf("Narrow", "Normal", "Wide", "Extra wide")
         const val DEFAULT_HOLD_MS = 2000

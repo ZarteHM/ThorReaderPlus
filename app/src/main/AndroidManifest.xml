@@ -12,6 +12,11 @@
     <!-- Updates of this app itself, when the user asks for one; Android asks before installing. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Read-aloud books go on playing with the screens off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:name=".ThorApp"
         android:allowBackup="false"
@@ -69,6 +74,12 @@
                 <data android:scheme="thorreaderplus" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <!-- Runs only while a read-aloud book is listened to. -->
+        <service
+            android:name=".listen.ListenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Android's answers while it installs an update (only through our own PendingIntent). -->
         <receiver

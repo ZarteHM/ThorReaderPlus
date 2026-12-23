@@ -247,7 +247,7 @@ private fun QuickTiles(
     LaunchedEffect(session.viewIndex) { if (panes.open == ReaderPane.BookmarkPage) closePane() }
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReaderTile.shown(session.reflowable, mode).chunked(ReaderTile.COLUMNS).forEach { row ->
+            ReaderTile.shown(session.reflowable, mode, session.listen.available).chunked(ReaderTile.COLUMNS).forEach { row ->
                 val at = row.indexOf(ReaderTile.Mode)
                 if (at >= 0 && app.tutorialShows(TutorialStep.CHOOSE_MODE)) Column(Modifier.fillMaxWidth()) {
                     // Over the middle of the Mode tile, as far as the panel allows.
@@ -294,6 +294,13 @@ private fun RowScope.QuickTile(
         Tile(icon, label, value, panes.open == pane, Modifier.focusRequester(openers.getValue(pane)), enabled) { panes.toggle(pane) }
 
     when (tile) {
+        ReaderTile.Listen -> {
+            val on = session.listen.on
+            Tile(ThorIcons.Listen, "Listen (X)", if (on) "On" else "Off") {
+                app.menuScreen = null
+                if (on) session.listen.stop("menu") else session.listen.start()
+            }
+        }
         ReaderTile.Bookmark -> {
             val here = session.bookmarkHere
             Tile(
@@ -557,6 +564,10 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         ChoiceRow("Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins) {
             settings.updateMargin(it)
         }
+    }
+    if (session.listen.available) {
+        ChoiceRow("Listening speed", Settings.LISTEN_SPEEDS, settings.listenSpeed, { speedLabel(it) }) { session.listen.changeSpeed(it) }
+        HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }
     val picker = panes.open == ReaderPane.BookmarkColour
     Row(

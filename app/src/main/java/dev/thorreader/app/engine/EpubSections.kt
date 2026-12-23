@@ -81,7 +81,7 @@ class EpubSections(file: SafFile) : Closeable {
                 }
             }
         }
-        return order.mapNotNull { id -> manifest[id]?.let { resolve(dir, it) } }
+        return order.mapNotNull { id -> manifest[id]?.let { resolveEpubPath(dir, it) } }
     }
 
     private fun parser(s: java.io.InputStream) = Xml.newPullParser().apply {
@@ -92,20 +92,21 @@ class EpubSections(file: SafFile) : Closeable {
         setInput(java.io.ByteArrayInputStream(dev.thorreader.app.io.SafeXml.read(s)), null)
     }
 
-    private fun resolve(base: String, href: String): String {
-        val decoded = runCatching { URLDecoder.decode(href.replace("+", "%2B"), "UTF-8") }.getOrDefault(href)
-        val parts = ArrayList<String>()
-        (if (base.isEmpty()) decoded else "$base/$decoded").substringBefore('#').split('/').forEach {
-            when (it) {
-                "", "." -> Unit
-                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
-                else -> parts += it
-            }
-        }
-        return parts.joinToString("/")
-    }
-
     override fun close() = zip.close()
+}
+
+/** The zip path of [href], written in a file of folder [base] (without its #fragment). */
+fun resolveEpubPath(base: String, href: String): String {
+    val decoded = runCatching { URLDecoder.decode(href.replace("+", "%2B"), "UTF-8") }.getOrDefault(href)
+    val parts = ArrayList<String>()
+    (if (base.isEmpty()) decoded else "$base/$decoded").substringBefore('#').split('/').forEach {
+        when (it) {
+            "", "." -> Unit
+            ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+            else -> parts += it
+        }
+    }
+    return parts.joinToString("/")
 }
 
 /** Finds the heading at the start of an HTML section. Pure, so it can be unit-tested. */

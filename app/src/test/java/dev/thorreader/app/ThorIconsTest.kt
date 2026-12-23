@@ -18,9 +18,9 @@ class ThorIconsTest {
         .map { it.invoke(ThorIcons) as ImageVector }
 
     @Test
-    fun all37IconsAreThere() {
-        assertEquals(37, icons.size)
-        assertEquals("one name each", 37, icons.map { it.name }.toSet().size)
+    fun allIconsAreThere() {
+        assertEquals(41, icons.size)
+        assertEquals("one name each", 41, icons.map { it.name }.toSet().size)
     }
 
     @Test

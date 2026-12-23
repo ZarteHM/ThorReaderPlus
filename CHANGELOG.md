@@ -2,6 +2,14 @@
 
 ## Next (not released yet)
 
+### Read-aloud EPUBs
+- EPUB 3 books that come with their audio (Media Overlays) can be listened to: press X, or **Listen** in the reader
+  menu. The sentence being read is marked, and the pages and chapters follow by themselves.
+- A plays or pauses, Y / X go to the sentence before / after, B stops. Touch a sentence to hear it from there. Speed
+  from 0.75× to 2×.
+- It goes on with the screens off, with Android's media controls, and starts again where you stopped.
+- Other books don't change.
+
 ### Updates
 - A pop-up tells you when there is a new version as the app opens, with what's new. **Download** starts it, **Later** hides
   it for 7 days, B closes it until the next start.
