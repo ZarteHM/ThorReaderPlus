@@ -3,6 +3,8 @@
 ## Next (not released yet)
 
 ### Fixes
+- Bottom screen: the volumes missing after your last one show in the card's row, like those before your first one. They
+  only came once the series' collection had been opened. Rest on a series for a moment: the app looks up how many there are.
 - Manga series: Wikipedia often refused the app's questions ("HTTP 429"), so volumes lacked their chapters. The app now
   asks for several pages at once, searches only when it has to, and waits when a site asks it to. If
   one still doesn't answer, opening the series again asks it again, without restarting the app.

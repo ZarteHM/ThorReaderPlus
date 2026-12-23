@@ -599,7 +599,9 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   only while the card shows, not when it is in memory, and the request is dropped when the focus leaves.
   "Download all" = `SeriesPage.downloads(false)`, as in the collection. A series that isn't in the library goes through
   `SeriesPage.fresh`, the same rules with nothing owned.
-- The card looks nothing up on Wikipedia, AniList or Wikidata: `rememberKnownSeries(lookUp = false)` = memory and disk
+- A library book's card looks its manga series up after 1.2 s at rest (`LookUpSeries`, through `MangaSeries.map`): without
+  the number of volumes, its row can't show the ones after the library's last.
+- The online card looks nothing up on Wikipedia, AniList or Wikidata: `rememberKnownSeries(lookUp = false)` = memory and disk
   (`MangaSeries.known`, `BookSeries.known`). Books owned and no list (`OnlinePick.sure` false; always so for comics, which
   have none) = "Open in library", no number, and the catalog isn't asked either: without the list, chapters of owned
   volumes would count as missing. The collection still looks it up.
