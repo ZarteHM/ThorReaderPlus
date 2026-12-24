@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
@@ -237,13 +238,14 @@ fun ScrubberBar(session: ReaderSession) {
 /** What the "back" button of a jump says ([page] = null: page numbers aren't known yet). */
 fun backLabel(page: Int?): String = if (page != null) "Back to page $page" else "Back to where you were"
 
-/** "Back to page N" for a few seconds after any jump. */
+/** "Back to page N" for a few seconds after any jump; dimmed after that while the page a link led to is still there. */
 @Composable
 fun BackPill(session: ReaderSession, modifier: Modifier = Modifier) {
-    if (!session.backPillVisible || session.scrubbing) return
+    val links = session.links
+    if (!(session.backPillVisible || session.landed) || session.scrubbing || links.active || links.message != null) return
     HouseBadge(
         backLabel(session.backPage),
-        modifier.focusClick(HouseStyle.Shape, FocusRing.Outside) { session.jumpBack() },
+        modifier.alpha(if (session.backPillVisible) 1f else DIMMED).focusClick(HouseStyle.Shape, FocusRing.Outside) { session.jumpBack() },
         leading = { ThorIcon(ThorIcons.Back, null, 14.dp) },
     )
 }

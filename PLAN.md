@@ -2346,3 +2346,18 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - Preferences: `trim_borders`, `contrast` (by series, same key as "First page alone"), `warm_filter`. Same names in backups.
 - Known limit: in continuous scroll, two slices of a strip with different side borders may get different scales.
 - Time to look at the 10 pages on an emulator: 0.6 s (1200x1800 pages), 1 s (300 pages, 391 MB). Not yet tried on a Thor.
+
+## Notes and links in books
+
+- `Page.getLinks` of MuPDF 1.28.5 on an EPUB: in the reverse order of the text; one rectangle a line, some of them empty; the
+  address is the path from the root of the zip, decoded, plus `#id`. `mailto:` becomes a path too, so the `href` of the HTML is
+  what counts. A missing `#id` leads to the start of its file, a missing file nowhere (chapter -1).
+- `engine/BookLinks.kt` is pure (`BookLinksTest`): `BookLinks.join` (the pieces of a link), `HtmlDoc` (one pass, forgiving, bounded,
+  no regular expression), `BookLinks.targetOf` (web link, note or place: the six cases of the spec) and the text of a note.
+- `ReflowEngine.linksOf` / `placeOf` read them on the engine's thread, a chapter at a time.
+- `ui/BookLinkModel.kt`: `NotePlace` and `LinkPick` are pure; `BookLinkReader` is `session.links`. The links of the pages on screen are
+  read once they show; until then a touch turns the page. Positions come from the layout shown, never kept over a new one.
+- `ui/NotePanel.kt`: the note, the web link, the messages, and the outline of the chosen link. Keys: `ThorApp.handleNoteKey`.
+- `Landing` (`ReaderSession.landing`): the page a link led to. Until a page is turned, progress sync and the journal keep the
+  place left; a page opened to read a note isn't saved as the place in the book, and none of them finishes the book.
+- Known limits: in continuous scroll, the way back is to the top of the page left. Tried on an emulator; not yet on a Thor.

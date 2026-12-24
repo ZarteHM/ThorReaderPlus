@@ -672,6 +672,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         }
         HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }
+    if (session.find.available) HelpText("Gamepad: A opens notes and links on the page")
     val picker = panes.open == ReaderPane.BookmarkColour
     Row(
         Modifier

@@ -2,6 +2,15 @@
 
 ## Next (0.3.1-plus.20)
 
+### Notes and links in books
+- EPUB: touch the number of a note to read it without leaving the page: on the other screen in the Book modes, beside the
+  text in the others. A touch beside it, or B, closes it. Long notes scroll.
+- Other links, like the ones of a contents page, go to their place. B, or **Back to page**, returns as long as you
+  haven't turned a page.
+- Gamepad: **A** opens the first note or link of the page, the d-pad goes from one to the next, A again goes to it.
+- Web links are never opened: their address is shown, and can be copied.
+- Looking at a note this way doesn't move your place in the book, on this device or on the others.
+
 ### Text of a book
 - Books: choose the **Font** (the book's own, Serif, Sans), the **Line spacing** and the **Alignment**, for each book. A book
   you don't change looks as before.

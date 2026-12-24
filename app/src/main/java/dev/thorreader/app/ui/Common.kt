@@ -84,7 +84,7 @@ val OnAccent: Color get() = onColorFor(accentArgb())
 /** The focus ring for something filled with [Accent]: it must show on a white or pastel one too. */
 val AccentRing: FocusRing get() = FocusBands.ringOn(accentArgb())
 
-private fun accentArgb(): Int {
+internal fun accentArgb(): Int {
     if (!ThorApp.ready) return dev.thorreader.app.AccentMath.DEFAULT
     val app = ThorApp.instance
     return if (app.settings.accentFromCover) app.ambient.accent else app.settings.accentColor

@@ -61,6 +61,7 @@ class ReflowEngine(
     }
 
     private var layoutId: String? = null
+    private var columnPt = 0f
     private var chapters: Array<Chapter?> = emptyArray()
     private var toc: List<Toc> = emptyList()
     @Volatile
@@ -108,7 +109,8 @@ class ReflowEngine(
             bodyFont = null
             bodyFontTries = 0
         }
-        doc.layout(widthPt(cfg), MuPdf.TALL_PAGE_PT, cfg.fontPt)
+        columnPt = widthPt(cfg)
+        doc.layout(columnPt, MuPdf.TALL_PAGE_PT, cfg.fontPt)
         val n = doc.countChapters()
         chapters = arrayOfNulls(n)
         toc = readToc()
@@ -248,6 +250,47 @@ class ReflowEngine(
         override fun endStruct() = Unit
         override fun onVector(bbox: Rect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
     }
+
+    // ---- links -------------------------------------------------------------------------------
+
+    /** The links of chapter [ch] on the pages of the layout [layout], in the order of the text; null: it isn't this one any more. */
+    fun linksOf(ch: Int, layout: String): List<PageLink>? {
+        if (layout != layoutId || ch !in chapters.indices) return null
+        val t0 = System.currentTimeMillis()
+        val pieces = ArrayList<BookLinks.Piece>()
+        for (p in 0 until doc.countPages(ch)) {
+            val page = doc.loadPage(ch, p)
+            try {
+                // (MuPDF lists them from the last to the first.)
+                page.links?.reversed()?.forEach { l ->
+                    val r = l.bounds
+                    val uri = l.uri
+                    if (r != null && !uri.isNullOrEmpty()) pieces += BookLinks.Piece(uri, p, r.x0, r.y0, r.x1, r.y1)
+                    l.destroy()
+                }
+            } finally {
+                page.destroy()
+            }
+        }
+        val found = BookLinks.join(pieces)
+        if (found.isNotEmpty()) Log.d(TAG, "Links: ${found.size} in chapter ${ch + 1} (${System.currentTimeMillis() - t0} ms)")
+        return found
+    }
+
+    /** Where the link [uri] leads on the pages of the current layout, laying its chapter out if it has to be; null: nowhere. */
+    fun placeOf(uri: String): LinkPlace? {
+        val layout = layoutId ?: return null
+        val d = runCatching { doc.resolveLinkDestination(uri) }.getOrNull() ?: return null
+        if (d.chapter !in chapters.indices || d.page < 0) return null
+        val y = if (d.hasY() && !d.y.isNaN()) d.y else 0f
+        val rows = chapters[d.chapter]?.segs?.firstOrNull { it.page == d.page }?.rows
+        val row = rows?.bottoms?.indexOfFirst { it > y + PLACE_SLACK } ?: -1
+        val (top, bottom) = if (row >= 0) rows!!.tops[row] to rows.bottoms[row] else y to y + 2 * PLACE_SLACK
+        return LinkPlace(layout, d.chapter, dev.thorreader.app.listen.Mark(d.page, 0f, top, columnPt, bottom, 0))
+    }
+
+    /** The file of the EPUB that chapter [ch] is, or null. */
+    fun pathOf(ch: Int): String? = chapterToSpine.getOrNull(ch)?.let { epub?.spine?.getOrNull(it) }
 
     // ---- table of contents & running headers ---------------------------------------------
 
@@ -616,6 +659,9 @@ class ReflowEngine(
     private companion object {
         const val CACHE_MAGIC = 0x54524C32 // "TRL2"
         const val MAX_BITMAP = SlicePlace.MAX_BITMAP
+
+        /** The line a link leads to is the first one that ends more than this under its target, in points. */
+        const val PLACE_SLACK = 3f
 
         /** Sections with fewer lines are covers / title pages: no "Chapter N". */
         const val REAL_SECTION_LINES = 12
