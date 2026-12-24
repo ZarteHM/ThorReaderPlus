@@ -5,6 +5,15 @@
 ### New icon
 - A page that curls over the colours of a cover. It also follows Android's themed icons.
 
+### Fixed
+- **Catalogs**: a web page or a broken file sent in place of a book is refused, with the reason; before, it was added as an
+  empty book. The "Download" button becomes "In library" as soon as the book is there.
+- **Comics with the wrong ending** (a CBZ that is really a RAR, for example) are opened as what they are.
+- **Reading lists**: the app opens again after signing in, even if it was closed meanwhile.
+- **Settings** with the gamepad: right goes to the first button of the tab, not to one further down.
+- **Edit info**: empty fields look empty, and a number or a year that isn't one no longer erases the one that was there.
+- The ring around "Try again" is no longer cut.
+
 ### Search in a book
 - **Search** in the reader menu of an EPUB finds words anywhere in the book. Capitals and accents don't matter. The places
   show with the words around them, their chapter and about which page.

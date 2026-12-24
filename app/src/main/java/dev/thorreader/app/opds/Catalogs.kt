@@ -326,6 +326,7 @@ class Catalogs(private val app: ThorApp) {
                 target = uri
                 resolver.openOutputStream(uri)?.use { out ->
                     val buf = ByteArray(64 * 1024)
+                    val head = java.io.ByteArrayOutputStream(Opds.HEAD)
                     var done = 0L
                     while (true) {
                         val n = stream.read(buf)
@@ -334,9 +335,11 @@ class Catalogs(private val app: ThorApp) {
                         if (done > MAX_BOOK) throw IOException("That file is too large.")
                         if (job.cancelled) throw IOException(CANCELLED)
                         out.write(buf, 0, n)
+                        if (head.size() < Opds.HEAD) head.write(buf, 0, minOf(n, Opds.HEAD - head.size()))
                         bytes(done, total)
                     }
-                    if (done < 1024) throw IOException(NOT_A_BOOK)
+                    // (Some servers send their error or sign-in page as if it were the file.)
+                    if (done < 1024 || !Opds.canBe(name.substringAfterLast('.'), head.toByteArray())) throw IOException(NOT_A_BOOK)
                 } ?: throw IOException("Can't save to Downloads.")
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
@@ -554,7 +557,11 @@ class Catalogs(private val app: ThorApp) {
                 }
                 code >= 400 -> {
                     conn.disconnect()
-                    val said = "${c.host} answered HTTP $code."
+                    val said = when {
+                        code == 404 || code == 410 -> "${c.host} doesn't have it any more (HTTP $code)."
+                        code >= 500 -> "${c.host} had a problem (HTTP $code). Try again later."
+                        else -> "${c.host} answered HTTP $code."
+                    }
                     // 502 to 504: a gateway, the server behind it doesn't answer.
                     throw if (code in 502..504) IOException(said) else Refused(said)
                 }

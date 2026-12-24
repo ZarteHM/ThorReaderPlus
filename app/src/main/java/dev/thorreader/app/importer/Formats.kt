@@ -35,6 +35,21 @@ enum class BookFormat(val label: String, val extensions: List<String>, val reflo
             return entries.firstOrNull { ext in it.extensions }
         }
 
+        /** The first bytes [comicArchive] needs. */
+        const val ARCHIVE_HEAD = 262
+
+        /** What the comic archive that starts with [head] really is: many a "cbz" is a RAR, and the other way round. Null: none of them. */
+        fun comicArchive(head: ByteArray): BookFormat? {
+            fun at(i: Int, s: String) = head.size >= i + s.length && s.indices.all { head[i + it] == s[it].code.toByte() }
+            return when {
+                at(0, "PK") -> CBZ
+                at(0, "Rar!") -> CBR
+                at(0, "7z") -> CB7
+                at(257, "ustar") -> CBT
+                else -> null
+            }
+        }
+
         /** Everything the importer accepts, for the empty-library hint and README. */
         val summary = "EPUB, MOBI, AZW, AZW3, FB2, TXT, HTML, Markdown, DOCX, ODT, RTF, PDF, XPS, CBZ, CBR, CB7, CBT, images"
     }

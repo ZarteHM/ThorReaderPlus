@@ -322,14 +322,15 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         var comicsAdded = 0
         cands.forEachIndexed { i, c ->
             dev.thorreader.app.Background.awaitAllowed() // pauses while reading pages / app hidden / screen off
-            val format = c.format ?: BookFormat.fromFileName(c.name)
+            val named = c.format ?: BookFormat.fromFileName(c.name)
             // The same file picked once on its own and once in a folder has two different uris.
             val doc = docKey(c.uri)
-            if (format == null || existing.contains(c.uri.toString(), doc, c.name, c.size)) {
+            if (named == null || existing.contains(c.uri.toString(), doc, c.name, c.size)) {
                 skipped++
                 return@forEachIndexed
             }
             postStatus("Importing ${i + 1} of ${cands.size}: ${c.name}")
+            val format = realFormat(c.uri, named)
             // One unreadable file, cover or a full disk must not end the whole import.
             var coverPath: String? = null
             try {
@@ -350,7 +351,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     null
                 }
                 // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
-                val named = withFileMeta(
+                val filled = withFileMeta(
                     Book(
                         uri = c.uri.toString(),
                         fileName = c.name,
@@ -366,7 +367,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     meta,
                 )
                 // A direction chosen earlier for this series applies to new volumes too.
-                val book = withFolder(named, c.folder)
+                val book = withFolder(filled, c.folder)
                 val seriesRtl = seriesKey(book.series)?.let { dao.seriesRtl(it) }
                 val newId = dao.insert(book.copy(rtlOverride = seriesRtl))
                 if (newId > 0) {
@@ -457,6 +458,14 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 status = null
             }
         }
+    }
+
+    /** [named], or for a comic archive with the wrong ending what it really is. */
+    private fun realFormat(uri: Uri, named: BookFormat): BookFormat {
+        if (named != BookFormat.CBZ && named != BookFormat.CBR && named != BookFormat.CB7) return named
+        val real = runCatching { SafFile.open(context, uri).use { BookFormat.comicArchive(it.readHead(BookFormat.ARCHIVE_HEAD)) } }.getOrNull() ?: return named
+        if (real != named) Log.i(TAG, "A ${real.label} named ${named.label}: opened as what it is")
+        return real
     }
 
     private fun extract(uri: Uri, name: String, size: Long, format: BookFormat): ExtractedMeta {

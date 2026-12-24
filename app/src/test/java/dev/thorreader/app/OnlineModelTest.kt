@@ -26,6 +26,7 @@ import dev.thorreader.app.ui.SeriesPage
 import dev.thorreader.app.ui.ShelfHave
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -250,7 +251,8 @@ class OnlineModelTest {
         card.away = true
         for (t in listOf("a", "b", "c")) card.followOnline(on(t))
         assertNull(card.online)
-        delay(Motion.FocusDebounce + 150L)
+        // (Waited for, not timed: a busy computer can be late. The first one shown must be the last one asked for.)
+        withTimeout(10_000) { while (card.online == null) delay(10) }
         assertEquals("c", card.online?.item?.title)
         assertTrue(card.ready)
         card.away = false
