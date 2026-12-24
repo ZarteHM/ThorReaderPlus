@@ -110,14 +110,16 @@ after a full review - see [CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 
-Recorded on an AYN Thor (shown in a drawn device frame).
+Taken on an emulator with the Thor's two screens, in a drawn device. The covers and the manga were drawn for these
+pictures.
 
 | | |
 |---|---|
-| ![Cover flow: books turned to show spine and cover](docs/screenshots/1-cover-flow.jpg) **Cover flow** - the library as books standing turned, spine and cover | ![Grid view](docs/screenshots/2-grid.jpg) **Grid** - covers with a tab for the mode each book opens in |
-| ![List view](docs/screenshots/3-list.jpg) **List** - title, author, series, pages and format | ![Inspect with the series list](docs/screenshots/4-inspect-series.jpg) **Inspect** - a 3D book on the bottom screen, its series (with the books you're missing) on top |
-| ![Manga collection](docs/screenshots/5-manga-collection.jpg) **Manga collections** - volumes, chapters, gaps and "Completed" / "Ongoing" | ![Book mode across both screens](docs/screenshots/6-book-mode.jpg) **Book mode** - hold the Thor sideways: two screens, two pages |
-| ![Page curl](docs/screenshots/7-page-curl.jpg) **Page curl** - the sheet turns across the hinge (or flip, slide, fade) | ![Settings, Online tab](docs/screenshots/8-sync-opds.jpg) **Online** - reading progress sync with CrossPoint / KOReader, and OPDS catalogs |
+| ![Cover flow: books turned to show spine and cover](docs/screenshots/1-cover-flow.jpg) **Cover flow** - the library as books standing turned; the chosen one's card is on the bottom screen | ![Grid view](docs/screenshots/2-grid.jpg) **Grid** - covers, with a small mark for the mode each book opens in |
+| ![List view](docs/screenshots/3-list.jpg) **List** - title, author and progress | ![Inspect](docs/screenshots/4-inspect.jpg) **Inspect** - a 3D book to spin and zoom |
+| ![Manga collection](docs/screenshots/5-manga-collection.jpg) **Manga collections** - volumes, chapters and the ones you're missing | ![Settings, Sync tab](docs/screenshots/10-sync.jpg) **Sync** - reading progress with CrossPoint / KOReader |
+| ![Book mode across both screens](docs/screenshots/6-book-mode.jpg) **Book mode** - hold the Thor sideways: two screens, two pages | ![Page curl](docs/screenshots/7-page-curl.jpg) **Page curl** - the sheet turns across the hinge (or flip, slide, fade) |
+| ![Read-aloud](docs/screenshots/8-read-aloud.jpg) **Read-aloud books** - the audio plays and the sentence is marked | ![Search in a book](docs/screenshots/9-search.jpg) **Search** - every place in the book, with its page |
 
 ## Reading modes
 

@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,18 +195,20 @@ internal fun ModeDisc(book: Book, modifier: Modifier = Modifier) {
 
 /**
  * Around a list, a grid or a cover flow: what gets the gamepad's focus is scrolled in with [before]
- * and [after] free around it, so its ring is never cut; [centred] puts it in the middle.
+ * and [after] free around it, so its ring is never cut; [centred] puts it in the middle. While [still],
+ * nothing is scrolled.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun KeepRingInView(before: Dp, after: Dp, centred: Boolean = false, content: @Composable () -> Unit) {
+internal fun KeepRingInView(before: Dp, after: Dp, centred: Boolean = false, still: () -> Boolean = { false }, content: @Composable () -> Unit) {
     val density = LocalDensity.current
+    val held by rememberUpdatedState(still)
     val spec = remember(density, before, after, centred) {
         val b = with(density) { before.toPx() }
         val a = with(density) { after.toPx() }
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (centred) FocusScroll.centre(offset, size, containerSize) else FocusScroll.distance(offset, size, containerSize, b, a)
+                if (held()) 0f else if (centred) FocusScroll.centre(offset, size, containerSize) else FocusScroll.distance(offset, size, containerSize, b, a)
         }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)

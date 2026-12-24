@@ -33,6 +33,8 @@
   match too.
 - **Refresh info** and choosing another match also replace the summary and genres that came from the earlier match. Those of
   the file, and the ones you typed, stay.
+- Reader menu: opened with **Start** right after touching a page, it was scrolled down, with "Return to reading" and the
+  gamepad's ring out of sight.
 - Library: the "finished" mark shows on white covers too, and the ring no longer touches the title under a cover.
 - Bottom screen: the volumes missing after your last one show in the card's row, like those before your first one. They
   only came once the series' collection had been opened. Rest on a series for a moment: the app looks up how many there are.

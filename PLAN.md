@@ -2249,6 +2249,26 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 - MuPDF draws EPUB pages as pictures and knows nothing of overlays: a sentence is found by matching the letters of the
   chapter's HTML with those on the pages (`ReflowEngine.marksOf`). `engine/ReadAloudPages.kt`: from lines to views.
 - Screen: `ui/ListenBar.kt` (bar and marks), touches in `ui/Reader.kt` and `ui/ScrollReader.kt`, keys in
-  `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (not in backups), the speed in Settings.
+  `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (kept in backups as `listenPlace`), the speed in Settings.
 - Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
   an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
+
+## Search in a book
+
+- `search/BookSearch` is pure: it searches the text of a chapter's HTML, without capitals or accents. `search/Finder`
+  (`session.find`) goes through the book chapter by chapter, off the engine's thread, so nothing waits for the layout.
+- `TextMatch.scan` reads the text both for the search and for the places on the pages: letters are counted alike.
+- `ui/FindPane` is a pane of the reader menu, like "Go to page". A list inside the menu uses `KeepRingInView(0, 0)`: with
+  room asked for, the menu scrolled instead of the list.
+
+## Book info: a match that was wrong
+
+- `OpenLibrary.isbnScore`: an ISBN inside a file can be a placeholder. The book found must have a like title or author,
+  else it is dropped and the title and author are searched for.
+- "Refresh info" and a match chosen by hand start again from the file's own summary and genres (`withoutEarlierMatch`).
+  What was typed in Edit info stays. A lookup in the background still only fills gaps.
+
+## The reader menu's first focus
+
+Opened with Start while Android is in touch mode, leaving that mode focuses any control first. `KeepRingInView(still =)`
+keeps the menu from scrolling to it until "Return to reading" has the focus.

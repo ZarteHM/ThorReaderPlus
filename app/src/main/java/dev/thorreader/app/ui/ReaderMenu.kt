@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -97,7 +98,14 @@ fun ReaderMenu(session: ReaderSession) {
     val firstFocus = remember { FocusRequester() }
     var firstFocused by remember { mutableStateOf(false) }
     val inputModes = LocalInputModeManager.current
-    LaunchedEffect(Unit) { grabFocus(firstFocus, inputModes) { firstFocused } }
+    // Opened with Start after a touch: Android first focuses whatever it likes. The menu must not scroll
+    // down to that: "Return to reading", which gets the focus next, would be out of sight.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        grabFocus(firstFocus, inputModes) { firstFocused }
+        withFrameNanos {}
+        opened = true
+    }
     val slider = remember { FocusRequester() }
     var onSlider by remember { mutableStateOf(false) }
 
@@ -128,7 +136,7 @@ fun ReaderMenu(session: ReaderSession) {
                     // The gamepad moves through the menu and can't leave it for the page behind.
                     .popupFocus(),
             ) {
-                KeepRingInView(before = RingRoom, after = RingRoom) {
+                KeepRingInView(before = RingRoom, after = RingRoom, still = { !opened }) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val back = Modifier.weight(1f).height(48.dp).overNeighbours()
