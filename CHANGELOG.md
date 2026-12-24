@@ -1,6 +1,6 @@
 # Changelog
 
-## Next (not released yet)
+## 0.3.1-plus.19
 
 ### Next in series
 - At the end of a manga, comic or book of a series, try to go past the last page: a panel offers the next one. **Read** or
