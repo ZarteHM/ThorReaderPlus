@@ -14,6 +14,9 @@ enum class LineSpacing(val label: String, val css: String?) {
 enum class TextAlignment(val label: String) {
     OWN("Book's own"), LEFT("Left"), JUSTIFIED("Justified");
 
+    /** The side the text really goes to: "Left" would be wrong in a right-to-left book. */
+    fun labelIn(rtl: Boolean): String = if (this == LEFT && rtl) "Right" else label
+
     fun css(rtl: Boolean): String? = when (this) {
         OWN -> null
         LEFT -> if (rtl) "right" else "left"

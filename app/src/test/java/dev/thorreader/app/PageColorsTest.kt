@@ -1,5 +1,6 @@
 package dev.thorreader.app
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import dev.thorreader.app.backup.addContrast
 import dev.thorreader.app.engine.PageColors
@@ -117,6 +118,18 @@ class PageColorsTest {
         again.updateContrast(2, "Blame", Strength.OFF)
         assertEquals("nothing is left of it", setOf("MEDIUM|book:5"), prefs.getStringSet("contrast", null))
         assertFalse(Settings(prefs).trimBorders(1, "Blame"))
+    }
+
+    @Test
+    fun aNoteIsAsWarmAsThePages() {
+        assertEquals(Color.Unspecified, PageColors.warmth(Strength.OFF))
+        for (s in Strength.entries.drop(1)) {
+            val c = PageColors.warmth(s)
+            assertEquals(1f, c.red, 0.01f)
+            assertEquals(PageMatrix.green(s), c.green, 0.01f)
+            assertEquals(PageMatrix.blue(s), c.blue, 0.01f)
+            assertEquals("the same over a comic with contrast", c, PageColors.picture(Strength.HIGH, s).tint)
+        }
     }
 
     @Test

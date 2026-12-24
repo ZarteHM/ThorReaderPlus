@@ -64,6 +64,10 @@ class BookTextStyleTest {
         val left = BookTextStyle(align = TextAlignment.LEFT)
         assertEquals("p, li, div, blockquote { text-align: left !important; } ", left.css(rtl = false))
         assertEquals("p, li, div, blockquote { text-align: right !important; } ", left.css(rtl = true))
+        assertEquals("Left", TextAlignment.LEFT.labelIn(rtl = false))
+        assertEquals("Right", TextAlignment.LEFT.labelIn(rtl = true))
+        assertEquals("Justified", TextAlignment.JUSTIFIED.labelIn(rtl = true))
+        assertEquals("Book's own", TextAlignment.OWN.labelIn(rtl = true))
     }
 
     // ---- the name of the layout (disk cache, rendered pages) ----

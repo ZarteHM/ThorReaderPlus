@@ -591,7 +591,7 @@ private fun TextPane(session: ReaderSession, first: Modifier) {
     if (mode.isBook) OnOffRow("Same text size on both screens", settings.sameFont) { settings.updateSameFont(it) }
     ChoiceRow("Font", TextFont.entries, style.font, { it.label }) { settings.updateTextStyle(book, style.copy(font = it)) }
     ChoiceRow("Line spacing", LineSpacing.entries, style.spacing, { it.label }) { settings.updateTextStyle(book, style.copy(spacing = it)) }
-    ChoiceRow("Alignment", TextAlignment.entries, style.align, { it.label }) { settings.updateTextStyle(book, style.copy(align = it)) }
+    ChoiceRow("Alignment", TextAlignment.entries, style.align, { it.labelIn(session.book.rtl) }) { settings.updateTextStyle(book, style.copy(align = it)) }
     ChoiceRow(
         "Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins,
         start = Modifier.focusRequester(margins),

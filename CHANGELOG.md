@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+### Fixed
+- The warm filter also covers the panel of a note or a web link, so it is no longer whiter than the page in the evening.
+- Bottom screen with one page, or in continuous scroll: a long note shows more lines. The panel is as wide as the screen, with
+  its buttons beside the title. It still never covers the number you touched.
+- Text of a right-to-left book: the alignment called "Left" is now **Right** there, the side the text really goes to.
+
 ## 0.3.1-plus.20
 
 ### Notes and links in books

@@ -27,10 +27,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.thorreader.app.AccentMath
@@ -48,6 +51,7 @@ import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.LinkTarget
+import dev.thorreader.app.engine.PageColors
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
@@ -109,14 +113,23 @@ internal fun BoxScope.NoteHost(session: ReaderSession, screen: Screen, mode: Rea
                         .widthIn(max = if (beside) maxWidth / 2 else maxWidth)
                         .heightIn(max = maxHeight * place.room),
                     contentAlignment = Alignment.Center,
-                ) { key(panel) { NotePanel(session, panel, screen) } }
+                ) { key(panel) { NotePanel(session, panel, screen, wide = place.side == NotePlace.Side.TOP || place.side == NotePlace.Side.BOTTOM) } }
             }
         }
     }
 }
 
+/** The warm filter of the pages, over the whole panel (solid, of this [corner]). */
+private fun Modifier.warmed(tint: Color, corner: Dp): Modifier =
+    if (tint == Color.Unspecified) this
+    else drawWithContent {
+        drawContent()
+        drawRoundRect(tint, cornerRadius = CornerRadius(corner.toPx()), blendMode = BlendMode.Modulate)
+    }
+
+/** [wide]: over or under its link, where height is short: as wide as the screen, with its buttons beside the title. */
 @Composable
-private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen) {
+private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen, wide: Boolean) {
     val app = ThorApp.instance
     val links = session.links
     fun pressed(act: () -> Unit) { if (links.gate.click()) act() }
@@ -134,24 +147,35 @@ private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen)
         links.scroller = mine
         onDispose { if (links.scroller === mine) links.scroller = null }
     }
-    BoxWithConstraints(Modifier.padding(12.dp).widthIn(max = 360.dp).fillMaxWidth()) {
+    BoxWithConstraints(Modifier.padding(12.dp).widthIn(max = if (wide) Dp.Unspecified else 360.dp).fillMaxWidth()) {
         val narrow = maxWidth < 300.dp
+        val oneRow = wide && maxWidth >= 440.dp
+        val web = panel as? LinkTarget.Web
+        val many = links.spots.size > 1 && links.index >= 0
+        val act: @Composable () -> Unit = {
+            if (web != null) GlassButton(if (links.copied) "Copied" else "Copy link") { pressed(links::copy) }
+            else if (links.chosen != null) GlassButton("Go to note") { pressed(links::follow) }
+        }
         Column(
             Modifier.fillMaxWidth()
+                .warmed(PageColors.warmth(app.settings.warmFilter), Radius.Panel)
                 // (Under the glass: the words of the page showed through it, behind the note's.)
                 .background(Ink.Base, RoundedCornerShape(Radius.Panel))
                 .glassPanel(readerGlass(true, app.settings.theme), RoundedCornerShape(Radius.Panel)).tapOnly {}
                 // (No focus ring: each button of the gamepad has its own role here, see ThorApp.handleNoteKey.)
                 .focusProperties { canFocus = false },
         ) {
-            Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(
                     if (panel is LinkTarget.Note) panel.title else "Web link", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.TitleS,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                if (oneRow) {
+                    if (many) Around(links, session.book.rtl, ::pressed)
+                    act()
+                }
                 RoundIconButton(ThorIcons.Close, "Close") { pressed(links::close) }
             }
-            val web = panel as? LinkTarget.Web
             val most = with(density) { (TypeScale.Body.lineHeight.toDp() * WEB_LINES) + 24.dp }
             Column(
                 Modifier.weight(1f, fill = false).then(if (web != null) Modifier.heightIn(max = most) else Modifier)
@@ -164,12 +188,7 @@ private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen)
                     remember(panel) { panel.text.split("\n\n") }.forEach { Text(it, color = Ink.Primary, style = style) }
                 }
             }
-            val act: @Composable () -> Unit = {
-                if (web != null) GlassButton(if (links.copied) "Copied" else "Copy link") { pressed(links::copy) }
-                else if (links.chosen != null) GlassButton("Go to note") { pressed(links::follow) }
-            }
-            val many = links.spots.size > 1 && links.index >= 0
-            if (many || links.chosen != null || web != null) {
+            if (!oneRow && (many || links.chosen != null || web != null)) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
                     if (narrow) {
                         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
