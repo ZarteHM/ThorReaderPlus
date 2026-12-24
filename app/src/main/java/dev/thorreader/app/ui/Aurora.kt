@@ -258,7 +258,11 @@ internal fun progressColors(): Pair<Color, Color> {
 /** A finished book's mark on its cover; or another [description] of the same check. */
 @Composable
 fun FinishedDisc(modifier: Modifier = Modifier, description: String = "Finished") {
-    Box(modifier.size(18.dp).background(Ink.Primary, CircleShape), contentAlignment = Alignment.Center) {
+    // (The dark edge: it also shows on a white cover.)
+    Box(
+        modifier.size(20.dp).background(Color(0x99000000), CircleShape).padding(1.dp).background(Ink.Primary, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
         ThorIcon(ThorIcons.Check, description, 14.dp, ChipColors.OnText)
     }
 }

@@ -152,10 +152,27 @@ class MetadataLookup(private val app: ThorApp) {
      * the manga volume itself up on Open Library - only when the reader asked for this one book
      * (Refresh info, the match chooser), not in the automatic pass over many books.
      */
+    /**
+     * [book] with only its file's own description and genres (and those typed by hand): asked for again, the
+     * ones from an earlier match, maybe a wrong one, give way. The file can't be read: as it is.
+     */
+    private fun withoutEarlierMatch(book: Book): Book {
+        val bare = book.copy(
+            description = book.description.takeIf { book.edited("description") }, genres = book.genres.takeIf { book.edited("genres") },
+        )
+        val own = app.importer.rescan(bare) ?: return book
+        return book.copy(description = bare.description ?: own.description, genres = bare.genres ?: own.genres)
+    }
+
+    /** [volumeOnline]: the reader asked for it, or chose [c]. */
     private suspend fun applyMatch(book: Book, c: Candidate, useCache: Boolean, volumeOnline: Boolean) {
         val dao = app.db.books()
         val full = withVolume(book, complete(c, useCache = useCache), useCache = useCache, online = volumeOnline)
-        var updated = MetaApply.apply(book, full).copy(lookupState = "done", needsReview = false, lookupAt = System.currentTimeMillis())
+        var updated = MetaApply.apply(if (volumeOnline) withoutEarlierMatch(book) else book, full)
+            .copy(lookupState = "done", needsReview = false, lookupAt = System.currentTimeMillis())
+        // (The new match has none: better the old one than nothing.)
+        if (updated.description == null) updated = updated.copy(description = book.description)
+        if (updated.genres == null) updated = updated.copy(genres = book.genres)
         if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
         dao.saveMeta(updated)
         if (updated.coverPath != book.coverPath) app.palettes.of(updated) // the new cover's colours
@@ -487,7 +504,7 @@ class MetadataLookup(private val app: ThorApp) {
     private suspend fun openLibrary(q: Query, useCache: Boolean): List<Candidate> {
         val url = OpenLibrary.search(q)
         val list = OpenLibrary.parse(http.request(url, url, useCache = useCache, check = JSON_OK), q)
-        // ISBN gave nothing: try title + author.
+        // ISBN gave nothing, or another book: try title + author.
         if (list.isEmpty() && q.isbn != null) {
             val q2 = q.copy(isbn = null)
             val u2 = OpenLibrary.search(q2)
