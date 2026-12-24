@@ -1569,12 +1569,16 @@ class ThorApp : Application() {
         if (e.action == KeyEvent.ACTION_UP && held.release(e.keyCode)) stopRepeating()
     }
 
+    /** A B press that closed the reader menu or the scrubber. */
+    private val takenB = TakenPress()
+
     /** Hardware buttons from either screen. Returns true if consumed. */
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
         stopIfReleased(e)
         if (e.action == KeyEvent.ACTION_DOWN && code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) padMoves++
         if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
+        if (code == KeyEvent.KEYCODE_BUTTON_B && takenB.swallows(e.action == KeyEvent.ACTION_DOWN, e.repeatCount)) return true
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
         if (bookAnim != null || bookAnimStarting) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER)) skipBookAnim()
@@ -1612,7 +1616,10 @@ class ThorApp : Application() {
                     return true
                 }
                 KeyEvent.KEYCODE_BUTTON_B -> {
-                    if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && menuBack?.invoke() != true) menuScreen = null
+                    if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                        takenB.take()
+                        if (menuBack?.invoke() != true) menuScreen = null
+                    }
                     return true
                 }
             }
@@ -1908,7 +1915,10 @@ class ThorApp : Application() {
                 s.scrubPos != before
             }
             code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER -> s.endScrub(true)
-            code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK -> s.endScrub(false)
+            code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK -> {
+                if (code == KeyEvent.KEYCODE_BUTTON_B) takenB.take()
+                s.endScrub(false)
+            }
             else -> return false
         }
         return true

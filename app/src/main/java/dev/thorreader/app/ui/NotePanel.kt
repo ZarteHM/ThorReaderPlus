@@ -137,7 +137,10 @@ private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen)
     BoxWithConstraints(Modifier.padding(12.dp).widthIn(max = 360.dp).fillMaxWidth()) {
         val narrow = maxWidth < 300.dp
         Column(
-            Modifier.fillMaxWidth().glassPanel(readerGlass(true, app.settings.theme), RoundedCornerShape(Radius.Panel)).tapOnly {}
+            Modifier.fillMaxWidth()
+                // (Under the glass: the words of the page showed through it, behind the note's.)
+                .background(Ink.Base, RoundedCornerShape(Radius.Panel))
+                .glassPanel(readerGlass(true, app.settings.theme), RoundedCornerShape(Radius.Panel)).tapOnly {}
                 // (No focus ring: each button of the gamepad has its own role here, see ThorApp.handleNoteKey.)
                 .focusProperties { canFocus = false },
         ) {
