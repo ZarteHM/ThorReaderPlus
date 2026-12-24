@@ -560,12 +560,15 @@ class ThorApp : Application() {
         } ?: dev.thorreader.app.ui.placeholderCoverBitmap(book.title, book.author)
     }
 
-    /** Open [id] from the library with the cover animation (or instantly if it's off). */
-    fun openBookAnimated(id: Long, fromRect: android.graphics.RectF? = null, fromBox: dev.thorreader.app.engine.CoverBox? = null, onSnapshot: (() -> Unit)? = null) {
+    /** Open [id] from the library with the cover animation (or instantly if it's off). [again]: see [openBook]. */
+    fun openBookAnimated(
+        id: Long, fromRect: android.graphics.RectF? = null, fromBox: dev.thorreader.app.engine.CoverBox? = null, again: Boolean = false,
+        onSnapshot: (() -> Unit)? = null,
+    ) {
         if (bookAnim != null || bookAnimStarting) return
         if (!settings.bookAnim) {
             onSnapshot?.invoke()
-            return openBook(id)
+            return openBook(id, again)
         }
         // Set at once (the animation itself starts a few frames later): a double tap opens once.
         bookAnimStarting = true
@@ -590,7 +593,7 @@ class ThorApp : Application() {
             val fade = batteryLow() || shot == null
             if (fade) Log.i(TAG, "Book opens with a quick fade (${if (shot == null) "no snapshot" else "low battery"})")
             startBookAnim(BookAnim(true, id, mode, book.rtl, cover, from, listOfNotNull(shot?.let { Screen.TOP to it }).toMap(), fade, fromRow = fromRect == null, hinge = useHinge(mode, fade), fromBox = fromBox))
-            openBook(id)
+            openBook(id, again)
         }
     }
 
@@ -660,8 +663,8 @@ class ThorApp : Application() {
         }
     }
 
-    /** "Read" on the bottom screen: open the book with the normal animation, from the 3D book's front. */
-    fun readFromInspect() {
+    /** "Read" on the bottom screen: open the book with the normal animation, from the 3D book's front. [again]: by the main button, see [openBook]. */
+    fun readFromInspect(again: Boolean = false) {
         val s = inspecting ?: return
         if (s.closing) return
         s.touched()
@@ -683,7 +686,7 @@ class ThorApp : Application() {
             box = box?.copy(cx = box.cx + ox, cy = box.cy + oy)
         }
         Log.i(TAG, "Read from Inspect: '${s.book.title}'${box?.let { " (cover turned ${"%.0f".format(it.rot)} deg)" } ?: ""}")
-        openBookAnimated(s.book.id, from, box) {
+        openBookAnimated(s.book.id, from, box, again) {
             // The animation now shows the book; Inspect keeps the bottom screen until the
             // reader has it ([openBook] ends it), so the launcher never shows through.
             s.handingOff = true
@@ -726,7 +729,7 @@ class ThorApp : Application() {
             KeyEvent.KEYCODE_DPAD_RIGHT -> turn(dev.thorreader.app.engine.V3(0f, 1f, 0f), -step)
             KeyEvent.KEYCODE_DPAD_UP -> turn(dev.thorreader.app.engine.V3(1f, 0f, 0f), -step)
             KeyEvent.KEYCODE_DPAD_DOWN -> turn(dev.thorreader.app.engine.V3(1f, 0f, 0f), step)
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> readFromInspect()
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> readFromInspect(again = true) // the main button's
             KeyEvent.KEYCODE_BUTTON_Y -> resetInspectView("Y")
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> closeInspect("button B / Back")
             else -> return e.keyCode != KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
@@ -915,14 +918,14 @@ class ThorApp : Application() {
         openBook(book.id, again = book.completed)
     }
 
-    /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: a finished one, from its first page. */
+    /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: by "Read again", a finished one starts from its first page. */
     fun openBook(id: Long, again: Boolean = false) {
         opening = id
         scope.launch {
             val book = try {
                 val b = db.books().get(id)
                 // (Not setCompleted: that is "Mark as completed", with today's date, and tells the reading lists.)
-                if (again && b?.completedAt != null) {
+                if (b?.restarts(again) == true) {
                     db.books().setCompletedFromStart(id, b.completedAt)
                     progressSync.restarted(b)
                     db.books().get(id)

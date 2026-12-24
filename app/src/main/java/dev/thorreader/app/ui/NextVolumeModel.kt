@@ -10,6 +10,7 @@ import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.bookUnitIndexFor
+import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.ui.SeriesPage.Sort
 import dev.thorreader.app.ui.SeriesPage.Spot
 import kotlin.math.floor
@@ -289,7 +290,7 @@ internal data class NextPanel(
                 state.unsized -> "On $catalog"
                 state.waiting > 0 -> "Waiting…"
                 coming -> "100 %" // in, but the library hasn't it on its list yet
-                failure != null -> failure
+                failure != null -> Catalogs.besideRetry(failure)
                 else -> listOfNotNull(next.missing?.text, if (offline) "You're offline." else "On $catalog").joinToString(" ")
             }
             return NextPanel(

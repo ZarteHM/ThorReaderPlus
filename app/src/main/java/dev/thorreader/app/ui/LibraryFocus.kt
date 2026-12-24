@@ -328,9 +328,15 @@ internal fun ShelfArrival(items: List<ShelfItem>, recent: Boolean, onArrive: (Sh
         onArrive(items[i])
     }
     LaunchedEffect(items, f.wanted) {
-        if (!f.pending || f.covered || items.isEmpty()) return@LaunchedEffect
+        if (!f.pending || items.isEmpty()) return@LaunchedEffect
         val closed = if (f.fresh) app.landingBookId ?: app.closedBookId else null
         val item = ShelfItems.start(items, closed, f.near, recent && f.fresh)
+        if (f.covered) {
+            // The app opens on Settings (after a restore): the gamepad waits, but without a book for the card the
+            // bottom screen would be left to the launcher.
+            if (f.fresh && !app.card.ready) app.card.follow(items[item].now.id)
+            return@LaunchedEffect
+        }
         withFrameNanos {}
         reveal(item)
         onArrive(items[item])

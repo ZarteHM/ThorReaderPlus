@@ -119,6 +119,7 @@ class Catalogs(private val app: ThorApp) {
         withContext(Dispatchers.Main) {
             list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
             save()
+            app.online.added(list.last())
         }
         Log.i(TAG, "Catalogs: added '${c.host}' (${feed.entries.size} entries on its first page)")
         return null
@@ -562,7 +563,7 @@ class Catalogs(private val app: ThorApp) {
                     conn.disconnect()
                     val said = when {
                         code == 404 || code == 410 -> "${c.host} doesn't have it any more (HTTP $code)."
-                        code >= 500 -> "${c.host} had a problem (HTTP $code). Try again later."
+                        code >= 500 -> "${c.host} had a problem (HTTP $code).$TRY_LATER"
                         else -> "${c.host} answered HTTP $code."
                     }
                     // 502 to 504: a gateway, the server behind it doesn't answer.
@@ -630,6 +631,13 @@ class Catalogs(private val app: ThorApp) {
         const val HTTP_SIGN_IN = "To sign in over http, use the server's IP address (for a Tailscale address, turn Tailscale on), or use https."
         const val ALREADY = "Already in your library."
         const val CANCELLED = "Cancelled."
+
+        /** The advice an error ends with. Not beside a button that tries again: [besideRetry]. */
+        private const val TRY_LATER = " Try again later."
+
+        /** [error] as it is said next to "Try again" or "Retry". */
+        internal fun besideRetry(error: String): String = error.removeSuffix(TRY_LATER)
+
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20

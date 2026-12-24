@@ -50,6 +50,7 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.opds.Catalog
+import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -293,7 +294,7 @@ private fun SearchLine(query: String, onQuery: (String) -> Unit, start: Boolean,
 /** The page's first part didn't come. */
 @Composable
 private fun Broken(c: Catalog, error: String, wide: Boolean, onRetry: () -> Unit) =
-    NoticeRow(ThorIcons.Info, "${c.name} can't be reached.", wide, error, warning = true) {
+    NoticeRow(ThorIcons.Info, "${c.name} can't be reached.", wide, Catalogs.besideRetry(error), warning = true) {
         GlassButton("Try again", Modifier.panelStart(), ThorIcons.Refresh, onClick = onRetry)
     }
 
@@ -301,7 +302,7 @@ private fun Broken(c: Catalog, error: String, wide: Boolean, onRetry: () -> Unit
 @Composable
 private fun CutShort(why: String, wide: Boolean, loading: Boolean, soFar: Int, onRetry: () -> Unit) =
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-        NoticeRow(ThorIcons.Info, "Only part of this series is here.", wide, why, warning = true) {
+        NoticeRow(ThorIcons.Info, "Only part of this series is here.", wide, Catalogs.besideRetry(why), warning = true) {
             GlassButton(if (loading) OnlineTexts.loading(soFar) else "Try again", icon = ThorIcons.Refresh, enabled = !loading, onClick = onRetry)
         }
     }
@@ -345,7 +346,7 @@ private fun Rows(
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // (Of a series, the row at the top says it.)
                     val error = page.error.takeIf { page.cut == null }
-                    error?.let { Text(it, color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    error?.let { Text(Catalogs.besideRetry(it), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     // (The same button all along: the gamepad stays on it.)
                     val broken = error != null
                     GlassButton(

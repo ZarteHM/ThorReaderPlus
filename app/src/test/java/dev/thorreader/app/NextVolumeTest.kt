@@ -274,6 +274,7 @@ class NextVolumeTest {
         check(panel(n, progress = 0.42f, seen = true), "42 %", "Downloading…", NextPanel.Act.NONE)
         check(panel(n, failed = "The download failed.", seen = true), "The download failed.", "Try again", NextPanel.Act.DOWNLOAD)
         assertTrue(panel(n, failed = "The download failed.")!!.warning)
+        check(panel(n, failed = "k had a problem (HTTP 500). Try again later."), "k had a problem (HTTP 500).", "Try again", NextPanel.Act.DOWNLOAD)
         check(panel(n, offline = true), "You're offline.", "Download", NextPanel.Act.NONE)
         // It is in, but not on the library's list yet: never "Download" again meanwhile.
         check(panel(n, seen = true), "100 %", "Downloading…", NextPanel.Act.NONE)

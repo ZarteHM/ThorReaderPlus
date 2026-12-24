@@ -424,9 +424,9 @@ private fun Actions(c: CardContent, active: Boolean, stretch: Boolean) {
             c.action, (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
             ThorIcons.Read, pad = PadButton.A.takeIf { active },
         ) {
-            if (active) app.readFromInspect() else if (!app.card.locked) {
+            if (active) app.readFromInspect(again = c.finished) else if (!app.card.locked) {
                 app.collection = null
-                app.openBookAnimated(c.book.id)
+                app.openBookAnimated(c.book.id, again = c.finished)
             }
         }
         if (active) {

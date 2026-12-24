@@ -79,6 +79,21 @@ class LiveCardTest {
         assertNull(done.progress)
     }
 
+    /** The button that says "Read again" starts a finished book from its first page; nothing else does. */
+    @Test
+    fun onlyReadAgainStartsFromTheFirstPage() {
+        val new = book(1, "X")
+        val begun = book(2, "X", progress = 0.4f, opened = 5, page = 40)
+        val done = book(3, "X", progress = 1f, opened = 5, page = 90, done = true)
+        for (b in listOf(new, begun, done)) {
+            val c = CardContent.of(b)
+            assertEquals(c.action == "Read again", b.restarts(again = c.finished))
+            assertFalse("a tap on its cover", b.restarts(again = false))
+        }
+        assertTrue(done.restarts(again = true))
+        assertFalse("its place is never lost", begun.restarts(again = true))
+    }
+
     @Test
     fun theOverlineSaysWhatItIs() {
         assertEquals("MANGA · VOLUME 2 OF 9", CardContent.of(vol(1, 2), map = map(1, 2, 9)).overline)

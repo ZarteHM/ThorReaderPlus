@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +63,13 @@ val ListenSlop = 8.dp
 
 private val BarWidth = 216.dp
 private const val DIM_AFTER_MS = 6000L
-private const val DIMMED = 0.45f
+internal const val DIMMED = 0.45f
+
+/** Behind the bar's buttons. */
+internal fun barColor(theme: PageTheme): Color = if (theme == PageTheme.NIGHT) Glass.Opaque else HouseStyle.Background
+
+/** The time left once the bar is dimmed: the page's own ink, at least 4.5:1 there on every theme (dimmed white was near 2:1). */
+internal fun dimmedTime(theme: PageTheme): Color = theme.ink
 
 /** "1×", "1.25×". */
 fun speedLabel(speed: Float): String = "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.') + "×"
@@ -110,70 +117,86 @@ private fun ListenBar(listen: Listener) {
         }
     }
     val icon = if (night) Ink.Icon else Ink.Primary
+    val timer = listen.sleepChoice
+    // The time left stays readable: drawn over the dimmed bar, not in it.
+    val timeOver = dimmed && quiet && timer != SleepChoice.OFF
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (listen.speedsOpen) SpeedAndTimer(listen, readerGlass(true, app.settings.theme))
-        Row(
-            Modifier
-                .width(BarWidth)
-                .height(40.dp)
-                .alpha(if (dimmed) DIMMED else 1f)
-                .clip(HouseStyle.Shape)
-                .background(if (night) Glass.Opaque else HouseStyle.Background)
-                // A touch between the buttons isn't one on the page.
-                .tapOnly { listen.barTouched() }
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val play: @Composable () -> Unit = {
-                val ended = message == ListenMessage.END
-                BarButton(
-                    if (listen.playing) ThorIcons.Pause else ThorIcons.Play, if (listen.playing) "Pause" else "Play", 40.dp, if (ended) Ink.Disabled else icon,
-                ) { listen.playPause() }
-            }
-            when {
-                message != null -> {
-                    play()
-                    Text(
-                        message.text, Modifier.weight(1f).padding(horizontal = 2.dp),
-                        color = if (message == ListenMessage.MISSING || message == ListenMessage.BROKEN) Ink.WarningOnRow else icon,
-                        style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
+        Box {
+            Row(
+                Modifier
+                    .width(BarWidth)
+                    .height(40.dp)
+                    .alpha(if (dimmed) DIMMED else 1f)
+                    .clip(HouseStyle.Shape)
+                    .background(barColor(app.settings.theme))
+                    // A touch between the buttons isn't one on the page.
+                    .tapOnly { listen.barTouched() }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val play: @Composable () -> Unit = {
+                    val ended = message == ListenMessage.END
+                    BarButton(
+                        if (listen.playing) ThorIcons.Pause else ThorIcons.Play, if (listen.playing) "Pause" else "Play", 40.dp, if (ended) Ink.Disabled else icon,
+                    ) { listen.playPause() }
                 }
-                !listen.following -> {
-                    play()
-                    Row(
-                        Modifier.weight(1f).fillMaxHeight().tapOnly { listen.returnToAudio() },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    ) {
-                        ThorIcon(ThorIcons.BackToAudio, null, 18.dp, icon)
-                        Text("Back to audio", color = icon, style = TypeScale.LabelS, maxLines = 1)
+                when {
+                    message != null -> {
+                        play()
+                        Text(
+                            message.text, Modifier.weight(1f).padding(horizontal = 2.dp),
+                            color = if (message == ListenMessage.MISSING || message == ListenMessage.BROKEN) Ink.WarningOnRow else icon,
+                            style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                     }
-                }
-                else -> {
-                    BarButton(ThorIcons.PrevChapter, "Previous sentence", 40.dp, icon) { listen.previous() }
-                    play()
-                    BarButton(ThorIcons.NextChapter, "Next sentence", 40.dp, icon) { listen.next() }
-                    val timer = listen.sleepChoice
-                    val left = listen.sleepMinutes
-                    Column(
-                        Modifier.width(48.dp).fillMaxHeight().tapOnly {
-                            val open = !listen.speedsOpen
-                            listen.barTouched()
-                            listen.speedsOpen = open
-                        }.semantics { contentDescription = "Speed and sleep timer" + sleepSpoken(timer, left) },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        val style = TypeScale.Caption.merge(TypeScale.Number)
-                        Text(speedLabel(app.settings.listenSpeed), color = icon, style = style, maxLines = 1)
-                        if (timer != SleepChoice.OFF) {
-                            Text(if (timer == SleepChoice.CHAPTER) timer.short else "$left min", color = icon, style = style, maxLines = 1, softWrap = false)
+                    !listen.following -> {
+                        play()
+                        Row(
+                            Modifier.weight(1f).fillMaxHeight().tapOnly { listen.returnToAudio() },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        ) {
+                            ThorIcon(ThorIcons.BackToAudio, null, 18.dp, icon)
+                            Text("Back to audio", color = icon, style = TypeScale.LabelS, maxLines = 1)
+                        }
+                    }
+                    else -> {
+                        BarButton(ThorIcons.PrevChapter, "Previous sentence", 40.dp, icon) { listen.previous() }
+                        play()
+                        BarButton(ThorIcons.NextChapter, "Next sentence", 40.dp, icon) { listen.next() }
+                        val left = listen.sleepMinutes
+                        Column(
+                            Modifier.width(48.dp).fillMaxHeight().tapOnly {
+                                val open = !listen.speedsOpen
+                                listen.barTouched()
+                                listen.speedsOpen = open
+                            }.semantics { contentDescription = "Speed and sleep timer" + sleepSpoken(timer, left) },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            SpeedAndTime(listen, icon, if (timeOver) Color.Transparent else icon)
                         }
                     }
                 }
+                BarButton(ThorIcons.Close, "Stop listening", 40.dp, icon) { listen.stop("bar") }
             }
-            BarButton(ThorIcons.Close, "Stop listening", 40.dp, icon) { listen.stop("bar") }
+            // (At the same place: before "Stop listening". No touch, and nothing said twice.)
+            if (timeOver) Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).width(48.dp).clearAndSetSemantics {},
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { SpeedAndTime(listen, Color.Transparent, dimmedTime(app.settings.theme)) }
         }
+    }
+}
+
+/** On the speed button: the speed, and what is left of the sleep timer under it. */
+@Composable
+private fun SpeedAndTime(listen: Listener, speed: Color, time: Color) {
+    val style = TypeScale.Caption.merge(TypeScale.Number)
+    val timer = listen.sleepChoice
+    Text(speedLabel(ThorApp.instance.settings.listenSpeed), color = speed, style = style, maxLines = 1)
+    if (timer != SleepChoice.OFF) {
+        Text(if (timer == SleepChoice.CHAPTER) timer.short else "${listen.sleepMinutes} min", color = time, style = style, maxLines = 1, softWrap = false)
     }
 }
 

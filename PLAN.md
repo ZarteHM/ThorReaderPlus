@@ -483,6 +483,8 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - The window can't take the focus (`FLAG_NOT_FOCUSABLE`): the gamepad stays on the top screen.
 - Text and pictures are ready before the card changes: never the cover of another book. The blur is done
   once per book on the CPU (48 x 72), not live. The card of a book looks nothing up (`MangaSeries.known`); its "Next" row and the online card ask their catalog only, see L10.
+- The app can open under a pop-up (Settings, after a restore): the focus waits, but `ShelfArrival` gives the card its book
+  already, or the bottom screen would be left to the launcher.
 - The 45 s are counted by the card itself, so not when it isn't shown. Black = nothing composed.
 - Another app becomes active on the bottom screen while the library or a Top screen book shows
   (`onTopResumedActivityChanged`): the card stays away (`CardYield`, pure). Android doesn't say which app, so
@@ -2260,6 +2262,7 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   timer of its own: `Listener.tick` asks it each time, `startPlayer` / `stopPlaying` / `go` start and hold the count.
   Its end is a pause (the wake lock is released) with the message `TIMER`. A pause during the fade counts as the end, but starts
   again where the fade started, also with "End of chapter" (`startAgain`). The volume is `ClipPlayer.fade` times the system's own lowering. Nothing is saved; `Listener.stop` turns it off.
+  On the dimmed bar the time left is drawn over it in the page's ink (`dimmedTime`), 4.5:1 at least: dimmed white is near 2:1.
 - Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
   an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
 
@@ -2295,6 +2298,10 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   `ThorApp.handleNextKey`. The buttons go through a `PressGate`, which also ignores the release of the button that opened it.
 - `ThorApp.openNext`: the usual close, then the usual open. "Read again" uses `setCompletedFromStart` with the date it had, so
   the book stays finished, and tells progress sync (`restarted`), or another device's place would win over page 1.
+  The same `again` comes from the "Read again" buttons of the card, Inspect and the collection (`openBookAnimated`, `readFromInspect`);
+  a tap on a cover never sets it (`Book.restarts`).
+- A catalog's list is asked for once when it is added (`OnlineIndex.added`), so the panel knows it before the Online shelf
+  is opened. If that fails, only opening the shelf asks again.
 - `ThorApp.inUse`: automatic removal leaves alone the open book, the one being opened and the one the panel offers.
 - Comics have no collection: `NextVolume.ofIssue` goes by the numbers of the library's comics of the series, and offers
   nothing in doubt (annuals, decimals, another run, volumes among issues). Their catalog series is `OnlineIndex.sureSeriesFor`:
