@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **First page alone** (comics and PDF, reader menu → More): page 1 on its own, then 2-3, 4-5, for scans whose double pages
+>   are split over two views. Kept for the whole series.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
@@ -63,7 +65,7 @@
 >   book whose mode you change yourself keeps its own.
 > - **Save page**: Select opens the reading menu, whose "Save page" puts the page(s) on screen
 >   in Pictures/Thor Reader.
-> - **Aurora look** (in progress): one set of colours and text styles everywhere, a white gamepad
+> - **Aurora look**: one set of colours and text styles everywhere, a white gamepad
 >   focus ring that shows on any cover, white chosen chips; the theme colour is kept for each
 >   screen's main button. Its own line icons instead of emoji and text signs. That colour can come
 >   from the book's cover (Settings → General → Theme colour → "From cover", the default). The
@@ -94,8 +96,8 @@ orientation you want.
 Thor Reader+ looks for its own updates and installs them when you ask (**Settings → About**), so
 Obtainium is optional.
 If you prefer [Obtainium](https://github.com/ImranR98/Obtainium), tap the badge on the Thor (with
-Obtainium installed), or add `https://github.com/ZarteHM/ThorReaderPlus` in Obtainium and turn on
-"Include prereleases" (Thor Reader+'s releases are marked pre-release). The original app is at
+Obtainium installed), or add `https://github.com/ZarteHM/ThorReaderPlus` in Obtainium.
+Thor Reader+'s versions are full releases: "Include prereleases" isn't needed. The original app is at
 [dylosama/ThorReader](https://github.com/dylosama/ThorReader).
 
 Thor Reader is made for the **AYN Thor**, the dual-screen Android clamshell handheld. It uses both

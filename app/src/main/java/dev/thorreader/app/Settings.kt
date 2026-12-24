@@ -472,6 +472,17 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("shoulder_swap_off", shoulderSwapOff).apply()
     }
 
+    /** "First page alone" (comics / PDF) per series, or per book without one: only those turned ON are stored. */
+    private var firstAloneOn by mutableStateOf(prefs.getStringSet("first_page_alone", emptySet())!!.toSet())
+
+    fun firstPageAlone(bookId: Long, series: String?): Boolean = shoulderKey(bookId, series) in firstAloneOn
+
+    fun updateFirstPageAlone(bookId: Long, series: String?, on: Boolean) {
+        val k = shoulderKey(bookId, series)
+        firstAloneOn = if (on) firstAloneOn + k else firstAloneOn - k
+        prefs.edit().putStringSet("first_page_alone", firstAloneOn).apply()
+    }
+
     /** "Split wide pages" per book (comics / PDF); books not listed use Auto. */
     private var splitWideByBook by mutableStateOf(
         prefs.getStringSet("split_wide", emptySet())!!.mapNotNull { e ->

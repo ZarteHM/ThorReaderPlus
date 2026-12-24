@@ -36,6 +36,8 @@ data class BackupData(
     val seriesDirections: Map<String, Boolean> = emptyMap(),
     /** Series keys whose L1 / R1 swap is off (books without a series are in [BackupBook]). */
     val shoulderOffSeries: Set<String> = emptySet(),
+    /** Series keys with "First page alone" on (books without a series are in [BackupBook]). */
+    val firstAloneSeries: Set<String> = emptySet(),
     /** Series pictures: "<series hash>-<part>" -> entry in the file. */
     val seriesImages: Map<String, String> = emptyMap(),
     /** Followed manga series (keys "m:…"). */
@@ -79,6 +81,7 @@ data class BackupBook(
     val splitWide: String? = null,
     val turnStyle: String? = null,
     val shoulderOff: Boolean = false,
+    val firstAlone: Boolean = false,
     val work: BackupWork? = null,
     /** Read-aloud books: the place of the audio (see [dev.thorreader.app.listen.Listener]). */
     val listenPlace: String? = null,
@@ -196,6 +199,7 @@ object BackupJson {
         })
         o.put("seriesDirections", map(d.seriesDirections))
         o.put("shoulderOff", JSONArray(d.shoulderOffSeries.toList()))
+        o.put("firstAlone", JSONArray(d.firstAloneSeries.toList()))
         o.put("seriesImages", map(d.seriesImages))
         o.put("tracked", JSONArray().also { a -> d.tracked.forEach { a.put(work(it)) } })
         o.put("onlineLinks", JSONObject().also { l ->
@@ -235,7 +239,7 @@ object BackupJson {
             .putOpt("fontTop", k.fontTop?.toDouble()).putOpt("fontBottom", k.fontBottom?.toDouble())
             .putOpt("sameFont", k.sameFont).putOpt("marginLevel", k.marginLevel)
             .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
-            .put("shoulderOff", b.shoulderOff)
+            .put("shoulderOff", b.shoulderOff).put("firstAlone", b.firstAlone)
             .putOpt("work", b.work?.let(::work))
             .putOpt("listenPlace", b.listenPlace)
             .put("images", map(b.images))
@@ -262,6 +266,7 @@ object BackupJson {
             ),
             seriesDirections = o.entries("seriesDirections") { it as? Boolean },
             shoulderOffSeries = o.strings("shoulderOff"),
+            firstAloneSeries = o.strings("firstAlone"),
             seriesImages = o.entries("seriesImages") { (it as? String)?.takeIf(BackupZip::isImageName) },
             tracked = o.objects("tracked").mapNotNull(::work),
             onlineLinks = o.entries("onlineLinks") { v ->
@@ -342,6 +347,7 @@ object BackupJson {
             splitWide = o.str("splitWide")?.takeIf { s -> SplitWide.entries.any { it.name == s } },
             turnStyle = o.str("turnStyle")?.takeIf { s -> TurnStyle.entries.any { it.name == s } },
             shoulderOff = o.opt("shoulderOff") == true,
+            firstAlone = o.opt("firstAlone") == true,
             work = o.optJSONObject("work")?.let(::work),
             listenPlace = o.str("listenPlace")?.takeIf { it.count { c -> c == '|' } >= 2 },
             images = images,

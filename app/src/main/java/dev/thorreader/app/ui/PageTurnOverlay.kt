@@ -149,7 +149,10 @@ private fun buildRegions(
         }
         else -> {
             // One sheet over the whole screen (a single page, a wide spread, or mixed views).
-            fun back(v: dev.thorreader.app.engine.PageView): Int = style.backColor(v.units[0], p.slotFor(v, 0))
+            fun back(v: dev.thorreader.app.engine.PageView): Int {
+                val k = v.units.indexOfFirst { it !is BlankUnit }.coerceAtLeast(0) // page 1 alone comes after a blank
+                return style.backColor(v.units[k], p.slotFor(v, k))
+            }
             listOfNotNull(
                 region(0, w, null, RegionRole.SINGLE, style.view(oldV, w, h, rtl), style.view(newV, w, h, rtl), back(oldV), back(newV)),
             ).takeIf { it.size == 1 }

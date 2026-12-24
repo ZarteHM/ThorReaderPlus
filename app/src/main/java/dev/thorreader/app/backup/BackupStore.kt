@@ -92,6 +92,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val split = byId("split_wide")
         val turn = byId("turn_style_book")
         val shoulder = set("shoulder_swap_off")
+        val firstAlone = set("first_page_alone")
 
         fun work(key: String): BackupWork? {
             val name = tracking.getString("name_$key", null)
@@ -128,6 +129,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 splitWide = split[id],
                 turnStyle = turn[id],
                 shoulderOff = "book:$id" in shoulder,
+                firstAlone = "book:$id" in firstAlone,
                 work = work("b:$id"),
                 listenPlace = listen.getString("place_$id", null),
                 images = pictures,
@@ -181,6 +183,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             settings = BackupSettings.clean(all),
             seriesDirections = directions,
             shoulderOffSeries = shoulder.filterNot { it.startsWith("book:") }.toSet(),
+            firstAloneSeries = firstAlone.filterNot { it.startsWith("book:") }.toSet(),
             seriesImages = seriesImages,
             tracked = tracked,
             onlineLinks = online,
@@ -339,6 +342,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             }
         }
         edit.putStringSet("shoulder_swap_off", main.getStringSet("shoulder_swap_off", emptySet())!! + data.shoulderOffSeries)
+        edit.putStringSet("first_page_alone", main.getStringSet("first_page_alone", emptySet())!! + data.firstAloneSeries)
         edit.commit()
         val sync = prefs("progress_sync")
         if (use) {
@@ -426,6 +430,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         choice("turn_style_book", b.turnStyle)
         if (b.shoulderOff && seriesKey(book.series ?: b.book.series) == null) {
             e.putStringSet("shoulder_swap_off", set("shoulder_swap_off") + "book:$id")
+        }
+        if (b.firstAlone && seriesKey(book.series ?: b.book.series) == null) {
+            e.putStringSet("first_page_alone", set("first_page_alone") + "book:$id")
         }
         e.commit()
 
