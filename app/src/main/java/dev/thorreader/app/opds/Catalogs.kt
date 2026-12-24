@@ -208,6 +208,9 @@ class Catalogs(private val app: ThorApp) {
 
     private fun firstPage(base: String, id: String) = "$base/api/v1/manga/$id/chapter/1/page/0"
 
+    /** The cover [url] if it is in memory already, at least [widthPx] wide. Asks for nothing. */
+    fun keptThumbnail(url: String, widthPx: Int): Bitmap? = thumbs.get(url, widthPx)
+
     /** A cover thumbnail (for a place [widthPx] wide), cached in memory; null if it can't be loaded. */
     suspend fun thumbnail(c: Catalog, url: String, widthPx: Int): Bitmap? {
         thumbs.get(url, widthPx)?.let { return it }

@@ -67,7 +67,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         private set
 
     /** Reading panel by panel (comics). */
-    val panels = PanelMode()
+    val panels = PanelMode().also { it.moved = { next.pastEnd.turned() } }
+
+    /** What to read after this book, offered when the reader tries to go past its last page. */
+    internal val next = dev.thorreader.app.ui.NextUpPanel(app)
 
     /** The audio of a read-aloud EPUB. */
     val listen = dev.thorreader.app.listen.Listener(app, this)
@@ -985,6 +988,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (viewIndex == t.to) return
         logTurn(viewIndex, t.to, p)
         viewIndex = t.to
+        next.pastEnd.turned()
         turnStartedAt = SystemClock.uptimeMillis()
         swappedView = null
         shownIndex = t.to // the overlay covers the pages until the animation ends
@@ -1009,6 +1013,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (target == viewIndex) return
         logTurn(viewIndex, target, p)
         viewIndex = target
+        next.pastEnd.turned()
         turnStartedAt = SystemClock.uptimeMillis()
         commitWhenReady(if (!animate) null else if (repeatingTurns && (cause == TurnCause.NORMAL || cause == TurnCause.BUTTON)) TurnCause.REPEAT else cause)
         dev.thorreader.app.Background.markBusy() // background work waits while pages are being turned
@@ -1088,11 +1093,34 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         checkCompleted(atEnd = true)
     }
 
+    /** The scrolling screen's list is at its end. */
+    var scrollAtBottom by mutableStateOf(false)
+
+    /** The last page of the whole book is on screen (not a preview of the page slider). */
+    val atEnd: Boolean
+        get() {
+            val p = pagination ?: return false
+            return p.complete && !scrubbing && (p.isLastView(viewIndex) || (scrolling && scrollAtBottom))
+        }
+
+    /** A swipe toward [side] that began at [since] couldn't turn the page: past the last one, what follows may show. */
+    fun swipedPast(side: Side, since: Long) {
+        if (side == forwardSide && atEnd) next.tried(repeat = false, since)
+    }
+
+    /** Endless scroll: a swipe up that began at [since], with the list at its end already. */
+    fun scrolledPast(since: Long) {
+        if (scrolling && scrollAtBottom && atEnd) next.tried(repeat = false, since)
+    }
+
     /** Turn [delta] views. Returns false if it couldn't move (edge of the book / not laid out). */
     private fun step(delta: Int, cause: TurnCause = TurnCause.NORMAL): Boolean {
         if (scrolling) {
             val hook = scrollHook ?: return false
-            if (hook(delta)) return true
+            if (hook(delta)) {
+                next.pastEnd.turned()
+                return true
+            }
             // The list can't go further: at the real end (start) of the book, the usual edge
             // feedback, and trying to go on past the end = finished.
             val p = pagination ?: return false
@@ -1100,6 +1128,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             if (!edge) return false
             if (delta > 0) checkCompleted(atEnd = true)
             pulse(if (delta > 0) forwardSide else if (forwardSide == Side.RIGHT) Side.LEFT else Side.RIGHT)
+            if (delta > 0) next.tried(repeatingTurns)
             return false
         }
         val p = pagination ?: return false
@@ -1112,6 +1141,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             atEdge(delta) -> {
                 if (delta > 0) checkCompleted() // e.g. a one-page book: trying to go on = finished
                 pulse(if (delta > 0) forwardSide else if (forwardSide == Side.RIGHT) Side.LEFT else Side.RIGHT)
+                if (delta > 0) next.tried(repeatingTurns)
                 false
             }
             else -> false
@@ -1198,6 +1228,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (confirm) {
             val before = shownIndex
             viewIndex = target.coerceIn(0, (pagination?.views?.size ?: 1) - 1)
+            next.pastEnd.turned()
             turnStartedAt = SystemClock.uptimeMillis()
             commitWhenReady(TurnCause.JUMP, stepsFrom = before)
             if (origin != null && pagination?.findView(origin) != viewIndex) recordJump(origin)

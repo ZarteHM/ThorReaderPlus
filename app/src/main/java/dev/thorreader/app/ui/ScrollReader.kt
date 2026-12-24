@@ -2,6 +2,8 @@ package dev.thorreader.app.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -137,6 +140,18 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                 .collect { atEnd -> if (atEnd) session.scrolledToEnd() }
         }
 
+        // For what comes after the book: is the list at its end, and when did it last come to rest there?
+        DisposableEffect(session) { onDispose { session.scrollAtBottom = false } }
+        LaunchedEffect(state) {
+            snapshotFlow { state.layoutInfo.totalItemsCount > 0 && !state.canScrollForward }.collect { session.scrollAtBottom = it }
+        }
+        LaunchedEffect(state) {
+            var could = false
+            snapshotFlow { state.isScrollInProgress }.collect { moving ->
+                if (moving) could = state.canScrollForward else if (could) session.next.pastEnd.turned()
+            }
+        }
+
         if (session.find.on) ShowFound(session, p, pages, state, heightPx)
         if (listen.on) FollowListening(session, p, pages, state, heightPx, byHand)
 
@@ -144,7 +159,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         val currentP by rememberUpdatedState(p)
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { o ->
                         if (listen.on) {
@@ -204,6 +219,25 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         EdgeShadow(session, setOf(Side.LEFT, Side.RIGHT))
     }
     ListenBarOverlay(session, null, screen)
+}
+
+/** How far a swipe goes, at least, to mean "go on" at the end of the list. */
+private val PastEndSwipe = 48.dp
+
+/** Watches for a new swipe up while the list is at its end already (the end of a fling doesn't count). Takes nothing from the list. */
+private fun Modifier.swipesPastEnd(session: ReaderSession, state: LazyListState): Modifier = pointerInput(session, state) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var counts = !state.canScrollForward && !state.isScrollInProgress
+        var by = Offset.Zero
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.changes.size > 1) counts = false
+            e.changes.firstOrNull { it.id == down.id }?.let { by = it.position - down.position }
+            if (e.changes.none { it.pressed }) break
+        }
+        if (counts && -by.y >= PastEndSwipe.toPx() && -by.y > abs(by.x) && !state.canScrollForward) session.scrolledPast(down.uptimeMillis)
+    }
 }
 
 /**

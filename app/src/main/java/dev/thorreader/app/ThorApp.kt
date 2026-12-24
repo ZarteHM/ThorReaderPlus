@@ -408,6 +408,7 @@ class ThorApp : Application() {
             lastModeChangeAt = SystemClock.uptimeMillis()
             stopRepeating() // the key-up may arrive at another window during the screen handover
             session?.finishTurnNow("mode change")
+            session?.next?.close()
             // A refused bottom-screen launch only counts for that time: try properly next Mode 4.
             if (mode != ReadingMode.BOTTOM) bottomFallback = false
             settings.updateMode(mode)
@@ -744,6 +745,7 @@ class ThorApp : Application() {
             val book = s.book
             val mode = settings.mode
             menuScreen = null
+            s.next.close()
             s.finishTurnNow("closing the book")
             // Let the menu disappear before the pages are copied.
             withContext(androidx.compose.ui.platform.AndroidUiDispatcher.Main) {
@@ -898,10 +900,36 @@ class ThorApp : Application() {
         }
     }
 
-    /** Open a book in its own saved mode (or the last mode used, if it has none yet). */
-    fun openBook(id: Long) {
+    /** The book [openBook] is reading from the library's list to open it, or null. */
+    var opening: Long? = null
+        private set
+
+    /** Open, about to be, or offered by the panel after the last page: its file must stay. */
+    fun inUse(id: Long): Boolean =
+        id == opening || session?.let { s -> s.book.id == id || (s.next.open && s.next.next?.owned?.book?.id == id) } == true
+
+    /** The panel after the last page: on to [book]. A finished one starts again from its first page, and stays finished. */
+    fun openNext(book: Book) {
+        if (opening != null) return
+        session?.next?.close()
+        openBook(book.id, again = book.completed)
+    }
+
+    /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: a finished one, from its first page. */
+    fun openBook(id: Long, again: Boolean = false) {
+        opening = id
         scope.launch {
-            val book = db.books().get(id) ?: return@launch
+            val book = try {
+                val b = db.books().get(id)
+                // (Not setCompleted: that is "Mark as completed", with today's date, and tells the reading lists.)
+                if (again && b?.completedAt != null) {
+                    db.books().setCompletedFromStart(id, b.completedAt)
+                    progressSync.restarted(b)
+                    db.books().get(id)
+                } else b
+            } finally {
+                if (opening == id) opening = null // (nothing below waits: it is the open book before anything else runs)
+            } ?: return@launch
             closeBook("opening another book", returnToLibrary = false)
             val mode = settings.modeFor(book)
             if (book.readingMode != mode) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
@@ -1341,6 +1369,7 @@ class ThorApp : Application() {
         keepScreenOn = false // the library lets the screen time out normally
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
+        if (!returnToLibrary) return // another book opens: these wait until it closes
         refreshFoldersIfDue("book closed") // skipped while it was open
         if (startedActivities > 0) updates.checkIfDue() // same
     }
@@ -1459,6 +1488,10 @@ class ThorApp : Application() {
                 true
             }
             session == null && libraryBack?.invoke() == true -> true
+            session?.next?.open == true -> {
+                session?.next?.close()
+                true
+            }
             menuScreen != null -> {
                 if (menuBack?.invoke() != true) menuScreen = null
                 true
@@ -1544,6 +1577,7 @@ class ThorApp : Application() {
         if (typing != null && handleTypingKey(e)) return true
         val s = session
         if (s != null && s.scrubScreen != null) return handleScrubKey(s, e)
+        if (s != null && s.next.open && handleNextKey(s, e)) return true
         // Reader menu open: the d-pad and A move through the menu instead of turning pages, and
         // B closes what is open in it first (number pad, chapters...), then the menu.
         if (s != null && menuScreen != null) {
@@ -1691,6 +1725,30 @@ class ThorApp : Application() {
         }
         if (pressed) startRepeating(code) {
             panels.step(delta, s.viewIndex) { if (delta > 0) s.forward(TurnCause.BUTTON) else s.back(TurnCause.BUTTON) }
+        }
+        return true
+    }
+
+    /**
+     * The panel after the last page: the d-pad and A move through it, B stays on the page. Start and Select close it
+     * and do what they always do; the buttons that turn pages, X and Y do nothing.
+     */
+    private fun handleNextKey(s: ReaderSession, e: KeyEvent): Boolean {
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER,
+            // (To the panel's own screen. Not the repeats: the button held to get here would move through it.)
+            -> if (e.repeatCount == 0) windows[dev.thorreader.app.ui.NextPanel.screen(settings.mode, s.book.rtl)]?.superDispatchKeyEvent(e)
+            // On release, so that the release can't also close the book.
+            KeyEvent.KEYCODE_BUTTON_B -> if (e.action == KeyEvent.ACTION_UP) s.next.close()
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP,
+            -> Unit
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) s.next.close()
+                return false
+            }
+            else -> return false
         }
         return true
     }

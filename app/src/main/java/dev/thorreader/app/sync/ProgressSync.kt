@@ -178,6 +178,11 @@ class ProgressSync(private val app: ThorApp) {
 
     private fun moved(book: Book) = prefs.getLong("moved_${book.id}", 0L)
 
+    /** [book] is about to be read again from its first page: a place reached before on another device doesn't win over that. */
+    fun restarted(book: Book) {
+        if (active(book)) prefs.edit().putLong("moved_${book.id}", System.currentTimeMillis()).apply()
+    }
+
     /** First sign of a new session: keep aside when its book was last moved before it opened. */
     private fun begin(s: ReaderSession) {
         if (s === current) return

@@ -20,6 +20,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 
@@ -138,7 +139,8 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                 }
             }
         } else {
-            ReaderScreen(session, screen, mode)
+            // (Another book opened from this one: nothing of its pages is kept.)
+            key(session) { ReaderScreen(session, screen, mode) }
             if (app.menuScreen == null) {
                 BackPill(session, Modifier.align(Alignment.BottomCenter).padding(bottom = if (session.barShown) 50.dp else 36.dp))
             }
@@ -155,6 +157,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                     Modifier.align(Alignment.Center),
                 )
             }
+            key(session) { NextVolumeHost(session, screen, mode) }
             if (app.menuScreen == screen) ReaderMenu(session)
         }
         ModeToastOverlay()
