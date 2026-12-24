@@ -3,7 +3,12 @@ package dev.thorreader.app
 import dev.thorreader.app.listen.Clip
 import dev.thorreader.app.listen.SleepChoice
 import dev.thorreader.app.listen.SleepTimer
+import dev.thorreader.app.ui.AuroraArgb
+import dev.thorreader.app.ui.DIMMED
+import dev.thorreader.app.ui.barColor
+import dev.thorreader.app.ui.dimmedTime
 import dev.thorreader.app.ui.sleepHelp
+import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,5 +131,15 @@ class SleepTimerTest {
         assertNull(SleepTimer.chapterLeft(clips, 5, 0, 1_000, far))
         // Far from the end: no need to add it all up.
         assertEquals(4_000L, SleepTimer.chapterLeft(clips, 0, 0, 9_000, 3_000))
+    }
+
+    /** The time left reads on the dimmed bar, over the page of each theme. */
+    @Test
+    fun theTimeLeftReadsOnTheDimmedBar() {
+        for (theme in PageTheme.entries) {
+            val bar = barColor(theme).let { it.copy(alpha = it.alpha * DIMMED) }.toArgb()
+            val ratio = AccentMath.contrast(dimmedTime(theme).toArgb(), AuroraArgb.over(bar, theme.paper.toArgb()))
+            assertTrue("$theme: $ratio", ratio >= 4.5)
+        }
     }
 }

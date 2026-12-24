@@ -1,5 +1,16 @@
 # Changelog
 
+## Next (0.3.1-plus.20)
+
+### Fixed
+- **Read again** on the card of a finished book, or in its collection, starts from the first page, like the same button at
+  the end of a volume. The book stays finished. A touch on its cover still opens it where you left it.
+- A catalog you have just added is known at once: the panel after the last page offers its next volume without opening the
+  Online shelf first.
+- When a download or a catalog fails, the message no longer says "Try again later" beside a button that tries again.
+- After a backup is restored, the bottom screen shows the book card instead of Android's home screen.
+- Read-aloud: the time left of the sleep timer stays readable when the listening bar dims, on Paper, Sepia and Night.
+
 ## 0.3.1-plus.19
 
 ### Next in series

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
 
 // The Online shelf and its card as plain values: what they list, what they say, what their button does.
@@ -101,9 +102,9 @@ internal object OnlineTexts {
     /** While a list is read part by part: how many rows are here. 0: still the first part. */
     fun loading(soFar: Int): String = if (soFar > 0) "Loading… $soFar so far" else "Loading…"
 
-    /** A catalog whose list didn't come: what to say, and the [error] itself if it says more. */
+    /** A catalog whose list didn't come: what to say, and the [error] itself if it says more ("Try again" is beside it). */
     fun trouble(name: String, error: String): Pair<String, String?> =
-        if (error == OnlineIndex.NO_LIST) "$name has no list of all its books." to null else "$name can't be reached." to error
+        if (error == OnlineIndex.NO_LIST) "$name has no list of all its books." to null else "$name can't be reached." to Catalogs.besideRetry(error)
 
     /** Under the shelf's bar when it is empty. */
     fun nothing(c: OnlineContent): String = when {

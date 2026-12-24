@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.opds.Catalogs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -313,7 +314,7 @@ private fun DownloadAll(catalog: CatalogSeries, late: SeriesButtons.Late, gets: 
                 if (catalog.offline) "You're offline" else "Catalog can't be reached",
                 color = if (catalog.offline) Ink.Tertiary else Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 1,
             )
-            if (!catalog.offline) Text(catalog.error, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!catalog.offline) Text(Catalogs.besideRetry(catalog.error), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         RoundIconButton(ThorIcons.Refresh, "Try again", size = 44.dp) {
             guard.moved()
@@ -366,9 +367,9 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
     }
     // Its last book was removed, or all have another series now (Series info, Edit info).
     LaunchedEffect(shown != null && page == null) { if (shown != null && page == null) close() }
-    fun read(b: Book) {
+    fun read(b: Book, again: Boolean = false) {
         close()
-        app.openBookAnimated(b.id)
+        app.openBookAnimated(b.id, again = again)
     }
     val gets = remember(page, earlier) { page?.downloads(earlier).orEmpty() }
     val late = if (page == null) SeriesButtons.Late.NONE
@@ -381,7 +382,7 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
             info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, "Series info", size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
             late = { if (catalog != null) DownloadAll(catalog, late, gets, guard) },
             rounds = { RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose(), size = 44.dp) { close() } },
-        ) { if (page != null) PrimaryButton(page.action(page.now.id), icon = ThorIcons.Read) { read(page.now) } }
+        ) { if (page != null) PrimaryButton(page.action(page.now.id), icon = ThorIcons.Read) { read(page.now, again = page.now.completed) } }
         if (page == null) {
             Spacer(Modifier.weight(1f))
             return@PopupPanel
@@ -434,7 +435,7 @@ fun InspectCollectionTop(s: InspectState, series: String) {
                     RoundAction(ThorIcons.Close, "Close", PadButton.B) { app.closeInspect("X") }
                 },
             ) {
-                PrimaryButton(page?.action(s.book.id) ?: "Read", Modifier.focusProperties { canFocus = false }, ThorIcons.Read, pad = PadButton.A) { app.readFromInspect() }
+                PrimaryButton(page?.action(s.book.id) ?: "Read", Modifier.focusProperties { canFocus = false }, ThorIcons.Read, pad = PadButton.A) { app.readFromInspect(again = true) }
             }
             if (page == null) Spacer(Modifier.weight(1f)) else {
                 val place = remember { SeriesPlace("book:${s.book.id}") }

@@ -291,7 +291,7 @@ class Downloads(private val app: ThorApp) {
                 j.speed.takeIf { it > 0 }?.let { "${size(it)}/s" },
             ).joinToString(" · ")
             State.DONE -> "Done · ${size(j.total.coerceAtLeast(j.bytes))}"
-            State.FAILED -> "Failed: ${j.error ?: "unknown error"}"
+            State.FAILED -> "Failed: ${j.error?.let { if (j.canRetry) Catalogs.besideRetry(it) else it } ?: "unknown error"}"
             State.CANCELLED -> "Cancelled"
         }
     }

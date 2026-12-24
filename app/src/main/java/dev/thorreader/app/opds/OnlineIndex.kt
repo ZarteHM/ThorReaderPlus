@@ -420,10 +420,19 @@ class OnlineIndex(private val app: ThorApp) {
             val now = System.currentTimeMillis()
             app.catalogs.list.toList().forEach { c ->
                 if (loading[c.id] == true) return@forEach
-                if (!force && now - (fetchedAt[c.id] ?: 0L) < STALE_MS) return@forEach
+                if (!force && !stale(fetchedAt[c.id], now)) return@forEach
                 launch { fetch(c) }
             }
         }
+    }
+
+    /**
+     * [c] has just been added: its list is asked for now, once, so the collections and the panel after the last page
+     * know it before the Online shelf is opened (which then has no need to ask again). Failed: that shelf asks again.
+     */
+    internal fun added(c: Catalog) {
+        if (offline || !stale(fetchedAt[c.id], System.currentTimeMillis())) return
+        app.scope.launch { fetch(c) }
     }
 
     /** "Try again" for one catalog. */
@@ -434,6 +443,8 @@ class OnlineIndex(private val app: ThorApp) {
     }
 
     private suspend fun fetch(c: Catalog) {
+        if (loading[c.id] == true) return // just added, with the Online shelf open: both ask
+        fun gone() = app.catalogs.list.none { it.id == c.id }
         loading[c.id] = true
         try {
             val root = app.catalogs.feed(c, c.url)
@@ -451,6 +462,7 @@ class OnlineIndex(private val app: ThorApp) {
             val first = entries[c.id].isNullOrEmpty()
             while (url != null && pages < MAX_PAGES && got.size < MAX_ITEMS) {
                 val f = if (url == c.url) root else app.catalogs.feed(c, url)
+                if (gone()) return // removed meanwhile: [forget] has dropped its list
                 f.entries.forEach { e -> if (OnlineLogic.kindOf(e) != null && seen.add(e.id + "|" + e.title)) got += e }
                 // The first time, the shelf fills while the rest comes; else what was there stays until all of it has.
                 if (first) entries[c.id] = got.toList()
@@ -464,6 +476,7 @@ class OnlineIndex(private val app: ThorApp) {
                     .onSuccess { categories[c.id] = it }
                     .onFailure { Log.w(TAG, "Online: categories of '${c.host}' not read: ${it.message}") }
             }
+            if (gone()) return forget(c.id)
             fetchedAt[c.id] = System.currentTimeMillis()
             errors.remove(c.id)
             unreached.clear(c.id)
@@ -768,6 +781,9 @@ class OnlineIndex(private val app: ThorApp) {
     companion object {
         /** What to say on the shelf after a download ended with [error]: cancelled, or there already, is no failure. */
         internal fun failure(error: String?): String? = error?.takeIf { it != Catalogs.ALREADY && it != Catalogs.CANCELLED }
+
+        /** A list got at [at] (null: never) must be asked for again. */
+        internal fun stale(at: Long?, now: Long): Boolean = now - (at ?: 0L) >= STALE_MS
 
         const val DONE = 2f
 

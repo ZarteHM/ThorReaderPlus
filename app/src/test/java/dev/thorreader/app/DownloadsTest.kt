@@ -50,6 +50,29 @@ class DownloadsTest {
         assertEquals("Failed: Page 3 of 200: timed out", Downloads.statusLine(j))
     }
 
+    /** "Try again later" isn't said beside a button that tries again. */
+    @Test
+    fun theAdviceGoesWhereTheButtonIs() {
+        val error = "10.0.2.2 had a problem (HTTP 500). Try again later."
+        assertEquals("10.0.2.2 had a problem (HTTP 500).", Catalogs.besideRetry(error))
+        assertEquals("timed out", Catalogs.besideRetry("timed out"))
+        val j = Downloads.Job("k", "Some Manga - Volume 6", "Suwayomi")
+        j.state = State.FAILED
+        j.error = error
+        assertEquals("Failed: $error", Downloads.rowLine(j)) // can't be tried again here
+        j.retry = {}
+        assertEquals("Failed: 10.0.2.2 had a problem (HTTP 500).", Downloads.rowLine(j))
+    }
+
+    /** A catalog's list: asked for when it has just been added, then not again for an hour. */
+    @Test
+    fun aListIsAskedForOnce() {
+        val now = 1_800_000_000_000L
+        assertTrue("just added", OnlineIndex.stale(null, now))
+        assertFalse("the Online shelf, opened after", OnlineIndex.stale(now - 5 * 60_000, now))
+        assertTrue(OnlineIndex.stale(now - 60 * 60_000, now))
+    }
+
     /** The Downloads screen's line: nothing that isn't known. */
     @Test
     fun rowLines() {

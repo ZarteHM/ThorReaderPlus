@@ -90,6 +90,9 @@ data class Book(
     val readingMode: ReadingMode? get() = mode?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() }
     val completed: Boolean get() = completedAt != null
 
+    /** Opened by its "Read again" ([again]), a finished book starts from its first page. By anything else, and unfinished, it keeps its place. */
+    fun restarts(again: Boolean): Boolean = again && completed
+
     /** Pages to show in the library: this layout's count if known, else the source's. */
     val displayPages: Int get() = if (layoutPages > 0) layoutPages else pageCount
 }

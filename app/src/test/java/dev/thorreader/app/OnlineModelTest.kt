@@ -97,6 +97,7 @@ class OnlineModelTest {
         assertEquals("Loading Komga…", OnlineTexts.loading(listOf("Komga")))
         assertEquals("Loading 2 catalogs…", OnlineTexts.loading(listOf("Komga", "Calibre")))
         assertEquals("Komga can't be reached." to "timed out", OnlineTexts.trouble("Komga", "timed out"))
+        assertEquals("k had a problem (HTTP 500).", OnlineTexts.trouble("Komga", "k had a problem (HTTP 500). Try again later.").second)
         // It answers: "can't be reached" would be wrong.
         assertEquals("Komga has no list of all its books." to null, OnlineTexts.trouble("Komga", OnlineIndex.NO_LIST))
     }
