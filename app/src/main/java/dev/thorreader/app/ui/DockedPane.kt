@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +78,8 @@ fun DockedPane(title: String, glass: GlassKind, onClose: () -> Unit, onOutside: 
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .heightIn(max = maxHeight * DOCKED_HEIGHT)
+                // (Under the glass: the words of the page showed through it, behind the pane's.)
+                .background(Ink.Base, RoundedCornerShape(Radius.Panel))
                 .glassPanel(glass, RoundedCornerShape(Radius.Panel))
                 .tapOnly {}
                 .popupFocus(),

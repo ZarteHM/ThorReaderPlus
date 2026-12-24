@@ -1,6 +1,6 @@
 # Changelog
 
-## Next (0.3.1-plus.20)
+## 0.3.1-plus.20
 
 ### Notes and links in books
 - EPUB: touch the number of a note to read it without leaving the page: on the other screen in the Book modes, beside the
@@ -39,6 +39,7 @@
 - When a download or a catalog fails, the message no longer says "Try again later" beside a button that tries again.
 - After a backup is restored, the bottom screen shows the book card instead of Android's home screen.
 - Read-aloud: the time left of the sleep timer stays readable when the listening bar dims, on Paper, Sepia and Night.
+- Reader menu: closing it with B no longer stops the listening or closes the search.
 
 ## 0.3.1-plus.19
 
