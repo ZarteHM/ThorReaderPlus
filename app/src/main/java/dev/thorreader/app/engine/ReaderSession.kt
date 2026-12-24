@@ -85,6 +85,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Searching in the book's text. */
     val find = dev.thorreader.app.search.Finder(app, this)
 
+    /** The notes and links of the pages. */
+    internal val links = dev.thorreader.app.ui.BookLinkReader(app, this)
+
     /** Edge feedback: a quick pulse (tap/button) ... */
     var edgePulse by mutableStateOf<EdgePulse?>(null)
         private set
@@ -166,6 +169,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             Log.i(TAG, "Opened '${initialBook.title}' (${format.label}) in ${SystemClock.uptimeMillis() - t0} ms")
             if (format == BookFormat.EPUB) listen.look()
             find.available = (engine as? ReflowEngine)?.searchable == true
+            if (reflowable) links.watch()
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(
@@ -218,6 +222,14 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     suspend fun htmlOf(chapter: Int): String? = withContext(Dispatchers.IO) { (engine as? ReflowEngine)?.htmlOf(chapter) }
     suspend fun placesOf(chapter: Int, parts: List<IntRange>): List<List<dev.thorreader.app.listen.Mark>> =
         onEngine { (engine as? ReflowEngine)?.placesOf(chapter, parts) ?: parts.map { emptyList() } }
+
+    /** Links: those of a chapter, where one leads, the file a chapter is and the chapter a file is (-1: none). */
+    suspend fun linksOf(chapter: Int, layout: String): List<PageLink>? = onEngine { (engine as? ReflowEngine)?.linksOf(chapter, layout) }
+    suspend fun placeOf(uri: String): LinkPlace? = onEngine { (engine as? ReflowEngine)?.placeOf(uri) }
+    /** (Reads the file: not on the main thread.) */
+    fun pageHtml(chapter: Int): String? = (engine as? ReflowEngine)?.htmlOf(chapter)
+    fun pathOf(chapter: Int): String? = (engine as? ReflowEngine)?.pathOf(chapter)
+    fun chapterOf(path: String): Int = (engine as? ReflowEngine)?.chapterOf(path) ?: -1
 
     private suspend fun <T> onEngine(block: () -> T): T = withContext(engineDispatcher) {
         coroutineContext.ensureActive()
@@ -477,8 +489,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
      */
     private var syncJumpAnchor: Anchor? = null
 
-    /** The reading position now (chapter + fraction; fixed formats: page index). */
-    fun syncAnchor(): Anchor? = pagination?.anchorOf(viewIndex)
+    /** The reading position now (chapter + fraction; fixed formats: page index). Where a link led isn't it yet ([landing]). */
+    fun syncAnchor(): Anchor? = landing?.from ?: pagination?.anchorOf(viewIndex)
 
     /** Is the whole book laid out (so any position can be shown)? */
     val syncReady: Boolean get() = pagination?.complete == true
@@ -1028,6 +1040,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     private fun commitDrag(t: Turn) {
         val p = pagination ?: return
         if (viewIndex == t.to) return
+        landing = null
         logTurn(viewIndex, t.to, p)
         viewIndex = t.to
         next.pastEnd.turned()
@@ -1048,11 +1061,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     // ---- navigation -----------------------------------------------------------------------
 
-    /** [animate] = false: the pages change at once (nobody is looking). */
-    fun goTo(index: Int, cause: TurnCause = TurnCause.NORMAL, animate: Boolean = true) {
+    /** [animate] = false: the pages change at once (nobody is looking). [by]: a link led there. */
+    fun goTo(index: Int, cause: TurnCause = TurnCause.NORMAL, animate: Boolean = true, by: Landing? = null) {
         val p = pagination ?: return
         val target = index.coerceIn(0, p.views.size - 1)
         if (target == viewIndex) return
+        landing = by
         logTurn(viewIndex, target, p)
         viewIndex = target
         next.pastEnd.turned()
@@ -1061,7 +1075,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         dev.thorreader.app.Background.markBusy() // background work waits while pages are being turned
         prefetch()
         scheduleSave()
-        checkCompleted()
+        // (A note is often on the last page: seeing it isn't finishing the book.)
+        if (by == null) checkCompleted()
     }
 
     /** True if moving [delta] views would go past the real first/last page of the book. */
@@ -1118,6 +1133,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val p = pagination ?: return
         val t = i.coerceIn(0, p.views.size - 1)
         if (t == viewIndex) return
+        // (Near the end of the book the list can't put the page a link led to at the top: it comes to rest on another.)
+        if (SystemClock.uptimeMillis() - turnStartedAt > SETTLE_MS) landing = null
         viewIndex = t
         shownIndex = t
         prefetch()
@@ -1269,6 +1286,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         scrubScreen = null
         if (confirm) {
             val before = shownIndex
+            landing = null
             viewIndex = target.coerceIn(0, (pagination?.views?.size ?: 1) - 1)
             next.pastEnd.turned()
             turnStartedAt = SystemClock.uptimeMillis()
@@ -1305,13 +1323,45 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         return true
     }
 
+    /** Where a link of the book led, until a page is turned. */
+    private var landing by mutableStateOf<Landing?>(null)
+
+    /** The page a link led to is still on screen. */
+    val landed: Boolean get() = landing != null && backTarget != null
+
+    /** A link leads to view [index]. False if it is on screen already. */
+    fun followTo(index: Int, note: Boolean): Boolean {
+        val p = pagination ?: return false
+        val target = index.coerceIn(0, p.views.size - 1)
+        if (target == viewIndex) return false
+        val origin = currentAnchor()
+        val to = Landing.after(landing, origin, note)
+        // A note's own link back to the text.
+        if (landing != null && p.findView(to.from) == target) {
+            backTarget = to.from
+            jumpBack()
+            return true
+        }
+        if (landing == null) {
+            // The place left, now: a page turned just before may not be saved yet.
+            saveJob?.cancel()
+            savePosition()
+        }
+        goTo(target, TurnCause.JUMP, by = to)
+        recordJump(origin)
+        return true
+    }
+
     /** "↩ Back to page N": return to where we were before the last jump. */
     fun jumpBack() {
         val a = backTarget ?: return
         val p = pagination ?: return
         backTarget = null
         backPillVisible = false
+        // (The journal counts nothing on the way back from a link.)
+        if (landing != null) countedAt = p.anchorOf(p.findView(a)) ?: countedAt
         goTo(p.findView(a), TurnCause.JUMP)
+        landing = null
         Log.i(TAG, "Back to position before the jump")
     }
 
@@ -1461,14 +1511,15 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Returns the write, or null if there is nothing to save. */
     private fun savePosition(): Job? {
         val p = pagination ?: return null
+        if (landing?.note == true) return null
         val a = p.anchorOf(viewIndex) ?: return null
         val prog = progress
         val moved = a.chapter != book.posChapter || a.fraction != book.posFraction
-        countPages(p, a)
+        if (landing == null) countPages(p, a) else countedAt = a
         book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
         saveCurrentPage()
         // Progress sync: a move made here is sent (soon); one from a sync jump isn't.
-        if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor)
+        if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor || landing != null)
         syncJumpAnchor = null
         val id = book.id
         return app.scope.launch(Dispatchers.IO + NonCancellable) {
@@ -1497,6 +1548,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** The library shows "277 / 1794": remember the page number at the reading position. */
     private fun saveCurrentPage() {
+        if (landing?.note == true) return
         val n = pagination?.pageNumberOfView(viewIndex) ?: return
         if (n == book.lastPage) return
         book = book.copy(lastPage = n)
@@ -1507,6 +1559,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun close() {
         listen.close()
         find.bookClosed()
+        links.bookClosed()
         finishTurnNow("book closed")
         // Closed while scrubbing: the scrub was never confirmed, so the place to keep (and
         // sync) is where scrubbing began, not the preview page.
@@ -1531,6 +1584,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     private companion object {
         const val SETTINGS_DEBOUNCE_MS = 400L
         const val MIN_READ_MS = 2000L
+        const val SETTLE_MS = 500L
         const val BACK_PILL_MS = 6000L
 
         /** Rendered pages kept in memory: enough for the current view ±2 plus a zoom (~120 MB). */

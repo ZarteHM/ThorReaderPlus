@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Notes and links** in EPUBs: touch the number of a note, or press A, to read it without leaving the page. Links go to their
+>   place and B comes back. Web links are never opened, only shown.
 > - **Font, line spacing and alignment** of each book (reader menu → Text), seen on the page while choosing.
 > - **Trim borders, contrast and warm filter**: bigger drawings, darker pale scans, softer colours in the evening (reader menu → Picture, or Page theme).
 > - **First page alone** (comics and PDF, reader menu → More): page 1 on its own, then 2-3, 4-5, for scans whose double pages

@@ -14,6 +14,7 @@ import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.engine.LinkTarget
 import dev.thorreader.app.engine.MuPdf
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.TurnCause
@@ -154,6 +155,7 @@ class ThorApp : Application() {
         set(value) {
             if (value != null && menuScreenState.value == null) {
                 stopRepeating() // a button held to turn pages doesn't go on behind the menu
+                session?.links?.close()
                 session?.finishTurnNow("menu opened")
             }
             menuScreenState.value = value
@@ -409,6 +411,7 @@ class ThorApp : Application() {
             stopRepeating() // the key-up may arrive at another window during the screen handover
             session?.finishTurnNow("mode change")
             session?.next?.close()
+            session?.links?.close()
             // A refused bottom-screen launch only counts for that time: try properly next Mode 4.
             if (mode != ReadingMode.BOTTOM) bottomFallback = false
             settings.updateMode(mode)
@@ -1495,8 +1498,16 @@ class ThorApp : Application() {
                 session?.next?.close()
                 true
             }
+            session?.links?.active == true -> {
+                session?.links?.close()
+                true
+            }
             menuScreen != null -> {
                 if (menuBack?.invoke() != true) menuScreen = null
+                true
+            }
+            session?.landed == true -> {
+                session?.jumpBack()
                 true
             }
             session?.find?.on == true -> {
@@ -1606,6 +1617,7 @@ class ThorApp : Application() {
                 }
             }
         }
+        if (s != null && menuScreen == null && handleNoteKey(s, e)) return true
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
         if (s != null && menuScreen == null && handleFindKey(s, e)) return true
         if (s != null && menuScreen == null && handleListenKey(s, e)) return true
@@ -1754,6 +1766,58 @@ class ThorApp : Application() {
             else -> return false
         }
         return true
+    }
+
+    /** The button whose press was for the notes and links: its release is too, so that it can't also close the book. */
+    private var noteKey = 0
+
+    /**
+     * Text books: A chooses the first link of the pages, then the d-pad goes from one to the next (up and down move the text
+     * of a note), A follows it and B closes. On the page a link led to, B goes back. While listening, A, X and Y keep their role.
+     */
+    private fun handleNoteKey(s: ReaderSession, e: KeyEvent): Boolean {
+        if (!s.reflowable) return false
+        val links = s.links
+        val code = e.keyCode
+        val pressed = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
+        when (code) {
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (pressed) noteKey = if (links.active || s.landed) code else 0
+                if (noteKey != code) return false
+                if (e.action == KeyEvent.ACTION_UP) {
+                    noteKey = 0
+                    if (links.active) links.close() else if (s.landed) s.jumpBack()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                if (s.listen.on) return false
+                if (pressed) {
+                    noteKey = code
+                    if (links.active) { if (links.panel is LinkTarget.Web) links.copy() else links.follow() } else if (!links.first()) noteKey = 0
+                }
+                return (noteKey == code).also { if (it && e.action == KeyEvent.ACTION_UP) noteKey = 0 }
+            }
+        }
+        if (!links.active) return false
+        DPad.physical(code, settings.mode)?.let { dir ->
+            if (e.action != KeyEvent.ACTION_DOWN) return true
+            if (links.panel != null && (dir == Dir.UP || dir == Dir.DOWN)) links.scroller?.invoke(dir == Dir.DOWN, e.repeatCount > 0)
+            else if (e.repeatCount == 0) links.step(dir)
+            return true
+        }
+        return when (code) {
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> !s.listen.on
+            // They close it, and do what they always do.
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_SELECT,
+            -> {
+                if (pressed) links.close()
+                false
+            }
+            else -> false
+        }
     }
 
     /** A place found is shown: Y / X are the ones before / after, B closes the search. */

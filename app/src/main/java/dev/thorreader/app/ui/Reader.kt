@@ -491,17 +491,20 @@ fun PageSlot(
                         session.beginScrub(screen)
                         return@awaitEachGesture
                     }
+                    // Books: where it is on the page's picture, and how big a pixel is there.
+                    val onPicture = if (!reflow) null else currentRendered?.let { r ->
+                        val rect = pictureIn(r, size.width.toFloat(), size.height.toFloat(), scroll, currentLift)
+                        val k = r.bitmap.width.toFloat() / rect.w
+                        Offset((down.position.x - rect.x) * k, (down.position.y - rect.y) * k) to k
+                    }
+                    if (onPicture != null && session.links.touched(unit, currentP, onPicture.first, LinkSlop.toPx() * onPicture.second, screen)) {
+                        return@awaitEachGesture
+                    }
                     // Listening: a touch chooses a sentence; only the page's sides still turn it.
                     if (session.listen.on) {
                         val side = ListenEdge.toPx()
                         if (down.position.x > side && down.position.x < size.width - side) {
-                            currentRendered?.let { r ->
-                                val rect = pictureIn(r, size.width.toFloat(), size.height.toFloat(), scroll, currentLift)
-                                val k = r.bitmap.width.toFloat() / rect.w
-                                session.listen.touched(
-                                    unit, currentP, Offset((down.position.x - rect.x) * k, (down.position.y - rect.y) * k), ListenSlop.toPx() * k,
-                                )
-                            }
+                            onPicture?.let { (at, k) -> session.listen.touched(unit, currentP, at, ListenSlop.toPx() * k) }
                             return@awaitEachGesture
                         }
                         session.listen.barTouched()
@@ -565,6 +568,7 @@ fun PageSlot(
                 val shown = Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat())
                 if (session.listen.on) drawListenLines(session.listen, unit, p, theme, Size(bw, bh), shown)
                 if (session.find.on) drawFoundLines(session.find, unit, p, theme, Size(bw, bh), shown)
+                if (reflow) drawLinkOutline(session.links, unit, p, theme, Size(bw, bh), shown)
             }
             if (maxScroll > 1f) OverflowHints(sc, maxScroll, background)
         }

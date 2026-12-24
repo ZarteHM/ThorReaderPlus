@@ -157,6 +157,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                     Modifier.align(Alignment.Center),
                 )
             }
+            if (session.reflowable && app.menuScreen == null) NoteHost(session, screen, mode)
             key(session) { NextVolumeHost(session, screen, mode) }
             if (app.menuScreen == screen) ReaderMenu(session)
         }

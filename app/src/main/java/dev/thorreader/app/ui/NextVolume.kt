@@ -131,7 +131,7 @@ internal fun NextVolumeHost(session: ReaderSession, screen: Screen, mode: Readin
     val next = session.next
     if (screen != NextPanel.screen(mode, session.book.rtl)) {
         // The other page: a touch there closes the panel, and turns nothing.
-        if (next.open) Box(Modifier.fillMaxSize().presses(next.gate).touchCloses(next))
+        if (next.open) Box(Modifier.fillMaxSize().presses(next.gate).touchCloses(next.gate, next::close))
         return
     }
     val atEnd by remember(session) { derivedStateOf { session.atEnd } }
@@ -223,7 +223,7 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
         started = true
     }
     Box(Modifier.fillMaxSize().presses(gate), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().background(Color(readerVeil(glass))).touchCloses(next))
+        Box(Modifier.fillMaxSize().background(Color(readerVeil(glass))).touchCloses(gate, next::close))
         Column(
             Modifier
                 .padding(12.dp)
@@ -282,7 +282,7 @@ private fun NextCover(book: Book?, title: String, url: String?) {
 }
 
 /** A tap or a swipe closes the panel; a long press or two fingers do nothing. Nothing goes to the page under it. */
-private fun Modifier.touchCloses(next: NextUpPanel): Modifier = pointerInput(next) {
+internal fun Modifier.touchCloses(gate: PressGate, close: () -> Unit): Modifier = pointerInput(gate) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
@@ -301,6 +301,6 @@ private fun Modifier.touchCloses(next: NextUpPanel): Modifier = pointerInput(nex
             }
             if (e.changes.none { it.pressed }) break
         }
-        if (one && (moved || at - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) && next.gate.click()) next.close()
+        if (one && (moved || at - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) && gate.click()) close()
     }
 }

@@ -153,6 +153,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             }
         }
 
+        if (session.reflowable) ShowLink(session, p, pages, state, heightPx)
         if (session.find.on) ShowFound(session, p, pages, state, heightPx)
         if (listen.on) FollowListening(session, p, pages, state, heightPx, byHand)
 
@@ -163,19 +164,18 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { o ->
-                        if (listen.on) {
+                        val item = if (!session.reflowable) null else state.layoutInfo.visibleItemsInfo.firstOrNull { o.y >= it.offset && o.y < it.offset + it.size }
+                        val page = item?.let { currentPages.getOrNull(it.index) }
+                        val bmp = page?.let { session.cached(currentP, it.unit, it.slot, 1f)?.bitmap }
+                        if (item != null && page != null && bmp != null) {
+                            val shownW = min(size.width, bmp.width)
+                            val k = bmp.width.toFloat() / shownW
+                            val at = Offset((o.x - (size.width - shownW) / 2f) * k, (o.y - item.offset) * k)
+                            if (session.links.touched(page.unit, currentP, at, LinkSlop.toPx() * k, screen)) return@detectTapGestures
                             // A sentence is chosen: the pages scroll with a finger or the buttons.
-                            listen.barTouched()
-                            val item = state.layoutInfo.visibleItemsInfo.firstOrNull { o.y >= it.offset && o.y < it.offset + it.size }
-                            val page = item?.let { currentPages.getOrNull(it.index) }
-                            val bmp = page?.let { session.cached(currentP, it.unit, it.slot, 1f)?.bitmap }
-                            if (item != null && page != null && bmp != null) {
-                                val shownW = min(size.width, bmp.width)
-                                val k = bmp.width.toFloat() / shownW
-                                val at = Offset((o.x - (size.width - shownW) / 2f) * k, (o.y - item.offset) * k)
-                                listen.touched(page.unit, currentP, at, ListenSlop.toPx() * k)
-                            }
-                        } else if (o.y > size.height / 2f) session.forward() else session.back()
+                            if (listen.on) listen.touched(page.unit, currentP, at, ListenSlop.toPx() * k)
+                        }
+                        if (listen.on) listen.barTouched() else if (o.y > size.height / 2f) session.forward() else session.back()
                     },
                     onLongPress = { app.menuScreen = screen },
                 )
@@ -219,6 +219,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                                 if (session.find.on) drawFoundLines(
                                     session.find, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )
+                                if (session.reflowable) drawLinkOutline(session.links, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size))
                             },
                         )
                     } else {
@@ -307,6 +308,33 @@ private fun ShowFound(session: ReaderSession, p: Pagination, pages: List<ScrollI
         val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
         if (item == null || item.offset + line.top < 0 || item.offset + line.bottom > heightPx) {
             state.animateScrollToItem(at, (line.top - heightPx / 3f).toInt())
+        }
+    }
+}
+
+/** Tells the links which pages show, and scrolls to the one chosen if it is out of sight. */
+@Composable
+private fun ShowLink(session: ReaderSession, p: Pagination, pages: List<ScrollItem>, state: LazyListState, heightPx: Int) {
+    val links = session.links
+    val now by rememberUpdatedState(pages)
+    DisposableEffect(state, heightPx) {
+        val mine = {
+            state.layoutInfo.visibleItemsInfo.mapNotNull { i ->
+                now.getOrNull(i.index)?.let { BookLinkReader.Seen(it.unit, i.offset / heightPx.toFloat(), i.size / heightPx.toFloat()) }
+            }
+        }
+        links.seen = mine
+        onDispose { if (links.seen === mine) links.seen = null }
+    }
+    val chosen = links.chosen
+    LaunchedEffect(chosen) {
+        if (chosen == null) return@LaunchedEffect
+        val at = pages.indices.firstOrNull { links.outlinesOn(pages[it].unit, p).isNotEmpty() } ?: return@LaunchedEffect
+        val lines = links.outlinesOn(pages[at].unit, p)
+        val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+        if (item == null || item.offset + lines.first().top < 0 || item.offset + lines.last().bottom > heightPx) {
+            state.animateScrollToItem(at, (lines.first().top - heightPx / 4f).toInt())
+            links.shown()
         }
     }
 }
