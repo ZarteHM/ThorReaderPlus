@@ -1,5 +1,6 @@
 package dev.thorreader.app.engine
 
+import dev.thorreader.app.importer.BookFormat
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
@@ -308,6 +309,28 @@ object Opds {
         val path = runCatching { URI(l.href).path }.getOrNull() ?: l.href.substringBefore('?')
         return path.substringAfterLast('/').substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
     }
+
+    /** The first bytes of a file [canBe] needs. */
+    const val HEAD = 1024
+
+    /**
+     * Can a file that starts with [head] be a book of the kind [ext]? No: a web page, or anything else sent in
+     * its place. A comic archive may be of another kind than its name says (the import sees to it).
+     */
+    fun canBe(ext: String, head: ByteArray): Boolean {
+        val archive = BookFormat.comicArchive(head)
+        val text = String(head, Charsets.ISO_8859_1)
+        return when (ext.lowercase()) {
+            "epub", "docx", "odt" -> archive == BookFormat.CBZ // a ZIP
+            "cbz", "cbr", "cb7" -> archive != null
+            "pdf" -> "%PDF" in text
+            "html", "htm", "md", "txt", "fb2" -> true
+            else -> !isPage(text)
+        }
+    }
+
+    /** The start of a web page (after a byte order mark, if any). */
+    private fun isPage(text: String) = text.removePrefix("\u00EF\u00BB\u00BF").trimStart().lowercase().let { it.startsWith("<!doctype html") || it.startsWith("<html") }
 
     private val TYPE_EXT = mapOf(
         "application/epub+zip" to "epub",

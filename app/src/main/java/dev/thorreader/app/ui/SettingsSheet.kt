@@ -145,7 +145,7 @@ fun SettingsPanel() {
                 if (frame.wide) Row(Modifier.fillMaxSize()) {
                     TabRail(tab, places, select)
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        TabContent(tab, frame, guard, Modifier.fillMaxSize().contentExits())
+                        TabContent(tab, frame, guard, Modifier.fillMaxSize())
                         CloseButton(Modifier.align(Alignment.TopEnd).padding(12.dp), close)
                     }
                 } else Column(Modifier.fillMaxSize()) {
@@ -191,13 +191,17 @@ private fun Modifier.tabGroup(open: FocusRequester, ends: Boolean): Modifier = t
     }
     .focusGroup()
 
-/** Out of the settings beside the column of tabs: left to the tabs, up from the first one to Close, no other way. */
+/**
+ * The settings beside the column of tabs. Out: left to the tabs, up from the first one to Close, no other
+ * way. In from the tabs: to the [first] one while they are [atTop], not to the one level with the tab.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.contentExits(): Modifier {
+private fun Modifier.contentExits(first: FocusRequester, atTop: () -> Boolean): Modifier {
     val close = LocalPanelFocus.current?.close ?: return this
     return this
         .focusProperties {
+            enter = { if (it == FocusDirection.Right && atTop()) first else FocusRequester.Default }
             exit = {
                 when (it) {
                     FocusDirection.Up -> close
@@ -302,13 +306,15 @@ private fun TabStrip(tab: SettingsTab, places: TabPlaces, onSelect: (SettingsTab
 private fun TabContent(tab: SettingsTab, frame: SettingsFrame, guard: SettleGuard, modifier: Modifier) {
     key(tab) {
         val scroll = rememberScrollState()
+        val first = remember { FocusRequester() }
         KeepRingInView(before = ScrollFade, after = ScrollFade) {
             Column(
-                modifier
+                (if (frame.wide) modifier.contentExits(first) { scroll.value == 0 } else modifier)
                     .settling(guard)
                     .scrollFade(scroll)
                     .verticalScroll(scroll)
-                    .padding(PaddingValues(start = frame.start.dp, end = frame.end.dp, top = if (frame.wide) 20.dp else 12.dp, bottom = 24.dp)),
+                    .padding(PaddingValues(start = frame.start.dp, end = frame.end.dp, top = if (frame.wide) 20.dp else 12.dp, bottom = 24.dp))
+                    .then(if (frame.wide) Modifier.focusRequester(first).focusGroup() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(SettingGap),
             ) { SettingsTabContent(tab) }
         }

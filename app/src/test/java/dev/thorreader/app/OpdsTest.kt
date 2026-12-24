@@ -1,6 +1,7 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.importer.BookFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -138,6 +139,25 @@ class OpdsTest {
         assertEquals("https://ia1.example.org/7/items/x/Book%20[1].pdf", Opds.resolve("https://archive.org/download/x", "https://ia1.example.org/7/items/x/Book [1].pdf"))
         assertEquals("https://archive.org/7/items/x/a|b.pdf", Opds.resolve("https://archive.org/download/x", "/7/items/x/a|b.pdf"))
         assertEquals("https://cdn.example.org/f.epub", Opds.resolve("https://example.org/get/1", "//cdn.example.org/f.epub"))
+    }
+
+    /** A page or junk sent as if it were the file isn't a book; an archive with the wrong ending is. */
+    @Test
+    fun fileOrSomethingElse() {
+        val page = "\n<!DOCTYPE html><html><body>Sign in</body></html>".toByteArray()
+        listOf("epub", "pdf", "cbz", "cbr", "cbt", "mobi", "azw3").forEach { assertFalse(it, Opds.canBe(it, page)) }
+        assertFalse(Opds.canBe("mobi", byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "<html>".toByteArray()))
+        assertFalse(Opds.canBe("cbz", "this is not a zip".toByteArray()))
+        assertFalse(Opds.canBe("epub", ByteArray(0)))
+        assertTrue(Opds.canBe("html", page))
+        assertTrue(Opds.canBe("epub", "PK\u0003\u0004mimetype".toByteArray()))
+        assertTrue(Opds.canBe("CBZ", "Rar!\u001A".toByteArray()))
+        assertTrue(Opds.canBe("cbr", "PK\u0003\u0004".toByteArray()))
+        assertTrue(Opds.canBe("cbz", ByteArray(257) + "ustar".toByteArray()))
+        assertEquals(BookFormat.CBR, BookFormat.comicArchive("Rar!\u001A".toByteArray()))
+        assertNull(BookFormat.comicArchive("PNG".toByteArray()))
+        assertTrue(Opds.canBe("pdf", "\n%PDF-1.4".toByteArray()))
+        assertTrue(Opds.canBe("mobi", ByteArray(60) + "BOOKMOBI".toByteArray()))
     }
 
     @Test(expected = IllegalArgumentException::class)

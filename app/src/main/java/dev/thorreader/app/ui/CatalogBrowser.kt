@@ -202,8 +202,11 @@ fun CatalogBrowser(c: Catalog) {
     }
     val uris = remember(books) { books.mapTo(HashSet()) { it.uri } }
     // Downloaded from here and still in the library (whatever its series is called now), or the same volume / chapter.
-    fun owned(e: Opds.Entry): Boolean =
-        app.catalogs.downloadedUri(c, e)?.let { it in uris } == true || (e.isSuwayomiChapter && ownedCheck?.invoke(e) == true)
+    // (A new one each time the library changes: a function reference is always the same to the rows, which would keep the old answer.)
+    val owned: (Opds.Entry) -> Boolean = remember(uris, ownedCheck) {
+        val check = ownedCheck
+        { e -> app.catalogs.downloadedUri(c, e)?.let { it in uris } == true || (e.isSuwayomiChapter && check?.invoke(e) == true) }
+    }
 
     SheetPanel {
         BoxWithConstraints(Modifier.fillMaxSize().settling(guard)) {
@@ -238,7 +241,7 @@ fun CatalogBrowser(c: Catalog) {
                     }
                 } else androidx.compose.runtime.key(page) {
                     page.cut?.let { why -> CutShort(why, wide, page.loading, page.soFar) { page.next?.let { load(page, it, top = true) } } }
-                    Rows(c, page, wide, ::owned, onOpen = { e, url -> open(url, e.title, Opds.key(e)) }, onDownload = { app.online.download(c, it, seriesTitle) }) { load(page, it) }
+                    Rows(c, page, wide, owned, onOpen = { e, url -> open(url, e.title, Opds.key(e)) }, onDownload = { app.online.download(c, it, seriesTitle) }) { load(page, it) }
                 }
             }
         }
@@ -411,11 +414,11 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolea
         SeriesRow(
             here, onClick = { if (summary != null || failed != null) fold() },
             end = {
-                Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     var onButton by remember { mutableStateOf(false) }
                     if (coming?.percent != null) ComingPart(coming, Ink.Secondary)
                     // (The button stays while the gamepad is on it.)
-                    if (got && !onButton) Box(Modifier.padding(end = 10.dp)) { InLibrary(Ink.Secondary) }
+                    if (got && !onButton) Box(Modifier.padding(start = 10.dp, end = 10.dp)) { InLibrary(Ink.Secondary) }
                     else GlassButton(
                         if (got) "In library" else if (coming != null) "Downloading…" else if (waits) "Waiting…" else OnlineTexts.download(e),
                         Modifier.onFocusChanged { onButton = it.isFocused }, if (got) ThorIcons.Check else ThorIcons.Download,

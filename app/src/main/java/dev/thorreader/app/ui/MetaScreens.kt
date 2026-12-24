@@ -93,7 +93,7 @@ internal fun Field(
                 .background(Surface.Row),
             shape = shape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            hint = hint.ifEmpty { label },
+            hint = hint,
             label = label,
             kind = when {
                 number -> TypingSession.Kind.NUMBER
@@ -929,8 +929,9 @@ fun EditInfoPanel(book: Book) {
             title = title.trim().ifEmpty { book.title },
             author = authors.trim().ifEmpty { null },
             series = series.trim().ifEmpty { null },
-            seriesNumber = number.toFloatOrNull(),
-            year = published.toIntOrNull()?.takeIf { it in 1000..2999 },
+            // (Not a number, like "1.2.3", or not a year: what was there stays.)
+            seriesNumber = if (number.isBlank()) null else number.toFloatOrNull() ?: book.seriesNumber,
+            year = if (published.isBlank()) null else published.toIntOrNull()?.takeIf { it in 1000..2999 } ?: book.year,
             typeOverride = type,
             genres = newGenres,
             description = description.trim().ifEmpty { null },

@@ -153,7 +153,8 @@ fun NoticeRow(
         .fillMaxWidth()
         .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Row), popup = false)
         .heightIn(min = 44.dp)
-        .padding(horizontal = 12.dp, vertical = 4.dp)
+        // (Room for the focus ring of the buttons: the glass clips.)
+        .padding(horizontal = 12.dp, vertical = 8.dp)
     if (wide) Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         words(Modifier.weight(1f))
         buttons()

@@ -60,10 +60,15 @@
             android:autoRemoveFromRecents="true"
             android:excludeFromRecents="true" />
 
-        <!-- Reading lists: AniList / MyAnimeList send the browser back here after signing in. -->
+        <!--
+          Reading lists: AniList / MyAnimeList send the browser back here after signing in.
+          No task affinity: in the app's own task, with the app closed, Android would take this
+          closing screen for the app and never open it.
+        -->
         <activity
             android:name=".tracking.AuthActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
