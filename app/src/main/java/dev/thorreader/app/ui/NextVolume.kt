@@ -140,6 +140,9 @@ internal fun NextVolumeHost(session: ReaderSession, screen: Screen, mode: Readin
     if (next.open) next.panel?.let { NextVolumePanel(session, it) }
 }
 
+/** The open book's series; [comic]: the book, if it is a comic, which has no collection. */
+private data class SeriesOf(val name: String, val comic: Book?)
+
 /**
  * The library first, then the catalog that has the series: its list if it was got less than an hour ago, else asked for
  * once. Never a lookup service.
@@ -156,24 +159,32 @@ private fun NextVolumeLookup(session: ReaderSession) {
     val flow = remember { app.db.books().observeAll() }
     val books = flow.collectAsState(null).value ?: return
     val id = session.book.id
-    val series = produceState<String?>(null, books, id) {
-        value = withContext(Dispatchers.Default) { books.firstOrNull { it.id == id }?.let { CardContent.seriesOf(it, MangaShelf.mangaSeriesIn(books)) } }
+    val of = produceState<SeriesOf?>(null, books, id) {
+        value = withContext(Dispatchers.Default) {
+            val b = books.firstOrNull { it.id == id } ?: return@withContext null
+            CardContent.seriesOf(b, MangaShelf.mangaSeriesIn(books))?.let { SeriesOf(it, null) }
+                ?: b.series?.takeIf { NextVolume.Issue.of(b)?.plain == true }?.let { SeriesOf(it, b) }
+        }
     }.value
-    if (series == null) {
+    if (of == null) {
         SideEffect { next.publish(owner, null, null, null) }
         return
     }
+    val (series, comic) = of
     val all by remember { derivedStateOf { index.items() } }
-    val item by produceState<OnlineIndex.Item?>(null, series, books, all, index.links.size) {
-        value = withContext(Dispatchers.Default) { index.seriesFor(series, books, all) }
+    val item by produceState<OnlineIndex.Item?>(null, of, books, all, index.links.size) {
+        value = withContext(Dispatchers.Default) {
+            if (comic != null) index.sureSeriesFor(NextVolume.Issue.sameSeries(comic, books), all) else index.seriesFor(series, books, all)
+        }
     }
     val catalog = item?.let { rememberCatalogSeries(it, books, ask = !index.offline, known = true) }
     val known = rememberKnownSeries(series, books, offered = item != null, lookUp = false)
     val offer = catalog?.offer
-    val found by produceState<NextVolume?>(null, id, series, books, known, offer) {
+    val found by produceState<NextVolume?>(null, id, of, books, known, offer) {
         if (known == null) return@produceState
         value = withContext(Dispatchers.Default) {
-            SeriesPage.of(series, books, known.map, known.list, offer)?.let { NextVolume.of(it, id, known.map) }
+            if (comic != null) NextVolume.ofIssue(comic, books, offer)
+            else SeriesPage.of(series, books, known.map, known.list, offer)?.let { NextVolume.of(it, id, known.map) }
         }
     }
     val state = rememberGetState(remember(found) { listOfNotNull(found?.get?.get) })

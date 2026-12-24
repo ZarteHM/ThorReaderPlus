@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
@@ -29,7 +30,18 @@ internal data class NextVolume(
     /** [label]: "Vol. 4"; null: it has no number. */
     data class Owned(val book: Book, val label: String?)
     data class Got(val get: SeriesPage.Get, val label: String?)
-    data class Missing(val range: String, val many: Boolean) {
+    data class Missing(val sort: Sort, val numbers: List<Float>) {
+        private val many get() = numbers.size > 1
+        val range: String get() = SeriesPage.range(sort.one, sort.many, numbers)
+
+        /** The panel's title. */
+        val title: String
+            get() = when (sort) {
+                Sort.CHAPTER -> "Next chapter is missing"
+                Sort.ISSUE -> "Next issue is missing"
+                else -> "Next volume is missing"
+            }
+
         /** "Vol. 4 is missing from your library." */
         val text: String get() = "$range ${if (many) "are" else "is"} missing from your library."
     }
@@ -50,9 +62,40 @@ internal data class NextVolume(
             return NextVolume(
                 next?.let { Owned(it.book, it.short) },
                 get?.let { Got(it, labelOf(it)) },
-                if (absent.isEmpty()) null else absent.first().sort.let { s ->
-                    Missing(SeriesPage.range(s.one, s.many, absent.map { it.number }), absent.size > 1)
-                },
+                if (absent.isEmpty()) null else Missing(absent.first().sort, absent.map { it.number }),
+            )
+        }
+
+        /**
+         * After the comic [open]: comics have no collection, so by the numbers of the library's comics ([books]) of its
+         * series. In doubt, nothing: an annual, a number like 5.1, another run or a collected volume among the issues.
+         * [offer]: of a catalog the series surely comes from; only the very next number, if one file alone is sure to be it.
+         */
+        fun ofIssue(open: Book, books: List<Book>, offer: SeriesPage.Offer?): NextVolume? {
+            val here = Issue.of(open)?.takeIf { it.plain } ?: return null
+            val issues = Issue.sameSeries(open, books).mapNotNull(Issue::of)
+            // Two files of one number from different years: two runs, maybe.
+            fun twoRuns(n: Float) = issues.filter { it.number == n && it.plain }.mapNotNull { it.year }.distinct().size > 1
+            if (twoRuns(here.number)) return null
+            val later = issues.filter { it.number > here.number }
+            val first = later.minOfOrNull { it.number }
+            val same = later.filter { it.number == first }.filter { it.plain }
+            val next = if (first == null) null else {
+                if (same.isEmpty() || same.any { it.collected != here.collected || it.run != here.run }) return null
+                if (twoRuns(first)) return null
+                SeriesNow.oneEach(same.map { it.number to it.book }).getValue(first)
+            }
+            val wanted = here.number + 1
+            val get = if (first == wanted) null else offer?.let { o ->
+                o.missing.distinctBy { it.baseId }.filter { e -> Issue.numberOf(e) == wanted }.singleOrNull()
+                    ?.takeIf { e -> o.isSure(e) && Issue.of(e, wanted, open.series).let { it.plain && it.collected == here.collected && it.run == here.run } }
+                    ?.let { e -> o.get(e, wanted, spot = Spot(Sort.ISSUE, wanted)) }
+            }
+            if (next == null && get == null) return null
+            val absent = if (first == null) emptyList() else generateSequence(wanted) { it + 1 }.takeWhile { it < first }.toList()
+            return NextVolume(
+                next?.let { Owned(it, "${Sort.ISSUE.one} ${MangaUnits.fmt(first!!)}") }, get?.let { Got(it, labelOf(it)) },
+                if (absent.isEmpty()) null else Missing(Sort.ISSUE, absent),
             )
         }
 
@@ -61,6 +104,64 @@ internal data class NextVolume(
             val spot = g.spot ?: return null
             val own = OnlineLogic.numberOf(g.entry.title)?.takeIf { spot.sort == Sort.VOLUME && it.first == MangaUnits.Kind.CHAPTER }?.second
             return if (own != null) "${Sort.CHAPTER.one} ${MangaUnits.fmt(own)}" else "${spot.sort.one} ${MangaUnits.fmt(spot.number)}"
+        }
+    }
+
+    /** A comic, as its names and its number tell it. */
+    internal class Issue private constructor(
+        private val of: Book?, val number: Float,
+        /** Nothing says that it is beside the series, or in between. */
+        val plain: Boolean,
+        /** "Vol. 3", "Tome 3": a book of the series in volumes, not an issue. */
+        val collected: Boolean,
+        /** "Batman v2 #5": 2. */
+        val run: Float?, val year: String?,
+    ) {
+        val book: Book get() = of!!
+
+        companion object {
+            private val ASIDE = Regex(
+                "(?<!\\p{L})(annuals?|annuels?|specials?|spécial|spéciale|extras?|bonus|one[- ]?shots?|hors[- ]série|fcbd|free comic book day|previews?|giant[- ]size)(?!\\p{L})",
+                RegexOption.IGNORE_CASE,
+            )
+            private val VOLUME = Regex("(?<![\\p{L}\\d])(?:v|vol|volume|tome|t|tpb)\\.?\\s*0*(\\d{1,3})(?![\\d.]*\\d)", RegexOption.IGNORE_CASE)
+            private val ISSUE = Regex("#\\s*\\d")
+            private val YEAR = Regex("\\(((?:19|20)\\d\\d)")
+
+            private fun of(book: Book?, names: List<String>, series: String?, n: Float): Issue {
+                val aside = names.any { ASIDE.containsMatchIn(it) } && !ASIDE.containsMatchIn(series.orEmpty())
+                val unit = MangaUnits.fromFileName(names.first())
+                return Issue(
+                    // (A year taken for a number: "Batman 2016".)
+                    book, n, plain = !aside && n >= 0f && n == floor(n) && n !in 1900f..2099f,
+                    collected = names.first().let { s -> !ISSUE.containsMatchIn(s) && VOLUME.findAll(s).any { it.groupValues[1].toFloat() == n } },
+                    run = unit?.takeIf { it.kind == MangaUnits.Kind.CHAPTER }?.volume,
+                    year = YEAR.find(names.first())?.groupValues?.get(1),
+                )
+            }
+
+            /** Null: it isn't a numbered comic of a series. */
+            fun of(b: Book): Issue? {
+                val n = b.seriesNumber ?: return null
+                if (seriesKey(b.series) == null || LibraryLogic.typeOf(b) != LibraryLogic.COMICS) return null
+                return of(b, listOf(b.fileName, b.title), b.series, n)
+            }
+
+            fun of(e: Opds.Entry, n: Float, series: String?): Issue = of(null, listOf(Opds.cleanTitle(e.title) + ".cbz"), series, n)
+
+            /** The library's books of the same type in the series of [b]. */
+            fun sameSeries(b: Book, books: List<Book>): List<Book> {
+                val key = seriesKey(b.series) ?: return emptyList()
+                val type = LibraryLogic.typeOf(b)
+                return books.filter { seriesKey(it.series) == key && LibraryLogic.typeOf(it) == type }
+            }
+
+            /** What the catalog says and what the title says; null when there is none or they differ. */
+            fun numberOf(e: Opds.Entry): Float? {
+                val own = OnlineLogic.numberOf(e.title)?.second
+                val said = e.seriesNumber ?: return own
+                return said.takeIf { own == null || own == said }
+            }
         }
     }
 
@@ -82,7 +183,7 @@ internal data class NextVolume(
         private fun start(s: Spot): Float? = when (s.sort) {
             Sort.CHAPTER -> s.number
             Sort.VOLUME -> if (s.number == floor(s.number)) listed[s.number.toInt()]?.min() else null
-            Sort.BOOK -> null
+            else -> null
         }
 
         /** The last chapter read once volume [v] is. */
@@ -97,7 +198,9 @@ internal data class NextVolume(
                 Sort.VOLUME -> {
                     val volume = first(Sort.VOLUME) { it > here.number }
                     val read = readWith(here.number)
-                    val chapter = first(Sort.CHAPTER) { listed.isEmpty() || (it > read && it !in inside) }
+                    // Without the list, or in a volume just out that isn't on it, a chapter may be one already read.
+                    val unsure = listed.isEmpty() || (here.number == floor(here.number) && here.number.toInt() !in listed)
+                    val chapter = if (unsure) null else first(Sort.CHAPTER) { it > read && it !in inside }
                     val from = volume?.spot?.let(::start)
                     if (volume == null || (chapter != null && from != null && chapter.spot!!.number < from)) chapter else volume
                 }
@@ -116,7 +219,7 @@ internal data class NextVolume(
             a == null -> false
             b == null -> true
             a.sort == b.sort -> a.number < b.number
-            b.sort == Sort.CHAPTER -> start(a)?.let { it < b.number } ?: listed.isEmpty()
+            b.sort == Sort.CHAPTER -> start(a)?.let { it < b.number } ?: false
             else -> start(b)?.let { a.number < it } ?: false
         }
 
@@ -166,7 +269,7 @@ internal data class NextPanel(
          * Null: nothing to offer.
          */
         fun of(next: NextVolume, catalog: String, state: GetState, offline: Boolean, seen: Boolean): NextPanel? {
-            val title = if (next.missing != null) "Next volume is missing" else "Next in series"
+            val title = next.missing?.title ?: "Next in series"
             val owned = next.owned
             // (Downloaded before and gone since: it can't be asked for again before the app starts again.)
             if (next.get == null || (state.ready.isEmpty() && !state.active && !seen)) {

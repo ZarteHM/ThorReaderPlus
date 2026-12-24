@@ -2258,8 +2258,8 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (kept in backups as `listenPlace`), the speed in Settings.
 - Sleep timer: `listen/SleepTimer` is pure (`SleepTimerTest`): the count, the fade, what is left of a chapter. It has no
   timer of its own: `Listener.tick` asks it each time, `startPlayer` / `stopPlaying` / `go` start and hold the count.
-  Its end is a pause (the wake lock is released) with the message `TIMER`. A pause during the fade counts as the end. The
-  volume is `ClipPlayer.fade` times the system's own lowering. Nothing is saved; `Listener.stop` turns it off.
+  Its end is a pause (the wake lock is released) with the message `TIMER`. A pause during the fade counts as the end, but starts
+  again where the fade started, also with "End of chapter" (`startAgain`). The volume is `ClipPlayer.fade` times the system's own lowering. Nothing is saved; `Listener.stop` turns it off.
 - Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
   an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
 
@@ -2296,5 +2296,8 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - `ThorApp.openNext`: the usual close, then the usual open. "Read again" uses `setCompletedFromStart` with the date it had, so
   the book stays finished, and tells progress sync (`restarted`), or another device's place would win over page 1.
 - `ThorApp.inUse`: automatic removal leaves alone the open book, the one being opened and the one the panel offers.
-- Known limits: comics that aren't manga have no collection, so no panel. Automatic downloads still ask the catalog for
-  their own list. Not yet tried on a Thor.
+- Comics have no collection: `NextVolume.ofIssue` goes by the numbers of the library's comics of the series, and offers
+  nothing in doubt (annuals, decimals, another run, volumes among issues). Their catalog series is `OnlineIndex.sureSeriesFor`:
+  downloaded from it or linked to it, never by its name alone.
+- After a volume, a chapter is offered only if the list of the volumes' chapters says it comes later.
+- Known limits: automatic downloads still ask the catalog for their own list. Not yet tried on a Thor.

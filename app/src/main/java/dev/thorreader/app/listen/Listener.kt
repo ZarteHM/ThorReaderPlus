@@ -261,7 +261,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         override fun ended() {
             val list = clips ?: return
             if (!playing) return
-            if (chapterEnds(list)) return timerEnded()
+            if (chapterEnds(list)) return timerEnded(chapterHeard = true)
             ClipOrder.afterFile(list, index, player.durationMs)?.let(::go) ?: end()
         }
 
@@ -395,7 +395,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
                 // (A long wait can have gone past the last sentence of the chapter.)
                 if (sleepChoice == SleepChoice.CHAPTER && player.ready) {
                     val on = at ?: index
-                    if (list[on].chapter != list[index].chapter || (chapterEnds(list, on) && list[on].endMs in 0..pos)) return@launch timerEnded()
+                    if (list[on].chapter != list[index].chapter || (chapterEnds(list, on) && list[on].endMs in 0..pos)) return@launch timerEnded(chapterHeard = true)
                 }
                 if (at == null) {
                     if (index + 1 > list.lastIndex) end() else go(index + 1)
@@ -481,11 +481,11 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
 
     /**
      * The time is up, or the listening was paused during the fade: a pause, ready to start again with the
-     * same length from the sentence the fade started on (or from the next chapter).
+     * same length: see [SleepTimer.startAgain].
      */
-    private fun timerEnded() {
+    private fun timerEnded(chapterHeard: Boolean = false) {
         val list = clips ?: return
-        val from = (if (sleepChoice == SleepChoice.CHAPTER) SleepTimer.nextChapter(list, index) else null) ?: if (fading) fadeFrom else index
+        val from = SleepTimer.startAgain(list, index, fadeFrom, chapterHeard)
         Log.i(TAG, "Read-aloud: sleep timer ended")
         stopPlaying()
         setTimer(sleepChoice)

@@ -220,6 +220,10 @@ class OnlineIndex(private val app: ThorApp) {
             ?: bookSeries(name, k, all)
     }
 
+    /** The same, but only one that [books], all of one series, are known to come from or were linked to: never by its name alone. */
+    fun sureSeriesFor(books: List<Book>, all: List<Item>): Item? =
+        OnlineLogic.autoSource(books, { app.catalogs.sourceOf(it) }, linkedNames())?.let { linkedItem(it, all) }
+
     /**
      * A catalog that lists books, not series (Calibre): the books it puts in the series [name] stand for a
      * series of their own.
