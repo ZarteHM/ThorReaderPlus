@@ -17,9 +17,14 @@ import kotlin.math.roundToInt
 
 /**
  * What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time.
- * [docked]: alone at the bottom of the screen instead of the menu ([DockedPane]), to see the page change.
+ * [docked]: alone at the bottom of the screen instead of the menu ([DockedPane]), to see the page change,
+ * with its [title].
  */
-enum class ReaderPane(val docked: Boolean = false) { BookmarkPage, GoToPage, Contents, Search, Theme, Text(docked = true), Mode, BookmarkColour }
+enum class ReaderPane(val docked: Boolean = false, val title: String = "") {
+    BookmarkPage, GoToPage, Contents, Search,
+    Picture(docked = true, title = "Picture"), Theme(docked = true, title = "Page theme"), Text(docked = true, title = "Text"),
+    Mode, BookmarkColour,
+}
 
 /** Which [ReaderPane] is open. B asks [close] first: the menu itself closes only when it gives null. */
 class ReaderPanes {
@@ -62,19 +67,26 @@ class ReaderPanes {
 
 /** The quick tiles, in the order shown. */
 enum class ReaderTile {
-    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Theme, SwapScreens, Panels, Text, Mode, Pages;
+    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Picture, Theme, SwapScreens, Panels, Text, Mode, Pages;
 
     companion object {
         const val COLUMNS = 4
 
-        /** Page theme and text are for books, panels for comics and PDF; swapping the screens for comics and PDF, with a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. */
-        fun shown(reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false): List<ReaderTile> = entries.filter {
+        /**
+         * Page theme and text are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
+         * a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. [chapters]: it has some (a comic or
+         * PDF without has no "Contents": its tiles stay on two rows).
+         */
+        fun shown(
+            reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false, chapters: Boolean = true,
+        ): List<ReaderTile> = entries.filter {
             when (it) {
+                Contents -> reflowable || chapters
                 Listen -> audio
                 Search -> text
                 Theme, Text -> reflowable
                 SwapScreens -> !reflowable && mode.isBook
-                Panels -> !reflowable
+                Panels, Picture -> !reflowable
                 else -> true
             }
         }
@@ -150,6 +162,10 @@ object ChapterSteps {
     fun previous(current: Int): Int? = (current - 1).takeIf { it >= 0 }
     fun next(current: Int, count: Int): Int? = (current + 1).takeIf { it < count }
 }
+
+/** On the "Picture" tile: [trimmed] borders, [adjusted] colours (contrast or warm filter). */
+fun pictureValue(trimmed: Boolean, adjusted: Boolean): String =
+    if (trimmed && adjusted) "Trimmed +" else if (trimmed) "Trimmed" else if (adjusted) "Adjusted" else "Off"
 
 /** Two real pages: they can change screens. */
 fun canSwap(view: PageView?): Boolean = view != null && view.units.size == 2 && view.units.none { it is BlankUnit }

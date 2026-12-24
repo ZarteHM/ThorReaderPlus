@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorMatrix
 import dev.thorreader.app.engine.BookTextStyle
+import dev.thorreader.app.engine.Strength
 
 /** A physical screen of the Thor. */
 enum class Screen { TOP, BOTTOM }
@@ -484,6 +485,37 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("first_page_alone", firstAloneOn).apply()
     }
 
+    /** "Trim borders" (comics / PDF), kept like "First page alone". */
+    private var trimOn by mutableStateOf(prefs.getStringSet("trim_borders", emptySet())!!.toSet())
+
+    fun trimBorders(bookId: Long, series: String?): Boolean = shoulderKey(bookId, series) in trimOn
+
+    fun updateTrimBorders(bookId: Long, series: String?, on: Boolean) {
+        val k = shoulderKey(bookId, series)
+        trimOn = if (on) trimOn + k else trimOn - k
+        prefs.edit().putStringSet("trim_borders", trimOn).apply()
+    }
+
+    /** "Contrast" (comics / PDF) per series, or per book without one, as "level|key"; Off isn't stored. */
+    private var contrastBy by mutableStateOf(readContrast(prefs.getStringSet("contrast", emptySet())!!))
+
+    fun contrastFor(bookId: Long, series: String?): Strength = contrastBy[shoulderKey(bookId, series)] ?: Strength.OFF
+
+    fun updateContrast(bookId: Long, series: String?, level: Strength) {
+        val k = shoulderKey(bookId, series)
+        contrastBy = if (level == Strength.OFF) contrastBy - k else contrastBy + (k to level)
+        prefs.edit().putStringSet("contrast", writeContrast(contrastBy)).apply()
+    }
+
+    /** "Warm filter": less blue on every page read, whatever the book. */
+    var warmFilter by mutableStateOf(Strength.entries.getOrElse(prefs.getInt("warm_filter", 0)) { Strength.OFF })
+        private set
+
+    fun updateWarmFilter(level: Strength) {
+        warmFilter = level
+        prefs.edit().putInt("warm_filter", level.ordinal).apply()
+    }
+
     /** "Split wide pages" per book (comics / PDF); books not listed use Auto. */
     private var splitWideByBook by mutableStateOf(
         prefs.getStringSet("split_wide", emptySet())!!.mapNotNull { e ->
@@ -832,6 +864,14 @@ class Settings(private val prefs: SharedPreferences) {
         runCatching { enumValueOf<T>(prefs.getString(key, null) ?: "") }.getOrDefault(default)
 
     companion object {
+        /** The "level|key" of "Contrast"; what this version doesn't know is left out. */
+        internal fun readContrast(saved: Set<String>): Map<String, Strength> = saved.mapNotNull { e ->
+            val level = Strength.entries.firstOrNull { it != Strength.OFF && it.name == e.substringBefore('|') } ?: return@mapNotNull null
+            e.substringAfter('|', "").takeIf { it.isNotEmpty() }?.let { it to level }
+        }.toMap()
+
+        internal fun writeContrast(by: Map<String, Strength>): Set<String> = by.map { (key, level) -> "${level.name}|$key" }.toSet()
+
         /** Watched folders are scanned again this often while the app is open. */
         const val WATCH_INTERVAL_MIN = 15L
         const val DEFAULT_FONT_PT = 10f

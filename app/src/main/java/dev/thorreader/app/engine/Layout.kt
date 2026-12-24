@@ -55,6 +55,8 @@ data class LayoutConfig(
     val firstAlone: Boolean = false,
     /** Books: the font, line spacing and alignment chosen for this one. */
     val textStyle: BookTextStyle = BookTextStyle.OWN,
+    /** Comics / PDF: the pages' white or black borders are cut ([PageTrim]). */
+    val trim: Boolean = false,
 ) {
     val perView: Int get() = slots.size
 
@@ -154,6 +156,9 @@ enum class Part { WHOLE, LEFT, RIGHT }
 sealed interface PageUnit {
     val key: String
 
+    /** What the picture depends on besides the page itself ([key]): how it is trimmed. Empty: nothing. */
+    val cut: String get() = ""
+
     /** Chapter title / outline entry for the menu, if known. */
     val label: String? get() = null
 }
@@ -163,8 +168,12 @@ data object BlankUnit : PageUnit {
 }
 
 /** A page (or half of a double-page spread) of a fixed-layout book. */
-data class FixedUnit(val page: Int, val part: Part, override val label: String? = null) : PageUnit {
+data class FixedUnit(val page: Int, val part: Part, override val label: String? = null, val trim: Trim? = null) : PageUnit {
     override val key = "f$page$part"
+    override val cut = trim?.key ?: ""
+
+    /** The whole page, as it is in endless scroll: only its sides are trimmed. */
+    fun forScroll() = copy(part = Part.WHOLE, trim = trim?.let { Trim(sidesOnly = true) })
 }
 
 /**
@@ -358,8 +367,18 @@ fun paginateFixed(count: Int, isSpread: (Int) -> Boolean, label: (Int) -> String
         for (p in 0 until count) views += PageView(listOf(FixedUnit(p, Part.WHOLE, label(p))), wide = isSpread(p))
     }
     if (views.isEmpty()) views += PageView(List(cfg.perView) { BlankUnit })
-    return views
+    return if (cfg.trim) views.map { trimmed(it, cfg.rtl) } else views
 }
+
+/** [v] with its pages trimmed, each knowing the one beside it. */
+private fun trimmed(v: PageView, rtl: Boolean): PageView = v.copy(
+    units = v.units.mapIndexed { k, u ->
+        if (u !is FixedUnit) return@mapIndexed u
+        val mate = v.units.getOrNull(1 - k) as? FixedUnit
+        // (The other half of a double page isn't another page.)
+        u.copy(trim = if (mate == null || mate.page == u.page) Trim() else Trim(mate.page, onLeft = k == leftUnitIndex(rtl)))
+    },
+)
 
 // ---- bookmarks -------------------------------------------------------------------------------
 
@@ -452,7 +471,7 @@ fun screenPages(p: Pagination, i: Int, mode: ReadingMode, screen: Screen, swappe
         mode.isBook && swapped && isSplitSpread(v) -> {
             val idx = bookUnitIndexFor(screen, mode, rtl)
             val turned = p.slotFor(v, idx)
-            listOf(FixedUnit((v.units[0] as FixedUnit).page, Part.WHOLE, v.units[0].label) to SlotSize(turned.h, turned.w))
+            listOf((v.units[0] as FixedUnit).copy(part = Part.WHOLE) to SlotSize(turned.h, turned.w))
         }
         mode.isBook -> {
             val idx = bookUnitIndexFor(screen, mode, rtl)
@@ -521,7 +540,7 @@ fun scrollItems(p: Pagination, widthPx: Int): List<ScrollItem> {
                 u is BlankUnit -> Unit
                 u is FixedUnit -> if (u.page != lastPage) {
                     lastPage = u.page
-                    out += ScrollItem(vi, FixedUnit(u.page, Part.WHOLE, u.label), SlotSize(widthPx, widthPx * 40))
+                    out += ScrollItem(vi, u.forScroll(), SlotSize(widthPx, widthPx * 40))
                 }
                 else -> out += ScrollItem(vi, u, p.slotFor(v, k))
             }

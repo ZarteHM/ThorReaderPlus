@@ -20,6 +20,7 @@ import dev.thorreader.app.ui.ReaderTile
 import dev.thorreader.app.ui.ScrubMath
 import dev.thorreader.app.ui.backLabel
 import dev.thorreader.app.ui.canSwap
+import dev.thorreader.app.ui.pictureValue
 import dev.thorreader.app.ui.placeOf
 import dev.thorreader.app.ui.readerGlass
 import dev.thorreader.app.ui.readerVeil
@@ -64,16 +65,38 @@ class ReaderMenuTest {
     }
 
     @Test
-    fun theTextPaneTakesThePlaceOfTheMenu() {
-        val panes = ReaderPanes()
-        panes.toggle(ReaderPane.Theme)
-        assertNull(panes.docked)
-        panes.toggle(ReaderPane.Text)
-        assertEquals(ReaderPane.Text, panes.docked)
-        assertNull("not under the tiles too", panes.underTiles)
-        assertEquals(ReaderPane.Theme, panes.lastUnderTiles)
-        assertEquals("B: back to the whole menu, on its tile", ReaderPane.Text, panes.close())
-        assertNull(panes.docked)
+    fun somePanesTakeThePlaceOfTheMenu() {
+        assertEquals(listOf(ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text), ReaderPane.entries.filter { it.docked })
+        assertEquals(listOf("Picture", "Page theme", "Text"), ReaderPane.entries.filter { it.docked }.map { it.title })
+        for (pane in ReaderPane.entries.filter { it.docked }) {
+            val panes = ReaderPanes()
+            panes.toggle(ReaderPane.Mode)
+            assertNull(panes.docked)
+            panes.toggle(pane)
+            assertEquals(pane, panes.docked)
+            assertNull("not under the tiles too", panes.underTiles)
+            assertEquals(ReaderPane.Mode, panes.lastUnderTiles)
+            assertEquals("B: back to the whole menu, on its tile", pane, panes.close())
+            assertNull(panes.docked)
+        }
+    }
+
+    @Test
+    fun thePictureTile() {
+        assertEquals("Off", pictureValue(trimmed = false, adjusted = false))
+        assertEquals("Trimmed", pictureValue(trimmed = true, adjusted = false))
+        assertEquals("Adjusted", pictureValue(trimmed = false, adjusted = true))
+        assertEquals("Trimmed +", pictureValue(trimmed = true, adjusted = true))
+        for (m in ReadingMode.entries) {
+            val tiles = ReaderTile.shown(reflowable = false, m)
+            assertEquals("after Save page", tiles.indexOf(ReaderTile.SavePage) + 1, tiles.indexOf(ReaderTile.Picture))
+            assertFalse("books have Page theme", ReaderTile.Picture in ReaderTile.shown(reflowable = true, m))
+            // Without chapters: no Contents, two rows.
+            val bare = ReaderTile.shown(reflowable = false, m, chapters = false)
+            assertEquals(tiles - ReaderTile.Contents, bare)
+            assertTrue("$m", bare.size <= 2 * ReaderTile.COLUMNS)
+            assertTrue("a book keeps it, grey", ReaderTile.Contents in ReaderTile.shown(reflowable = true, m, chapters = false))
+        }
     }
 
     // ---- held buttons ----
@@ -118,7 +141,7 @@ class ReaderMenuTest {
             )
             val comic = ReaderTile.shown(reflowable = false, m)
             assertEquals("a page on each screen: they can swap", m.isBook, ReaderTile.SwapScreens in comic)
-            assertEquals(book - ReaderTile.Theme - ReaderTile.Text, comic - ReaderTile.SwapScreens - ReaderTile.Panels)
+            assertEquals(book - ReaderTile.Theme - ReaderTile.Text, comic - ReaderTile.SwapScreens - ReaderTile.Panels - ReaderTile.Picture)
         }
         assertTrue(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), FixedUnit(1, Part.WHOLE)))))
         assertFalse(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), BlankUnit))))

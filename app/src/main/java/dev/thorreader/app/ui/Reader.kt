@@ -49,9 +49,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -272,7 +272,8 @@ fun PageSlot(
     val reflow = session.reflowable
     val theme = app.settings.theme
     val holdMs = app.settings.menuHoldMs
-    val background = if (reflow) theme.paper else Color.Black
+    val colors = session.colors
+    val background = colors.paper
     val rtl = p.config.rtl
 
     var zoom by remember(unit.key) { mutableFloatStateOf(1f) }
@@ -281,8 +282,8 @@ fun PageSlot(
     var hold by remember(unit.key) { mutableStateOf<Hold?>(null) }
     val zoomTier = if (zoom > 1.3f) DOUBLE_TAP_ZOOM else 1f
 
-    var rendered by remember(unit.key, p.layoutId, slot) { mutableStateOf(session.cached(p, unit, slot, 1f)) }
-    LaunchedEffect(unit.key, p.layoutId, slot, zoomTier) {
+    var rendered by remember(unit.key, unit.cut, p.layoutId, slot) { mutableStateOf(session.cached(p, unit, slot, 1f)) }
+    LaunchedEffect(unit.key, unit.cut, p.layoutId, slot, zoomTier) {
         session.render(p, unit, slot, zoomTier)?.let { rendered = it }
     }
     val currentRendered by rememberUpdatedState(rendered)
@@ -523,7 +524,7 @@ fun PageSlot(
             val maxScroll = if (r.overflow) max(0f, dh - boxH) else 0f
             val sc = scroll.coerceIn(0f, maxScroll)
             val rect = pictureIn(r, boxW, boxH, sc, lift)
-            val filter = if (reflow) ColorFilter.colorMatrix(theme.colorMatrix) else null
+            val filter = colors.filter
             // Night: the front cover keeps its own colours (just the picture, on the black page).
             val cover = remember(r.bitmap, unit, theme) { if (reflow) NightCover.bounds(unit, r.bitmap, theme) else null }
             Canvas(
@@ -544,6 +545,7 @@ fun PageSlot(
                         srcSize = IntSize(cover.width(), cover.height()),
                         dstOffset = IntOffset(part.x, part.y),
                         dstSize = IntSize(part.w, part.h),
+                        colorFilter = colors.cover.filter,
                         filterQuality = FilterQuality.Low,
                     )
                 } else {
@@ -556,6 +558,9 @@ fun PageSlot(
                         colorFilter = filter,
                         filterQuality = FilterQuality.Low, // bilinear, as in the turn pictures
                     )
+                    if (colors.tinted) {
+                        drawRect(colors.tint, Offset(rect.x.toFloat(), rect.y.toFloat()), Size(rect.w.toFloat(), rect.h.toFloat()), blendMode = BlendMode.Modulate)
+                    }
                 }
                 val shown = Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat())
                 if (session.listen.on) drawListenLines(session.listen, unit, p, theme, Size(bw, bh), shown)

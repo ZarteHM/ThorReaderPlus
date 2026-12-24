@@ -36,9 +36,11 @@ class PanelMode {
     }
 
     fun found(at: Int, list: List<Shot>) {
+        // (The same view looked at again, cut another way: the panel stays.)
+        val again = view == at && !fromEnd
         view = at
         shots = list
-        index = if (fromEnd) (list.size - 1).coerceAtLeast(0) else 0
+        index = if (fromEnd) (list.size - 1).coerceAtLeast(0) else if (again) index.coerceIn(0, (list.size - 1).coerceAtLeast(0)) else 0
         fromEnd = false
     }
 

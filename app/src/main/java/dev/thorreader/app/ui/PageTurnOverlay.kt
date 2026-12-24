@@ -3,7 +3,6 @@ package dev.thorreader.app.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Camera
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -62,7 +61,7 @@ fun PageTurnOverlay(session: ReaderSession, p: Pagination, screen: Screen, mode:
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth
         val h = constraints.maxHeight
-        val regions = remember(turn.id, w, h, p) { buildRegions(session, p, turn, screen, mode, w, h, dpi, density) }
+        val regions = remember(turn.id, w, h, p, session.colors) { buildRegions(session, p, turn, screen, mode, w, h, dpi, density) }
         // The textures belong to this turn: released once the reader has committed to the real
         // pages (the overlay leaves composition then) or a new turn replaces them.
         DisposableEffect(regions) { onDispose { regions?.forEach { it.release() } } }
@@ -165,11 +164,16 @@ private class Pictures(val session: ReaderSession, val p: Pagination, val densit
     val settings = ThorApp.instance.settings
     val theme: PageTheme = settings.theme
     private val reflow = session.reflowable
+    private val colors = session.colors
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
-        if (reflow) colorFilter = ColorMatrixColorFilter(theme.colorMatrix.values)
+        colorFilter = colors.paint
     }
-    private val coverPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val background = if (reflow) theme.paper.toArgb() else android.graphics.Color.BLACK
+    private val coverPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = colors.cover.paint }
+    private val tintPaint = if (!colors.tinted) null else Paint().apply {
+        color = colors.tint.toArgb()
+        blendMode = android.graphics.BlendMode.MODULATE
+    }
+    private val background = colors.paper.toArgb()
 
     /**
      * The colour of the back of the turning page. Books: the theme's paper (Night stays dark).
@@ -177,10 +181,10 @@ private class Pictures(val session: ReaderSession, val p: Pagination, val densit
      * Night so it isn't glaring; near-white if it can't be sampled.
      */
     fun backColor(unit: PageUnit?, slot: SlotSize?): Int {
-        if (reflow) return theme.paper.toArgb()
+        if (reflow) return background
         val bmp = if (unit != null && slot != null && unit !is BlankUnit) session.cached(p, unit, slot, 1f)?.bitmap else null
         val c = bmp?.let { paperColorOf(it) } ?: FALLBACK_BACK
-        return if (theme == PageTheme.NIGHT) dim(c, 0.88f) else c
+        return colors.shade(if (theme == PageTheme.NIGHT) dim(c, 0.88f) else c)
     }
 
     private fun dim(c: Int, k: Float): Int = android.graphics.Color.rgb(
@@ -240,7 +244,9 @@ private class Pictures(val session: ReaderSession, val p: Pagination, val densit
                 val part = dev.thorreader.app.engine.CoverColors.mapPart(f, r.bitmap.width, r.bitmap.height, cover.left, cover.top, cover.right, cover.bottom)
                 c.drawBitmap(r.bitmap, cover, android.graphics.Rect(part.x, part.y, part.x + part.w, part.y + part.h), coverPaint)
             } else {
-                c.drawBitmap(r.bitmap, null, android.graphics.Rect(f.x, f.y, f.x + f.w, f.y + f.h), bitmapPaint)
+                val at = android.graphics.Rect(f.x, f.y, f.x + f.w, f.y + f.h)
+                c.drawBitmap(r.bitmap, null, at, bitmapPaint)
+                if (tintPaint != null) c.drawRect(at, tintPaint)
             }
             if (dim) c.drawColor(android.graphics.Color.argb(153, 0, 0, 0))
             // Comics / PDF: the page number pill (books have it printed in the page).

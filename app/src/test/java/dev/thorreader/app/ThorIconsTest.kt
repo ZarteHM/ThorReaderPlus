@@ -19,8 +19,8 @@ class ThorIconsTest {
 
     @Test
     fun allIconsAreThere() {
-        assertEquals(41, icons.size)
-        assertEquals("one name each", 41, icons.map { it.name }.toSet().size)
+        assertEquals(42, icons.size)
+        assertEquals("one name each", 42, icons.map { it.name }.toSet().size)
     }
 
     @Test

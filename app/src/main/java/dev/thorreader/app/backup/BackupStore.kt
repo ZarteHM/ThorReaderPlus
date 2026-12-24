@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.room.withTransaction
 import dev.thorreader.app.BuildConfig
+import dev.thorreader.app.Settings
 import dev.thorreader.app.TAG
 import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
@@ -98,6 +99,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val text = byId("text_style_book").mapValues { BookTextStyle.read(it.value) }
         val shoulder = set("shoulder_swap_off")
         val firstAlone = set("first_page_alone")
+        val trim = set("trim_borders")
+        val contrast = Settings.readContrast(set("contrast")).mapValues { it.value.name }
 
         fun work(key: String): BackupWork? {
             val name = tracking.getString("name_$key", null)
@@ -138,6 +141,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 textAlign = text[id]?.align?.takeIf { it != TextAlignment.OWN }?.name,
                 shoulderOff = "book:$id" in shoulder,
                 firstAlone = "book:$id" in firstAlone,
+                trimBorders = "book:$id" in trim,
+                contrast = contrast["book:$id"],
                 work = work("b:$id"),
                 listenPlace = listen.getString("place_$id", null),
                 images = pictures,
@@ -192,6 +197,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             seriesDirections = directions,
             shoulderOffSeries = shoulder.filterNot { it.startsWith("book:") }.toSet(),
             firstAloneSeries = firstAlone.filterNot { it.startsWith("book:") }.toSet(),
+            trimSeries = trim.filterNot { it.startsWith("book:") }.toSet(),
+            contrastSeries = contrast.filterKeys { !it.startsWith("book:") },
             seriesImages = seriesImages,
             tracked = tracked,
             onlineLinks = online,
@@ -351,6 +358,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         }
         edit.putStringSet("shoulder_swap_off", main.getStringSet("shoulder_swap_off", emptySet())!! + data.shoulderOffSeries)
         edit.putStringSet("first_page_alone", main.getStringSet("first_page_alone", emptySet())!! + data.firstAloneSeries)
+        edit.putStringSet("trim_borders", main.getStringSet("trim_borders", emptySet())!! + data.trimSeries)
+        edit.putStringSet("contrast", addContrast(main.getStringSet("contrast", emptySet())!!, data.contrastSeries, use))
         edit.commit()
         val sync = prefs("progress_sync")
         if (use) {
@@ -442,6 +451,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         }
         if (b.firstAlone && seriesKey(book.series ?: b.book.series) == null) {
             e.putStringSet("first_page_alone", set("first_page_alone") + "book:$id")
+        }
+        if (seriesKey(book.series ?: b.book.series) == null) {
+            if (b.trimBorders) e.putStringSet("trim_borders", set("trim_borders") + "book:$id")
+            b.contrast?.let { e.putStringSet("contrast", addContrast(set("contrast"), mapOf("book:$id" to it), use)) }
         }
         e.commit()
 

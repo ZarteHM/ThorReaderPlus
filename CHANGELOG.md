@@ -11,6 +11,17 @@
 - Trying sizes, fonts or margins one after the other no longer moves you back in the book.
 - Kept in backups. Books that set their look word by word in their own pages may not change.
 
+### Borders and colours
+- Manga, comics and PDF: **Trim borders** cuts the empty edge of the pages, so the drawing is bigger. It is for the whole
+  series. Only plain white or black edges are cut, 15 % of a side at most; page numbers are kept.
+- Two pages side by side are cut alike, so they keep the same size. A drawing across two pages is never cut at the fold.
+- **Contrast** (Off, Low, Medium, High) for pale scans, for the whole series.
+- **Warm filter** (Off, Low, Medium, High) for the evening, in every book. Night keeps its pure black.
+- Manga, comics and PDF: these are in the new **Picture** tile of the reader menu. Books: the warm filter is in
+  **Page theme**, which now opens at the bottom of the screen, so you see the page change as you choose.
+- Saved pages keep the colours of the file. Kept in backups. All off at first: nothing changes until you choose.
+- Manga, comics and PDF without chapters no longer show an empty **Contents** tile.
+
 ### Fixed
 - **Read again** on the card of a finished book, or in its collection, starts from the first page, like the same button at
   the end of a volume. The book stays finished. A touch on its cover still opens it where you left it.

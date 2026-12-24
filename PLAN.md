@@ -751,6 +751,7 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   (files or folder tree scan, covers saved to `filesDir/covers`).
 - `engine/Layout.kt` — `LayoutConfig` (slot sizes per mode/direction), units/views,
   `paginateFixed` (spread split/whole), anchors (position independent of layout).
+- `engine/PageTrim.kt` (empty borders), `engine/PageColors.kt` (contrast, warm filter) — pure, unit-tested
 - `engine/Engines.kt` — `MuPdfFixedEngine` (PDF/XPS), `ImageArchiveEngine` (comics),
   `ReflowEngine` (EPUB/MOBI/FB2/TXT): MuPDF lays each chapter out on a 40000pt-tall page; we cut
   it into screen pages between lines/images (structured text), so each page can have a different
@@ -2325,3 +2326,23 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   which ones; `ReaderPanes.docked` is the open one. Left and right can't leave its rows for the cross.
 - `ReaderSession.keptPlace` now also holds for books: the place stays the same through any number of changes, until a turn.
 - Tried on an emulator in the four modes; not yet on a Thor.
+
+## Borders and colours of the pages (trim, contrast, warm filter)
+
+- `engine/PageTrim.kt` is pure (`PageTrimTest`): `PageScanner` (the darkest and lightest value of each cell of a small grid),
+  `PageTrim.find` (what is empty on each side: white from 235, black up to 30, a stroke stops the cut, 15 % at most),
+  `samplePages` (10 pages through the book), `typical` (their median, only for the pages not looked at yet), `cut`.
+- Two pages of one view get the smaller cut of the two at the top, the bottom, the outside and the fold: same scale, same
+  height. A plain page stays whole and doesn't limit its neighbour. A split double page is never cut at the fold, and both
+  halves lose the same.
+- `Engines.kt` (`FixedEngine.look`, `cutOf`): looked at on the engine thread, one page per task, on a reduced picture, only
+  with trim on. Kept in `pagesizes/b<id>-<size>.trim`, beside the page sizes, whose file is unchanged. `PageUnit.cut` is part of
+  the page cache's key, and is empty with trim off: same keys as before.
+- `ReaderSession.renderBeforeShown` renders the new cut before it is published, so toggling trim doesn't flash.
+- `engine/PageColors.kt` (`PageColorsTest`): one object per choice, kept by `ReaderSession.colors`, used at display by every place
+  that draws a page (`Reader`, `ScrollReader`, `PanelReader`, `PageTurnOverlay`, `BookAnimOverlay`). Bitmaps and saved pages
+  keep the file's colours. Contrast and warm together are a matrix, then a tint multiplied over the page: a single matrix can't
+  stop the whites at white between the two, and the warm filter would fade.
+- Preferences: `trim_borders`, `contrast` (by series, same key as "First page alone"), `warm_filter`. Same names in backups.
+- Known limit: in continuous scroll, two slices of a strip with different side borders may get different scales.
+- Time to look at the 10 pages on an emulator: 0.6 s (1200x1800 pages), 1 s (300 pages, 391 MB). Not yet tried on a Thor.

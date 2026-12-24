@@ -1,5 +1,6 @@
 package dev.thorreader.app.backup
 
+import dev.thorreader.app.Settings
 import dev.thorreader.app.data.Book
 
 /** A library book and the name of the folder its file is in. */
@@ -125,3 +126,10 @@ fun mergeBook(here: Book, backup: Book, how: Restore): Book {
 }
 
 private fun String?.fields() = this?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+
+/** The "Contrast" of a backup ([from]: key -> level) put with those [here] ("level|key"): over them only when it wins ([use]). */
+fun addContrast(here: Set<String>, from: Map<String, String>, use: Boolean): Set<String> {
+    val mine = Settings.readContrast(here)
+    val theirs = Settings.readContrast(from.map { (key, level) -> "$level|$key" }.toSet())
+    return Settings.writeContrast(if (use) mine + theirs else theirs + mine)
+}

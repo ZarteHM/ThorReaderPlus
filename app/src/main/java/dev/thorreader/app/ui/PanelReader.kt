@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,8 +45,8 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
     // The mode is about to be the Top screen one (ThorApp.togglePanels).
     if (mode != ReadingMode.TOP) return
     // Looked for once per page, by one screen.
-    if (screen == Screen.TOP) LaunchedEffect(at, p.layoutId) {
-        val view = p.views[at]
+    val view = p.views[at] // (says how its pages are trimmed too)
+    if (screen == Screen.TOP) LaunchedEffect(at, p.layoutId, view) {
         val list = ArrayList<PanelMode.Shot>()
         view.units.forEachIndexed { i, unit ->
             if (unit is BlankUnit) return@forEachIndexed
@@ -55,6 +56,7 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
         }
         panels.found(at, list)
     }
+    val colors = session.colors
     val shot = panels.shots?.getOrNull(panels.index)
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -88,8 +90,9 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
                 val y = ((size.height - dh) / 2).roundToInt()
                 drawImage(
                     shot.page.asImageBitmap(), IntOffset(if (whole) 0 else left, if (whole) 0 else top), IntSize(sw, sh),
-                    IntOffset(x, y), IntSize(dw, dh),
+                    IntOffset(x, y), IntSize(dw, dh), colorFilter = colors.filter,
                 )
+                if (colors.tinted) drawRect(colors.tint, Offset(x.toFloat(), y.toFloat()), Size(dw.toFloat(), dh.toFloat()), blendMode = BlendMode.Modulate)
                 if (whole) drawRect(
                     Color(0xFFFF9F43), Offset(x + left * scale, y + top * scale), Size(pw * scale, ph * scale), style = Stroke(3.dp.toPx()),
                 )
