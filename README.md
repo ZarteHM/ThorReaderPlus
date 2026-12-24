@@ -8,7 +8,7 @@
 > - **First page alone** (comics and PDF, reader menu → More): page 1 on its own, then 2-3, 4-5, for scans whose double pages
 >   are split over two views. Kept for the whole series.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
->   also with the screens off. X to listen.
+>   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
 > - **Reading journal** (Settings → Journal): time, pages and finished books, kept on the console.

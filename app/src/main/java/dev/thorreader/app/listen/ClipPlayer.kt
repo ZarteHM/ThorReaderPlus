@@ -38,6 +38,22 @@ class ClipPlayer(private val context: Context, private val events: Events) {
     /** Where to start once the file is ready: another sentence can be asked for before that. */
     private var startAt = 0L
 
+    /** Lowered by the system for another app's short sound; multiplied with [fade]. */
+    private var duck = 1f
+
+    /** 1, or lower while the sleep timer fades the sound out. Once paused, heard only from the next [play] on. */
+    var fade = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            if (runCatching { prepared && mp?.isPlaying == true }.getOrDefault(false)) applyVolume()
+        }
+
+    private fun applyVolume() {
+        val v = duck * fade
+        runCatching { mp?.setVolume(v, v) }
+    }
+
     val ready: Boolean get() = prepared && !seeking
     val positionMs: Long get() = if (prepared) mp?.currentPosition?.toLong() ?: 0L else 0L
     val durationMs: Long get() = if (prepared) mp?.duration?.toLong() ?: 0L else 0L
@@ -95,7 +111,8 @@ class ClipPlayer(private val context: Context, private val events: Events) {
         if (!prepared) return false
         if (!takeSound()) return false
         return try {
-            p.setVolume(1f, 1f)
+            duck = 1f
+            applyVolume()
             // (Setting a speed also starts it.) The voice keeps its pitch.
             p.playbackParams = PlaybackParams().setSpeed(speed).setPitch(1f).setAudioFallbackMode(PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT)
             p.start()
@@ -131,9 +148,13 @@ class ClipPlayer(private val context: Context, private val events: Events) {
                     events.interrupted(back = false)
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> events.interrupted(back = true)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> runCatching { mp?.setVolume(0.25f, 0.25f) }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    duck = 0.25f
+                    applyVolume()
+                }
                 AudioManager.AUDIOFOCUS_GAIN -> {
-                    runCatching { mp?.setVolume(1f, 1f) }
+                    duck = 1f
+                    applyVolume()
                     events.givenBack()
                 }
             }

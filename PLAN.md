@@ -2256,6 +2256,10 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   chapter's HTML with those on the pages (`ReflowEngine.marksOf`). `engine/ReadAloudPages.kt`: from lines to views.
 - Screen: `ui/ListenBar.kt` (bar and marks), touches in `ui/Reader.kt` and `ui/ScrollReader.kt`, keys in
   `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (kept in backups as `listenPlace`), the speed in Settings.
+- Sleep timer: `listen/SleepTimer` is pure (`SleepTimerTest`): the count, the fade, what is left of a chapter. It has no
+  timer of its own: `Listener.tick` asks it each time, `startPlayer` / `stopPlaying` / `go` start and hold the count.
+  Its end is a pause (the wake lock is released) with the message `TIMER`. A pause during the fade counts as the end. The
+  volume is `ClipPlayer.fade` times the system's own lowering. Nothing is saved; `Listener.stop` turns it off.
 - Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
   an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
 

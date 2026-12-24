@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +48,7 @@ import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.listen.ListenMessage
 import dev.thorreader.app.listen.Listener
+import dev.thorreader.app.listen.SleepChoice
 import kotlinx.coroutines.delay
 
 /** The bar and the room it takes at the bottom of a page: 40 dp, 4 dp from the edge. */
@@ -109,7 +111,7 @@ private fun ListenBar(listen: Listener) {
     }
     val icon = if (night) Ink.Icon else Ink.Primary
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (listen.speedsOpen) SpeedPills(readerGlass(true, app.settings.theme)) { listen.changeSpeed(it) }
+        if (listen.speedsOpen) SpeedAndTimer(listen, readerGlass(true, app.settings.theme))
         Row(
             Modifier
                 .width(BarWidth)
@@ -152,13 +154,22 @@ private fun ListenBar(listen: Listener) {
                     BarButton(ThorIcons.PrevChapter, "Previous sentence", 40.dp, icon) { listen.previous() }
                     play()
                     BarButton(ThorIcons.NextChapter, "Next sentence", 40.dp, icon) { listen.next() }
-                    Box(
+                    val timer = listen.sleepChoice
+                    val left = listen.sleepMinutes
+                    Column(
                         Modifier.width(48.dp).fillMaxHeight().tapOnly {
+                            val open = !listen.speedsOpen
                             listen.barTouched()
-                            listen.speedsOpen = !listen.speedsOpen
-                        }.semantics { contentDescription = "Playback speed" },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(speedLabel(app.settings.listenSpeed), color = icon, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
+                            listen.speedsOpen = open
+                        }.semantics { contentDescription = "Speed and sleep timer" + sleepSpoken(timer, left) },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        val style = TypeScale.Caption.merge(TypeScale.Number)
+                        Text(speedLabel(app.settings.listenSpeed), color = icon, style = style, maxLines = 1)
+                        if (timer != SleepChoice.OFF) {
+                            Text(if (timer == SleepChoice.CHAPTER) timer.short else "$left min", color = icon, style = style, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
             BarButton(ThorIcons.Close, "Stop listening", 40.dp, icon) { listen.stop("bar") }
@@ -170,19 +181,42 @@ private fun ListenBar(listen: Listener) {
 internal fun BarButton(icon: ImageVector, what: String, width: Dp, tint: Color, onClick: () -> Unit) =
     Box(Modifier.width(width).fillMaxHeight().tapOnly(onClick), contentAlignment = Alignment.Center) { ThorIcon(icon, what, 20.dp, tint) }
 
+private fun sleepSpoken(timer: SleepChoice, minutes: Int): String = when (timer) {
+    SleepChoice.OFF -> ""
+    SleepChoice.CHAPTER -> ", stops at the end of this chapter"
+    else -> if (minutes == 1) ", 1 minute left" else ", $minutes minutes left"
+}
+
+/** Under the timer's choices in the reader menu: when it will stop, or null when it is off. */
+fun sleepHelp(timer: SleepChoice, minutes: Int): String? = when (timer) {
+    SleepChoice.OFF -> null
+    SleepChoice.CHAPTER -> "Stops at the end of this chapter"
+    else -> "Stops in $minutes min"
+}
+
+/** The panel over the bar: the speeds, then the sleep timer. */
 @Composable
-private fun SpeedPills(glass: GlassKind, onChoose: (Float) -> Unit) {
-    val now = ThorApp.instance.settings.listenSpeed
-    Row(Modifier.width(BarWidth).height(28.dp).glassPanel(glass, HouseStyle.Shape), verticalAlignment = Alignment.CenterVertically) {
-        Settings.LISTEN_SPEEDS.forEach { s ->
+private fun SpeedAndTimer(listen: Listener, glass: GlassKind) {
+    // (A touch between the pills isn't one on the page.)
+    Column(Modifier.width(BarWidth).glassPanel(glass, RoundedCornerShape(Radius.Popup)).tapOnly {}.padding(Space.XS)) {
+        Pills(Settings.LISTEN_SPEEDS, ThorApp.instance.settings.listenSpeed, ::speedLabel) { listen.changeSpeed(it) }
+        Text("Sleep timer", Modifier.padding(horizontal = Space.S), color = Ink.Secondary, style = TypeScale.Caption)
+        Pills(SleepChoice.entries, listen.sleepChoice, { it.short }, { if (it == SleepChoice.CHAPTER) 1.6f else 1f }) { listen.chooseSleep(it) }
+    }
+}
+
+@Composable
+private fun <T> Pills(choices: List<T>, now: T, name: (T) -> String, weight: (T) -> Float = { 1f }, onChoose: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        choices.forEach { s ->
             val chosen = s == now
             Box(
-                Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp).clip(HouseStyle.Shape)
+                Modifier.weight(weight(s)).fillMaxHeight().padding(vertical = 3.dp).clip(HouseStyle.Shape)
                     .background(if (chosen) ChipColors.On else Color.Transparent).tapOnly { onChoose(s) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    speedLabel(s), color = if (chosen) ChipColors.OnText else Ink.Primary,
+                    name(s), color = if (chosen) ChipColors.OnText else Ink.Primary,
                     style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, softWrap = false,
                 )
             }

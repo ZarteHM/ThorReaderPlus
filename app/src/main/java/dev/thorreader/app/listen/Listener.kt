@@ -42,6 +42,7 @@ enum class ListenMessage(val text: String) {
     MISSING("Audio file missing"),
     BROKEN("Can’t play this audio"),
     END("End of audio"),
+    TIMER("Timer ended"),
 }
 
 /**
@@ -72,7 +73,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     var following by mutableStateOf(true)
         private set
 
-    /** The row of speeds over the bar is open. */
+    /** The panel over the bar (speeds and sleep timer) is open. */
     var speedsOpen by mutableStateOf(false)
 
     /** Grows with each touch or button: the bar lights up again. */
@@ -173,6 +174,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         prepareJob?.cancel()
         message = null
         speedsOpen = false
+        setTimer(SleepChoice.OFF)
         current = null
         steps = emptyList()
         player.release()
@@ -251,13 +253,15 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     private val player: ClipPlayer = ClipPlayer(app, object : ClipPlayer.Events {
         override fun ready() {
             preparingJob?.cancel()
-            message = null
+            // ("Timer ended" stays: the player only went back to the sentence to start again from.)
+            if (message == ListenMessage.PREPARING) message = null
             if (playing) startPlayer()
         }
 
         override fun ended() {
             val list = clips ?: return
             if (!playing) return
+            if (chapterEnds(list)) return timerEnded()
             ClipOrder.afterFile(list, index, player.durationMs)?.let(::go) ?: end()
         }
 
@@ -272,6 +276,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
                 if (!back) resumeAfter = false
                 return
             }
+            if (fading) return timerEnded()
             stopPlaying()
             resumeAfter = back
             savePlace()
@@ -288,6 +293,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
             return
         }
         ListenService.changed()
+        sleep.run(SystemClock.elapsedRealtime())
         tick()
     }
 
@@ -304,6 +310,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
 
     private fun stopPlaying() {
         playing = false
+        sleep.hold(SystemClock.elapsedRealtime())
         resumeAfter = false
         awake.release()
         tickJob?.cancel()
@@ -320,6 +327,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
 
     private fun end() {
         stopPlaying()
+        setTimer(SleepChoice.OFF)
         savePlace()
         message = ListenMessage.END
     }
@@ -339,6 +347,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         savePlace()
         message = null
         tickJob?.cancel()
+        sleep.hold(SystemClock.elapsedRealtime()) // until the sound is back
         if (opened == c.audio) {
             openJob?.cancel()
             player.pause()
@@ -380,21 +389,110 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
             while (playing) {
                 val list = clips ?: return@launch
                 val pos = player.positionMs
+                val left = timerLeft(list, pos)
+                if (left == 0L && sleepChoice != SleepChoice.CHAPTER) return@launch timerEnded()
                 val at = if (player.ready) ClipOrder.at(list, index, pos) else index
+                // (A long wait can have gone past the last sentence of the chapter.)
+                if (sleepChoice == SleepChoice.CHAPTER && player.ready) {
+                    val on = at ?: index
+                    if (list[on].chapter != list[index].chapter || (chapterEnds(list, on) && list[on].endMs in 0..pos)) return@launch timerEnded()
+                }
                 if (at == null) {
                     if (index + 1 > list.lastIndex) end() else go(index + 1)
                     return@launch
                 }
                 if (at != index) setCurrent(at)
                 follow()
+                fadeOut(left)
                 val c = list[index]
                 val end = if (c.endMs >= 0) c.endMs else player.durationMs
                 val turn = steps.map { c.beginMs + ((end - c.beginMs) * it.from).toLong() }.filter { it > pos }.minOrNull() ?: Long.MAX_VALUE
-                val next = list.getOrNull(index + 1)?.takeIf { ClipOrder.follows(c, it) }?.beginMs?.takeIf { it > pos }
+                val next = list.getOrNull(index + 1)?.takeIf { ClipOrder.follows(c, it) && !chapterEnds(list) }?.beginMs?.takeIf { it > pos }
                 val due = minOf(next ?: end, turn)
-                delay(((due - pos) / app.settings.listenSpeed).toLong().coerceIn(20, 1000))
+                val wait = ((due - pos) / app.settings.listenSpeed).toLong()
+                delay((if (left == null) wait else minOf(wait, SleepTimer.nextLook(left))).coerceIn(20, 1000))
             }
         }
+    }
+
+    // ---- the sleep timer --------------------------------------------------------------------------
+
+    private val sleep = SleepTimer()
+
+    /** What the sleep timer is set to: never saved, off again when the listening stops. */
+    var sleepChoice by mutableStateOf(SleepChoice.OFF)
+        private set
+
+    /** Whole minutes left, for the bar and the menu (nothing for "End of chapter"). */
+    var sleepMinutes by mutableIntStateOf(0)
+        private set
+
+    /** The sentence the fade started on, or -1. */
+    private var fadeFrom = -1
+    private val fading: Boolean get() = fadeFrom >= 0
+
+    /** A choice in the bar's panel or in the menu: from its whole length again, at full volume. */
+    fun chooseSleep(choice: SleepChoice) {
+        touches++
+        speedsOpen = false
+        if (!on) return
+        setTimer(choice)
+        // (The loop looks again right away: it may have been waiting for something else.)
+        if (playing && player.ready) tick()
+    }
+
+    private fun setTimer(choice: SleepChoice) {
+        sleep.choose(choice, SystemClock.elapsedRealtime())
+        sleepChoice = choice
+        showMinutes()
+        stopFade()
+    }
+
+    private fun showMinutes() {
+        sleepMinutes = sleep.left(SystemClock.elapsedRealtime())?.let(SleepTimer::minutes) ?: 0
+    }
+
+    private fun stopFade() {
+        fadeFrom = -1
+        player.fade = 1f
+    }
+
+    /** "End of chapter" and clip [i] is the last one to read. */
+    private fun chapterEnds(list: List<Clip>, i: Int = index): Boolean = sleepChoice == SleepChoice.CHAPTER && SleepTimer.endsChapter(list, i)
+
+    /** Milliseconds until the timer ends; null when it is off or that isn't known. */
+    private fun timerLeft(list: List<Clip>, pos: Long): Long? {
+        showMinutes()
+        if (sleepChoice != SleepChoice.CHAPTER) return sleep.left(SystemClock.elapsedRealtime())
+        if (!player.ready) return null
+        val speed = app.settings.listenSpeed
+        val enough = ((SleepTimer.FADE_MS + 2000) * speed).toLong()
+        return SleepTimer.chapterLeft(list, index, pos, player.durationMs, enough)?.let { (it / speed).toLong() }
+    }
+
+    private fun fadeOut(left: Long?) {
+        if (left == null || left > SleepTimer.FADE_MS) {
+            if (fading) stopFade()
+            return
+        }
+        if (!fading) fadeFrom = index
+        player.fade = SleepTimer.volume(left)
+    }
+
+    /**
+     * The time is up, or the listening was paused during the fade: a pause, ready to start again with the
+     * same length from the sentence the fade started on (or from the next chapter).
+     */
+    private fun timerEnded() {
+        val list = clips ?: return
+        val from = (if (sleepChoice == SleepChoice.CHAPTER) SleepTimer.nextChapter(list, index) else null) ?: if (fading) fadeFrom else index
+        Log.i(TAG, "Read-aloud: sleep timer ended")
+        stopPlaying()
+        setTimer(sleepChoice)
+        setCurrent(from)
+        savePlace()
+        message = ListenMessage.TIMER
+        if (opened == list[from].audio) player.seek(list[from].beginMs)
     }
 
     // ---- what the buttons do ----------------------------------------------------------------------
@@ -402,6 +500,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     fun playPause() {
         touches++
         if (playing) {
+            if (fading) return timerEnded()
             stopPlaying()
             savePlace()
         } else {
@@ -434,7 +533,9 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         if (!following) return returnToAudio()
         val list = clips ?: return
         val c = clip ?: return
-        to(list, index, player.positionMs - c.beginMs)?.let(::go)
+        val i = to(list, index, player.positionMs - c.beginMs) ?: return
+        fadeFrom = -1 // the reader is somewhere else now
+        go(i)
     }
 
     /** "Back to audio": the pages go to the sentence being read, and with it again. */
@@ -452,8 +553,10 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         if (playing && player.ready) startPlayer() else ListenService.changed()
     }
 
+    /** A touch beside the bar's buttons, or on the page: the panel closes. */
     fun barTouched() {
         touches++
+        speedsOpen = false
     }
 
     /** A touch at [at] (pixels of the page's picture) on [unit]: plays the sentence there, if any ([slop] around it). */
@@ -472,6 +575,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
             }.minByOrNull { it.second }?.takeIf { it.second <= slop } ?: return@launch
             if (!on) return@launch
             following = true
+            fadeFrom = -1
             willPlay()
             go(hit.first)
         }
