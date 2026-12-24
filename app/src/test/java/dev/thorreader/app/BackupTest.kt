@@ -3,6 +3,7 @@ package dev.thorreader.app
 import dev.thorreader.app.backup.BackupBook
 import dev.thorreader.app.backup.BackupCatalog
 import dev.thorreader.app.backup.BackupData
+import dev.thorreader.app.backup.BackupJson
 import dev.thorreader.app.backup.BackupSettings
 import dev.thorreader.app.backup.BackupWork
 import dev.thorreader.app.backup.BackupZip
@@ -12,6 +13,7 @@ import dev.thorreader.app.backup.backupAddress
 import dev.thorreader.app.backup.matchBackup
 import dev.thorreader.app.backup.mergeBook
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.BookTextStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +43,7 @@ class BackupTest {
                     series = "Blame", seriesNumber = 2f, rtlOverride = true, mode = "BOOK", fontTop = 12f, editedFields = "title",
                 ),
                 folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL", firstAlone = true,
+                textFont = "SANS", textAlign = "JUSTIFIED",
                 work = BackupWork("b:", "A", mapOf("HARDCOVER" to "4|A"), 200),
                 listenPlace = "12|0.25|c.xhtml#s1",
                 images = mapOf("front" to "covers/1.jpg"),
@@ -81,6 +84,26 @@ class BackupTest {
         assertEquals(14f, read.settings["font_pt"])
         assertEquals(setOf("x"), read.settings["hidden_series"])
         assertEquals(3, File(dir, "covers/1.jpg").length())
+    }
+
+    @Test
+    fun aBackupFromBeforeTheTextStylesChangesNothing() {
+        fun edited(change: (org.json.JSONObject) -> Unit): BackupBook {
+            val o = org.json.JSONObject(BackupJson.write(sample))
+            change(o.getJSONArray("books").getJSONObject(0))
+            return BackupJson.read(o.toString()).books.single()
+        }
+        val old = edited { b -> listOf("textFont", "lineSpacing", "textAlign").forEach(b::remove) }
+        assertNull(old.textFont)
+        assertNull(old.lineSpacing)
+        assertNull(old.textAlign)
+        assertTrue("nothing to write over what is chosen here", BookTextStyle.of(old.textFont, old.lineSpacing, old.textAlign).isOwn)
+        assertEquals("CURL", old.turnStyle)
+        // Nor does a value this version doesn't know.
+        val odd = edited { b -> b.put("textFont", "COMIC").put("lineSpacing", 7) }
+        assertNull(odd.textFont)
+        assertNull(odd.lineSpacing)
+        assertEquals("JUSTIFIED", odd.textAlign)
     }
 
     @Test

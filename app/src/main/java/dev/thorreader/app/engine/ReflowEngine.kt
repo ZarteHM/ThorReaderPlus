@@ -76,6 +76,7 @@ class ReflowEngine(
     /** The book's main text font (found from its pages), used for header and page number. */
     private var bodyFont: Font? = null
     private var bodyFontTries = 0
+    private var bodyFontOf = TextFont.OWN
     private val fallbackFont by lazy { Font("Times-Roman") }
 
     val chapterCount: Int get() = chapters.size
@@ -89,16 +90,8 @@ class ReflowEngine(
 
     /** Text area height of slot [i] in layout points: page minus margins minus header bands. */
     private fun heightPt(cfg: LayoutConfig, i: Int) = cfg.textHeightPt(i)
-    private fun imageCapPt(cfg: LayoutConfig) = cfg.slots.indices.minOf { heightPt(cfg, it) } * 0.98f
 
-    /**
-     * Identifies the text layout (keyed by both screens' text sizes). Slicing into pages is
-     * cheap and done per mode.
-     */
-    fun layoutIdFor(cfg: LayoutConfig): String =
-        "v$LAYOUT_VERSION-w%.2f-f%.2f-i%.0f-s%s".format(
-            widthPt(cfg), cfg.fontPt, imageCapPt(cfg), cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(it) },
-        )
+    fun layoutIdFor(cfg: LayoutConfig): String = textLayoutId(cfg)
 
     /** Switch MuPDF to this layout (cheap: chapters are laid out lazily) and load any disk cache. */
     fun useLayout(cfg: LayoutConfig) {
@@ -107,7 +100,14 @@ class ReflowEngine(
         val t0 = System.currentTimeMillis()
         displayLists.values.forEach { it.destroy() }
         displayLists.clear()
-        MuPdf.setCss(maxImageHeightPt = imageCapPt(cfg))
+        // This document's own stylesheet: other books, and an import going on, never see it. (The global one
+        // wouldn't do anyway: MuPDF doesn't look at it again once a document is laid out.)
+        doc.style(true, MuPdf.css(imageCapPt(cfg), cfg.textStyle, cfg.rtl))
+        if (cfg.textStyle.font != bodyFontOf) {
+            bodyFontOf = cfg.textStyle.font
+            bodyFont = null
+            bodyFontTries = 0
+        }
         doc.layout(widthPt(cfg), MuPdf.TALL_PAGE_PT, cfg.fontPt)
         val n = doc.countChapters()
         chapters = arrayOfNulls(n)
@@ -448,7 +448,7 @@ class ReflowEngine(
         return Rendered(bmp, unit.overflow)
     }
 
-    /** Find the font most of the book's text uses (once, from the first page with text). */
+    /** Find the font most of the book's text uses (once for each "Font", from the first page with text). */
     private fun ensureBodyFont(unit: SliceUnit) {
         if (bodyFont != null || bodyFontTries >= 5) return
         bodyFontTries++
@@ -614,8 +614,6 @@ class ReflowEngine(
     }
 
     private companion object {
-        /** Bump when the layout rules change so old caches are ignored. */
-        const val LAYOUT_VERSION = 4
         const val CACHE_MAGIC = 0x54524C32 // "TRL2"
         const val MAX_BITMAP = SlicePlace.MAX_BITMAP
 
@@ -626,3 +624,17 @@ class ReflowEngine(
         const val MUTED = 0.45f
     }
 }
+
+/** Bump when the layout rules change so old caches are ignored. */
+private const val LAYOUT_VERSION = 4
+
+private fun imageCapPt(cfg: LayoutConfig) = cfg.slots.indices.minOf { cfg.textHeightPt(it) } * 0.98f
+
+/**
+ * Identifies the text layout (keyed by both screens' text sizes, and by what was changed in the look
+ * of the text, if anything). Slicing into pages is cheap and done per mode.
+ */
+internal fun textLayoutId(cfg: LayoutConfig): String =
+    "v$LAYOUT_VERSION-w%.2f-f%.2f-i%.0f-s%s".format(
+        cfg.textWidthPt(), cfg.fontPt, imageCapPt(cfg), cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(it) },
+    ) + cfg.textStyle.layoutSuffix(cfg.rtl)

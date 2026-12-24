@@ -12,6 +12,10 @@ import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.engine.BookTextStyle
+import dev.thorreader.app.engine.LineSpacing
+import dev.thorreader.app.engine.TextAlignment
+import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalFile
 import dev.thorreader.app.opds.Catalogs
@@ -91,6 +95,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val chosen = set("mode_chosen")
         val split = byId("split_wide")
         val turn = byId("turn_style_book")
+        val text = byId("text_style_book").mapValues { BookTextStyle.read(it.value) }
         val shoulder = set("shoulder_swap_off")
         val firstAlone = set("first_page_alone")
 
@@ -128,6 +133,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 scroll = if (id in scrollBooks) true else if (id in pageBooks) false else null,
                 splitWide = split[id],
                 turnStyle = turn[id],
+                textFont = text[id]?.font?.takeIf { it != TextFont.OWN }?.name,
+                lineSpacing = text[id]?.spacing?.takeIf { it != LineSpacing.OWN }?.name,
+                textAlign = text[id]?.align?.takeIf { it != TextAlignment.OWN }?.name,
                 shoulderOff = "book:$id" in shoulder,
                 firstAlone = "book:$id" in firstAlone,
                 work = work("b:$id"),
@@ -428,6 +436,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         }
         choice("split_wide", b.splitWide)
         choice("turn_style_book", b.turnStyle)
+        choice("text_style_book", BookTextStyle.of(b.textFont, b.lineSpacing, b.textAlign).takeIf { !it.isOwn }?.save())
         if (b.shoulderOff && seriesKey(book.series ?: b.book.series) == null) {
             e.putStringSet("shoulder_swap_off", set("shoulder_swap_off") + "book:$id")
         }

@@ -15,8 +15,11 @@ import kotlin.math.roundToInt
 
 // The reader menu's rules (PLAN.md "Visual style", Reader menu): pure, unit-tested in ReaderMenuTest.
 
-/** What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time. */
-enum class ReaderPane { BookmarkPage, GoToPage, Contents, Search, Theme, TextSize, Mode, BookmarkColour }
+/**
+ * What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time.
+ * [docked]: alone at the bottom of the screen instead of the menu ([DockedPane]), to see the page change.
+ */
+enum class ReaderPane(val docked: Boolean = false) { BookmarkPage, GoToPage, Contents, Search, Theme, Text(docked = true), Mode, BookmarkColour }
 
 /** Which [ReaderPane] is open. B asks [close] first: the menu itself closes only when it gives null. */
 class ReaderPanes {
@@ -27,12 +30,20 @@ class ReaderPanes {
     var openings by mutableIntStateOf(0)
         private set
 
+    /** The tile the gamepad is on, by the pane it opens. */
+    var openerFocused: ReaderPane? = null
+
     /** The last pane opened under the tiles: still drawn while it folds away. */
     var lastUnderTiles: ReaderPane? = null
         private set
 
     /** The pane under the tiles, if one is open. */
-    val underTiles: ReaderPane? get() = open?.takeIf { it != ReaderPane.BookmarkColour }
+    val underTiles: ReaderPane? get() = open?.takeIf { it.isUnderTiles }
+
+    /** The pane shown in place of the menu, if one is open. */
+    val docked: ReaderPane? get() = open?.takeIf { it.docked }
+
+    private val ReaderPane.isUnderTiles get() = !docked && this != ReaderPane.BookmarkColour
 
     /** Opens [pane] in place of any other, or closes it if it was open. */
     fun toggle(pane: ReaderPane) {
@@ -42,7 +53,7 @@ class ReaderPanes {
         }
         open = pane
         openings++
-        if (pane != ReaderPane.BookmarkColour) lastUnderTiles = pane
+        if (pane.isUnderTiles) lastUnderTiles = pane
     }
 
     /** Closes the open pane and says which it was; null: none was open. */
@@ -51,17 +62,17 @@ class ReaderPanes {
 
 /** The quick tiles, in the order shown. */
 enum class ReaderTile {
-    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Theme, SwapScreens, Panels, TextSize, Mode, Pages;
+    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Theme, SwapScreens, Panels, Text, Mode, Pages;
 
     companion object {
         const val COLUMNS = 4
 
-        /** Page theme and text size are for books, panels for comics and PDF; swapping the screens for comics and PDF, with a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. */
+        /** Page theme and text are for books, panels for comics and PDF; swapping the screens for comics and PDF, with a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. */
         fun shown(reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false): List<ReaderTile> = entries.filter {
             when (it) {
                 Listen -> audio
                 Search -> text
-                Theme, TextSize -> reflowable
+                Theme, Text -> reflowable
                 SwapScreens -> !reflowable && mode.isBook
                 Panels -> !reflowable
                 else -> true

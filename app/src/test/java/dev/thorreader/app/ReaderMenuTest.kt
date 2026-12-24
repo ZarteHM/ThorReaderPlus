@@ -63,6 +63,19 @@ class ReaderMenuTest {
         assertEquals(ReaderPane.BookmarkColour, panes.close())
     }
 
+    @Test
+    fun theTextPaneTakesThePlaceOfTheMenu() {
+        val panes = ReaderPanes()
+        panes.toggle(ReaderPane.Theme)
+        assertNull(panes.docked)
+        panes.toggle(ReaderPane.Text)
+        assertEquals(ReaderPane.Text, panes.docked)
+        assertNull("not under the tiles too", panes.underTiles)
+        assertEquals(ReaderPane.Theme, panes.lastUnderTiles)
+        assertEquals("B: back to the whole menu, on its tile", ReaderPane.Text, panes.close())
+        assertNull(panes.docked)
+    }
+
     // ---- held buttons ----
 
     @Test
@@ -95,7 +108,7 @@ class ReaderMenuTest {
     fun tilesForBooksAndComics() {
         val book = listOf(
             ReaderTile.Bookmark, ReaderTile.GoToPage, ReaderTile.Contents, ReaderTile.SavePage,
-            ReaderTile.Theme, ReaderTile.TextSize, ReaderTile.Mode, ReaderTile.Pages,
+            ReaderTile.Theme, ReaderTile.Text, ReaderTile.Mode, ReaderTile.Pages,
         )
         for (m in ReadingMode.entries) {
             assertEquals(book, ReaderTile.shown(reflowable = true, m))
@@ -105,7 +118,7 @@ class ReaderMenuTest {
             )
             val comic = ReaderTile.shown(reflowable = false, m)
             assertEquals("a page on each screen: they can swap", m.isBook, ReaderTile.SwapScreens in comic)
-            assertEquals(book - ReaderTile.Theme - ReaderTile.TextSize, comic - ReaderTile.SwapScreens - ReaderTile.Panels)
+            assertEquals(book - ReaderTile.Theme - ReaderTile.Text, comic - ReaderTile.SwapScreens - ReaderTile.Panels)
         }
         assertTrue(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), FixedUnit(1, Part.WHOLE)))))
         assertFalse(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), BlankUnit))))

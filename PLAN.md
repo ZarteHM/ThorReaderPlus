@@ -2308,3 +2308,20 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   downloaded from it or linked to it, never by its name alone.
 - After a volume, a chapter is offered only if the list of the volumes' chapters says it comes later.
 - Known limits: automatic downloads still ask the catalog for their own list. Not yet tried on a Thor.
+
+## Text of a book (font, line spacing, alignment)
+
+- `engine/BookTextStyle.kt` is pure (`BookTextStyleTest`): the choices, their CSS, what they add to the layout's name
+  (`textLayoutId`: nothing for "Book's own", so older disk caches stay good), and how they are saved (preference set
+  `text_style_book`, `id:FONT,SPACING,ALIGN`; in backups `textFont`, `lineSpacing`, `textAlign`).
+- MuPDF 1.28.5 reads the global `Context.setUserCSS` once per document, at its first layout: changing it later does nothing to
+  an open book. `ReflowEngine.useLayout` gives the document its own stylesheet instead (`Document.style`), which lays it out
+  again. The global one is set once in `MuPdf.init`, for import and covers: they never see a book's style.
+- MuPDF ignores `max-height`: the picture limit in our stylesheet has no effect. It adds 1000 to the weight of an `!important`
+  rule and 10000 to a `style="..."`: those, and a book's own `.class { ... !important }`, win over ours.
+- `serif` / `sans-serif` are MuPDF's built-in Nimbus Roman / Nimbus Sans. Code keeps its font (`pre *, code * { inherit }`). A
+  symbol font set on a `span` is replaced too; on an `i` it stays.
+- `ui/DockedPane.kt`: a pane alone at the bottom of the screen in place of the menu, without a veil. `ReaderPane.docked` says
+  which ones; `ReaderPanes.docked` is the open one. Left and right can't leave its rows for the cross.
+- `ReaderSession.keptPlace` now also holds for books: the place stays the same through any number of changes, until a turn.
+- Tried on an emulator in the four modes; not yet on a Thor.

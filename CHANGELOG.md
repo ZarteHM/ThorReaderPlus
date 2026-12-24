@@ -2,6 +2,15 @@
 
 ## Next (0.3.1-plus.20)
 
+### Text of a book
+- Books: choose the **Font** (the book's own, Serif, Sans), the **Line spacing** and the **Alignment**, for each book. A book
+  you don't change looks as before.
+- The "Text size" tile of the reader menu is now **Text**: sizes, font, line spacing, alignment and margins together. It opens
+  at the bottom of the screen, so you see the page change as you choose. L1 / R1 turn the page meanwhile.
+- **Use the book's style** goes back to the publisher's look; the size and margins stay.
+- Trying sizes, fonts or margins one after the other no longer moves you back in the book.
+- Kept in backups. Books that set their look word by word in their own pages may not change.
+
 ### Fixed
 - **Read again** on the card of a finished book, or in its collection, starts from the first page, like the same button at
   the end of a volume. The book stays finished. A touch on its cover still opens it where you left it.
