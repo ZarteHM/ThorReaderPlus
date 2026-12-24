@@ -43,15 +43,18 @@ class BackupTest {
                     series = "Blame", seriesNumber = 2f, rtlOverride = true, mode = "BOOK", fontTop = 12f, editedFields = "title",
                 ),
                 folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL", firstAlone = true,
+                trimBorders = true, contrast = "HIGH",
                 textFont = "SANS", textAlign = "JUSTIFIED",
                 work = BackupWork("b:", "A", mapOf("HARDCOVER" to "4|A"), 200),
                 listenPlace = "12|0.25|c.xhtml#s1",
                 images = mapOf("front" to "covers/1.jpg"),
             ),
         ),
-        settings = mapOf("theme" to "NIGHT", "font_pt" to 14f, "hidden_series" to setOf("x"), "download_ahead" to 2),
+        settings = mapOf("theme" to "NIGHT", "font_pt" to 14f, "hidden_series" to setOf("x"), "download_ahead" to 2, "warm_filter" to 3),
         seriesDirections = mapOf("blame" to true),
         firstAloneSeries = setOf("blame"),
+        trimSeries = setOf("blame"),
+        contrastSeries = mapOf("blame" to "LOW"),
         onlineLinks = mapOf("c1|blame" to ("Blame" to "Nihei")),
         watchedFolders = setOf("content://tree/manga"),
         catalogs = listOf(BackupCatalog("c1", "Komga", "http://192.168.1.2:25600")),
@@ -82,6 +85,7 @@ class BackupTest {
         assertEquals(sample.copy(settings = read.settings), read)
         assertEquals("NIGHT", read.settings["theme"])
         assertEquals(14f, read.settings["font_pt"])
+        assertEquals(3, read.settings["warm_filter"])
         assertEquals(setOf("x"), read.settings["hidden_series"])
         assertEquals(3, File(dir, "covers/1.jpg").length())
     }
@@ -104,6 +108,31 @@ class BackupTest {
         assertNull(odd.textFont)
         assertNull(odd.lineSpacing)
         assertEquals("JUSTIFIED", odd.textAlign)
+    }
+
+    @Test
+    fun aBackupFromBeforeThePictureSettingsChangesNothing() {
+        fun edited(change: (org.json.JSONObject) -> Unit) = BackupJson.read(org.json.JSONObject(BackupJson.write(sample)).also(change).toString())
+        val old = edited { o ->
+            o.remove("trimBorders")
+            o.remove("contrast")
+            o.getJSONObject("settings").remove("warm_filter")
+            o.getJSONArray("books").getJSONObject(0).apply { remove("trimBorders"); remove("contrast") }
+        }
+        assertTrue(old.trimSeries.isEmpty() && old.contrastSeries.isEmpty())
+        assertFalse(old.books.single().trimBorders)
+        assertNull(old.books.single().contrast)
+        assertFalse("warm_filter" in old.settings)
+        assertEquals("the rest is there", setOf("blame"), old.firstAloneSeries)
+        // Nor do values this version doesn't know.
+        val odd = edited { o ->
+            o.put("contrast", org.json.JSONObject().put("blame", "LOUD").put("dune", 3).put("akira", "OFF"))
+            o.getJSONObject("settings").put("warm_filter", 4)
+            o.getJSONArray("books").getJSONObject(0).put("contrast", 2)
+        }
+        assertTrue(odd.contrastSeries.isEmpty())
+        assertFalse("warm_filter" in odd.settings)
+        assertNull(odd.books.single().contrast)
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -65,6 +66,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         private set
     var viewIndex by mutableIntStateOf(0)
         private set
+
+    /** The colours its pages are drawn in, everywhere: the theme (books) or the contrast (comics, PDF), and the warm filter. */
+    val colors: PageColors by derivedStateOf {
+        val s = app.settings
+        if (reflowable) PageColors.text(s.theme, s.warmFilter) else PageColors.picture(s.contrastFor(book.id, book.series), s.warmFilter)
+    }
 
     /** Reading panel by panel (comics). */
     val panels = PanelMode().also { it.moved = { next.pastEnd.turned() } }
@@ -167,6 +174,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                         // Endless scroll has no pairs of pages: it keeps the layout it has, so the list doesn't move.
                         firstAlone = !reflowable &&
                             (pagination?.config?.firstAlone?.takeIf { scrolling } ?: app.settings.firstPageAlone(book.id, book.series)),
+                        trim = !reflowable && app.settings.trimBorders(book.id, book.series),
                     )
                     .forScroll(scroll, reflowable) // endless scroll: one full-width text page
             }
@@ -241,11 +249,38 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 val report = progressReporter()
                 if (pagination == null) status = "Preparing pages…"
                 val views = onEngine { eng.paginate(cfg) { f -> report("Preparing pages… ${(f * 100).toInt()}%") } }
-                publish(Pagination(cfg, views, ++generation))
+                if (cfg.trim) lookAtBorders(eng)
+                val p = Pagination(cfg, views, ++generation)
+                if (pagination?.config?.trim == !cfg.trim) renderBeforeShown(p)
+                publish(p)
                 rememberPageCount()
                 Log.i(TAG, "Paginated for mode ${cfg.mode.number} rtl=${cfg.rtl}: ${views.size} views in ${SystemClock.uptimeMillis() - t0} ms")
             }
         }
+    }
+
+    /** "Trim borders", the first time in a book: its usual borders, from a few pages. Pages turned meanwhile render in between. */
+    private suspend fun lookAtBorders(eng: FixedEngine) {
+        val t0 = SystemClock.uptimeMillis()
+        val pages = onEngine { eng.pagesToLookAt() }
+        if (pages.isEmpty()) return
+        pages.forEachIndexed { i, page ->
+            showStatus("Preparing pages… ${100 * i / pages.size}%")
+            onEngine { eng.look(page) }
+        }
+        onEngine { eng.saveMargins() }
+        Log.i(TAG, "Looked at the borders of ${pages.size} pages in ${SystemClock.uptimeMillis() - t0} ms")
+    }
+
+    /** The same pages cut another way ([p]): those on screen are rendered before they replace the ones there, so nothing flashes. */
+    private suspend fun renderBeforeShown(p: Pagination) {
+        // (The endless scroll keeps each old picture until the new one is there.)
+        if (scrolling) return
+        val old = pagination ?: return
+        val mode = app.settings.mode
+        val at = p.findView(old.placeToKeep(viewIndex, keptPlace) ?: return)
+        val pages = if (isSwapped(mode)) Screen.entries.flatMap { screenPages(p, at, mode, it, swapped = true) } else prefetchRequests(p, at)
+        for ((u, slot) in pages) render(p, u, slot, 1f)?.bitmap?.prepareToDraw()
     }
 
     /**
@@ -414,9 +449,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         keptPlace = anchor
         // The scrubber's target is a view number too: keep it on the same place in the book.
         val scrubAnchor = scrubPos?.let { old?.anchorOf(it) }
-        swappedView = null // a new layout (e.g. another mode) shows pages in normal order
+        // A new layout (e.g. another mode) shows pages in normal order; the same pages cut another way stay as they are.
+        val stillSwapped = old != null && swappedView == viewIndex && old.config.trim != p.config.trim && old.config.copy(trim = p.config.trim) == p.config
+        swappedView = null
         pagination = p
         viewIndex = p.findView(anchor).coerceIn(0, p.views.size - 1)
+        if (stillSwapped) swappedView = viewIndex
         if (scrubPos != null) scrubPos = scrubAnchor?.let { p.findView(it).coerceIn(0, p.views.size - 1) } ?: viewIndex
         shownIndex = viewIndex // a new layout replaces the pages anyway; no waiting
         commitJob?.cancel()
@@ -467,7 +505,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (unit is SliceUnit && p.config.headerPx > 0) p.pageNumber(unit) else null
 
     private fun cacheKey(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float): String =
-        "${p.layoutId}:${unit.key}@${slot.w}x${slot.h}z$zoom#${printedNumber(p, unit)}:${p.config.rtl}"
+        "${p.layoutId}:${unit.key}${unit.cut}@${slot.w}x${slot.h}z$zoom#${printedNumber(p, unit)}:${p.config.rtl}"
 
     fun cached(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float): Rendered? =
         if (unit is BlankUnit) null else cache.get(cacheKey(p, unit, slot, zoom))
@@ -504,8 +542,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val p = pagination ?: return 0 to "The pages aren't ready yet."
         val view = p.views.getOrNull(viewIndex) ?: return 0 to "The pages aren't ready yet."
         var saved = 0
-        for ((i, u) in view.units.withIndex()) {
-            if (u is BlankUnit) continue
+        for ((i, shown) in view.units.withIndex()) {
+            if (shown is BlankUnit) continue
+            val u = if (scrolling && shown is FixedUnit && shown.trim != null) shown.forScroll() else shown
             // Not kept in the page cache: this big picture would push out the pages around.
             val r = render(p, u, p.slotFor(view, i), 2f, keep = false) ?: continue
             val num = when (u) {

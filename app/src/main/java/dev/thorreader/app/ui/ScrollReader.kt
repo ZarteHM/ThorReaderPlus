@@ -47,7 +47,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.ScrollItem
 import dev.thorreader.app.engine.Side
@@ -77,7 +77,8 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
     val app = ThorApp.instance
     val listen = session.listen
     // Behind the pages: the paper of a text, black around pictures.
-    val behind = if (session.reflowable) app.settings.theme.paper else Color.Black
+    val colors = session.colors
+    val behind = colors.paper
     // Listening: the bar has its own room under the pages.
     BoxWithConstraints(Modifier.fillMaxSize().background(behind).padding(bottom = if (session.barShown) ListenRoom else 0.dp)) {
         val widthPx = constraints.maxWidth
@@ -184,7 +185,17 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             // the one on screen (earlier chapters laid out) don't move what is shown.
             items(pages, key = { it.unit.key }) { it ->
                 val bmp by produceState<ImageBitmap?>(null, it) {
-                    value = session.render(p, it.unit, it.slot, 1f)?.bitmap?.asImageBitmap()
+                    val b = session.render(p, it.unit, it.slot, 1f)?.bitmap
+                    // The page at the top cut another way is taller or shorter: the same line of it stays there.
+                    val old = heights[it.unit.key]
+                    if (value != null && b != null && old != null && it.unit is FixedUnit) {
+                        val new = (widthPx.toFloat() * b.height / b.width.coerceAtLeast(1)).toInt()
+                        val off = state.firstVisibleItemScrollOffset
+                        if (new != old && off > 0 && state.layoutInfo.visibleItemsInfo.firstOrNull()?.key == it.unit.key) {
+                            state.requestScrollToItem(state.firstVisibleItemIndex, (off.toFloat() * new / old).toInt())
+                        }
+                    }
+                    value = b?.asImageBitmap()
                 }
                 val b = bmp
                 // A picture page fills the width; a text page is drawn at its own size (never
@@ -198,9 +209,10 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                         Image(
                             b, null,
                             contentScale = ContentScale.FillWidth,
-                            colorFilter = if (stretch) null else ColorFilter.colorMatrix(app.settings.theme.colorMatrix),
+                            colorFilter = colors.filter,
                             modifier = Modifier.width(with(density) { shownW.toDp() }).drawWithContent {
                                 drawContent()
+                                if (colors.tinted) drawRect(colors.tint, blendMode = BlendMode.Modulate)
                                 if (listen.on) drawListenLines(
                                     listen, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )

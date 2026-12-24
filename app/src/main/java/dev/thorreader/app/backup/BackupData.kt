@@ -15,6 +15,7 @@ import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.SplitWide
+import dev.thorreader.app.engine.Strength
 import dev.thorreader.app.engine.TextAlignment
 import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.engine.TurnSpeed
@@ -41,6 +42,9 @@ data class BackupData(
     val shoulderOffSeries: Set<String> = emptySet(),
     /** Series keys with "First page alone" on (books without a series are in [BackupBook]). */
     val firstAloneSeries: Set<String> = emptySet(),
+    val trimSeries: Set<String> = emptySet(),
+    /** Series -> "LOW", "MEDIUM" or "HIGH". */
+    val contrastSeries: Map<String, String> = emptyMap(),
     /** Series pictures: "<series hash>-<part>" -> entry in the file. */
     val seriesImages: Map<String, String> = emptyMap(),
     /** Followed manga series (keys "m:…"). */
@@ -89,6 +93,9 @@ data class BackupBook(
     val textAlign: String? = null,
     val shoulderOff: Boolean = false,
     val firstAlone: Boolean = false,
+    val trimBorders: Boolean = false,
+    /** Null: off. */
+    val contrast: String? = null,
     val work: BackupWork? = null,
     /** Read-aloud books: the place of the audio (see [dev.thorreader.app.listen.Listener]). */
     val listenPlace: String? = null,
@@ -135,6 +142,7 @@ object BackupSettings {
             "edge_shadow", "book_anim", "turn_low_battery", "swipe_swap", "mode_badge", "lookup_online", "same_font",
         ).forEach { put(it, bool) }
         put("download_ahead", int(0..100))
+        put("warm_filter", int(0..Strength.entries.lastIndex))
         put("menu_hold_ms", int(Settings.MIN_HOLD_MS..Settings.MAX_HOLD_MS))
         put("lib_shelf", enum<Shelf>())
         put("lib_chip", enum<LibraryChip>())
@@ -207,6 +215,8 @@ object BackupJson {
         o.put("seriesDirections", map(d.seriesDirections))
         o.put("shoulderOff", JSONArray(d.shoulderOffSeries.toList()))
         o.put("firstAlone", JSONArray(d.firstAloneSeries.toList()))
+        o.put("trimBorders", JSONArray(d.trimSeries.toList()))
+        o.put("contrast", map(d.contrastSeries))
         o.put("seriesImages", map(d.seriesImages))
         o.put("tracked", JSONArray().also { a -> d.tracked.forEach { a.put(work(it)) } })
         o.put("onlineLinks", JSONObject().also { l ->
@@ -248,6 +258,7 @@ object BackupJson {
             .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
             .putOpt("textFont", b.textFont).putOpt("lineSpacing", b.lineSpacing).putOpt("textAlign", b.textAlign)
             .put("shoulderOff", b.shoulderOff).put("firstAlone", b.firstAlone)
+            .put("trimBorders", b.trimBorders).putOpt("contrast", b.contrast)
             .putOpt("work", b.work?.let(::work))
             .putOpt("listenPlace", b.listenPlace)
             .put("images", map(b.images))
@@ -275,6 +286,8 @@ object BackupJson {
             seriesDirections = o.entries("seriesDirections") { it as? Boolean },
             shoulderOffSeries = o.strings("shoulderOff"),
             firstAloneSeries = o.strings("firstAlone"),
+            trimSeries = o.strings("trimBorders"),
+            contrastSeries = o.entries("contrast", ::contrast),
             seriesImages = o.entries("seriesImages") { (it as? String)?.takeIf(BackupZip::isImageName) },
             tracked = o.objects("tracked").mapNotNull(::work),
             onlineLinks = o.entries("onlineLinks") { v ->
@@ -290,6 +303,8 @@ object BackupJson {
             journal = JournalData.parse(o.optJSONObject("journal")),
         )
     }
+
+    private fun contrast(v: Any?): String? = (v as? String)?.takeIf { s -> Strength.entries.any { it != Strength.OFF && it.name == s } }
 
     private fun work(o: JSONObject): BackupWork? {
         val key = o.str("key") ?: return null
@@ -359,6 +374,8 @@ object BackupJson {
             textAlign = o.str("textAlign")?.takeIf { s -> TextAlignment.entries.any { it.name == s } },
             shoulderOff = o.opt("shoulderOff") == true,
             firstAlone = o.opt("firstAlone") == true,
+            trimBorders = o.opt("trimBorders") == true,
+            contrast = contrast(o.opt("contrast")),
             work = o.optJSONObject("work")?.let(::work),
             listenPlace = o.str("listenPlace")?.takeIf { it.count { c -> c == '|' } >= 2 },
             images = images,

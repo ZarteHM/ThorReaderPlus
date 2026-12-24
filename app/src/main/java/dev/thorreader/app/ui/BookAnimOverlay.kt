@@ -32,6 +32,8 @@ import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.BookAnimMath
 import dev.thorreader.app.engine.CoverBox
+import dev.thorreader.app.engine.PageColors
+import dev.thorreader.app.engine.Strength
 import dev.thorreader.app.engine.SwingAxis
 import kotlin.math.max
 
@@ -77,6 +79,10 @@ private class BookAnimPainter(val a: ThorApp.BookAnim) {
     private val aspect = a.cover.width.toFloat() / max(1, a.cover.height)
     private val place = BookAnimMath.place(a.mode, a.rtl, wt, ht, wb, hb, aspect)
     private val night = app.settings.theme == PageTheme.NIGHT
+
+    /** The inside of the cover: as warm as the page it opens on. */
+    private val paper = PageColors.picture(Strength.OFF, app.settings.warmFilter)
+        .shade(if (night) android.graphics.Color.rgb(0x26, 0x26, 0x26) else android.graphics.Color.rgb(0xEE, 0xE9, 0xDF))
 
     /**
      * The cover's place in the library. Opening: where it was lifted from. Closing: where the
@@ -217,7 +223,6 @@ private class BookAnimPainter(val a: ThorApp.BookAnim) {
         } else {
             // The inside of the cover, fading out as it lands to reveal the page under it.
             val k = 1f - (deg - 90f) / 90f
-            val paper = if (night) android.graphics.Color.rgb(0x26, 0x26, 0x26) else android.graphics.Color.rgb(0xEE, 0xE9, 0xDF)
             fill.color = paper
             fill.alpha = (k * 255).toInt()
             c.drawRect(dst, fill)

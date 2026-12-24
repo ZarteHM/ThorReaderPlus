@@ -81,9 +81,9 @@ fun HelpText(text: String, color: Color = Ink.Secondary) {
 
 /** "Label ........ (switch)": pressing the row anywhere turns it on or off. */
 @Composable
-fun OnOffRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun OnOffRow(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .focusClick(SettingShape) { onChange(!on) }
             .semantics {

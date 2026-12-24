@@ -72,6 +72,7 @@ import dev.thorreader.app.engine.BookTextStyle
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.SplitWide
+import dev.thorreader.app.engine.Strength
 import dev.thorreader.app.engine.TextAlignment
 import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.engine.TurnStyle
@@ -90,8 +91,8 @@ private val RingRoom = 14.dp
 /**
  * Reader menu, opened by pressing and holding a page (or Start / Select), on glass over the darkened
  * page: "Return to reading" and "Close book", the book, the page slider, the quick tiles with the pane
- * one of them opens under them ([ReaderPanes]), then the reading settings and "More". "Text" opens in
- * place of the menu, at the bottom of the screen ([DockedPane]).
+ * one of them opens under them ([ReaderPanes]), then the reading settings and "More". "Text", "Page theme"
+ * and "Picture" open in place of the menu, at the bottom of the screen ([DockedPane]).
  */
 @Composable
 fun ReaderMenu(session: ReaderSession) {
@@ -137,8 +138,14 @@ fun ReaderMenu(session: ReaderSession) {
     val leave = { app.menuScreen = null }
 
     val scroll = rememberScrollState()
-    if (panes.docked != null) {
-        DockedPane("Text", glass, onClose = { closePane() }, onOutside = leave) { start -> TextPane(session, start) }
+    panes.docked?.let { pane ->
+        DockedPane(pane.title, glass, onClose = { closePane() }, onOutside = leave) { start ->
+            when (pane) {
+                ReaderPane.Picture -> PicturePane(session, start)
+                ReaderPane.Theme -> ThemePane(start)
+                else -> TextPane(session, start)
+            }
+        }
         return
     }
     LaunchedEffect(undocked) {
@@ -281,7 +288,9 @@ private fun QuickTiles(
     LaunchedEffect(session.viewIndex) { if (panes.open == ReaderPane.BookmarkPage) closePane() }
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReaderTile.shown(session.reflowable, mode, session.listen.available, session.find.available).chunked(ReaderTile.COLUMNS).forEach { row ->
+            ReaderTile.shown(
+                session.reflowable, mode, session.listen.available, session.find.available, chapters = session.pagination?.chapters?.isNotEmpty() == true,
+            ).chunked(ReaderTile.COLUMNS).forEach { row ->
                 val at = row.indexOf(ReaderTile.Mode)
                 if (at >= 0 && app.tutorialShows(TutorialStep.CHOOSE_MODE)) Column(Modifier.fillMaxWidth()) {
                     // Over the middle of the Mode tile, as far as the panel allows.
@@ -378,6 +387,10 @@ private fun RowScope.QuickTile(
                     if (error == null) save.savedView = at else save.failed = at to error
                 }
             }
+        }
+        ReaderTile.Picture -> {
+            val trimmed = settings.trimBorders(session.book.id, session.book.series)
+            opens(ReaderPane.Picture, ThorIcons.Picture, "Picture", pictureValue(trimmed, adjusted = session.colors.matrix != null))
         }
         ReaderTile.Theme -> opens(ReaderPane.Theme, ThorIcons.PageTheme, "Page theme", settings.theme.label)
         ReaderTile.SwapScreens -> {
@@ -482,9 +495,8 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
                         ReaderPane.GoToPage -> NumberPad(session, start, leave)
                         ReaderPane.Contents -> ChapterList(session, start, leave)
                         ReaderPane.Search -> FindPane(session, start, leave)
-                        ReaderPane.Theme -> ThemePane(start)
                         ReaderPane.Mode -> ModePane(start)
-                        ReaderPane.Text, ReaderPane.BookmarkColour, null -> Unit
+                        ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text, ReaderPane.BookmarkColour, null -> Unit
                     }
                 }
             }
@@ -515,11 +527,33 @@ private fun BookmarkPagePane(session: ReaderSession, first: Modifier, closePane:
     }
 }
 
-/** Paper / Sepia / Night as three round swatches: the paper with "Aa" in its text colour; the current one has a white ring. */
+/** "Picture" (comics, PDF): the borders and the contrast of this series, the warm filter of every book. */
+@Composable
+private fun PicturePane(session: ReaderSession, first: Modifier) {
+    val settings = ThorApp.instance.settings
+    val book = session.book
+    OnOffRow(
+        "Trim borders" + if (book.series != null) ", whole series" else "",
+        settings.trimBorders(book.id, book.series), first,
+    ) { settings.updateTrimBorders(book.id, book.series, it) }
+    ChoiceRow("Contrast", Strength.entries, settings.contrastFor(book.id, book.series), { it.label }) { settings.updateContrast(book.id, book.series, it) }
+    WarmFilterRow()
+}
+
+@Composable
+private fun WarmFilterRow() {
+    val settings = ThorApp.instance.settings
+    ChoiceRow("Warm filter", Strength.entries, settings.warmFilter, { it.label }) { settings.updateWarmFilter(it) }
+}
+
+/**
+ * Paper / Sepia / Night as three round swatches: the paper with "Aa" in its text colour; the current one has a white ring.
+ * Then the warm filter.
+ */
 @Composable
 private fun ThemePane(first: Modifier) {
     val settings = ThorApp.instance.settings
-    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
         PageTheme.entries.forEach { t ->
             val selected = settings.theme == t
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -541,6 +575,7 @@ private fun ThemePane(first: Modifier) {
             }
         }
     }
+    WarmFilterRow()
 }
 
 /** "Text": sizes, then what this book's text looks like, then the margins. The pages behind change as it is used. */

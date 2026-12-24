@@ -260,6 +260,14 @@ object ThorIcons {
         }
     }
 
+    /** Picture: its borders and colours. */
+    val Picture: ImageVector by lazy {
+        icon("Picture") {
+            f("M7,7H17V17H7Z", alpha = DUOTONE)
+            s("M7 3v14h14M3 7h14v14")
+        }
+    }
+
     /** Previous chapter. */
     val PrevChapter: ImageVector by lazy {
         icon("PrevChapter") {

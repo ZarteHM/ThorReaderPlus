@@ -142,6 +142,22 @@ object EngineFactory {
 private const val TALL_FACTOR = 1.6f
 private const val MAX_BITMAP_SIDE = 8192
 
+/** Changes when the borders are looked for in another way: those kept on disk are then found again. */
+private const val TRIM_VERSION = 1
+
+/** Pages are looked at for their borders with at most this many pixels. */
+private const val SCAN_PIXELS = 6_000_000L
+
+private fun scanOf(b: Bitmap): PageScan {
+    val scanner = PageScanner(b.width, b.height)
+    val row = IntArray(b.width)
+    for (y in 0 until b.height) {
+        b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+        scanner.row(y, row)
+    }
+    return scanner.done()
+}
+
 abstract class FixedEngine(private val title: String, private val sizeCache: File) : BookEngine {
     override val reflowable = false
     private var sizes: FloatArray? = null // w0,h0,w1,h1,...
@@ -150,6 +166,9 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
     protected abstract val pageCount: Int
     protected abstract fun measure(page: Int): Pair<Float, Float>
     protected open fun labelFor(page: Int): String? = null
+
+    /** The page made small, to look for its borders; null: it can't be. */
+    protected abstract fun scan(page: Int): PageScan?
 
     /** Page sizes, measured once (header-only for images) and cached on disk. */
     private fun ensureSizes(progress: (Float) -> Unit): FloatArray {
@@ -210,6 +229,82 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
             }
         }
         return views
+    }
+
+    // ---- "Trim borders": nothing here runs while it is off ----
+
+    /** Beside the page sizes, whose own file stays as it always was. */
+    private val trimCache = File(sizeCache.parentFile, sizeCache.name.removeSuffix(".bin") + ".trim")
+
+    /** The borders found so far: those of the pages [typical] is made from, then of each page rendered. */
+    private var margins: HashMap<Int, Margins>? = null
+    private var marginsSaved = 0
+    private var typical: Margins? = null
+    private var ratio = 0f
+
+    private fun knownMargins(): HashMap<Int, Margins> = margins ?: HashMap<Int, Margins>().also { m ->
+        margins = m
+        runCatching {
+            DataInputStream(trimCache.inputStream().buffered()).use { s ->
+                if (s.readInt() != TRIM_VERSION || s.readInt() != pageCount || s.readInt() != sizes.contentHashCode()) return@use
+                val read = HashMap<Int, Margins>()
+                repeat(s.readInt()) { read[s.readInt()] = Margins(s.readFloat(), s.readFloat(), s.readFloat(), s.readFloat(), s.readBoolean()) }
+                m.putAll(read)
+            }
+        }
+        marginsSaved = m.size
+    }
+
+    /** Writes the borders found since last time. */
+    fun saveMargins() {
+        val m = margins ?: return
+        if (m.size == marginsSaved) return
+        runCatching {
+            DataOutputStream(trimCache.outputStream().buffered()).use { o ->
+                o.writeInt(TRIM_VERSION)
+                o.writeInt(pageCount)
+                o.writeInt(sizes.contentHashCode())
+                o.writeInt(m.size)
+                m.forEach { (page, b) ->
+                    o.writeInt(page)
+                    o.writeFloat(b.left); o.writeFloat(b.top); o.writeFloat(b.right); o.writeFloat(b.bottom)
+                    o.writeBoolean(b.plain)
+                }
+            }
+            marginsSaved = m.size
+        }
+    }
+
+    /** The pages still to [look] at before any can be trimmed. After [paginate]. */
+    fun pagesToLookAt(): List<Int> = knownMargins().let { m -> PageTrim.samplePages(pageCount).filter { it !in m } }
+
+    /** Finds the borders of [page], once. */
+    fun look(page: Int): Margins = knownMargins().getOrPut(page) {
+        val t0 = System.currentTimeMillis()
+        // (A page that can't be read isn't trimmed.)
+        val found = runCatching { scan(page) }.getOrNull()?.let(PageTrim::find) ?: Margins.NONE
+        Log.d(TAG, "Borders of page ${page + 1}: $found in ${System.currentTimeMillis() - t0} ms")
+        found
+    }
+
+    private fun isDouble(page: Int): Boolean {
+        val s = sizes ?: return false
+        fun ratioOf(p: Int) = s[2 * p] / s[2 * p + 1].coerceAtLeast(1f)
+        if (ratio == 0f) ratio = typicalRatio(List(pageCount, ::ratioOf))
+        return spreadDecision(ratioOf(page), ratio, SplitWide.AUTO)
+    }
+
+    /** What is cut of [unit]'s page: nothing unless borders are trimmed. */
+    protected fun cutOf(unit: FixedUnit): Margins {
+        val trim = unit.trim ?: return Margins.NONE
+        val usual = typical ?: PageTrim.typical(PageTrim.samplePages(pageCount).map { look(it) to isDouble(it) }).also {
+            typical = it
+            Log.i(TAG, "Usual borders of '$title': $it")
+        }
+        return PageTrim.cut(
+            look(unit.page), unit.part != Part.WHOLE || isDouble(unit.page), usual, trim,
+            trim.mate.takeIf { it >= 0 }?.let(::look), trim.mate >= 0 && isDouble(trim.mate),
+        )
     }
 
     private var loggedSpreadsFor: SplitWide? = null
@@ -279,25 +374,43 @@ class MuPdfFixedEngine(
         val b = page.bounds
         val pw = b.x1 - b.x0
         val ph = b.y1 - b.y0
-        val regionW = if (unit.part == Part.WHOLE) pw else pw / 2
-        val regionX0 = if (unit.part == Part.RIGHT) pw / 2 else 0f
-        val s = scaleFor(regionW, ph, slot, zoom)
-        val bw = ceil(regionW * s).toInt().coerceAtLeast(1)
-        val bh = ceil(ph * s).toInt().coerceAtLeast(1)
+        val region = PageRegion.of(pw, ph, unit.part, cutOf(unit))
+        val s = scaleFor(region.w, region.h, slot, zoom)
+        val bw = ceil(region.w * s).toInt().coerceAtLeast(1)
+        val bh = ceil(region.h * s).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(Color.WHITE)
         val ctm = Matrix(s, 0f, 0f, s, -b.x0 * s, -b.y0 * s)
-        val dev = AndroidDrawDevice(bmp, (regionX0 * s).roundToInt(), 0, false)
+        val dev = AndroidDrawDevice(bmp, (region.x * s).roundToInt(), (region.y * s).roundToInt(), false)
         try {
             page.run(dev, ctm, null)
             dev.close()
         } finally {
             dev.destroy()
         }
-        return Rendered(bmp, isTall(regionW, ph, slot))
+        return Rendered(bmp, isTall(region.w, region.h, slot))
+    }
+
+    override fun scan(page: Int): PageScan? {
+        val p = page(page)
+        val b = p.bounds
+        val w = b.x1 - b.x0
+        val h = b.y1 - b.y0
+        val s = min(800f / w, SCAN_PIXELS / 800f / h)
+        val bmp = Bitmap.createBitmap(ceil(w * s).toInt().coerceAtLeast(1), ceil(h * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        val dev = AndroidDrawDevice(bmp, 0, 0, false)
+        try {
+            p.run(dev, Matrix(s, 0f, 0f, s, -b.x0 * s, -b.y0 * s), null)
+            dev.close()
+        } finally {
+            dev.destroy()
+        }
+        return scanOf(bmp).also { bmp.recycle() }
     }
 
     override fun close() {
+        saveMargins()
         pages.values.forEach { it.destroy() }
         pages.clear()
         doc.destroy()
@@ -324,6 +437,24 @@ class ImageArchiveEngine(
         return o.outWidth.toFloat().coerceAtLeast(1f) to o.outHeight.toFloat().coerceAtLeast(1f)
     }
 
+    /** The page being rendered and its file: not read twice when its borders are looked for first. */
+    private var inHand: Pair<Int, ByteArray>? = null
+
+    override fun scan(page: Int): PageScan? {
+        val bytes = inHand?.takeIf { it.first == page }?.second ?: archive.read(archive.pages[page])
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val w = o.outWidth
+        val h = o.outHeight
+        if (w <= 0 || h <= 0) return null
+        // A JPEG made smaller blends its pixels, so thin strokes still show; other formats skip some.
+        val enough = if (o.outMimeType == "image/jpeg") 600 else 1200
+        var sample = 1
+        while (w / (sample * 2) >= enough || (w / sample).toLong() * (h / sample) > SCAN_PIXELS) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        return scanOf(bmp).also { bmp.recycle() }
+    }
+
     override fun render(unit: PageUnit, slot: SlotSize, cfg: LayoutConfig, zoom: Float, pageNumber: Int?): Rendered? {
         if (unit !is FixedUnit) return null
         val bytes = archive.read(archive.pages[unit.page])
@@ -332,10 +463,20 @@ class ImageArchiveEngine(
         val w = bounds.outWidth
         val h = bounds.outHeight
         if (w <= 0 || h <= 0) return null
+        inHand = unit.page to bytes
+        val cut = try {
+            cutOf(unit)
+        } finally {
+            inHand = null
+        }
+        val left = (w * cut.left).toInt()
+        val right = w - (w * cut.right).toInt()
+        val top = (h * cut.top).toInt()
+        val bottom = h - (h * cut.bottom).toInt()
         val region = when (unit.part) {
-            Part.WHOLE -> ARect(0, 0, w, h)
-            Part.LEFT -> ARect(0, 0, w / 2, h)
-            Part.RIGHT -> ARect(w / 2, 0, w, h)
+            Part.WHOLE -> ARect(left, top, right, bottom)
+            Part.LEFT -> ARect(left, top, w / 2, bottom)
+            Part.RIGHT -> ARect(w / 2, top, right, bottom)
         }
         val rw = region.width().toFloat()
         val rh = region.height().toFloat()
@@ -345,7 +486,7 @@ class ImageArchiveEngine(
         var sample = 1
         while (s * sample * 2 <= 1f) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = if (unit.part == Part.WHOLE) {
+        val bmp = if (region.width() == w && region.height() == h) {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         } else {
             runCatching {
@@ -359,7 +500,11 @@ class ImageArchiveEngine(
                 // Formats without region decoding (e.g. GIF): decode whole, then crop.
                 val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
                 val l = region.left / sample
-                Bitmap.createBitmap(full, l, 0, (region.width() / sample).coerceAtMost(full.width - l), full.height)
+                val t = region.top / sample
+                Bitmap.createBitmap(
+                    full, l, t, (region.width() / sample).coerceIn(1, full.width - l),
+                    if (region.height() == h) full.height else (region.height() / sample).coerceIn(1, full.height - t),
+                )
             }
         } ?: return null
         // inSampleSize only halves, so the picture can still be up to 2x the size it is shown
@@ -376,6 +521,7 @@ class ImageArchiveEngine(
     }
 
     override fun close() {
+        saveMargins()
         archive.close()
         file?.close()
     }
