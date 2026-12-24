@@ -2,6 +2,9 @@
 
 ## Next (not released yet)
 
+### New icon
+- A page that curls over the colours of a cover. It also follows Android's themed icons.
+
 ### Search in a book
 - **Search** in the reader menu of an EPUB finds words anywhere in the book. Capitals and accents don't matter. The places
   show with the words around them, their chapter and about which page.
