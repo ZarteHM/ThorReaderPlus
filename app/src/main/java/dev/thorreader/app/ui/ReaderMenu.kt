@@ -68,8 +68,12 @@ import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.engine.BlankUnit
+import dev.thorreader.app.engine.BookTextStyle
+import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.SplitWide
+import dev.thorreader.app.engine.TextAlignment
+import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.engine.leftUnitIndex
 import dev.thorreader.app.importer.formatNumber
@@ -86,7 +90,8 @@ private val RingRoom = 14.dp
 /**
  * Reader menu, opened by pressing and holding a page (or Start / Select), on glass over the darkened
  * page: "Return to reading" and "Close book", the book, the page slider, the quick tiles with the pane
- * one of them opens under them ([ReaderPanes]), then the reading settings and "More".
+ * one of them opens under them ([ReaderPanes]), then the reading settings and "More". "Text" opens in
+ * place of the menu, at the bottom of the screen ([DockedPane]).
  */
 @Composable
 fun ReaderMenu(session: ReaderSession) {
@@ -110,10 +115,17 @@ fun ReaderMenu(session: ReaderSession) {
     val slider = remember { FocusRequester() }
     var onSlider by remember { mutableStateOf(false) }
 
+    // The docked pane just closed: its tile gets the gamepad back once the menu is there again.
+    var undocked by remember { mutableStateOf<ReaderPane?>(null) }
+    var wasDocked by remember { mutableStateOf(false) }
     val closePane = remember(inputModes) {
         {
             val was = panes.close()
-            if (was != null && inputModes.inputMode == InputMode.Keyboard) runCatching { openers.getValue(was).requestFocus() }
+            if (was?.docked == true) {
+                undocked = was
+                wasDocked = true
+            }
+            else if (was != null && inputModes.inputMode == InputMode.Keyboard) runCatching { openers.getValue(was).requestFocus() }
             was != null
         }
     }
@@ -123,6 +135,17 @@ fun ReaderMenu(session: ReaderSession) {
         onDispose { if (app.menuBack === closePane) app.menuBack = null }
     }
     val leave = { app.menuScreen = null }
+
+    val scroll = rememberScrollState()
+    if (panes.docked != null) {
+        DockedPane("Text", glass, onClose = { closePane() }, onOutside = leave) { start -> TextPane(session, start) }
+        return
+    }
+    LaunchedEffect(undocked) {
+        val pane = undocked ?: return@LaunchedEffect
+        if (inputModes.inputMode == InputMode.Keyboard) grabFocus(openers.getValue(pane), null) { panes.openerFocused == pane }
+        undocked = null
+    }
 
     // The darkened page; tapping outside the panel closes the menu.
     Box(Modifier.fillMaxSize().background(Color(readerVeil(glass))).tapOnly(leave)) {
@@ -137,8 +160,10 @@ fun ReaderMenu(session: ReaderSession) {
                     // The gamepad moves through the menu and can't leave it for the page behind.
                     .popupFocus(),
             ) {
+                // (Closed by a tap: the d-pad then starts from the menu, not from the page behind.)
+                if (wasDocked) PopupFocusAnchor()
                 KeepRingInView(before = RingRoom, after = RingRoom, still = { !opened }) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val back = Modifier.weight(1f).height(48.dp).overNeighbours()
                                 .focusRequester(firstFocus).onFocusChanged { firstFocused = it.hasFocus }
@@ -300,7 +325,13 @@ private fun RowScope.QuickTile(
 
     @Composable
     fun opens(pane: ReaderPane, icon: ImageVector, label: String, value: String, enabled: Boolean = true) =
-        Tile(icon, label, value, panes.open == pane, Modifier.focusRequester(openers.getValue(pane)), enabled) { panes.toggle(pane) }
+        Tile(
+            icon, label, value, panes.open == pane,
+            Modifier.focusRequester(openers.getValue(pane)).onFocusChanged {
+                if (it.hasFocus) panes.openerFocused = pane else if (panes.openerFocused == pane) panes.openerFocused = null
+            },
+            enabled,
+        ) { panes.toggle(pane) }
 
     when (tile) {
         ReaderTile.Listen -> {
@@ -361,7 +392,7 @@ private fun RowScope.QuickTile(
                 app.togglePanels()
             }
         }
-        ReaderTile.TextSize -> {
+        ReaderTile.Text -> {
             val top = settings.fontFor(Screen.TOP).toInt()
             val bottom = settings.fontFor(Screen.BOTTOM).toInt()
             val size = when {
@@ -369,7 +400,7 @@ private fun RowScope.QuickTile(
                 settings.mode.isBook && !settings.sameFont && top != bottom -> "$top / $bottom pt"
                 else -> "$top pt"
             }
-            opens(ReaderPane.TextSize, ThorIcons.TextSize, "Text size", size)
+            opens(ReaderPane.Text, ThorIcons.TextSize, "Text", size)
         }
         ReaderTile.Mode -> opens(ReaderPane.Mode, ThorIcons.Mode, "Mode", settings.mode.shortLabel)
         ReaderTile.Pages -> {
@@ -452,9 +483,8 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
                         ReaderPane.Contents -> ChapterList(session, start, leave)
                         ReaderPane.Search -> FindPane(session, start, leave)
                         ReaderPane.Theme -> ThemePane(start)
-                        ReaderPane.TextSize -> TextSizePane(start)
                         ReaderPane.Mode -> ModePane(start)
-                        ReaderPane.BookmarkColour, null -> Unit
+                        ReaderPane.Text, ReaderPane.BookmarkColour, null -> Unit
                     }
                 }
             }
@@ -513,8 +543,33 @@ private fun ThemePane(first: Modifier) {
     }
 }
 
+/** "Text": sizes, then what this book's text looks like, then the margins. The pages behind change as it is used. */
 @Composable
-private fun TextSizePane(first: Modifier) {
+private fun TextPane(session: ReaderSession, first: Modifier) {
+    val settings = ThorApp.instance.settings
+    val mode = settings.mode
+    val book = session.book.id
+    val style = settings.textStyleFor(book)
+    val margins = remember { FocusRequester() }
+    val inputModes = LocalInputModeManager.current
+    Box(Modifier.fillMaxWidth().background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 6.dp)) { TextSizes(first) }
+    if (mode.isBook) OnOffRow("Same text size on both screens", settings.sameFont) { settings.updateSameFont(it) }
+    ChoiceRow("Font", TextFont.entries, style.font, { it.label }) { settings.updateTextStyle(book, style.copy(font = it)) }
+    ChoiceRow("Line spacing", LineSpacing.entries, style.spacing, { it.label }) { settings.updateTextStyle(book, style.copy(spacing = it)) }
+    ChoiceRow("Alignment", TextAlignment.entries, style.align, { it.label }) { settings.updateTextStyle(book, style.copy(align = it)) }
+    ChoiceRow(
+        "Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins,
+        start = Modifier.focusRequester(margins),
+    ) { settings.updateMargin(it) }
+    if (!style.isOwn) GlassButton("Use the book’s style", Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        // The button goes away: the gamepad goes on from the row over it.
+        if (inputModes.inputMode == InputMode.Keyboard) runCatching { margins.requestFocus() }
+        settings.updateTextStyle(book, BookTextStyle.OWN)
+    }
+}
+
+@Composable
+private fun TextSizes(first: Modifier) {
     val settings = ThorApp.instance.settings
     val mode = settings.mode
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -568,17 +623,11 @@ private fun ModePane(first: Modifier) {
 
 // ---- settings ------------------------------------------------------------------------------------
 
-/** "Reading": text settings for books; the bookmark's colour for every book. */
+/** "Reading": listening, for the books that can be; the bookmark's colour for every book. */
 @Composable
 private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener: FocusRequester) {
     val settings = ThorApp.instance.settings
     SectionTitle("Reading")
-    if (session.reflowable) {
-        if (settings.mode.isBook) OnOffRow("Same text size on both screens", settings.sameFont) { settings.updateSameFont(it) }
-        ChoiceRow("Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins) {
-            settings.updateMargin(it)
-        }
-    }
     if (session.listen.available) {
         ChoiceRow("Listening speed", Settings.LISTEN_SPEEDS, settings.listenSpeed, { speedLabel(it) }) { session.listen.changeSpeed(it) }
         val listen = session.listen

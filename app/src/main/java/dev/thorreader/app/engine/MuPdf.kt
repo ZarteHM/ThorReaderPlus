@@ -23,30 +23,26 @@ object MuPdf {
     const val REF_PAGE_H_PT = 227f
     const val REF_FONT_PT = 10f
 
-    private var currentCss: String? = null
-
     fun init() {
         Context.init()
-        setCss(maxImageHeightPt = null)
+        // For every document that isn't given its own ([ReflowEngine]): import, covers. Set once and never
+        // changed: it is global, and MuPDF only looks at it the first time it lays a document out.
+        Context.setUserCSS(css())
     }
 
     /**
      * Our own stylesheet on top of the book's: no page margins (we draw margins ourselves) and,
-     * when known, images limited to one screen-page height so they aren't cut in half.
+     * when known, images limited to one screen-page height so they aren't cut in half (MuPDF 1.28
+     * ignores "max-height": a taller picture gets a page that scrolls). Then what the reader chose
+     * for this book ([text]).
      */
-    @Synchronized
-    fun setCss(maxImageHeightPt: Float?) {
-        val css = buildString {
-            append("@page { margin: 0 !important; } ")
-            append("html, body { margin: 0 !important; padding: 0 !important; } ")
-            if (maxImageHeightPt != null) {
-                append("img, svg, image { max-width: 100% !important; max-height: ${maxImageHeightPt.toInt()}pt !important; } ")
-            }
+    fun css(maxImageHeightPt: Float? = null, text: BookTextStyle = BookTextStyle.OWN, rtl: Boolean = false): String = buildString {
+        append("@page { margin: 0 !important; } ")
+        append("html, body { margin: 0 !important; padding: 0 !important; } ")
+        if (maxImageHeightPt != null) {
+            append("img, svg, image { max-width: 100% !important; max-height: ${maxImageHeightPt.toInt()}pt !important; } ")
         }
-        if (css != currentCss) {
-            Context.setUserCSS(css)
-            currentCss = css
-        }
+        append(text.css(rtl))
     }
 
     /** Opens a book; [nameHint] (the file name) tells MuPDF the format. */

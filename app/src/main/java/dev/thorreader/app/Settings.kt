@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorMatrix
+import dev.thorreader.app.engine.BookTextStyle
 
 /** A physical screen of the Thor. */
 enum class Screen { TOP, BOTTOM }
@@ -497,6 +498,21 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateSplitWide(bookId: Long, mode: dev.thorreader.app.engine.SplitWide) {
         splitWideByBook = if (mode == dev.thorreader.app.engine.SplitWide.AUTO) splitWideByBook - bookId else splitWideByBook + (bookId to mode)
         prefs.edit().putStringSet("split_wide", splitWideByBook.map { (id, m) -> "$id:${m.name}" }.toSet()).apply()
+    }
+
+    /** Font, line spacing and alignment per book (books with text); one not listed is as its publisher made it. */
+    private var textStyleByBook by mutableStateOf(
+        prefs.getStringSet("text_style_book", emptySet())!!.mapNotNull { e ->
+            val id = e.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+            BookTextStyle.read(e.substringAfter(':')).takeIf { !it.isOwn }?.let { id to it }
+        }.toMap(),
+    )
+
+    fun textStyleFor(bookId: Long): BookTextStyle = textStyleByBook[bookId] ?: BookTextStyle.OWN
+
+    fun updateTextStyle(bookId: Long, style: BookTextStyle) {
+        textStyleByBook = if (style.isOwn) textStyleByBook - bookId else textStyleByBook + (bookId to style)
+        prefs.edit().putStringSet("text_style_book", textStyleByBook.map { (id, s) -> "$id:${s.save()}" }.toSet()).apply()
     }
 
     // ---- page-turn animation (step 22) -------------------------------------------------------

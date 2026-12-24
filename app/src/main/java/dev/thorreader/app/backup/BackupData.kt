@@ -13,7 +13,10 @@ import dev.thorreader.app.Settings
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.SplitWide
+import dev.thorreader.app.engine.TextAlignment
+import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.importer.BookFormat
@@ -80,6 +83,10 @@ data class BackupBook(
     val scroll: Boolean? = null,
     val splitWide: String? = null,
     val turnStyle: String? = null,
+    /** Books: what was changed in the look of the text; null = "Book's own". */
+    val textFont: String? = null,
+    val lineSpacing: String? = null,
+    val textAlign: String? = null,
     val shoulderOff: Boolean = false,
     val firstAlone: Boolean = false,
     val work: BackupWork? = null,
@@ -239,6 +246,7 @@ object BackupJson {
             .putOpt("fontTop", k.fontTop?.toDouble()).putOpt("fontBottom", k.fontBottom?.toDouble())
             .putOpt("sameFont", k.sameFont).putOpt("marginLevel", k.marginLevel)
             .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
+            .putOpt("textFont", b.textFont).putOpt("lineSpacing", b.lineSpacing).putOpt("textAlign", b.textAlign)
             .put("shoulderOff", b.shoulderOff).put("firstAlone", b.firstAlone)
             .putOpt("work", b.work?.let(::work))
             .putOpt("listenPlace", b.listenPlace)
@@ -346,6 +354,9 @@ object BackupJson {
             scroll = o.opt("scroll") as? Boolean,
             splitWide = o.str("splitWide")?.takeIf { s -> SplitWide.entries.any { it.name == s } },
             turnStyle = o.str("turnStyle")?.takeIf { s -> TurnStyle.entries.any { it.name == s } },
+            textFont = o.str("textFont")?.takeIf { s -> TextFont.entries.any { it.name == s } },
+            lineSpacing = o.str("lineSpacing")?.takeIf { s -> LineSpacing.entries.any { it.name == s } },
+            textAlign = o.str("textAlign")?.takeIf { s -> TextAlignment.entries.any { it.name == s } },
             shoulderOff = o.opt("shoulderOff") == true,
             firstAlone = o.opt("firstAlone") == true,
             work = o.optJSONObject("work")?.let(::work),

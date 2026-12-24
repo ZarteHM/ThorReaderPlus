@@ -5,6 +5,7 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Font, line spacing and alignment** of each book (reader menu → Text), seen on the page while choosing.
 > - **First page alone** (comics and PDF, reader menu → More): page 1 on its own, then 2-3, 4-5, for scans whose double pages
 >   are split over two views. Kept for the whole series.
 > - **Next in series**: going past the last page of a manga, comic or book offers the next one, from the library or your catalog.

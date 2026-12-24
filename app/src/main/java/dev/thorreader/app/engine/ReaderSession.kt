@@ -162,6 +162,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(
+                        textStyle = if (reflowable) app.settings.textStyleFor(book.id) else BookTextStyle.OWN,
                         splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id),
                         // Endless scroll has no pairs of pages: it keeps the layout it has, so the list doesn't move.
                         firstAlone = !reflowable &&
@@ -171,10 +172,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             }
                 .distinctUntilChanged()
                 .collectLatest { cfg ->
-                    // Debounce: rapid font/margin taps only lay out once. A newer change cancels
+                    // Debounce: rapid taps on the text settings only lay out once. A newer change cancels
                     // this one; that cancellation is normal and never shown as an error.
                     val prev = pagination?.config
-                    if (prev != null && (prev.slotFontPt != cfg.slotFontPt || prev.fontPt != cfg.fontPt || prev.marginPx != cfg.marginPx || prev.headerPx != cfg.headerPx)) {
+                    if (prev != null && (prev.slotFontPt != cfg.slotFontPt || prev.fontPt != cfg.fontPt || prev.marginPx != cfg.marginPx || prev.headerPx != cfg.headerPx ||
+                            prev.textStyle != cfg.textStyle)
+                    ) {
                         delay(SETTINGS_DEBOUNCE_MS)
                     }
                     try {
@@ -225,7 +228,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         }
     }
 
-    /** Comics / PDF: the place the current layout was opened at (see [Pagination.placeToKeep]). */
+    /** The place the current layout was opened at (see [Pagination.placeToKeep]). */
     private var keptPlace: Anchor? = null
 
     private fun currentAnchor(): Anchor = pagination?.anchorOf(viewIndex) ?: Anchor(book.posChapter, book.posFraction)
@@ -408,7 +411,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         finishTurnNow("new layout")
         val old = pagination
         val anchor = old?.placeToKeep(viewIndex, keptPlace) ?: currentAnchor()
-        if (!reflowable) keptPlace = anchor
+        keptPlace = anchor
         // The scrubber's target is a view number too: keep it on the same place in the book.
         val scrubAnchor = scrubPos?.let { old?.anchorOf(it) }
         swappedView = null // a new layout (e.g. another mode) shows pages in normal order

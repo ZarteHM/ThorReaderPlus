@@ -53,6 +53,8 @@ data class LayoutConfig(
      * so pages 2-3, 4-5... share a view, as in a printed book.
      */
     val firstAlone: Boolean = false,
+    /** Books: the font, line spacing and alignment chosen for this one. */
+    val textStyle: BookTextStyle = BookTextStyle.OWN,
 ) {
     val perView: Int get() = slots.size
 
