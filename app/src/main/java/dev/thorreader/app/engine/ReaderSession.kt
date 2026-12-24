@@ -72,6 +72,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** The audio of a read-aloud EPUB. */
     val listen = dev.thorreader.app.listen.Listener(app, this)
 
+    /** Searching in the book's text. */
+    val find = dev.thorreader.app.search.Finder(app, this)
+
     /** Edge feedback: a quick pulse (tap/button) ... */
     var edgePulse by mutableStateOf<EdgePulse?>(null)
         private set
@@ -152,6 +155,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             }
             Log.i(TAG, "Opened '${initialBook.title}' (${format.label}) in ${SystemClock.uptimeMillis() - t0} ms")
             if (format == BookFormat.EPUB) listen.look()
+            find.available = (engine as? ReflowEngine)?.searchable == true
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id))
@@ -188,6 +192,13 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Read-aloud books: the chapters that are the files [paths] (-1: not in the book). */
     suspend fun chaptersOf(paths: Collection<String>): Map<String, Int> =
         onEngine { paths.associateWith { (engine as? ReflowEngine)?.chapterOf(it) ?: -1 } }
+
+    /** Searching: how many chapters there are, the HTML of one, and where parts of its text are on the current pages. */
+    suspend fun chapterCount(): Int = onEngine { (engine as? ReflowEngine)?.chapterCount ?: 0 }
+    // (Not on the engine's thread: a whole book may still have to be laid out there.)
+    suspend fun htmlOf(chapter: Int): String? = withContext(Dispatchers.IO) { (engine as? ReflowEngine)?.htmlOf(chapter) }
+    suspend fun placesOf(chapter: Int, parts: List<IntRange>): List<List<dev.thorreader.app.listen.Mark>> =
+        onEngine { (engine as? ReflowEngine)?.placesOf(chapter, parts) ?: parts.map { emptyList() } }
 
     private suspend fun <T> onEngine(block: () -> T): T = withContext(engineDispatcher) {
         coroutineContext.ensureActive()
@@ -1413,6 +1424,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     fun close() {
         listen.close()
+        find.bookClosed()
         finishTurnNow("book closed")
         // Closed while scrubbing: the scrub was never confirmed, so the place to keep (and
         // sync) is where scrubbing began, not the preview page.

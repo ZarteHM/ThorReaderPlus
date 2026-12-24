@@ -15,7 +15,10 @@ data class Hit(
     val letter: Int,
     /** 0..1 through the chapter. */
     val fraction: Float,
-)
+) {
+    /** The letters of [words], counted through the chapter. */
+    val letters: IntRange get() = letter until letter + words.codePoints().filter { TextMatch.letter(it) != 0 }.count().toInt()
+}
 
 /** The text of a chapter as it is read, without its HTML. */
 class ChapterText(val text: String)
@@ -27,15 +30,12 @@ class ChapterText(val text: String)
 object BookSearch {
     const val AROUND = 60
 
-    private val HIDDEN = Regex("""(?is)<(head|script|style|template)\b.*?</\1\s*>|<!--.*?-->|<\?.*?\?>""")
-    private val BLOCK = Regex("""(?i)</?(p|div|h[1-6]|li|br|tr|td|th|section|article|blockquote|hr|dd|dt)\b[^>]*>""")
-    private val TAG = Regex("<[^>]*>")
-    private val ENTITY = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
     private val SPACES = Regex("""[\s\u00A0]+""")
 
     fun text(html: String): ChapterText {
-        val plain = html.replace(HIDDEN, " ").replace(BLOCK, " ").replace(TAG, "")
-        val read = ENTITY.replace(plain) { m -> TextMatch.entity(m.groupValues[1])?.let { String(Character.toChars(it)) } ?: " " }
+        // (The same reader as the one that finds the letters on the pages: they count alike.)
+        val read = StringBuilder(html.length / 2 + 16)
+        TextMatch.scan(html, emptySet(), read)
         return ChapterText(read.replace(SPACES, " ").trim())
     }
 

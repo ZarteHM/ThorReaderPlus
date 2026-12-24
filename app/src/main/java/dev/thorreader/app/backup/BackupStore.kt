@@ -99,6 +99,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             return if (name == null && links.isEmpty()) null else BackupWork(key, name, links, tracking.getInt("hc_pages_$key", 0))
         }
 
+        val listen = prefs("listen")
         val custom = File(app.filesDir, "covers/custom").listFiles().orEmpty()
             .sortedBy { it.lastModified() }.groupBy { it.name.substringBefore('-') }
 
@@ -128,6 +129,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 turnStyle = turn[id],
                 shoulderOff = "book:$id" in shoulder,
                 work = work("b:$id"),
+                listenPlace = listen.getString("place_$id", null),
                 images = pictures,
             )
         }.toMutableList()
@@ -430,6 +432,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val sync = prefs("progress_sync")
         if (b.movedAt > 0 && takesReading(book, b.book, how)) sync.edit().putLong("moved_$id", b.movedAt).commit()
         b.work?.let { applyWork(it, "b:$id", use) }
+        // (With the place in the text: one without the other would start in the wrong place.)
+        if (b.listenPlace != null && takesReading(book, b.book, how)) prefs("listen").edit().putString("place_$id", b.listenPlace).commit()
 
         val custom = File(app.filesDir, "covers/custom").apply { mkdirs() }
         b.images.forEach { (part, entry) ->

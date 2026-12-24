@@ -63,6 +63,7 @@ class ReflowEngine(
     private var layoutId: String? = null
     private var chapters: Array<Chapter?> = emptyArray()
     private var toc: List<Toc> = emptyList()
+    @Volatile
     private var chapterToSpine: IntArray = IntArray(0)
     private val displayLists = object : LinkedHashMap<Long, DisplayList>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, DisplayList>): Boolean =
@@ -191,7 +192,27 @@ class ReflowEngine(
         val ch = chapterOf(path)
         if (ch < 0) return null
         val t0 = System.currentTimeMillis()
-        val html = epub?.sectionHtml(chapterToSpine[ch]) ?: return null
+        val html = htmlOf(ch) ?: return null
+        val found = ChapterMarks(ch, glyphsOf(ch).marks(html, ids))
+        if (marks.size >= 3) marks.clear()
+        marks[path] = found
+        Log.d(TAG, "Read-aloud: ${found.lines.size} of ${ids.size} sentences placed in chapter ${ch + 1} (${System.currentTimeMillis() - t0} ms)")
+        return found
+    }
+
+    /** Can the book's text be searched? */
+    val searchable: Boolean get() = epub != null
+
+    /** The HTML of chapter [ch], or null. From any thread. */
+    fun htmlOf(ch: Int): String? = chapterToSpine.getOrNull(ch)?.takeIf { it >= 0 }?.let { epub?.sectionHtml(it) }
+
+    /** Where [parts] of the text of chapter [ch] (its letters) are on the pages of the current layout. */
+    fun placesOf(ch: Int, parts: List<IntRange>): List<List<dev.thorreader.app.listen.Mark>> {
+        val html = htmlOf(ch) ?: return parts.map { emptyList() }
+        return glyphsOf(ch).places(html, parts)
+    }
+
+    private fun glyphsOf(ch: Int): dev.thorreader.app.listen.ChapterGlyphs {
         val glyphs = dev.thorreader.app.listen.ChapterGlyphs()
         for (p in 0 until doc.countPages(ch)) {
             val page = doc.loadPage(ch, p)
@@ -206,11 +227,7 @@ class ReflowEngine(
                 page.destroy()
             }
         }
-        val found = ChapterMarks(ch, glyphs.marks(html, ids))
-        if (marks.size >= 3) marks.clear()
-        marks[path] = found
-        Log.d(TAG, "Read-aloud: ${found.lines.size} of ${ids.size} sentences placed in chapter ${ch + 1} (${System.currentTimeMillis() - t0} ms)")
-        return found
+        return glyphs
     }
 
     private class GlyphCollector(val page: Int, val out: dev.thorreader.app.listen.ChapterGlyphs) : StructuredTextWalker {

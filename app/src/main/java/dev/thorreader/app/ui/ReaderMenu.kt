@@ -133,8 +133,8 @@ fun ReaderMenu(session: ReaderSession) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val back = Modifier.weight(1f).height(48.dp).overNeighbours()
                                 .focusRequester(firstFocus).onFocusChanged { firstFocused = it.hasFocus }
-                            // One solid accent at a time: the number pad's "Go" while it is open.
-                            if (panes.open == ReaderPane.GoToPage) GlassButton("Return to reading", back, onClick = leave)
+                            // One solid accent at a time: the number pad's "Go" or "Search" while it is open.
+                            if (panes.open == ReaderPane.GoToPage || panes.open == ReaderPane.Search) GlassButton("Return to reading", back, onClick = leave)
                             else PrimaryButton("Return to reading", back, onClick = leave)
                             GlassButton("Close book", Modifier.weight(1f).height(48.dp).overNeighbours(), ThorIcons.Library) {
                                 app.closeBookAnimated("Close book button")
@@ -247,7 +247,7 @@ private fun QuickTiles(
     LaunchedEffect(session.viewIndex) { if (panes.open == ReaderPane.BookmarkPage) closePane() }
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReaderTile.shown(session.reflowable, mode, session.listen.available).chunked(ReaderTile.COLUMNS).forEach { row ->
+            ReaderTile.shown(session.reflowable, mode, session.listen.available, session.find.available).chunked(ReaderTile.COLUMNS).forEach { row ->
                 val at = row.indexOf(ReaderTile.Mode)
                 if (at >= 0 && app.tutorialShows(TutorialStep.CHOOSE_MODE)) Column(Modifier.fillMaxWidth()) {
                     // Over the middle of the Mode tile, as far as the panel allows.
@@ -319,6 +319,10 @@ private fun RowScope.QuickTile(
         ReaderTile.Contents -> {
             val n = p?.chapters?.size ?: 0
             opens(ReaderPane.Contents, ThorIcons.Contents, "Contents", if (n == 0) "None" else if (n == 1) "1 chapter" else "$n chapters", n > 0)
+        }
+        ReaderTile.Search -> {
+            val n = session.find.found.size
+            opens(ReaderPane.Search, ThorIcons.Search, "Search", if (n == 0) "In this book" else foundLabel(n, session.find.searching, session.find.full))
         }
         ReaderTile.SavePage -> {
             val scope = rememberCoroutineScope()
@@ -437,6 +441,7 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
                         ReaderPane.BookmarkPage -> BookmarkPagePane(session, start, closePane)
                         ReaderPane.GoToPage -> NumberPad(session, start, leave)
                         ReaderPane.Contents -> ChapterList(session, start, leave)
+                        ReaderPane.Search -> FindPane(session, start, leave)
                         ReaderPane.Theme -> ThemePane(start)
                         ReaderPane.TextSize -> TextSizePane(start)
                         ReaderPane.Mode -> ModePane(start)

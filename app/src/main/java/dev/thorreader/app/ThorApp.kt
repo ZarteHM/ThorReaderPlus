@@ -204,6 +204,9 @@ class ThorApp : Application() {
     /** Set by the open reader menu: closes what is open in it (Back / B does that first); false if nothing was. */
     var menuBack: (() -> Boolean)? = null
 
+    /** Set by the reader menu while it has keys to type with: gets X and Y. */
+    var menuKeys: ((Int) -> Unit)? = null
+
     /** The last B press was used by the library (so its key-up is swallowed too). */
     private var libraryBackPending = false
 
@@ -1460,6 +1463,10 @@ class ThorApp : Application() {
                 if (menuBack?.invoke() != true) menuScreen = null
                 true
             }
+            session?.find?.on == true -> {
+                session?.find?.close()
+                true
+            }
             session?.listen?.on == true -> {
                 leaveListening("Back ($source)")
                 true
@@ -1552,6 +1559,10 @@ class ThorApp : Application() {
                 // On the menu's page slider: 10 pages. Anywhere else in it they turn the page, as below.
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 ->
                     if (windows[menuScreen]?.superDispatchKeyEvent(e) == true) return true
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> menuKeys?.let {
+                    if (e.action == KeyEvent.ACTION_DOWN) it(code)
+                    return true
+                }
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && menuBack?.invoke() != true) menuScreen = null
                     return true
@@ -1559,6 +1570,7 @@ class ThorApp : Application() {
             }
         }
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
+        if (s != null && menuScreen == null && handleFindKey(s, e)) return true
         if (s != null && menuScreen == null && handleListenKey(s, e)) return true
         // Settings: LB / RB go to the previous / next tab - not while a pop-up is open on top of
         // it (a catalog, Series info, Downloads…): the tab behind must not change unseen.
@@ -1679,6 +1691,20 @@ class ThorApp : Application() {
         }
         if (pressed) startRepeating(code) {
             panels.step(delta, s.viewIndex) { if (delta > 0) s.forward(TurnCause.BUTTON) else s.back(TurnCause.BUTTON) }
+        }
+        return true
+    }
+
+    /** A place found is shown: Y / X are the ones before / after, B closes the search. */
+    private fun handleFindKey(s: ReaderSession, e: KeyEvent): Boolean {
+        val find = s.find
+        if (!find.on) return false
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_X -> if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) find.next()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) find.previous()
+            // On release, so that the release can't also close the book.
+            KeyEvent.KEYCODE_BUTTON_B -> if (e.action == KeyEvent.ACTION_UP) find.close()
+            else -> return false
         }
         return true
     }

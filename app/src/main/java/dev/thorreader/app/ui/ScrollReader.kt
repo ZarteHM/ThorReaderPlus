@@ -76,7 +76,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
     // Behind the pages: the paper of a text, black around pictures.
     val behind = if (session.reflowable) app.settings.theme.paper else Color.Black
     // Listening: the bar has its own room under the pages.
-    BoxWithConstraints(Modifier.fillMaxSize().background(behind).padding(bottom = if (listen.on) ListenRoom else 0.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(behind).padding(bottom = if (session.barShown) ListenRoom else 0.dp)) {
         val widthPx = constraints.maxWidth
         val heightPx = constraints.maxHeight
         // Every page once, in reading order (the same list the session pre-renders).
@@ -137,6 +137,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                 .collect { atEnd -> if (atEnd) session.scrolledToEnd() }
         }
 
+        if (session.find.on) ShowFound(session, p, pages, state, heightPx)
         if (listen.on) FollowListening(session, p, pages, state, heightPx, byHand)
 
         val density = LocalDensity.current
@@ -187,6 +188,9 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                                 drawContent()
                                 if (listen.on) drawListenLines(
                                     listen, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
+                                )
+                                if (session.find.on) drawFoundLines(
+                                    session.find, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )
                             },
                         )
@@ -240,6 +244,23 @@ private fun FollowListening(session: ReaderSession, p: Pagination, pages: List<S
             if (moving || !byHand[0]) return@collect
             byHand[0] = false
             place()?.let { listen.scrolledByHand(visible(it)) }
+        }
+    }
+}
+
+/** A place found is scrolled into view when it is chosen, wherever it is on its page. */
+@Composable
+private fun ShowFound(session: ReaderSession, p: Pagination, pages: List<ScrollItem>, state: LazyListState, heightPx: Int) {
+    val find = session.find
+    LaunchedEffect(find.arrivals, pages) {
+        if (find.arrivals == 0) return@LaunchedEffect
+        // (After the pages went to the start of its page.)
+        repeat(2) { withFrameNanos {} }
+        val at = pages.indices.firstOrNull { find.linesOn(pages[it].unit, p).first.isNotEmpty() } ?: return@LaunchedEffect
+        val line = find.linesOn(pages[at].unit, p).first.first()
+        val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+        if (item == null || item.offset + line.top < 0 || item.offset + line.bottom > heightPx) {
+            state.animateScrollToItem(at, (line.top - heightPx / 3f).toInt())
         }
     }
 }

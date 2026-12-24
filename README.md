@@ -7,6 +7,7 @@
 >
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen.
+> - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
 > - **Reading journal** (Settings → Journal): time, pages and finished books, kept on the console.
 > - **Panel by panel** (X, comics and PDF): one panel at a time on the top screen, the whole page

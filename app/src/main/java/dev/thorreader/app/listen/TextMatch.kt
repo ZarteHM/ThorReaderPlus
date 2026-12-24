@@ -14,6 +14,11 @@ object TextMatch {
 
     private val VOID = setOf("br", "hr", "img", "input", "link", "meta", "col", "area", "base", "embed", "source", "track", "wbr", "param")
     private val HIDDEN = setOf("head", "script", "style", "template")
+    /** Tags that part two words when the text is read without them. */
+    private val BLOCKS = setOf(
+        "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "br", "hr", "tr", "td", "th", "table", "section", "article", "aside",
+        "blockquote", "dd", "dt", "figure", "figcaption", "header", "footer", "nav", "body",
+    )
     private val ID = Regex("""\sid\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val ENTITIES = mapOf(
         "amp" to '&', "lt" to '<', "gt" to '>', "quot" to '"', "apos" to '\'', "nbsp" to ' ', "eacute" to 'é', "egrave" to 'è',
@@ -24,11 +29,12 @@ object TextMatch {
 
     private class Open(val name: String, val id: String?, val from: Int)
 
-    /** Lenient: a book's HTML is not always well formed. */
-    fun scan(html: String, ids: Set<String>): Html {
+    /** Lenient: a book's HTML is not always well formed. [text]: also gets the text itself, as it is read. */
+    fun scan(html: String, ids: Set<String>, text: StringBuilder? = null): Html {
         var letters = IntArray(html.length / 2 + 16)
         var n = 0
         fun add(cp: Int) {
+            text?.appendCodePoint(cp)
             val l = letter(cp)
             if (l == 0) return
             if (n == letters.size) letters = letters.copyOf(n * 2)
@@ -54,6 +60,7 @@ object TextMatch {
                 if (tag.isEmpty() || tag[0] == '!' || tag[0] == '?') continue
                 val closing = tag[0] == '/'
                 val name = tag.drop(if (closing) 1 else 0).takeWhile { !it.isWhitespace() && it != '/' }.substringAfter(':').lowercase()
+                if (text != null && name in BLOCKS) text.append(' ')
                 if (closing) {
                     val at = open.indexOfLast { it.name == name }
                     // (A closing tag that was never opened is ignored; what was left open inside ends too.)
@@ -83,7 +90,7 @@ object TextMatch {
         return Html(letters.copyOf(n), ranges)
     }
 
-    fun entity(name: String): Int? = when {
+    private fun entity(name: String): Int? = when {
         name.startsWith("#x", ignoreCase = true) -> name.drop(2).toIntOrNull(16)
         name.startsWith("#") -> name.drop(1).toIntOrNull()
         // Any other name is punctuation, or a letter the matching gets past.
@@ -192,10 +199,22 @@ class ChapterGlyphs {
         n++
     }
 
+    /** The lines of each part of the text of [html], given as the letters in it. Empty: not on the pages. */
+    fun places(html: String, parts: List<IntRange>): List<List<Mark>> {
+        val glyphOf = letterGlyphs()
+        val at = TextMatch.align(TextMatch.scan(html, emptySet()).letters, IntArray(glyphOf.size) { TextMatch.letter(cps[glyphOf[it]]) })
+        return parts.map { part ->
+            val on = part.filter { it in at.indices && at[it] >= 0 }
+            if (on.isEmpty()) emptyList() else lines(glyphOf[at[on.first()]], glyphOf[at[on.last()]])
+        }
+    }
+
+    private fun letterGlyphs() = (0 until n).filter { TextMatch.letter(cps[it]) != 0 }.toIntArray()
+
     /** The lines of every id of [ids] that has text in [html]. */
     fun marks(html: String, ids: Set<String>): Map<String, List<Mark>> {
         val text = TextMatch.scan(html, ids)
-        val glyphOf = (0 until n).filter { TextMatch.letter(cps[it]) != 0 }.toIntArray()
+        val glyphOf = letterGlyphs()
         val at = TextMatch.align(text.letters, IntArray(glyphOf.size) { TextMatch.letter(cps[glyphOf[it]]) })
         val out = HashMap<String, List<Mark>>()
         for ((id, range) in text.ranges) {

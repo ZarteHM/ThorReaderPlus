@@ -100,6 +100,9 @@ class ReaderMenuTest {
         for (m in ReadingMode.entries) {
             assertEquals(book, ReaderTile.shown(reflowable = true, m))
             assertEquals("a read-aloud book", listOf(ReaderTile.Listen) + book, ReaderTile.shown(reflowable = true, m, audio = true))
+            assertEquals(
+                "a book with text to search", book.take(3) + ReaderTile.Search + book.drop(3), ReaderTile.shown(reflowable = true, m, text = true),
+            )
             val comic = ReaderTile.shown(reflowable = false, m)
             assertEquals("a page on each screen: they can swap", m.isBook, ReaderTile.SwapScreens in comic)
             assertEquals(book - ReaderTile.Theme - ReaderTile.TextSize, comic - ReaderTile.SwapScreens - ReaderTile.Panels)
