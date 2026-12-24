@@ -291,7 +291,9 @@ internal fun GridCell(
         }
         Text(
             label, color = if (marked || focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // (Clear of the ring of a cover that has grown.)
+            modifier = Modifier.padding(top = 12.dp),
         )
         if (title != null) Text(title, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Its height is kept when there is nothing to show: every row of the grid is as tall.

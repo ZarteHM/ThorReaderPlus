@@ -175,6 +175,20 @@ class MetadataTest {
         assertEquals("The boy who lived.", OpenLibrary.description("""{"description":{"type":"/type/text","value":"The boy who lived."}}"""))
     }
 
+    @Test
+    fun aWrongIsbnIsNotBelieved() {
+        fun found(title: String, author: String?, answer: String) =
+            OpenLibrary.parse("""{"docs":[$answer]}""", Query(title, null, null, null, null, author, null, "9780316000000"))
+        // A made-up ISBN that belongs to another book (seen on a real Moby-Dick).
+        val other = """{"title":"Left for Dead","author_name":["Beck Weathers","Stephen G. Michaud"],"first_publish_year":1672}"""
+        assertTrue(found("Moby-Dick", "Herman Melville", other).isEmpty())
+        assertTrue("nothing to compare: to be reviewed", found("Moby-Dick", null, other).single().score < Match.THRESHOLD)
+        val dick = """{"title":"Moby Dick","author_name":["Herman Melville"]}"""
+        assertEquals(1f, found("Moby-Dick", null, dick).single().score, 0f)
+        // A translation: another title, the same author, written either way round.
+        assertEquals(1f, found("Le Cachalot blanc", "Melville, Herman", dick).single().score, 0f)
+    }
+
     // ---- Applying a match ----------------------------------------------------------------------
 
     @Test

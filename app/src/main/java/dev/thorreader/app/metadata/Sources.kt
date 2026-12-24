@@ -257,14 +257,25 @@ object OpenLibrary {
 
     fun work(key: String) = "https://openlibrary.org$key.json"
 
+    /**
+     * How sure a book found by its ISBN is: some files carry a made-up or a wrong one (9780316000000 on a
+     * Moby-Dick is "Left for Dead"). Null: another book. The title or the author is enough, a translation
+     * has another title.
+     */
+    private fun isbnScore(q: Query, title: String, authors: List<String>): Float? = when {
+        Match.similarity(q.title, title) >= 0.5f || q.author != null && Match.best(q.author, authors) >= 0.5f -> 1f
+        q.author != null && authors.isNotEmpty() -> null
+        else -> 0.6f // nothing to compare: to be reviewed
+    }
+
     fun parse(json: String, q: Query): List<Candidate> {
         val docs = JSONObject(json).optJSONArray("docs") ?: return emptyList()
-        return (0 until docs.length()).map { i ->
+        return (0 until docs.length()).mapNotNull { i ->
             val d = docs.getJSONObject(i)
             val title = d.str("title") ?: "?"
             val authors = d.optJSONArray("author_name").strings()
             val score = when {
-                q.isbn != null -> 1f
+                q.isbn != null -> isbnScore(q, title, authors) ?: return@mapNotNull null
                 q.author != null -> Match.similarity(q.title, title) * 0.65f + Match.best(q.author, authors) * 0.35f
                 else -> Match.similarity(q.title, title) * 0.8f
             }

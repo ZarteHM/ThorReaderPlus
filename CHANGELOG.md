@@ -29,6 +29,11 @@
 - The app looks for a new version once an hour at most when it opens or comes back, instead of once a day.
 
 ### Fixes
+- Book info: a wrong ISBN inside a file gave the book another book's summary and year. The title or the author must now
+  match too.
+- **Refresh info** and choosing another match also replace the summary and genres that came from the earlier match. Those of
+  the file, and the ones you typed, stay.
+- Library: the "finished" mark shows on white covers too, and the ring no longer touches the title under a cover.
 - Bottom screen: the volumes missing after your last one show in the card's row, like those before your first one. They
   only came once the series' collection had been opened. Rest on a series for a moment: the app looks up how many there are.
 - Manga series: Wikipedia often refused the app's questions ("HTTP 429"), so volumes lacked their chapters. The app now
