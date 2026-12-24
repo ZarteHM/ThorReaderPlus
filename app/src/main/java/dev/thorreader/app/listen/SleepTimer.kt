@@ -1,0 +1,95 @@
+package dev.thorreader.app.listen
+
+/** What the sleep timer can be set to: [short] in the bar's panel, [label] in the reader menu. */
+enum class SleepChoice(val minutes: Int, val short: String, val label: String) {
+    OFF(0, "Off", "Off"),
+    M15(15, "15", "15 min"),
+    M30(30, "30", "30 min"),
+    M45(45, "45", "45 min"),
+    M60(60, "60", "60 min"),
+    CHAPTER(0, "Chapter", "End of chapter"),
+}
+
+/**
+ * Counts down the time listened to: it only goes on between [run] and [hold]. Has no clock of its own,
+ * every call says what time it is (`elapsedRealtime`). Pure, unit-tested.
+ */
+class SleepTimer {
+    var choice = SleepChoice.OFF
+        private set
+
+    /** Time left when the count last started or stopped. */
+    private var leftMs = 0L
+
+    /** When the sound started, or null while it is silent. */
+    private var since: Long? = null
+
+    /** Any choice, even the same one, starts from its whole length. */
+    fun choose(c: SleepChoice, now: Long) {
+        choice = c
+        leftMs = c.minutes * 60_000L
+        if (since != null) since = now
+    }
+
+    /** The sound plays (it may have been playing already: a new speed). */
+    fun run(now: Long) {
+        if (since == null) since = now
+    }
+
+    /** The sound stops, whatever the reason. */
+    fun hold(now: Long) {
+        leftMs = left(now) ?: 0L
+        since = null
+    }
+
+    /** Milliseconds left, never below 0; null without a length in minutes. */
+    fun left(now: Long): Long? =
+        if (choice.minutes == 0) null else (leftMs - (since?.let { now - it } ?: 0L)).coerceAtLeast(0L)
+
+    companion object {
+        const val FADE_MS = 10_000L
+
+        /** How often the volume goes down during the fade. */
+        const val FADE_STEP_MS = 250L
+
+        /** The volume with [leftMs] to go: 1, then down to 0 over the last [FADE_MS]. */
+        fun volume(leftMs: Long): Float = (leftMs.toFloat() / FADE_MS).coerceIn(0f, 1f)
+
+        /** How long to sleep at most before looking again: exactly to the start of the fade, then in small steps. */
+        fun nextLook(leftMs: Long): Long = if (leftMs > FADE_MS) leftMs - FADE_MS else minOf(leftMs, FADE_STEP_MS)
+
+        /** Rounded up, and never "0 min". */
+        fun minutes(leftMs: Long): Int = ((leftMs + 59_999) / 60_000).toInt().coerceAtLeast(1)
+
+        /** The first clip of the chapter after the one of clip [i], or null in the last one. */
+        fun nextChapter(clips: List<Clip>, i: Int): Int? = (i + 1..clips.lastIndex).firstOrNull { clips[it].chapter != clips[i].chapter }
+
+        /** Is clip [i] the last one of its chapter, with another chapter after it? */
+        fun endsChapter(clips: List<Clip>, i: Int): Boolean = clips.getOrNull(i + 1)?.let { it.chapter != clips[i].chapter } == true
+
+        /**
+         * Audio left in the chapter of clip [i] at [posMs] of its file, which lasts [durationMs] (0: not known).
+         * Stops adding up past [enough]. Null: not known, or no chapter comes after this one (the audio ends by itself).
+         */
+        fun chapterLeft(clips: List<Clip>, i: Int, posMs: Long, durationMs: Long, enough: Long): Long? {
+            var left = 0L
+            var from = posMs
+            var k = i
+            while (true) {
+                val c = clips[k]
+                val end = when {
+                    c.endMs >= 0 -> c.endMs
+                    c.audio == clips[i].audio && durationMs > 0 -> durationMs
+                    else -> return null
+                }
+                left += (end - from).coerceAtLeast(0L)
+                if (left > enough) return left
+                val next = clips.getOrNull(k + 1) ?: return null
+                if (next.chapter != c.chapter) return left
+                // (The silence between two clips is played too.)
+                from = if (ClipOrder.follows(c, next)) c.endMs else next.beginMs
+                k++
+            }
+        }
+    }
+}

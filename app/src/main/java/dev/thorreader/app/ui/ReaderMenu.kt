@@ -73,6 +73,7 @@ import dev.thorreader.app.engine.SplitWide
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.engine.leftUnitIndex
 import dev.thorreader.app.importer.formatNumber
+import dev.thorreader.app.listen.SleepChoice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -580,6 +581,11 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
     }
     if (session.listen.available) {
         ChoiceRow("Listening speed", Settings.LISTEN_SPEEDS, settings.listenSpeed, { speedLabel(it) }) { session.listen.changeSpeed(it) }
+        val listen = session.listen
+        if (listen.on) {
+            ChoiceRow("Sleep timer", SleepChoice.entries, listen.sleepChoice, { it.label }) { listen.chooseSleep(it) }
+            sleepHelp(listen.sleepChoice, listen.sleepMinutes)?.let { HelpText(it) }
+        }
         HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }
     val picker = panes.open == ReaderPane.BookmarkColour

@@ -2,6 +2,12 @@
 
 ## Next (not released yet)
 
+### Sleep timer (read-aloud EPUBs)
+- Stop listening after 15, 30, 45 or 60 minutes, or at the end of the chapter: touch the speed on the listening bar, or
+  open the reader menu while listening. The time left shows under the speed.
+- Only the time listened to counts. The sound fades out over the last 10 seconds, then pauses. Play starts again from the
+  sentence the fade started on, with the same length. Stopping the listening turns the timer off.
+
 ### First page alone
 - Comics and PDF: **First page alone** (reader menu → More) shows page 1 on its own, then 2-3, 4-5... Turn it on if the
   double pages of a manga scanned page by page are split over two views. Off by default, kept for the whole series and in
