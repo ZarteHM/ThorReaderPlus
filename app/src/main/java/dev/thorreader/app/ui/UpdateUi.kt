@@ -326,7 +326,7 @@ private fun UpdateButtons(p: UpdatePanel, step: StepFocus) {
 }
 
 /** Tells [gate] when a press begins, by touch or gamepad. */
-private fun Modifier.presses(gate: PressGate): Modifier = this
+internal fun Modifier.presses(gate: PressGate): Modifier = this
     .onPreviewKeyEvent {
         if (it.key in PressKeys && it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) gate.down()
         false

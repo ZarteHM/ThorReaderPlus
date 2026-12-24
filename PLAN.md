@@ -2282,3 +2282,19 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 
 Opened with Start while Android is in touch mode, leaving that mode focuses any control first. `KeepRingInView(still =)`
 keeps the menu from scrolling to it until "Return to reading" has the focus.
+
+## Next in series (the panel after the last page)
+
+- `ui/NextVolumeModel.kt` is pure (`NextVolumeTest`): `NextVolume` (which file follows, by the collection's order; what a
+  catalog has by the rules of `NextUp`), `NextPanel` (texts, buttons, on which screen), `PastEnd` (when it may open: a new
+  press, 400 ms after the last page turn or refused press, never a button held down).
+- `ui/NextVolume.kt`: `NextVolumeHost` is composed over the pages (`PhysicalScreen`). It works the answer out while the last
+  page is on screen, on one screen only, with the pieces of the card's `NextRow`; the catalog is asked once at most, and its
+  list kept for an hour. The state is `ReaderSession.next` (`NextUpPanel`).
+- It opens from `ReaderSession.step`, `swipedPast` (a swipe in `Reader.kt`) and `scrolledPast` (`ScrollReader.kt`); keys are in
+  `ThorApp.handleNextKey`. The buttons go through a `PressGate`, which also ignores the release of the button that opened it.
+- `ThorApp.openNext`: the usual close, then the usual open. "Read again" uses `setCompletedFromStart` with the date it had, so
+  the book stays finished, and tells progress sync (`restarted`), or another device's place would win over page 1.
+- `ThorApp.inUse`: automatic removal leaves alone the open book, the one being opened and the one the panel offers.
+- Known limits: comics that aren't manga have no collection, so no panel. Automatic downloads still ask the catalog for
+  their own list. Not yet tried on a Thor.

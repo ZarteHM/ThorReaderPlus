@@ -2,6 +2,15 @@
 
 ## Next (not released yet)
 
+### Next in series
+- At the end of a manga or book of a series, try to go past the last page: a panel offers the next one. **Read** or
+  **Continue** opens it; **Download** gets it from your catalog, with its progress, then **Read**. Nothing opens or
+  downloads by itself.
+- A missing volume is named, and you can go on with the one after it.
+- The panel shows on the side of the next page, in the four reading modes, panel by panel and in continuous scroll. B, or a
+  touch beside it, stays on the page. A button held down never opens it.
+- When nothing is known to follow, the last page works as before.
+
 ### Sleep timer (read-aloud EPUBs)
 - Stop listening after 15, 30, 45 or 60 minutes, or at the end of the chapter: touch the speed on the listening bar, or
   open the reader menu while listening. The time left shows under the speed.

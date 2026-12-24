@@ -449,6 +449,8 @@ fun PageSlot(
                             val side = if (total.x < 0) Side.RIGHT else Side.LEFT
                             if (!session.sideBlocked(side)) {
                                 if (side == Side.RIGHT) session.physicalRight() else session.physicalLeft()
+                            } else {
+                                session.swipedPast(side, down.uptimeMillis)
                             }
                         }
                         // Swipe UP (comics, book modes): swap the pages between the screens. Not

@@ -1,0 +1,295 @@
+package dev.thorreader.app.ui
+
+import android.os.SystemClock
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Screen
+import dev.thorreader.app.ThorApp
+import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.opds.OnlineIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * What follows the open book in its series ([ReaderSession.next]), and whether the panel about it is open. Worked out by
+ * [NextVolumeHost] while the last page is on screen; opened only by trying to go past that page. Main thread.
+ */
+internal class NextUpPanel(private val app: ThorApp) {
+    /** What the panel says; null: nothing is known to follow, going past the end only shows the edge. */
+    var panel by mutableStateOf<NextPanel?>(null)
+        private set
+    var next: NextVolume? = null
+        private set
+    private var catalog: CatalogSeries? = null
+
+    var open by mutableStateOf(false)
+        private set
+
+    /** The next file was seen coming in. */
+    var seen by mutableStateOf(false)
+
+    val pastEnd = PastEnd(SystemClock::uptimeMillis)
+    var gate = newGate()
+        private set
+
+    // A button already down as the panel opens (A turns the page panel by panel): letting go of it isn't a press here.
+    private fun newGate() = PressGate(SystemClock::uptimeMillis).apply { changed(); down() }
+
+    /** The reader tried to go past the last page (see [PastEnd.opens]). */
+    fun tried(repeat: Boolean, since: Long = SystemClock.uptimeMillis()) {
+        if (!pastEnd.opens(repeat, since) || open || panel == null || app.menuScreen != null || app.opening != null) return
+        app.stopRepeating()
+        gate = newGate()
+        open = true
+    }
+
+    fun close() { open = false }
+
+    /** The place on screen that works it out: on another screen after a mode change, the old one goes last. */
+    private var owner: Any? = null
+
+    fun publish(from: Any, panel: NextPanel?, next: NextVolume?, catalog: CatalogSeries?) {
+        owner = from
+        if (open && panel?.buttons != this.panel?.buttons) gate.changed()
+        this.next = next
+        this.catalog = catalog
+        this.panel = panel
+        if (panel == null) open = false
+    }
+
+    fun gone(from: Any) {
+        if (owner !== from) return
+        owner = null
+        panel = null
+        next = null
+        catalog = null
+        open = false
+    }
+
+    /** The main button. */
+    fun act() {
+        val p = panel ?: return
+        when (p.act) {
+            NextPanel.Act.READ -> p.book?.let { app.openNext(it) }
+            NextPanel.Act.DOWNLOAD -> next?.get?.let { catalog?.download(listOf(it.get)) }
+            NextPanel.Act.NONE -> Unit
+        }
+    }
+
+    /** "Read Vol. 5", past the missing one. */
+    fun actOther() { next?.owned?.let { app.openNext(it.book) } }
+}
+
+/** Over the pages: nothing until the last one, then what follows is looked up in silence, and shown when asked for. */
+@Composable
+internal fun NextVolumeHost(session: ReaderSession, screen: Screen, mode: ReadingMode) {
+    val next = session.next
+    if (screen != NextPanel.screen(mode, session.book.rtl)) {
+        // The other page: a touch there closes the panel, and turns nothing.
+        if (next.open) Box(Modifier.fillMaxSize().presses(next.gate).touchCloses(next))
+        return
+    }
+    val atEnd by remember(session) { derivedStateOf { session.atEnd } }
+    if (!atEnd) return
+    NextVolumeLookup(session)
+    if (next.open) next.panel?.let { NextVolumePanel(session, it) }
+}
+
+/**
+ * The library first, then the catalog that has the series: its list if it was got less than an hour ago, else asked for
+ * once. Never a lookup service.
+ */
+@Composable
+private fun NextVolumeLookup(session: ReaderSession) {
+    val app = ThorApp.instance
+    val index = app.online
+    val next = session.next
+    val owner = remember { Any() }
+    DisposableEffect(owner) { onDispose { next.gone(owner) } }
+    // The catalogs' lists saved on disk, if the library hasn't read them.
+    LaunchedEffect(Unit) { if (app.catalogs.list.isNotEmpty()) index.refresh(fetch = false) }
+    val flow = remember { app.db.books().observeAll() }
+    val books = flow.collectAsState(null).value ?: return
+    val id = session.book.id
+    val series = produceState<String?>(null, books, id) {
+        value = withContext(Dispatchers.Default) { books.firstOrNull { it.id == id }?.let { CardContent.seriesOf(it, MangaShelf.mangaSeriesIn(books)) } }
+    }.value
+    if (series == null) {
+        SideEffect { next.publish(owner, null, null, null) }
+        return
+    }
+    val all by remember { derivedStateOf { index.items() } }
+    val item by produceState<OnlineIndex.Item?>(null, series, books, all, index.links.size) {
+        value = withContext(Dispatchers.Default) { index.seriesFor(series, books, all) }
+    }
+    val catalog = item?.let { rememberCatalogSeries(it, books, ask = !index.offline, known = true) }
+    val known = rememberKnownSeries(series, books, offered = item != null, lookUp = false)
+    val offer = catalog?.offer
+    val found by produceState<NextVolume?>(null, id, series, books, known, offer) {
+        if (known == null) return@produceState
+        value = withContext(Dispatchers.Default) {
+            SeriesPage.of(series, books, known.map, known.list, offer)?.let { NextVolume.of(it, id, known.map) }
+        }
+    }
+    val state = rememberGetState(remember(found) { listOfNotNull(found?.get?.get) })
+    LaunchedEffect(state.active, state.ready.isEmpty(), state.failed) {
+        if (state.active) next.seen = true
+        else if (state.ready.isNotEmpty()) {
+            // Failed, or cancelled; or it has just come in, and the library's list with it is about to follow.
+            if (state.failed == null) delay(ARRIVING_MS)
+            next.seen = false
+        }
+    }
+    val panel = found?.let { NextPanel.of(it, item?.catalog?.name.orEmpty(), state, index.offline, next.seen) }
+    SideEffect { next.publish(owner, panel, found, catalog) }
+}
+
+private const val ARRIVING_MS = 1500L
+private val CoverW = 72.dp
+private val CoverH = 108.dp
+
+@Composable
+private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
+    val app = ThorApp.instance
+    val next = session.next
+    val gate = next.gate
+    val glass = readerGlass(session.reflowable, app.settings.theme)
+    fun pressed(act: () -> Unit) { if (gate.click()) act() }
+    // The gamepad starts on the main button, and comes back to it when the button it was on goes away.
+    val main = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    var onMain by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    val inputModes = LocalInputModeManager.current
+    LaunchedEffect(p.other == null) {
+        if (started && inside) return@LaunchedEffect
+        grabFocus(main, inputModes) { onMain }
+        started = true
+    }
+    Box(Modifier.fillMaxSize().presses(gate), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color(readerVeil(glass))).touchCloses(next))
+        Column(
+            Modifier
+                .padding(12.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .glassPanel(glass, RoundedCornerShape(Radius.Panel))
+                .tapOnly {}
+                .onFocusChanged { inside = it.hasFocus }
+                .popupFocus(),
+        ) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                PanelHeader(p.title, onClose = { pressed(next::close) }, closeLabel = "Stay on this page")
+            }
+            val scroll = rememberScrollState()
+            KeepRingInView(before = ScrollFade, after = ScrollFade) {
+                Column(
+                    Modifier.weight(1f, fill = false).scrollFade(scroll).verticalScroll(scroll).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val get = next.next?.get?.get
+                        val title = p.book?.title ?: get?.let(NextPanel::titleOf).orEmpty()
+                        NextCover(p.book, title, get?.entry?.thumbnail)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            p.label?.let { Text(it, color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
+                            Text(
+                                p.status, color = if (p.warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    p.other?.let { GlassButton(it, Modifier.fillMaxWidth()) { pressed(next::actOther) } }
+                }
+            }
+            PanelFooter {
+                GlassButton("Library", Modifier.height(48.dp), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
+                Spacer(Modifier.weight(1f))
+                PrimaryButton(
+                    p.main, Modifier.height(48.dp).focusRequester(main).onFocusChanged { onMain = it.hasFocus }, enabled = p.act != NextPanel.Act.NONE,
+                ) { pressed(next::act) }
+            }
+        }
+    }
+}
+
+/** The library's cover, or the catalog's if it has been loaded already: none is asked for here. */
+@Composable
+private fun NextCover(book: Book?, title: String, url: String?) {
+    val modifier = Modifier.size(CoverW, CoverH).clip(RoundedCornerShape(Radius.Cover))
+    if (book != null) return BookCover(book, modifier)
+    val widthPx = with(LocalDensity.current) { CoverW.roundToPx() }
+    val kept = remember(url) { url?.let { ThorApp.instance.catalogs.keptThumbnail(it, widthPx / 2)?.asImageBitmap() } }
+    if (kept != null) Image(kept, null, modifier, contentScale = ContentScale.Crop)
+    else BookPlaceholder(remember(title) { Book(uri = "", fileName = "", format = "", sizeBytes = 0, title = title) }, modifier)
+}
+
+/** A tap or a swipe closes the panel; a long press or two fingers do nothing. Nothing goes to the page under it. */
+private fun Modifier.touchCloses(next: NextUpPanel): Modifier = pointerInput(next) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        down.consume()
+        var one = true
+        var moved = false
+        var at = down.uptimeMillis
+        while (true) {
+            val e = awaitPointerEvent()
+            if (e.changes.size > 1) one = false
+            e.changes.forEach {
+                if (it.id == down.id) {
+                    at = it.uptimeMillis
+                    if ((it.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                }
+                it.consume()
+            }
+            if (e.changes.none { it.pressed }) break
+        }
+        if (one && (moved || at - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) && next.gate.click()) next.close()
+    }
+}

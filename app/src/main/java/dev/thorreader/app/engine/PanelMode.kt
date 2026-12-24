@@ -22,6 +22,9 @@ class PanelMode {
     /** The reading mode to go back to when panels are turned off. */
     var modeBefore: dev.thorreader.app.ReadingMode? = null
 
+    /** Told each time another panel shows. */
+    var moved: () -> Unit = {}
+
     private var view = -1
     private var fromEnd = false
 
@@ -45,6 +48,7 @@ class PanelMode {
         if (list == null || view != at) return true // still looking at this page
         if (index + delta in list.indices) {
             index += delta
+            moved()
             return true
         }
         fromEnd = delta < 0

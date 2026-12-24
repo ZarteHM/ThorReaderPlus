@@ -593,7 +593,7 @@ class OnlineIndex(private val app: ThorApp) {
         var refused = 0
         var folderOk = 0
         for ((b, fromCatalog) in work.remove) {
-            if (b.id == app.session?.book?.id) continue // opened meanwhile
+            if (app.inUse(b.id)) continue // opened meanwhile, or about to be
             if (fromCatalog) {
                 app.removeBook(b, remember = false)
                 withContext(Dispatchers.IO) { runCatching { app.contentResolver.delete(android.net.Uri.parse(b.uri), null, null) } }

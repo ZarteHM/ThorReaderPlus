@@ -229,6 +229,8 @@ internal data class SeriesPage(
         val lines: List<Line>,
         /** What its button downloads: nothing twice. */
         val gets: List<Get>,
+        /** The numbers the library doesn't have. */
+        val spots: List<Spot> = emptyList(),
     ) : Part
 
     /** One of a [Gap]'s, while it is unfolded. */
@@ -412,6 +414,7 @@ internal data class SeriesPage(
                     detail(titles.joinToString(", ").ifEmpty { null }, n, more.size),
                     "books".takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(more.size),
                     more.flatMap { gets[it].orEmpty() }.map(::line) + bookLines(n, list, gets), (more + n).flatMap { gets[it].orEmpty() },
+                    n.map { Spot(Sort.BOOK, it) },
                 )
             }
             s.loose.forEach { parts += volume(it, now, it.title, null, "") }
@@ -523,6 +526,7 @@ internal data class SeriesPage(
                             else -> volumes.getValue(v)
                         }
                     },
+                    n.map { Spot(Sort.VOLUME, it) },
                 )
             }
 
@@ -532,6 +536,7 @@ internal data class SeriesPage(
                     "gap:c${(twins + n).last()}", range("Ch.", "Ch.", n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,
                     detail(if (n.size > 1) many(n.size, "chapter") else null, n, twins.size),
                     "chapters".takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(twins.size), gets.map(::line), gets,
+                    n.map { Spot(Sort.CHAPTER, it) },
                 )
             }
 
