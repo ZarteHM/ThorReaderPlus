@@ -78,6 +78,7 @@ class PageColors private constructor(
     }
 
     companion object {
+        private val warmth = Strength.entries.map { if (it == Strength.OFF) Color.Unspecified else Color(1f, PageMatrix.green(it), PageMatrix.blue(it)) }
         private val pictures = Strength.entries.map { contrast ->
             Strength.entries.map { warm ->
                 val both = contrast != Strength.OFF && warm != Strength.OFF
@@ -86,7 +87,7 @@ class PageColors private constructor(
                     warm != Strength.OFF -> PageMatrix.warm(warm)
                     else -> null
                 }
-                PageColors(matrix, Color.Black, if (both) Color(1f, PageMatrix.green(warm), PageMatrix.blue(warm)) else Color.Unspecified, null)
+                PageColors(matrix, Color.Black, if (both) warmth(warm) else Color.Unspecified, null)
             }
         }
         private val texts = PageTheme.entries.map { t ->
@@ -99,6 +100,9 @@ class PageColors private constructor(
                 )
             }
         }
+
+        /** The warm filter alone, multiplied over what is read beside the pages (a note). Unspecified: off. */
+        fun warmth(warm: Strength): Color = warmth[warm.ordinal]
 
         /** Comics and PDF. */
         fun picture(contrast: Strength, warm: Strength): PageColors = pictures[contrast.ordinal][warm.ordinal]

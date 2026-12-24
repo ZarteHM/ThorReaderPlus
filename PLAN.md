@@ -2359,6 +2359,8 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   read once they show; until then a touch turns the page. Positions come from the layout shown, never kept over a new one.
 - `ui/NotePanel.kt`: the note, the web link, the messages, and the outline of the chosen link. Keys: `ThorApp.handleNoteKey`.
 - The note panel and `ui/DockedPane.kt` have a solid `Ink.Base` under their glass, so the page's text can't be read through.
+  The warm filter is multiplied over the whole note panel (`PageColors.warmth`). Over or under its link (Bottom, one page or
+  scroll), the panel takes the width of the screen and its buttons go beside the title: height is what is short there.
 - `TakenPress.kt` (pure, `TakenPressTest`): B closes the menu and the page slider on the press; `handleKey` swallows its release.
 - `Landing` (`ReaderSession.landing`): the page a link led to. Until a page is turned, progress sync and the journal keep the
   place left; a page opened to read a note isn't saved as the place in the book, and none of them finishes the book.
