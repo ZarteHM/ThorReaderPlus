@@ -2,6 +2,15 @@
 
 ## Next (not released yet)
 
+### Search in a book
+- **Search** in the reader menu of an EPUB finds words anywhere in the book. Capitals and accents don't matter. The places
+  show with the words around them, their chapter and about which page.
+- Choose one: it is marked on the page. Y / X go to the place before / after, B closes the search, and "Back to page"
+  returns to where you were reading.
+
+### Backup
+- A backup also keeps where you stopped listening in a read-aloud EPUB.
+
 ### Read-aloud EPUBs
 - EPUB 3 books that come with their audio (Media Overlays) can be listened to: press X, or **Listen** in the reader
   menu. The sentence being read is marked, and the pages and chapters follow by themselves.

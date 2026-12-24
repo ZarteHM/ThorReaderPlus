@@ -42,6 +42,7 @@ class BackupTest {
                 ),
                 folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL",
                 work = BackupWork("b:", "A", mapOf("HARDCOVER" to "4|A"), 200),
+                listenPlace = "12|0.25|c.xhtml#s1",
                 images = mapOf("front" to "covers/1.jpg"),
             ),
         ),

@@ -80,6 +80,8 @@ data class BackupBook(
     val turnStyle: String? = null,
     val shoulderOff: Boolean = false,
     val work: BackupWork? = null,
+    /** Read-aloud books: the place of the audio (see [dev.thorreader.app.listen.Listener]). */
+    val listenPlace: String? = null,
     /** "front" / "spine" / "back" (pictures chosen), "cover" (TXT only) -> entry in the file. */
     val images: Map<String, String> = emptyMap(),
 ) {
@@ -235,6 +237,7 @@ object BackupJson {
             .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
             .put("shoulderOff", b.shoulderOff)
             .putOpt("work", b.work?.let(::work))
+            .putOpt("listenPlace", b.listenPlace)
             .put("images", map(b.images))
     }
 
@@ -340,6 +343,7 @@ object BackupJson {
             turnStyle = o.str("turnStyle")?.takeIf { s -> TurnStyle.entries.any { it.name == s } },
             shoulderOff = o.opt("shoulderOff") == true,
             work = o.optJSONObject("work")?.let(::work),
+            listenPlace = o.str("listenPlace")?.takeIf { it.count { c -> c == '|' } >= 2 },
             images = images,
         )
     }

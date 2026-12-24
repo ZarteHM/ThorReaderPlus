@@ -137,6 +137,7 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
     /** Opens listening and plays: from the sentence reached last time if it is here, else from the first one of the page. */
     fun start() {
         if (!available || on) return
+        session.find.close()
         on = true
         following = true
         message = null
@@ -587,6 +588,4 @@ class Listener(private val app: ThorApp, private val session: ReaderSession) {
         val pl = SlicePlace.of(unit, p.config)
         return c.marks.filter { ReadAloudPages.holds(unit, c.chapter, it) }.map { pl.rect(it) }
     }
-
-    private fun SlicePlace.rect(m: Mark) = Rect(x(m.x0), y(m.y0), x(m.x1), y(m.y1))
 }

@@ -1,5 +1,6 @@
 package dev.thorreader.app.engine
 
+import androidx.compose.ui.geometry.Rect
 import dev.thorreader.app.listen.Mark
 
 /** The sentences of one chapter on MuPDF's pages: the lines of each element, by id. */
@@ -9,6 +10,7 @@ class ChapterMarks(val chapter: Int, val lines: Map<String, List<Mark>>)
 class SlicePlace(val scale: Float, val left: Float, val top: Float, private val y0: Float) {
     fun x(pt: Float) = left + pt * scale
     fun y(pt: Float) = top + (pt - y0) * scale
+    fun rect(m: Mark) = Rect(x(m.x0), y(m.y0), x(m.x1), y(m.y1))
 
     companion object {
         /** The tallest picture made for a page that scrolls. */

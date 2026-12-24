@@ -10,7 +10,8 @@ import java.net.URLDecoder
 /**
  * The EPUB's spine (its sections in reading order) and the heading at the start of each
  * section, read straight from the book's HTML. Used for running headers when the table of
- * contents doesn't name the current chapter.
+ * contents doesn't name the current chapter. Searching reads the sections from its own thread while
+ * the pages are laid out: one read of the zip at a time.
  */
 class EpubSections(file: SafFile) : Closeable {
     private val zip: ZipFile = ZipFile.builder().setSeekableByteChannel(file.newChannel()).get()
@@ -26,6 +27,7 @@ class EpubSections(file: SafFile) : Closeable {
      * every page of a heading-less chapter re-read and re-scan that chapter's whole HTML:
      * 2.8 s before Dune's first page.)
      */
+    @Synchronized
     fun heading(index: Int): String? {
         if (headings.containsKey(index)) return headings[index]
         val h = run {
@@ -44,6 +46,7 @@ class EpubSections(file: SafFile) : Closeable {
     fun sectionSize(index: Int): Long = spine.getOrNull(index)?.let { zip.getEntry(it)?.size?.coerceAtLeast(0L) } ?: 0L
 
     /** The HTML of spine item [index] (size-capped), or null. */
+    @Synchronized
     fun sectionHtml(index: Int): String? {
         val entry = spine.getOrNull(index)?.let { zip.getEntry(it) } ?: return null
         return runCatching {
@@ -92,6 +95,7 @@ class EpubSections(file: SafFile) : Closeable {
         setInput(java.io.ByteArrayInputStream(dev.thorreader.app.io.SafeXml.read(s)), null)
     }
 
+    @Synchronized
     override fun close() = zip.close()
 }
 

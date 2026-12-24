@@ -295,7 +295,7 @@ fun PageSlot(
     val currentMarked by rememberUpdatedState(marked)
     val currentRibbonSide by rememberUpdatedState(ribbonSide)
     // Listening with small margins: the page a little smaller, so that the bar never covers its text.
-    val lift = if (reflow && session.listen.on && listenBarOn(screen, app.settings.mode)) {
+    val lift = if (reflow && session.barShown && listenBarOn(screen, app.settings.mode)) {
         with(LocalDensity.current) { (ListenRoom.toPx() - p.config.marginPx - p.config.headerPx).coerceAtLeast(0f) }
     } else {
         0f
@@ -555,10 +555,9 @@ fun PageSlot(
                         filterQuality = FilterQuality.Low, // bilinear, as in the turn pictures
                     )
                 }
-                if (session.listen.on) drawListenLines(
-                    session.listen, unit, p, theme, Size(bw, bh),
-                    Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat()),
-                )
+                val shown = Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat())
+                if (session.listen.on) drawListenLines(session.listen, unit, p, theme, Size(bw, bh), shown)
+                if (session.find.on) drawFoundLines(session.find, unit, p, theme, Size(bw, bh), shown)
             }
             if (maxScroll > 1f) OverflowHints(sc, maxScroll, background)
         }

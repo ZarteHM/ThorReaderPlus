@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 // The reader menu's rules (PLAN.md "Visual style", Reader menu): pure, unit-tested in ReaderMenuTest.
 
 /** What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time. */
-enum class ReaderPane { BookmarkPage, GoToPage, Contents, Theme, TextSize, Mode, BookmarkColour }
+enum class ReaderPane { BookmarkPage, GoToPage, Contents, Search, Theme, TextSize, Mode, BookmarkColour }
 
 /** Which [ReaderPane] is open. B asks [close] first: the menu itself closes only when it gives null. */
 class ReaderPanes {
@@ -51,15 +51,16 @@ class ReaderPanes {
 
 /** The quick tiles, in the order shown. */
 enum class ReaderTile {
-    Listen, Bookmark, GoToPage, Contents, SavePage, Theme, SwapScreens, Panels, TextSize, Mode, Pages;
+    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Theme, SwapScreens, Panels, TextSize, Mode, Pages;
 
     companion object {
         const val COLUMNS = 4
 
-        /** Page theme and text size are for books, panels for comics and PDF; swapping the screens for comics and PDF, with a page on each. [audio]: a read-aloud book. */
-        fun shown(reflowable: Boolean, mode: ReadingMode, audio: Boolean = false): List<ReaderTile> = entries.filter {
+        /** Page theme and text size are for books, panels for comics and PDF; swapping the screens for comics and PDF, with a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. */
+        fun shown(reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false): List<ReaderTile> = entries.filter {
             when (it) {
                 Listen -> audio
+                Search -> text
                 Theme, TextSize -> reflowable
                 SwapScreens -> !reflowable && mode.isBook
                 Panels -> !reflowable

@@ -140,7 +140,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
         } else {
             ReaderScreen(session, screen, mode)
             if (app.menuScreen == null) {
-                BackPill(session, Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
+                BackPill(session, Modifier.align(Alignment.BottomCenter).padding(bottom = if (session.barShown) 50.dp else 36.dp))
             }
             if (session.scrubScreen == screen) ScrubberBar(session)
             // First open: how to reach the menu. Shown on the screen where Start opens it.

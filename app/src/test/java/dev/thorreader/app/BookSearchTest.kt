@@ -49,6 +49,23 @@ class BookSearchTest {
     }
 
     @Test
+    fun aPlaceIsFoundOnThePages() {
+        val html = "<html><head><title>x 1</title></head><body><h1>One</h1><p>The caf&eacute; &amp; the bo<b>at</b>. A long boat-\u00ADhouse.</p></body></html>"
+        val hits = BookSearch.find(BookSearch.text(html), "boat")
+        assertEquals(2, hits.size)
+        val g = dev.thorreader.app.listen.ChapterGlyphs()
+        // The page: 10 points a letter, the second "boat" cut at the end of a line.
+        listOf("One", "The café & the boat. A long bo", "athouse.").forEachIndexed { l, s ->
+            g.line(0, l * 20f, l * 20f + 15f)
+            s.forEachIndexed { i, c -> g.char(c.code, i * 10f, l * 20f, i * 10f + 10f, l * 20f + 15f) }
+        }
+        val (a, b) = g.places(html, hits.map { it.letters })
+        assertEquals(listOf(Triple(150f, 20f, 190f)), a.map { Triple(it.x0, it.y0, it.x1) })
+        assertEquals(listOf(Triple(280f, 20f, 300f), Triple(0f, 40f, 20f)), b.map { Triple(it.x0, it.y0, it.x1) })
+        assertTrue("nothing there", g.places(html, listOf(IntRange.EMPTY)).single().isEmpty())
+    }
+
+    @Test
     fun aLongNovelIsQuick() {
         val chapter = "<p>" + "Call me Ishmael. Some years ago—never mind how long precisely—the whale’s élan. ".repeat(125) + "</p>"
         val t0 = System.nanoTime()

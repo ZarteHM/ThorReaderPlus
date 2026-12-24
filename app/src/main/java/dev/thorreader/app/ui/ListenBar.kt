@@ -77,7 +77,7 @@ fun listenBarOn(screen: Screen, mode: dev.thorreader.app.ReadingMode): Boolean =
 fun ListenBarOverlay(session: ReaderSession, view: PageView?, screen: Screen) {
     val app = ThorApp.instance
     val mode = app.settings.mode
-    if (!session.listen.on || !listenBarOn(screen, mode)) return
+    if (!session.barShown || !listenBarOn(screen, mode)) return
     val two = !mode.isBook && !session.scrolling && view != null && !view.wide && view.units.size == 2
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
         if (two) Box(Modifier.weight(1f))
@@ -85,7 +85,9 @@ fun ListenBarOverlay(session: ReaderSession, view: PageView?, screen: Screen) {
             // A narrow page: its number stays free (on the left in right-to-left books).
             val side = if (two) 44.dp else 0.dp
             val rtl = session.book.rtl
-            Box(Modifier.padding(start = if (rtl) side else 0.dp, end = if (rtl) 0.dp else side)) { ListenBar(session.listen) }
+            Box(Modifier.padding(start = if (rtl) side else 0.dp, end = if (rtl) 0.dp else side)) {
+                if (session.find.on) FindBar(session.find) else ListenBar(session.listen)
+            }
         }
     }
 }
@@ -165,7 +167,7 @@ private fun ListenBar(listen: Listener) {
 }
 
 @Composable
-private fun BarButton(icon: ImageVector, what: String, width: Dp, tint: Color, onClick: () -> Unit) =
+internal fun BarButton(icon: ImageVector, what: String, width: Dp, tint: Color, onClick: () -> Unit) =
     Box(Modifier.width(width).fillMaxHeight().tapOnly(onClick), contentAlignment = Alignment.Center) { ThorIcon(icon, what, 20.dp, tint) }
 
 @Composable
@@ -193,7 +195,14 @@ private fun SpeedPills(glass: GlassKind, onChoose: (Float) -> Unit) {
  * pen on Paper and Sepia, a dark glow behind the letters on Night.
  */
 fun DrawScope.drawListenLines(listen: Listener, unit: PageUnit, p: Pagination, theme: PageTheme, picture: Size, shown: Rect) {
-    val lines = listen.linesOn(unit, p)
+    drawMarkedLines(listen.linesOn(unit, p), theme, picture, shown)
+}
+
+/** The bar for listening or searching is on the page: it has its own room there. */
+val ReaderSession.barShown: Boolean get() = listen.on || find.on
+
+/** A marker pen over [lines] (pixels of the page's picture), [strength] 0..1. */
+internal fun DrawScope.drawMarkedLines(lines: List<Rect>, theme: PageTheme, picture: Size, shown: Rect, strength: Float = 1f) {
     if (lines.isEmpty()) return
     val k = shown.width / picture.width
     val out = 2.dp.toPx()
@@ -205,7 +214,7 @@ fun DrawScope.drawListenLines(listen: Listener, unit: PageUnit, p: Pagination, t
             RoundRect(shown.left + r.left * k - out, shown.top + r.top * k, shown.left + r.right * k + out, shown.top + r.bottom * k, round),
         )
     }
-    drawPath(shape, theme.listenMark, blendMode = if (theme == PageTheme.NIGHT) BlendMode.Screen else BlendMode.Multiply)
+    drawPath(shape, theme.listenMark, alpha = strength, blendMode = if (theme == PageTheme.NIGHT) BlendMode.Screen else BlendMode.Multiply)
 }
 
 private val PageTheme.listenMark: Color
