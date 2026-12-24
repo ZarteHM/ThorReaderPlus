@@ -127,7 +127,7 @@ fun ManagedRow(
     // The swipe handler (pointerInput) outlives recompositions: it reads the current values.
     val curRevealed by androidx.compose.runtime.rememberUpdatedState(revealed)
     val curOnReveal by androidx.compose.runtime.rememberUpdatedState(onReveal)
-    LaunchedEffect(revealed) { offset.animateTo(if (revealed) -revealPx else 0f, tween(180)) }
+    LaunchedEffect(revealed) { offset.animateTo(if (revealed) -revealPx else 0f, tween(Motion.Content)) }
     LaunchedEffect(collapsing) {
         if (collapsing) {
             delay(240) // let the row collapse, then hide it for real
@@ -136,7 +136,7 @@ fun ManagedRow(
     }
     val shape = RoundedCornerShape(Radius.Row)
     val quiet = if (focusShown(focused)) Ink.OnFocus else Ink.Tertiary
-    AnimatedVisibility(visible = !collapsing, exit = shrinkVertically(tween(220)) + fadeOut(tween(200))) {
+    AnimatedVisibility(visible = !collapsing, exit = shrinkVertically(tween(Motion.PopupIn)) + fadeOut(tween(Motion.Content))) {
         Box(Modifier.fillMaxWidth().clip(shape).background(Surface.Row)) {
             // Behind the row: the eye-with-a-line and the "Hide?" pill. Only where the row has slid
             // away: rows are see-through (the background shows), so it would show under the name.
@@ -196,7 +196,7 @@ fun ManagedRow(
                             onDragStart = { fromRight = curRevealed || it.x > size.width / 2f },
                             onDragEnd = {
                                 val show = offset.value < -revealPx / 2f
-                                scope.launch { offset.animateTo(if (show) -revealPx else 0f, tween(160)) }
+                                scope.launch { offset.animateTo(if (show) -revealPx else 0f, tween(Motion.Content)) }
                                 curOnReveal(show)
                             },
                             onDragCancel = { scope.launch { offset.animateTo(if (curRevealed) -revealPx else 0f) } },
