@@ -114,6 +114,12 @@ page" always moves the right way physically.
   screens, tap zones, swipes and button directions all flip.
 - Double-page spreads (image much wider than tall): in book modes split down the middle, one
   half per screen, ordered for the reading direction. In modes 3/4 shown whole.
+- "First page alone" (reader menu, More; off by default): `paginateFixed` puts a `BlankUnit` before page 1, so page 1
+  is in the second slot of the first view and 2-3, 4-5 share one. Only with two pages per view, and not when page 1 is
+  a double page. `LayoutConfig.firstAlone`; pref string set `first_page_alone` (series keys / "book:<id>", only the
+  ON ones), in backups as `firstAlone`. Endless scroll keeps the layout it has until pages are shown again.
+- Changing the layout of a comic / PDF stays on the page the last one was opened at while it is on screen
+  (`Pagination.placeToKeep`), so switching a setting or mode back and forth doesn't drift.
 - Double-tap to zoom, pinch to zoom/pan on comic/PDF pages; double-tap again to reset.
 
 ### Per-book modes, library and reader details (step 6)

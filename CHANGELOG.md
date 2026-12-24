@@ -2,6 +2,15 @@
 
 ## Next (not released yet)
 
+### First page alone
+- Comics and PDF: **First page alone** (reader menu → More) shows page 1 on its own, then 2-3, 4-5... Turn it on if the
+  double pages of a manga scanned page by page are split over two views. Off by default, kept for the whole series and in
+  backups.
+- Switching between reading modes in a comic or PDF and back returns to the same pages.
+- Reading journal: a blank page beside a real one no longer counts as a page read.
+
+## Thor Reader+ up to 0.3.1-plus.18 (released)
+
 ### New icon
 - A page that curls over the colours of a cover. It also follows Android's themed icons.
 

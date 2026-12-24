@@ -48,6 +48,11 @@ data class LayoutConfig(
     val slotFontPt: List<Float> = List(slots.size) { fontPt },
     /** Comics / PDF: which wide pages are split across the two screens in book modes. */
     val splitWide: SplitWide = SplitWide.AUTO,
+    /**
+     * Comics / PDF, two pages per view: page 1 is alone in the first view, in the second slot,
+     * so pages 2-3, 4-5... share a view, as in a printed book.
+     */
+    val firstAlone: Boolean = false,
 ) {
     val perView: Int get() = slots.size
 
@@ -186,7 +191,10 @@ data class SliceUnit(
 }
 
 /** What is visible at once: 1 or 2 units in reading order. [wide] = one spread filling the screen. */
-data class PageView(val units: List<PageUnit>, val wide: Boolean = false)
+data class PageView(val units: List<PageUnit>, val wide: Boolean = false) {
+    /** How many real pages it shows (blank ones left out). */
+    val pages: Int get() = units.count { it !is BlankUnit }
+}
 
 /** Layout-independent reading position. Fixed: chapter = page index. Reflowable: chapter + fraction. */
 data class Anchor(val chapter: Int, val fraction: Float)
@@ -229,6 +237,14 @@ class Pagination(
         }
         return (views.size - 1).coerceAtLeast(0)
     }
+
+    /**
+     * The place to stay on when another layout replaces this one: [kept], the one this layout
+     * was itself opened at, while view [viewIndex] still shows it, else that view's first page.
+     * (With the first page every time, switching a setting on and off would drift back.)
+     */
+    fun placeToKeep(viewIndex: Int, kept: Anchor?): Anchor? =
+        kept?.takeIf { findView(it) == viewIndex } ?: anchorOf(viewIndex)
 
     fun labelAt(viewIndex: Int): String? = views.getOrNull(viewIndex)?.units?.firstNotNullOfOrNull { it.label }
 
@@ -299,10 +315,13 @@ class Pagination(
 /** Builds views for a fixed-layout book (comics, PDF). */
 fun paginateFixed(count: Int, isSpread: (Int) -> Boolean, label: (Int) -> String?, cfg: LayoutConfig): List<PageView> {
     val views = ArrayList<PageView>()
+    // "First page alone": a blank page before page 1 (a double page is already on its own).
+    val blankFirst = cfg.firstAlone && cfg.perView == 2 && count > 0 && !isSpread(0)
     if (cfg.mode.isBook) {
         // One unit per screen. Spreads are split in half, first half (in reading order) on the
         // first screen of a view, so a blank page is inserted if needed to align them.
         val units = ArrayList<PageUnit>()
+        if (blankFirst) units += BlankUnit
         for (p in 0 until count) {
             if (isSpread(p)) {
                 if (units.size % 2 == 1) units += BlankUnit
@@ -317,6 +336,10 @@ fun paginateFixed(count: Int, isSpread: (Int) -> Boolean, label: (Int) -> String
     } else if (cfg.perView == 2) {
         // Two pages side by side; a spread is shown whole on its own.
         var p = 0
+        if (blankFirst) {
+            views += PageView(listOf(BlankUnit, FixedUnit(0, Part.WHOLE, label(0))))
+            p = 1
+        }
         while (p < count) {
             if (isSpread(p)) {
                 views += PageView(listOf(FixedUnit(p, Part.WHOLE, label(p))), wide = true)

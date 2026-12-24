@@ -622,6 +622,11 @@ private fun MoreRows(session: ReaderSession) {
         ChoiceRow("Split wide pages (this book)", SplitWide.entries, settings.splitWideFor(book.id), { it.label }) {
             settings.updateSplitWide(book.id, it)
         }
+        OnOffRow(
+            "First page alone" + if (book.series != null) ", whole series" else "",
+            settings.firstPageAlone(book.id, book.series),
+        ) { settings.updateFirstPageAlone(book.id, book.series, it) }
+        HelpText("Turn on if double pages are split over two views.")
         SwipeSwapRow()
         HelpText("Swap screens: d-pad right or Y in Mode 1, Y in Mode 2 (always on). Double-tap or pinch to zoom.")
     }

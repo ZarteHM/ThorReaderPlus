@@ -158,7 +158,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             find.available = (engine as? ReflowEngine)?.searchable == true
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
-                    .copy(splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id))
+                    .copy(
+                        splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id),
+                        // Endless scroll has no pairs of pages: it keeps the layout it has, so the list doesn't move.
+                        firstAlone = !reflowable &&
+                            (pagination?.config?.firstAlone?.takeIf { scrolling } ?: app.settings.firstPageAlone(book.id, book.series)),
+                    )
                     .forScroll(scroll, reflowable) // endless scroll: one full-width text page
             }
                 .distinctUntilChanged()
@@ -216,6 +221,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             android.os.Process.setThreadPriority(old)
         }
     }
+
+    /** Comics / PDF: the place the current layout was opened at (see [Pagination.placeToKeep]). */
+    private var keptPlace: Anchor? = null
 
     private fun currentAnchor(): Anchor = pagination?.anchorOf(viewIndex) ?: Anchor(book.posChapter, book.posFraction)
 
@@ -310,7 +318,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val at = System.currentTimeMillis()
         book = book.copy(completedAt = at)
         // The last view is never "passed": its pages are counted here.
-        p.views.getOrNull(viewIndex)?.let { app.journal.pages(book, it.units.size) }
+        p.views.getOrNull(viewIndex)?.let { app.journal.pages(book, it.pages) }
         app.journal.finished(book)
         val id = book.id
         app.scope.launch(Dispatchers.IO + NonCancellable) {
@@ -396,7 +404,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         // to, so a drag past halfway still lands on the page it was turning to.
         finishTurnNow("new layout")
         val old = pagination
-        val anchor = currentAnchor()
+        val anchor = old?.placeToKeep(viewIndex, keptPlace) ?: currentAnchor()
+        if (!reflowable) keptPlace = anchor
         // The scrubber's target is a view number too: keep it on the same place in the book.
         val scrubAnchor = scrubPos?.let { old?.anchorOf(it) }
         swappedView = null // a new layout (e.g. another mode) shows pages in normal order
@@ -1407,7 +1416,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val from = p.findView(countedAt)
         val time = SystemClock.uptimeMillis()
         if (viewIndex - from in 1..2 && time - countedTime >= MIN_READ_MS) {
-            app.journal.pages(book, (from until viewIndex).sumOf { p.views[it].units.size })
+            app.journal.pages(book, (from until viewIndex).sumOf { p.views[it].pages })
         }
         countedAt = now
         countedTime = time
