@@ -7,7 +7,7 @@
 >
 > - **First page alone** (comics and PDF, reader menu → More): page 1 on its own, then 2-3, 4-5, for scans whose double pages
 >   are split over two views. Kept for the whole series.
-> - **Next in series**: going past the last page of a manga or book offers the next one, from the library or your catalog.
+> - **Next in series**: going past the last page of a manga, comic or book offers the next one, from the library or your catalog.
 >   Nothing opens or downloads without a press.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.

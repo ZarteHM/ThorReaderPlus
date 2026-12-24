@@ -207,7 +207,10 @@ internal data class SeriesPage(
         val book: Book get() = item.cover
     }
 
-    enum class Sort(val one: String, val many: String) { VOLUME("Vol.", "Vol."), CHAPTER("Ch.", "Ch."), BOOK("Book", "Books") }
+    enum class Sort(val one: String, val many: String) { VOLUME("Vol.", "Vol."), CHAPTER("Ch.", "Ch."), BOOK("Book", "Books"),
+        /** A comic's: only for the panel after the last page ([NextVolume.ofIssue]), comics have no collection. */
+        ISSUE("No.", "No."),
+    }
 
     /** A place in the series. */
     data class Spot(val sort: Sort, val number: Float)

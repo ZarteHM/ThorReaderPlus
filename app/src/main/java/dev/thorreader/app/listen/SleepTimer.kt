@@ -64,6 +64,13 @@ class SleepTimer {
         /** The first clip of the chapter after the one of clip [i], or null in the last one. */
         fun nextChapter(clips: List<Clip>, i: Int): Int? = (i + 1..clips.lastIndex).firstOrNull { clips[it].chapter != clips[i].chapter }
 
+        /**
+         * The clip to start again from once the timer is over, at clip [i]: the one the fade started on ([fadeFrom], or -1),
+         * so nothing is skipped by a pause during the fade; the next chapter's first one if the chapter was heard to its end.
+         */
+        fun startAgain(clips: List<Clip>, i: Int, fadeFrom: Int, chapterHeard: Boolean): Int =
+            (if (chapterHeard) nextChapter(clips, i) else null) ?: if (fadeFrom >= 0) fadeFrom else i
+
         /** Is clip [i] the last one of its chapter, with another chapter after it? */
         fun endsChapter(clips: List<Clip>, i: Int): Boolean = clips.getOrNull(i + 1)?.let { it.chapter != clips[i].chapter } == true
 

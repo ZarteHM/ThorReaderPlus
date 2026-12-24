@@ -105,6 +105,15 @@ class SleepTimerTest {
     }
 
     @Test
+    fun aPauseDuringTheFadeSkipsNothing() {
+        // The fade started on clip 1, clip 2 is playing.
+        assertEquals(1, SleepTimer.startAgain(clips, 2, 1, chapterHeard = false))
+        assertEquals("heard to its end", 3, SleepTimer.startAgain(clips, 2, 1, chapterHeard = true))
+        assertEquals("no fade: its end wasn't known", 5, SleepTimer.startAgain(clips, 4, -1, chapterHeard = true))
+        assertEquals(2, SleepTimer.startAgain(clips, 2, -1, chapterHeard = false))
+    }
+
+    @Test
     fun timeLeftInTheChapter() {
         val far = 1_000_000L
         assertEquals(8_000L + 2_000L, SleepTimer.chapterLeft(clips, 0, 1_000, 9_000, far))

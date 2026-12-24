@@ -131,6 +131,7 @@ class NextVolumeTest {
         assertEquals("Ch. 48", next(books, books[0])!!.owned!!.label)
         val gap = next(books, books[1])!!
         assertEquals("Ch. 49–50 are missing from your library.", gap.missing!!.text)
+        assertEquals("Next chapter is missing", panel(gap)!!.title)
         assertEquals("Ch. 49", next(books, books[1], chapters(1..60))!!.get!!.label)
         assertEquals("Ch. 52", next(books, books[2], chapters(1..60))!!.get!!.label)
     }
@@ -151,6 +152,88 @@ class NextVolumeTest {
         // Nothing but chapters in the catalog: those past the volume, each by its own number.
         val online = next(listOf(books[0], books[1]), books[1], chapters(1..20), map(3))!!
         assertEquals("Ch. 9", online.get!!.label)
+    }
+
+    @Test
+    fun aChapterThatMayBeInTheVolumeIsNotOffered() {
+        val books = listOf(vol(1), vol(2), ch(1), ch(9))
+        assertNull("no list of the chapters", next(books, books[1]))
+        assertNull("volume 2 isn't on the list yet", next(books, books[1], map = map(1)))
+        assertEquals("Ch. 9", next(books, books[1], map = map(3))!!.owned!!.label)
+        // The next volume is offered without any list.
+        assertEquals("Vol. 2", next(books, books[0])!!.owned!!.label)
+    }
+
+    // ---- comics, which have no collection ----
+
+    private fun comic(name: String, n: Float?, series: String = "Saga") = Book(
+        id = ++ids, uri = "u$ids", fileName = "$name.cbz", format = "CBZ", sizeBytes = 1, title = name, series = series, seriesNumber = n,
+    )
+    private fun issue(n: Int) = comic("Saga %03d (2012) (Digital)".format(n), n.toFloat())
+    private fun nextIssue(books: List<Book>, open: Book, online: List<Opds.Entry> = emptyList()): NextVolume? {
+        assertNull("no collection", SeriesPage.of(open.series!!, books))
+        val missing = OnlineLogic.missing(online, listOf(open.series), books) { null }
+        return NextVolume.ofIssue(open, books, SeriesPage.Offer(missing, emptySet(), OnlineLogic.shared(online)) { "c|" + it.baseId })
+    }
+
+    @Test
+    fun theNextIssue() {
+        val books = listOf(issue(4), issue(5), issue(9), issue(10), comic("Other 006", 6f, series = "Other"))
+        val p = panel(nextIssue(books, books[0]))!!
+        assertEquals(listOf("Next in series", "No. 5", "In your library", "Read"), listOf(p.title, p.label, p.status, p.main))
+        val gap = panel(nextIssue(books, books[1]))!!
+        assertEquals("Next issue is missing", gap.title)
+        assertEquals("No. 6–8 are missing from your library.", gap.status)
+        assertEquals("Read No. 9", gap.main)
+        assertNull("the last one", nextIssue(books, books[3]))
+        // Past 99, and in volumes.
+        val far = listOf(comic("Saga 99", 99f), comic("Saga 100", 100f))
+        assertEquals("No. 100", nextIssue(far, far[0])!!.owned!!.label)
+        val tomes = listOf(comic("Saga Tome 03", 3f), comic("Saga Tome 04", 4f))
+        assertEquals("No. 4", nextIssue(tomes, tomes[0])!!.owned!!.label)
+        // A manga of the same name, if it is one by its type, isn't among them.
+        val manga = issue(5).copy(isManga = true)
+        assertNull(NextVolume.ofIssue(books[0], listOf(books[0], manga), null))
+    }
+
+    @Test
+    fun inDoubtNoIssue() {
+        val four = issue(4)
+        fun after(vararg b: Book) = nextIssue(listOf(four) + b, four)
+        assertNull(after(comic("Saga Annual 005", 5f)))
+        assertNull(after(comic("Saga Special 005", 5f), issue(6)))
+        assertNull(after(comic("Saga 004.1", 4.1f), issue(5)))
+        assertNull("a collected volume", after(comic("Saga Vol. 5", 5f)))
+        assertNull("another run", after(comic("Saga v2 #5", 5f)))
+        assertNull("two years", after(issue(5), comic("Saga 005 (2020)", 5f)))
+        assertNull("two years of the open one", after(comic("Saga 004 (2020)", 4f), comic("Saga 005 (2020)", 5f)))
+        assertNull("a year for a number", after(comic("Saga 2016", 2016f)))
+        // The annual beside the real one changes nothing.
+        assertEquals("No. 5", after(issue(5), comic("Saga Annual 005", 5f))!!.owned!!.label)
+        for (odd in listOf(comic("Saga Annual 004", 4f), comic("Saga 004.1", 4.1f), comic("Saga", null))) assertNull(nextIssue(listOf(odd, issue(5)), odd))
+        // A story called "Part 2" is an issue like the others.
+        assertEquals("No. 5", after(issue(5).copy(title = "The Will, Part 2"))!!.owned!!.label)
+        // A series of annuals.
+        val annuals = listOf(1, 2).map { comic("Batman Annual 00$it", it.toFloat(), series = "Batman Annual") }
+        assertEquals("No. 2", nextIssue(annuals, annuals[0])!!.owned!!.label)
+    }
+
+    @Test
+    fun anIssueOfTheCatalog() {
+        val books = listOf(issue(4), issue(7))
+        val issues = (1..9).map { entry("Issue #$it") }
+        val both = panel(nextIssue(books, books[0], issues))!!
+        assertEquals(listOf("No. 5", "Download", "Read No. 7"), listOf(both.label, both.main, both.other))
+        assertEquals("No. 5–6 are missing from your library. On Komga", both.status)
+        assertEquals("No. 8", panel(nextIssue(books, books[1], issues))!!.label)
+        // Not sure which: the library alone.
+        fun only(vararg e: String) = nextIssue(books, books[0], e.map(::entry))!!.get
+        assertNull(only("Issue #6"))
+        assertNull(only("Annual #5"))
+        assertNull(only("Volume 5"))
+        assertNull(only("[2012] Issue #5", "Second run Issue #5"))
+        assertNull("the catalog's number is another", nextIssue(books, books[0], listOf(entry("Issue #5").copy(seriesNumber = 12f)))!!.get)
+        assertNull("nothing sure after the last one", nextIssue(books, books[1], listOf(entry("Issue #9"))))
     }
 
     @Test
