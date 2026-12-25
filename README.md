@@ -15,6 +15,8 @@
 >   Nothing opens or downloads without a press.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
+> - **Listening to any other book** (EPUB, MOBI, FB2, TXT, DOCX…): Android's voice reads it, in the book's language, with the same bar,
+>   marks and buttons.
 > - **Highlights, notes and look up** in books: hold a word or press Y, then mark it, write a note, or give it to a dictionary or
 >   translation app you pick.
 > - **Your own shelves**: lists of books and whole series that you name (sort menu → Group by → Shelf; "Add to shelf" in the menu of
@@ -236,7 +238,7 @@ server you chose.
   **Clear cache** in Settings).
 - Permissions: Internet (book info, sync and catalogs), network state (to retry a lookup when
   you're back online, and to say so on the Online shelf when you're not), vibration (the small tick at the end of a book), notifications (the
-  progress of downloads from a catalog; asked the first time something downloads), playing a read-aloud book with the screens off and installing
+  progress of downloads from a catalog; asked the first time something downloads), listening to a book with the screens off and installing
   apps (only updates of Thor Reader+ itself, when you ask for one; you allow it in Android's
   settings, and Android asks again before it installs). Nothing else.
 

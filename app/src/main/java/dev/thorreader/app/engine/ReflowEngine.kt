@@ -203,6 +203,9 @@ class ReflowEngine(
         return found
     }
 
+    /** The language the book says it is in (`dc:language`), or null. */
+    val language: String? get() = epub?.language
+
     /** Can the book's text be searched? */
     val searchable: Boolean get() = epub != null
 
@@ -246,7 +249,7 @@ class ReflowEngine(
     fun addText(ch: Int, p: Int, layout: String, text: ChapterText.Builder): Boolean? {
         if (layout != layoutId || ch !in chapters.indices) return null
         val pages = doc.countPages(ch)
-        if (p < pages) walkPage(ch, p, GlyphCollector(p, text::line, text::char), WHOLE_TEXT)
+        if (p < pages) walkPage(ch, p, GlyphCollector(p, text::line, text::char, text::block), WHOLE_TEXT)
         return p + 1 < pages
     }
 
@@ -296,6 +299,7 @@ class ReflowEngine(
 
     private class GlyphCollector(
         val page: Int, val line: (page: Int, y0: Float, y1: Float) -> Unit, val char: (cp: Int, x0: Float, y0: Float, x1: Float, y1: Float) -> Unit,
+        val block: () -> Unit = {},
     ) : StructuredTextWalker {
         override fun beginLine(bbox: Rect?, wmode: Int, dir: Point?) {
             if (bbox != null) line(page, bbox.y0, bbox.y1)
@@ -307,7 +311,7 @@ class ReflowEngine(
         }
 
         override fun onImageBlock(bbox: Rect?, transform: Matrix?, image: Image?) = Unit
-        override fun beginTextBlock(bbox: Rect?, p1: Int) = Unit
+        override fun beginTextBlock(bbox: Rect?, p1: Int) = block()
         override fun endTextBlock() = Unit
         override fun endLine() = Unit
         override fun beginStruct(standard: String?, raw: String?, idx: Int) = Unit

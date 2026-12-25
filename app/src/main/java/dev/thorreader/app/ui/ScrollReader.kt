@@ -207,7 +207,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         )
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(Unit) {
+            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(listen) {
                 detectTapGestures(
                     onTap = { o ->
                         val on = if (session.reflowable) pictureAt(o, size.width) else null

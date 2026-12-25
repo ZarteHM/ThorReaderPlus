@@ -2255,18 +2255,42 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 - `listen/`: `SmilTime`, `Overlays` (package and SMIL files), `TextMatch` and `ClipOrder` are pure (`ReadAloudTest`).
   `OverlayBook` reads the original EPUB: a stored audio file is played in place, a compressed one is unpacked to
   `cache/listen` first, never into memory. `ClipPlayer` is Android's MediaPlayer and the sharing of the sound.
-  `Listener` (one per `ReaderSession`) does the rest; `ListenService` keeps the app alive and shows the media controls.
+  `AudioListener` does the rest, on top of `Listener` (see "Android's voice" below); `ListenService` keeps the app alive and shows the media controls.
 - MuPDF draws EPUB pages as pictures and knows nothing of overlays: a sentence is found by matching the letters of the
   chapter's HTML with those on the pages (`ReflowEngine.marksOf`). `engine/ReadAloudPages.kt`: from lines to views.
 - Screen: `ui/ListenBar.kt` (bar and marks), touches in `ui/Reader.kt` and `ui/ScrollReader.kt`, keys in
   `ThorApp.handleListenKey`. The place reached is in the preferences file `listen` (kept in backups as `listenPlace`), the speed in Settings.
 - Sleep timer: `listen/SleepTimer` is pure (`SleepTimerTest`): the count, the fade, what is left of a chapter. It has no
-  timer of its own: `Listener.tick` asks it each time, `startPlayer` / `stopPlaying` / `go` start and hold the count.
+  timer of its own: `AudioListener.tick` asks it each time, `startPlayer` / `stopPlaying` / `go` start and hold the count.
   Its end is a pause (the wake lock is released) with the message `TIMER`. A pause during the fade counts as the end, but starts
   again where the fade started, also with "End of chapter" (`startAgain`). The volume is `ClipPlayer.fade` times the system's own lowering. Nothing is saved; `Listener.stop` turns it off.
   On the dimmed bar the time left is drawn over it in the page's ink (`dimmedTime`), 4.5:1 at least: dimmed white is near 2:1.
 - Known limits: the book's own highlight colour (`media:active-class`) is ignored; an MP3 of variable bit rate without
   an index may start a little off. Not yet tried on a Thor (audio with the lid closed).
+
+## Android's voice (text books without audio)
+
+- `listen/Listener` is what the bar, the pages, the keys and the media controls see: state, place, sleep timer, following the pages.
+  `AudioListener` plays the clips of a read-aloud EPUB; `VoiceListener` makes Android's voice read. `ReaderSession.listen` starts as a
+  `VoiceListener` and is replaced once the file turns out to have audio (`look`), so keep no reference to it across recompositions.
+- **Sentences** (`listen/Sentences.kt`, pure, `VoiceTest`): `ChapterText.spoken` gives the text of a chapter with, for each character,
+  how many letters come before it. A sentence is its letters (`from`, `until`), the same at every size: the place kept in the
+  preferences `listen` is `voice:chapter:letter`, in the same three-part value as the audio's, so backups take it as it is.
+- **Paragraphs**: MuPDF's lines don't tell them. They come from the chapter's HTML (`ChapterText.paragraphs`, letters matched as for
+  the audio); without HTML (TXT, FB2, old MOBI...) from MuPDF's text blocks, which miss paragraphs with neither a gap nor a full stop.
+  `BreakIterator` cuts inside a paragraph, with two repairs: "M. Dupont" and "“Really?” he said".
+- **Saying** (`VoiceListener`): the sentence, and the next one in the engine's queue (`askNext`), never one of the next chapter, nor when the
+  sleep timer may end before it. Answers of an earlier `round` are ignored. The next chapter is read ahead during the last sentence.
+- `VoiceEngine` wraps `TextToSpeech`: the calls that ask the engine are off the main thread. `VoiceChoice` / `VoiceLanguage` are pure.
+  An engine that dies tells nothing: `watchEngine` asks every 3 s while it reads (which also updates the minutes left); it is
+  started again once, then "Can't read aloud".
+- **Headphone buttons**: Android gives them to the app heard last, and the voice is heard from the engine's app. `SoundShare.claimButtons`
+  plays 0.2 s of silence of our own when the voice starts; without it they do nothing.
+- Back from Android's settings (`HostActivity.onTopResumedActivityChanged` -> `Listener.appBack`) the engine is started again: it may be another.
+- The manifest needs `TTS_SERVICE` in `<queries>`. `Voice language` is in the preferences `listen` (`voice_device_<id>`), not in backups.
+- Known limits: another app's short sound doesn't lower the voice (Android can't change it while it speaks); books converted from
+  a file without a language say `en`; FB2 and old MOBI don't give theirs, so the console's is used.
+- Tried on an Android 16 emulator with Google's engine, in Book, Top, Bottom and endless scroll; not yet on a Thor.
 
 ## Search in a book
 
@@ -2409,7 +2433,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   (`backup/BackupRules.kt`) put them together. A waiting list that can't be read is never written over: a restore renames it
   `pending.json.bad`, and books whose file is gone stay in the library until then.
 - `ui/LookUp.kt` is the only place where words leave the app, to the app the reader picked. `<queries>` in the manifest: PROCESS_TEXT,
-  TRANSLATE and DEFINE only. In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
+  TRANSLATE and DEFINE only (TTS_SERVICE is for the voice). In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
   when our screen is touched.
 
 ## Shelves (the reader's own lists)

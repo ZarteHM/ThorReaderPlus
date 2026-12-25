@@ -47,7 +47,6 @@ import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.PageView
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
-import dev.thorreader.app.listen.ListenMessage
 import dev.thorreader.app.listen.Listener
 import dev.thorreader.app.listen.SleepChoice
 import kotlinx.coroutines.delay
@@ -73,6 +72,10 @@ internal fun dimmedTime(theme: PageTheme): Color = theme.ink
 
 /** "1×", "1.25×". */
 fun speedLabel(speed: Float): String = "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.') + "×"
+
+/** "Book (French)", "Device (English)". */
+fun voiceLanguageLabel(device: Boolean, language: java.util.Locale): String =
+    (if (device) "Device" else "Book") + " (${language.getDisplayLanguage(java.util.Locale.ENGLISH)})"
 
 /** Is the listening bar on [screen]? The bottom one in the book modes, else the one with the pages. */
 fun listenBarOn(screen: Screen, mode: dev.thorreader.app.ReadingMode): Boolean =
@@ -136,7 +139,7 @@ private fun ListenBar(listen: Listener) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val play: @Composable () -> Unit = {
-                    val ended = message == ListenMessage.END
+                    val ended = message?.ended == true
                     BarButton(
                         if (listen.playing) ThorIcons.Pause else ThorIcons.Play, if (listen.playing) "Pause" else "Play", 40.dp, if (ended) Ink.Disabled else icon,
                     ) { listen.playPause() }
@@ -144,12 +147,19 @@ private fun ListenBar(listen: Listener) {
                 when {
                     message != null -> {
                         play()
-                        Text(
-                            message.text, Modifier.weight(1f).padding(horizontal = 2.dp),
-                            color = if (message == ListenMessage.MISSING || message == ListenMessage.BROKEN) Ink.WarningOnRow else icon,
-                            style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
+                        val color = if (message.warning) Ink.WarningOnRow else icon
+                        Row(
+                            Modifier.weight(1f).fillMaxHeight().then(if (message.opens) Modifier.tapOnly { listen.mainButton() } else Modifier)
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                message.text, Modifier.weight(1f, fill = false), color = color,
+                                style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            if (message.opens) Text(" ›", color = color, style = TypeScale.LabelS, maxLines = 1)
+                        }
                     }
                     !listen.following -> {
                         play()

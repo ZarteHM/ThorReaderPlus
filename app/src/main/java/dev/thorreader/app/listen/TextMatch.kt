@@ -29,8 +29,11 @@ object TextMatch {
 
     private class Open(val name: String, val id: String?, val from: Int)
 
-    /** Lenient: a book's HTML is not always well formed. [text]: also gets the text itself, as it is read. */
-    fun scan(html: String, ids: Set<String>, text: StringBuilder? = null): Html {
+    /**
+     * Lenient: a book's HTML is not always well formed. [text]: also gets the text itself, as it is read. [breaks]: also gets
+     * how many letters come before each start or end of a paragraph, a title... (an empty line counts, one `br` doesn't).
+     */
+    fun scan(html: String, ids: Set<String>, text: StringBuilder? = null, breaks: MutableList<Int>? = null): Html {
         var letters = IntArray(html.length / 2 + 16)
         var n = 0
         fun add(cp: Int) {
@@ -45,6 +48,7 @@ object TextMatch {
         fun close(o: Open) {
             if (o.id != null && o.id !in ranges) ranges[o.id] = o.from until n
         }
+        var lastBr = -1
         var i = 0
         while (i < html.length) {
             val c = html[i]
@@ -61,6 +65,10 @@ object TextMatch {
                 val closing = tag[0] == '/'
                 val name = tag.drop(if (closing) 1 else 0).takeWhile { !it.isWhitespace() && it != '/' }.substringAfter(':').lowercase()
                 if (text != null && name in BLOCKS) text.append(' ')
+                if (breaks != null && name in BLOCKS) {
+                    if ((name != "br" || lastBr == n) && breaks.lastOrNull() != n) breaks += n
+                    if (name == "br") lastBr = n
+                }
                 if (closing) {
                     val at = open.indexOfLast { it.name == name }
                     // (A closing tag that was never opened is ignored; what was left open inside ends too.)
