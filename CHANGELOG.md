@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.3.1-plus.22
 
 ### Listening to any book
 - Books without audio of their own can now be read aloud too, by Android's voice: press **X**, or **Listen** in the reader menu.
