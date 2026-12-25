@@ -159,6 +159,7 @@ class ThorApp : Application() {
                 stopRepeating() // a button held to turn pages doesn't go on behind the menu
                 session?.links?.close()
                 session?.marksPanel?.close()
+                session?.words?.close()
                 session?.finishTurnNow("menu opened")
             }
             menuScreenState.value = value
@@ -411,6 +412,7 @@ class ThorApp : Application() {
     /** [keep]: the open book remembers the mode (not for the one borrowed by panel reading). */
     fun setMode(mode: ReadingMode, showLabel: Boolean = true, keep: Boolean = true) {
         // A mode chosen by hand ends panel reading, which needs the Top screen one.
+        if (session != null) stopTyping("mode change")
         if (keep) session?.panels?.let { if (it.on) { it.toggle(); it.modeBefore = null } }
         if (mode != settings.mode) {
             Log.i(TAG, "Mode ${settings.mode.number} -> ${mode.number} (${mode.title}); open book: ${session?.book?.title}")
@@ -419,6 +421,7 @@ class ThorApp : Application() {
             session?.finishTurnNow("mode change")
             session?.next?.close()
             session?.links?.close()
+            session?.words?.close()
             session?.marksPanel?.close()
             // A refused bottom-screen launch only counts for that time: try properly next Mode 4.
             if (mode != ReadingMode.BOTTOM) bottomFallback = false
@@ -758,6 +761,8 @@ class ThorApp : Application() {
         scope.launch {
             val book = s.book
             val mode = settings.mode
+            stopTyping("closing the book")
+            s.words.close()
             menuScreen = null
             s.marksPanel.close()
             s.next.close()
@@ -1017,8 +1022,9 @@ class ThorApp : Application() {
     var typing by mutableStateOf<dev.thorreader.app.ui.TypingSession?>(null)
         private set
 
-    fun startTyping(s: dev.thorreader.app.ui.TypingSession) {
-        if (session != null) return // reading: there are no text fields
+    /** [reading]: the note of a highlight, the only text written while a book is open. */
+    fun startTyping(s: dev.thorreader.app.ui.TypingSession, reading: Boolean = false) {
+        if (session != null && !reading) return
         if (typing != null) stopTyping("another field")
         typing = s
         Log.i(TAG, "Typing started (${s.kind.name.lowercase()} field \"${s.hint}\")")
@@ -1037,7 +1043,14 @@ class ThorApp : Application() {
      */
     fun handleTypingKey(e: KeyEvent): Boolean {
         val s = typing ?: return false
-        val code = e.keyCode
+        // Reading, the keyboard is turned like the page.
+        val code = if (session == null) e.keyCode else when (DPad.physical(e.keyCode, settings.mode)) {
+            Dir.UP -> KeyEvent.KEYCODE_DPAD_UP
+            Dir.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            Dir.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            Dir.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            null -> e.keyCode
+        }
         if (e.action != KeyEvent.ACTION_DOWN) {
             return code in setOf(
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -1073,6 +1086,15 @@ class ThorApp : Application() {
             }
         }
         return true
+    }
+
+    /** The words chosen are being looked up in another app: the bottom screen is left to it in the Book modes. */
+    var lookUpOut by mutableStateOf(false)
+        private set
+
+    fun lookingUp(on: Boolean) {
+        if (on != lookUpOut) Log.i(TAG, if (on) "Look up: leaving for another app" else "Look up: back")
+        lookUpOut = on
     }
 
     /** Keep the re-creatable caches within the limit (background, low priority). */
@@ -1322,11 +1344,14 @@ class ThorApp : Application() {
 
     private fun onLeave(reason: String) {
         Log.i(TAG, "Leaving: $reason")
+        if (session != null) stopTyping("leaving: $reason") // a note being written is kept
         session?.finishTurnNow("leaving: $reason") // lid closed mid-turn: finish instantly (position is saved below)
         progressSync.flush("leaving: $reason") // the X4 can pick up from here right away
         session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
         journal.left()
         val s = session ?: return
+        // Gone to look a word up: the reader comes straight back.
+        if (lookUpOut && getSystemService(android.os.PowerManager::class.java).isInteractive) return
         if (s.listen.playing) return // the book goes on being read: nothing to come back to
         returnJob?.cancel()
         if (s.markLeft(reason)) autoBookmarkBook = s.book.id
@@ -1369,7 +1394,9 @@ class ThorApp : Application() {
      */
     fun closeBook(reason: String, returnToLibrary: Boolean = true) {
         val s = session ?: return
+        stopTyping("closing the book") // a note being written is kept
         stopRepeating()
+        lookUpOut = false
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps the mark of the page left
         closedBookId = s.book.id
@@ -1510,6 +1537,10 @@ class ThorApp : Application() {
                 session?.marksPanel?.back()
                 true
             }
+            session?.words?.active == true -> {
+                session?.words?.back()
+                true
+            }
             session?.links?.active == true -> {
                 session?.links?.close()
                 true
@@ -1591,6 +1622,11 @@ class ThorApp : Application() {
         if (e.action == KeyEvent.ACTION_DOWN && code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) padMoves++
         if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
         if (code == KeyEvent.KEYCODE_BUTTON_B && takenB.swallows(e.action == KeyEvent.ACTION_DOWN, e.repeatCount)) return true
+        if (endedBy != 0 && code == endedBy) {
+            if (e.action == KeyEvent.ACTION_UP) endedBy = 0
+            if (e.action == KeyEvent.ACTION_UP || e.repeatCount > 0) return true
+            endedBy = 0
+        }
         // Book opening / closing: A, B or Back skip to the end; nothing else happens meanwhile.
         if (bookAnim != null || bookAnimStarting) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER)) skipBookAnim()
@@ -1604,7 +1640,11 @@ class ThorApp : Application() {
             Log.d(TAG, "Key down: ${KeyEvent.keyCodeToString(code)} ($code)")
         }
         // Typing a text field (bottom-screen keyboard): the buttons and any keyboard type there.
-        if (typing != null && handleTypingKey(e)) return true
+        if (typing != null && handleTypingKey(e)) {
+            // (The key that ended a note: its release isn't for the page.)
+            if (session != null && typing == null) endedBy = code
+            return true
+        }
         val s = session
         if (s != null && s.scrubScreen != null) return handleScrubKey(s, e)
         if (s != null && s.marksPanel.open && handleMarksKey(s, e)) return true
@@ -1637,6 +1677,7 @@ class ThorApp : Application() {
                 }
             }
         }
+        if (s != null && menuScreen == null && handleWordKey(s, e)) return true
         if (s != null && menuScreen == null && handleNoteKey(s, e)) return true
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
         if (s != null && menuScreen == null && handleFindKey(s, e)) return true
@@ -1812,6 +1853,69 @@ class ThorApp : Application() {
             KeyEvent.KEYCODE_BUTTON_X -> if (pressed) panel.removeFocused()
             KeyEvent.KEYCODE_BUTTON_Y -> if (pressed) panel.nextFilter()
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_SELECT -> if (pressed) panel.close()
+            else -> return false
+        }
+        return true
+    }
+
+    /** A button whose press has done its work: its release does nothing. */
+    private var endedBy = 0
+
+    /** B was pressed while words were chosen: its release goes back. */
+    private var wordB = false
+
+    /**
+     * Text books: Y chooses words. Then the d-pad goes from one to the next, R1 / L1 (R2 / L2) take one more or one less, A
+     * opens what can be done with them, where the d-pad and A choose, and B goes back, on release. Start and Select close it
+     * and do what they always do. While listening or searching Y keeps its role: "Select text" in the menu starts it.
+     */
+    private fun handleWordKey(s: ReaderSession, e: KeyEvent): Boolean {
+        if (!s.reflowable) return false
+        val words = s.words
+        val code = e.keyCode
+        val down = e.action == KeyEvent.ACTION_DOWN
+        val pressed = down && e.repeatCount == 0
+        val ok = code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+        if (!words.active) {
+            // "Removed · Undo", just after the gamepad did it.
+            if (words.offer != null && words.byPad && pressed && (ok || code == KeyEvent.KEYCODE_BUTTON_B)) {
+                endedBy = code
+                if (ok) words.takeOffer() else words.dropOffer()
+                return true
+            }
+            if (code != KeyEvent.KEYCODE_BUTTON_Y || s.listen.on || s.find.on || s.links.active) return false
+            if (pressed) words.start(pad = true)
+            return true
+        }
+        val dir = DPad.physical(code, settings.mode)
+        val shoulder = when (code) {
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> 1
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> -1
+            else -> 0
+        }
+        if (pressed && (dir != null || ok || shoulder != 0)) words.padUsed()
+        val list = words.apps != null
+        when {
+            code == KeyEvent.KEYCODE_BUTTON_B -> {
+                if (pressed) wordB = true
+                if (e.action == KeyEvent.ACTION_UP && wordB) {
+                    wordB = false
+                    words.back()
+                }
+            }
+            code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                if (pressed) words.close()
+                return false
+            }
+            shoulder != 0 -> if (pressed && !list) startRepeating(code) { words.extend(shoulder) }
+            words.bar && !list && (dir == Dir.UP || dir == Dir.DOWN) && words.scroller != null -> if (down) words.scroller?.invoke(dir == Dir.DOWN)
+            words.bar && (dir != null || ok) -> windows[words.barScreen]?.superDispatchKeyEvent(e)
+            dir != null -> if (pressed) startRepeating(code) { words.step(dir) }
+            ok -> if (pressed) {
+                endedBy = code // (else its release would press the first button)
+                words.openBar()
+            }
+            code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_PAGE_UP -> Unit
             else -> return false
         }
         return true

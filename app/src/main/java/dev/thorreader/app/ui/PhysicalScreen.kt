@@ -145,6 +145,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
             if (panel) {
                 // Over the page, which stays where it is behind it.
                 key(session) { MarksPanelScreen(session) }
+                NoteWriting(session, screen, mode)
                 return@Box ModeToastOverlay()
             }
             if (app.menuScreen == null) {
@@ -163,9 +164,13 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                     Modifier.align(Alignment.Center),
                 )
             }
-            if (session.reflowable && app.menuScreen == null) NoteHost(session, screen, mode)
+            if (session.reflowable && app.menuScreen == null) {
+                NoteHost(session, screen, mode)
+                key(session) { WordHost(session, screen) }
+            }
             key(session) { NextVolumeHost(session, screen, mode) }
             if (app.menuScreen == screen) ReaderMenu(session)
+            NoteWriting(session, screen, mode)
         }
         ModeToastOverlay()
     }

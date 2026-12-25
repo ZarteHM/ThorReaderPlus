@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
@@ -60,6 +61,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -311,6 +314,23 @@ fun PageSlot(
         return max(0f, shownH - size.height)
     }
 
+    // Where the picture is, for the words chosen on it.
+    val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    if (reflow) DisposableEffect(unit.key, screen) {
+        val key = Any()
+        session.words.shows(key, screen) {
+            val at = place.value
+            val r = currentRendered
+            if (at == null || r == null || !at.isAttached) emptyList()
+            else {
+                val rect = pictureIn(r, at.size.width.toFloat(), at.size.height.toFloat(), scroll.coerceIn(0f, maxScroll(at.size)), currentLift)
+                val shown = Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat())
+                listOf(WordReader.Area(unit, at, shown, Size(r.bitmap.width.toFloat(), r.bitmap.height.toFloat())))
+            }
+        }
+        onDispose { session.words.gone(key) }
+    }
+
     fun clampPan(o: Offset, z: Float, size: IntSize): Offset {
         val mx = (z - 1f) * size.width / 2f
         val my = (z - 1f) * size.height / 2f
@@ -321,10 +341,20 @@ fun PageSlot(
         modifier
             .background(background)
             .clipToBounds()
+            .onGloballyPositioned { if (reflow) place.value = it }
             .pointerInput(unit.key, reflow, holdMs) {
                 val slop = viewConfiguration.touchSlop
                 val swipeMin = 60.dp.toPx()
                 val canZoom = !reflow && unit !is BlankUnit
+                val words = session.words
+                val wordMs = WordPick.holdMs(holdMs)
+
+                /** Books: [o] on the page's picture, and how big a pixel is there. */
+                fun onPicture(o: Offset): Pair<Offset, Float>? = if (!reflow) null else currentRendered?.let { r ->
+                    val rect = pictureIn(r, size.width.toFloat(), size.height.toFloat(), scroll, currentLift)
+                    val k = r.bitmap.width.toFloat() / rect.w
+                    Offset((o.x - rect.x) * k, (o.y - rect.y) * k) to k
+                }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // A touch on the bookmark ribbon: swipe UP removes it. Never turns the page or
@@ -353,6 +383,9 @@ fun PageSlot(
                     var vertical = false
                     var menuOpened = false
                     var pulled = false
+                    // A word held for a moment lights up; held on, it goes out and the menu opens.
+                    var wordTried = !reflow
+                    var lit = false
                     // A drag that turns the page with the finger (page-turn animation).
                     var dragTried = false
                     var dragTurn: Int? = null
@@ -360,13 +393,21 @@ fun PageSlot(
                     val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
                     while (true) {
                         val waitingForHold = !dragging && !multi && !menuOpened
-                        val remaining = holdMs - (now - down.uptimeMillis)
-                        val ev = if (waitingForHold && remaining > 0) {
-                            withTimeoutOrNull(remaining) { awaitPointerEvent() }
-                        } else {
-                            awaitPointerEvent()
+                        val remaining = (if (wordTried) holdMs.toLong() else wordMs) - (now - down.uptimeMillis)
+                        val ev = when {
+                            waitingForHold && remaining > 0 -> withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                            waitingForHold && !wordTried -> null
+                            else -> awaitPointerEvent()
+                        }
+                        if (ev == null && !wordTried) {
+                            wordTried = true
+                            now = max(now, down.uptimeMillis + wordMs)
+                            lit = onPicture(down.position)?.let { (at, k) -> words.held(unit, currentP, at, WordSlop.toPx() * k) } == true
+                            continue
                         }
                         if (ev == null) {
+                            if (lit) words.close()
+                            lit = false
                             // Held long enough without moving: open the menu on this screen.
                             menuOpened = true
                             hold = null
@@ -384,6 +425,8 @@ fun PageSlot(
                         if (pressed >= 2) {
                             hold = null
                             multi = true
+                            if (lit) words.close()
+                            lit = false
                             if (canZoom) {
                                 val z = (zoom * ev.calculateZoom()).coerceIn(1f, MAX_ZOOM)
                                 zoom = z
@@ -400,6 +443,12 @@ fun PageSlot(
                             dragging = true
                             hold = null
                             vertical = abs(total.y) > abs(total.x)
+                        }
+                        if (dragging && lit) {
+                            // The selection follows the finger: nothing turns or scrolls.
+                            place.value?.let { words.dragTo(screen, it, ch.position) }
+                            ch.consume()
+                            continue
                         }
                         if (dragging) {
                             when {
@@ -435,6 +484,10 @@ fun PageSlot(
                     }
                     hold = null
                     session.edgePull = null // eases back
+                    if (lit) {
+                        words.released()
+                        return@awaitEachGesture
+                    }
                     // A finger-driven turn: complete it or spring back (a second finger cancels).
                     dragTurn?.let { id ->
                         val vx = velocity.calculateVelocity().x
@@ -490,13 +543,12 @@ fun PageSlot(
                         session.beginScrub(screen)
                         return@awaitEachGesture
                     }
-                    // Books: where it is on the page's picture, and how big a pixel is there.
-                    val onPicture = if (!reflow) null else currentRendered?.let { r ->
-                        val rect = pictureIn(r, size.width.toFloat(), size.height.toFloat(), scroll, currentLift)
-                        val k = r.bitmap.width.toFloat() / rect.w
-                        Offset((down.position.x - rect.x) * k, (down.position.y - rect.y) * k) to k
-                    }
+                    val onPicture = onPicture(down.position)
                     if (onPicture != null && session.links.touched(unit, currentP, onPicture.first, LinkSlop.toPx() * onPicture.second, screen)) {
+                        return@awaitEachGesture
+                    }
+                    val edge = WordEdge.toPx()
+                    if (onPicture != null && down.position.x > edge && down.position.x < size.width - edge && words.touched(unit, currentP, onPicture.first)) {
                         return@awaitEachGesture
                     }
                     // Listening: a touch chooses a sentence; only the page's sides still turn it.
@@ -565,9 +617,20 @@ fun PageSlot(
                     }
                 }
                 val shown = Rect(rect.x.toFloat(), rect.y.toFloat(), (rect.x + rect.w).toFloat(), (rect.y + rect.h).toFloat())
+                if (reflow) drawHighlights(session.words, unit, p, theme, Size(bw, bh), shown)
                 if (session.listen.on) drawListenLines(session.listen, unit, p, theme, Size(bw, bh), shown)
                 if (session.find.on) drawFoundLines(session.find, unit, p, theme, Size(bw, bh), shown)
                 if (reflow) drawLinkOutline(session.links, unit, p, theme, Size(bw, bh), shown)
+                if (reflow) drawChosenWords(session.words, unit, p, theme, Size(bw, bh), shown)
+            }
+            // A page that scrolls follows the word the d-pad is on.
+            if (reflow && maxScroll > 1f) {
+                val end = session.words.endOn(unit, p)
+                LaunchedEffect(end) {
+                    if (end == null || !session.words.byPad) return@LaunchedEffect
+                    val k = boxW / bw
+                    if (end.top * k < scroll || end.bottom * k > scroll + boxH) scroll = (end.top * k - boxH / 3f).coerceIn(0f, maxScroll)
+                }
             }
             if (maxScroll > 1f) OverflowHints(sc, maxScroll, background)
         }

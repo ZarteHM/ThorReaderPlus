@@ -64,6 +64,9 @@ class ChapterText private constructor(
     /** How many letters come before each character. */
     private val rank = IntArray(n + 1)
 
+    /** How long the text is before each character, its spaces counted. */
+    private val chars = IntArray(n + 1)
+
     /** The first and the last character of each word. */
     private val first: IntArray
     private val last: IntArray
@@ -72,7 +75,10 @@ class ChapterText private constructor(
     val words: Int get() = first.size
 
     init {
-        for (k in 0 until n) rank[k + 1] = rank[k] + if (TextMatch.letter(cps[k]) != 0) 1 else 0
+        for (k in 0 until n) {
+            rank[k + 1] = rank[k] + if (TextMatch.letter(cps[k]) != 0) 1 else 0
+            chars[k + 1] = chars[k] + Character.charCount(cps[k]) + if (spaced[k]) 1 else 0
+        }
         letters = rank[n]
         val from = IntList()
         val to = IntList()
@@ -197,6 +203,44 @@ class ChapterText private constructor(
         }
         return out.toArray()
     }
+
+    /** The line word [word] starts on, as far as the word goes on it. */
+    fun box(word: Int): Mark = glyphLines(first[word], last[word])[0]
+
+    /** The word of [unit] nearest to ([x], [y]), in its page's points, at most [reach] away; null: none. */
+    fun wordNear(unit: SliceUnit, x: Float, y: Float, reach: Float = Float.MAX_VALUE): Int? {
+        var best = -1
+        var from = Float.MAX_VALUE
+        for (w in 0 until words) {
+            if (linePage[line[first[w]]] > unit.page) break
+            if (linePage[line[last[w]]] < unit.page) continue
+            for (k in first[w]..last[w]) {
+                val l = line[k]
+                if (linePage[l] != unit.page) continue
+                val y0 = lineY[l * 2]
+                val y1 = lineY[l * 2 + 1]
+                if ((y0 + y1) / 2f < unit.y0 || (y0 + y1) / 2f >= unit.y1) continue
+                val dy = maxOf(y0 - y, y - y1, 0f)
+                val dx = maxOf(box[k * 4] - x, x - box[k * 4 + 2], 0f)
+                if (dx > reach || dy > reach) continue
+                // The nearest line first, then the nearest word of it.
+                val d = dy * 1000f + dx
+                if (d < from) { from = d; best = w }
+            }
+        }
+        return best.takeIf { it >= 0 }
+    }
+
+    /** From word [start] towards [to]: the furthest one so that the words between them are [max] characters at most. */
+    fun reach(start: Int, to: Int, max: Int): Int {
+        val step = if (to < start) -1 else 1
+        var w = start
+        while (w != to && textLength(minOf(start, w + step), maxOf(start, w + step)) <= max) w += step
+        return w
+    }
+
+    /** At least as long as [text] of the words [a] to [b]. */
+    private fun textLength(a: Int, b: Int): Int = chars[last[b] + 1] - chars[first[a]]
 
     /** Word [w] is written from right to left. */
     fun rtl(w: Int): Boolean = when (Character.getDirectionality(cps[first[w]])) {

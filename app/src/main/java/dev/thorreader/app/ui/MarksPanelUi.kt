@@ -296,7 +296,8 @@ private fun MarksTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
         MarkPlace.of(p, (marks + listOfNotNull(gone)).filter(filter::takes).sortedWith(BookMark.ORDER))
     }
     if (rows.isEmpty()) return Nothing(panel, toTabs, "No bookmarks yet.", "Add one with the Bookmark tile.")
-    val start = remember { MarkPlace.nearest(rows, session.viewIndex) }
+    LaunchedEffect(marks) { session.words.check() }
+    val start = remember { rows.indexOfFirst { it.mark.id == panel.startOn }.takeIf { it >= 0 } ?: MarkPlace.nearest(rows, session.viewIndex) }
     val state = rememberLazyListState((start - 1).coerceAtLeast(0))
     val walk = remember { Walk() }
     val onUndo = remember { booleanArrayOf(false) }
@@ -338,7 +339,9 @@ private fun MarksTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
 private fun MarkRowItem(session: ReaderSession, p: Pagination, place: MarkPlace, walk: Walk, i: Int) {
     val panel = session.marksPanel
     val m = place.mark
-    val (first, second) = place.lines { chapterTitle(session, it) }
+    val lost = m.id in session.words.lost
+    val (first, where) = place.lines { chapterTitle(session, it) }
+    val second = if (lost) "Not found in this book" else where
     val note = m.note?.takeIf { it.isNotBlank() }
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -359,7 +362,7 @@ private fun MarkRowItem(session: ReaderSession, p: Pagination, place: MarkPlace,
                 .focusClick(RoundedCornerShape(Radius.Row)) {
                     if (panel.gate.click()) {
                         panel.close()
-                        session.jumpToMark(m.anchor)
+                        if (m.ribbon || lost) session.jumpToMark(m.anchor) else session.words.goTo(m)
                     }
                 }
                 .padding(horizontal = 12.dp),
@@ -373,11 +376,12 @@ private fun MarkRowItem(session: ReaderSession, p: Pagination, place: MarkPlace,
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val quiet = if (focusShown(focused)) Ink.OnFocus else Ink.Secondary
-                Text(first, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(first, color = if (lost) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (second.isNotEmpty()) Text(second, color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (note != null) Text(note, color = quiet, style = TypeScale.Caption, fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (!m.ribbon) RoundIconButton(ThorIcons.Edit, "Edit note") { panel.editNote(m) }
         RoundIconButton(ThorIcons.Trash, "Remove") { panel.remove(m) }
     }
 }

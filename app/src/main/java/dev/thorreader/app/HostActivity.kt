@@ -143,7 +143,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
                 snapshotFlow {
                     listOf(
                         app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
-                        app.session != null, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded,
+                        app.session != null, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded, app.lookUpOut,
                     )
                 }.collect { reconcile() }
             }
@@ -154,6 +154,12 @@ abstract class HostActivity : ComponentActivity(), HostActions {
             }
         }
         Log.i(TAG, "${javaClass.simpleName} created on display ${display?.displayId}")
+    }
+
+    /** Back from the app that was given words: the pages take their screen again. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) app.lookingUp(false)
     }
 
     override fun onStart() {
