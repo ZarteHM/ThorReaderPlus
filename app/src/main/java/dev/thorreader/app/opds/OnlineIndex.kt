@@ -130,17 +130,17 @@ class OnlineIndex(private val app: ThorApp) {
     suspend fun applyLink(c: Catalog, onlineTitle: String) {
         val l = linkOf(c, onlineTitle) ?: return
         val dao = app.db.books()
-        var n = 0
-        fromSeries(c, onlineTitle, dao.all()).forEach { b ->
-            if (b.series != l.series || (l.author != null && b.author != l.author)) {
+        val changed = fromSeries(c, onlineTitle, dao.all()).filter { b -> b.series != l.series || (l.author != null && b.author != l.author) }
+        if (changed.isEmpty()) return
+        app.shelves.followingSeries {
+            changed.forEach { b ->
                 // Marked as edited: the online lookup then keeps this name (and author).
                 val edited = ((b.editedFields?.split(',').orEmpty()) + "series" + (if (l.author != null) listOf("authors") else emptyList()))
                     .filter { it.isNotEmpty() }.distinct().joinToString(",")
                 dao.setSeriesAndAuthor(b.id, l.series, l.author, edited)
-                n++
             }
         }
-        if (n > 0) Log.i(TAG, "Online: series info given to $n book(s)")
+        Log.i(TAG, "Online: series info given to ${changed.size} book(s)")
     }
 
     /**

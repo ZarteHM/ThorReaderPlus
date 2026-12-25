@@ -81,6 +81,9 @@ class TypingSession(
     var cursor by mutableIntStateOf(initial.length)
         private set
 
+    /** Ended with "Done" (or Start, or Enter), not only left. */
+    var entered = false
+
     /** Set when a touch lands on the field or the keyboard (so it doesn't end typing). */
     var touchedInside = false
 
@@ -154,7 +157,10 @@ class TypingSession(
             Key.Right -> moveCursor(1)
             Key.ToSymbols -> page = Page.SYMBOLS
             Key.ToLetters -> page = Page.LETTERS
-            Key.Done -> return false
+            Key.Done -> {
+                entered = true
+                return false
+            }
         }
         val k = keys()
         row = row.coerceIn(0, k.lastIndex)
@@ -244,6 +250,10 @@ fun TypingField(
     onTyping: (Boolean) -> Unit = {},
     /** Its name on the keyboard. */
     label: String = hint,
+    /** The longest text. */
+    max: Int = Int.MAX_VALUE,
+    /** After [onDone], if it was ended with "Done". */
+    onEnter: () -> Unit = {},
 ) {
     val app = ThorApp.instance
     val session = app.typing
@@ -253,8 +263,11 @@ fun TypingField(
     fun start() {
         val opened = TooSoon(SystemClock.uptimeMillis())
         val s = TypingSession(
-            value, kind, hint, onValueChange, onDone, label,
-            byPad = inputModes.inputMode == InputMode.Keyboard, tooSoon = { opened.at(SystemClock.uptimeMillis()) },
+            value, kind, hint, onValueChange, {
+                onDone()
+                if (mine.value?.entered == true) onEnter()
+            }, label,
+            byPad = inputModes.inputMode == InputMode.Keyboard, tooSoon = { opened.at(SystemClock.uptimeMillis()) }, max = max,
         )
         mine.value = s
         app.startTyping(s)

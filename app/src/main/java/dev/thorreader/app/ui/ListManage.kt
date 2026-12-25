@@ -446,7 +446,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                         }
                         // (The app's scope: closing this window must not stop the save.)
                         app.scope.launch(Dispatchers.IO) {
-                            updated.forEach { app.db.books().saveMeta(it) }
+                            app.shelves.followingSeries { updated.forEach { app.db.books().saveMeta(it) } }
                             Log.i(TAG, "Add $what '$target' (${if (merged != null) "merged into existing" else "new"}): ${updated.size} book(s)")
                         }
                         val n = updated.size
@@ -503,9 +503,9 @@ private fun PickRow(b: Book, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InputField(
+internal fun InputField(
     value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier,
-    autoFocus: Boolean = false, number: Boolean = false, label: String = hint,
+    autoFocus: Boolean = false, number: Boolean = false, label: String = hint, max: Int = Int.MAX_VALUE, onEnter: () -> Unit = {},
 ) {
     // Typing happens on the bottom screen (keyboard there); this shows the text live.
     TypingField(
@@ -522,5 +522,7 @@ private fun InputField(
         label = label,
         kind = if (number) TypingSession.Kind.NUMBER else TypingSession.Kind.TEXT,
         autoStart = autoFocus,
+        max = max,
+        onEnter = onEnter,
     )
 }

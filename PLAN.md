@@ -2411,3 +2411,22 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - `ui/LookUp.kt` is the only place where words leave the app, to the app the reader picked. `<queries>` in the manifest: PROCESS_TEXT,
   TRANSLATE and DEFINE only. In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
   when our screen is touched.
+
+## Shelves (the reader's own lists)
+- Not the tabs: those are the enum `Shelf` (Library, Completed, Online). A reader's list is a `UserShelf` (`data/UserShelf.kt`),
+  shown as one more grouping: `LibraryChip.SHELF`, `LibraryView.SHELVES`.
+- **Tables** (database 7 -> 8, `MIGRATION_7_8`, only new tables): `shelves` (`nameKey` = `seriesKey` of the name, unique),
+  `shelf_books` (a book by its id), `shelf_series` (a whole series by its key, so later volumes are on it). No foreign keys, like
+  `marks`: `MarkStore.deleteBook` takes the book off its shelves. An entry of a series with no book left stays, unseen.
+  Checked on a real SQLite with a filled version 7, and against the tables Room makes (`AppDatabase_Impl`); `ShelvesTest` reads the
+  statements only.
+- `ShelfStore`: all the writes, one after the other; none of them touches `books`. `followingSeries` goes around every change of
+  a series name by hand (Edit info, Add series, Series info): a series whose books all went to one other series takes its shelves along.
+- `ui/ShelfLogic.kt` (pure): what is on a shelf, the list with its counts, the marks of the panel. The series of a book is the one its
+  stack has: from the file name if the book has none (`ShelfLogic.seriesOf`).
+- `ui/ShelvesUi.kt`: the rows, the menus of a shelf and of a stack, the panels `Shelves` (`app.shelfFor`) and `New shelf` / `Rename shelf`
+  (`app.namingShelf`). A field ended with "Done" is `TypingSession.entered` / `TypingField(onEnter)`; the release of that button is
+  swallowed (`endedBy`).
+- **Backups**: `BackupData.shelves` (empty ones too, series keys) and `BackupBook.shelves` (names). A restore only adds
+  (`restoreShelves`, `ShelfDao.putBook`). Books waiting for their file know their shelves by name, so renaming or deleting one also changes
+  the waiting list (`BackupStore.changeShelf`), or the file's return would bring a deleted shelf back.

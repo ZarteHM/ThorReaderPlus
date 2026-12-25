@@ -66,7 +66,7 @@ enum class PageTheme(val label: String, val paper: Color, val ink: Color) {
 enum class Shelf(val label: String) { LIBRARY("Library"), COMPLETED("Completed"), ONLINE("Online") }
 
 /** How the library list is built: the flat list (ALL) or one of the groupings. */
-enum class LibraryView(val label: String) { ALL("All"), AUTHORS("Author"), SERIES("Series"), TYPE("Type"), GENRE("Genre") }
+enum class LibraryView(val label: String) { ALL("All"), AUTHORS("Author"), SERIES("Series"), TYPE("Type"), GENRE("Genre"), SHELVES("Shelf") }
 
 /** Orders for book lists. (AUTHOR is used for tie-breaks and tests; it isn't a chip.) */
 enum class SortOrder(val label: String) {
@@ -89,6 +89,8 @@ enum class LibraryChip(val label: String, val sort: SortOrder? = null, val view:
     RECENTLY_ADDED("Recently added", sort = SortOrder.RECENTLY_ADDED),
     PROGRESS("Progress", sort = SortOrder.PROGRESS),
     TITLE("Title", sort = SortOrder.TITLE),
+    /** The reader's own shelves ([dev.thorreader.app.data.UserShelf]). */
+    SHELF("Shelf", view = LibraryView.SHELVES),
     AUTHOR("Author", view = LibraryView.AUTHORS),
     SERIES("Series", view = LibraryView.SERIES),
     GENRE("Genre", view = LibraryView.GENRE),
@@ -379,7 +381,7 @@ class Settings(private val prefs: SharedPreferences) {
     var hiddenGenres by mutableStateOf(prefs.getStringSet("hidden_genres", emptySet())!!.toSet())
         private set
 
-    /** Names hidden from [view]'s list (Type and the flat list hide nothing). */
+    /** Names hidden from [view]'s list (Type, the shelves and the flat list hide nothing). */
     fun hiddenFor(view: LibraryView): Set<String> = when (view) {
         LibraryView.AUTHORS -> hiddenAuthors
         LibraryView.SERIES -> hiddenSeries

@@ -344,7 +344,7 @@ internal fun BackupTab() {
     ToFinish(model)
 
     HelpText(
-        "In the file: your place in each book, bookmarks, series, book info, your own covers and settings. " +
+        "In the file: your place in each book, bookmarks, shelves, series, book info, your own covers and settings. " +
             "Not in it: your book files, passwords and sign-ins. The app doesn't send it anywhere.",
     )
 }

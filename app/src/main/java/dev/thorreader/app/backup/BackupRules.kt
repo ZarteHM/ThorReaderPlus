@@ -3,6 +3,9 @@ package dev.thorreader.app.backup
 import dev.thorreader.app.Settings
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.MarkRules
+import dev.thorreader.app.data.ShelfRules
+import dev.thorreader.app.data.UserShelf
+import dev.thorreader.app.data.seriesKey
 
 /** A library book and the name of the folder its file is in. */
 data class HereBook(val book: Book, val folder: String? = null)
@@ -51,7 +54,8 @@ enum class Restore {
 fun Book.wasRead(marked: Boolean): Boolean = lastOpenedAt > 0 || completedAt != null || marked
 
 /** A book whose file is gone: is there anything to give back if it returns? */
-fun worthKeeping(b: BackupBook): Boolean = b.book.wasRead(b.marks.isNotEmpty()) || !b.book.editedFields.isNullOrBlank() || b.images.keys.any { it != "cover" }
+fun worthKeeping(b: BackupBook): Boolean = b.book.wasRead(b.marks.isNotEmpty()) || !b.book.editedFields.isNullOrBlank() ||
+    b.shelves.isNotEmpty() || b.images.keys.any { it != "cover" }
 
 /** Does the backup's reading place replace the one [here]? [hereMarked]: that book has marks. */
 fun takesReading(here: Book, hereMarked: Boolean, backup: BackupBook, how: Restore): Boolean =
@@ -145,6 +149,7 @@ fun mergeWaiting(here: BackupBook, from: BackupBook, how: Restore): BackupBook {
     return here.copy(
         book = mergeBook(here.book, here.marks.isNotEmpty(), from, how),
         marks = MarkRules.restore(here.marks.map { it.copy(id = 0) }, from.marks, here.book.id, use).all,
+        shelves = ShelfRules.union(here.shelves, from.shelves, use),
         source = here.source ?: from.source,
         movedAt = reading.movedAt,
         listenPlace = reading.listenPlace,
@@ -178,6 +183,22 @@ fun addWaiting(here: List<BackupBook>, more: List<BackupBook>, how: Restore): Li
         if (i < 0) out += b else out[i] = mergeWaiting(out[i], b, how)
     }
     return out
+}
+
+/**
+ * The rows a restore writes so that every shelf of the [backup] is there: new ones (id 0) and changed ones. None is ever
+ * removed. A shelf on both sides is one: the older date, and the backup's spelling if it wins ([use]).
+ */
+fun restoreShelves(here: List<UserShelf>, backup: List<BackupShelf>, use: Boolean, now: Long): List<UserShelf> {
+    val all = here.associateByTo(LinkedHashMap()) { it.nameKey }
+    for (b in backup) {
+        val key = seriesKey(b.name) ?: continue
+        val since = b.createdAt.takeIf { it > 0 }
+        val mine = all[key]
+        all[key] = if (mine == null) UserShelf(name = b.name, nameKey = key, createdAt = since ?: now)
+        else mine.copy(name = if (use) b.name else mine.name, createdAt = minOf(mine.createdAt, since ?: mine.createdAt))
+    }
+    return all.values.filter { it !in here }
 }
 
 private fun String?.fields() = this?.split(',')?.filter { it.isNotBlank() }.orEmpty()

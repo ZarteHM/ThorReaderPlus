@@ -47,6 +47,10 @@ class ThorApp : Application() {
         private set
     lateinit var marks: dev.thorreader.app.data.MarkStore
         private set
+
+    /** The reader's own shelves. */
+    lateinit var shelves: dev.thorreader.app.data.ShelfStore
+        private set
     lateinit var db: AppDatabase
         private set
     lateinit var backup: dev.thorreader.app.backup.BackupStore
@@ -203,6 +207,12 @@ class ThorApp : Application() {
 
     var editInfoBook by mutableStateOf<Book?>(null)
 
+    /** "Add to shelf": the book or series it is about, or null. */
+    var shelfFor by mutableStateOf<dev.thorreader.app.ui.ShelfTarget?>(null)
+
+    /** "New shelf" or "Rename shelf" is open. */
+    var namingShelf by mutableStateOf<dev.thorreader.app.ui.ShelfNaming?>(null)
+
     /** Open a web page (e.g. where to get a ComicVine key) in the browser. */
     fun openWebPage(url: String) {
         runCatching {
@@ -296,10 +306,11 @@ class ThorApp : Application() {
         instance = this
         MuPdf.init()
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
             .build()
         marks = dev.thorreader.app.data.MarkStore(db, scope)
         backup = dev.thorreader.app.backup.BackupStore(this, db)
+        shelves = dev.thorreader.app.data.ShelfStore(db, scope, backup)
         // A confirmed restore is put back before anything reads the preferences or the books
         // (only at the one start that follows it).
         runCatching { runBlocking(Dispatchers.IO) { backup.applyDecision() } }
@@ -1072,11 +1083,17 @@ class ThorApp : Application() {
                 Log.d(TAG, "Typing: B (code $code)")
                 if (s.text.isEmpty()) stopTyping("B on an empty field") else s.backspace()
             }
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> stopTyping("Start")
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> {
+                s.entered = true
+                stopTyping("Start")
+            }
             KeyEvent.KEYCODE_DEL -> s.backspace()
             KeyEvent.KEYCODE_FORWARD_DEL -> if (s.cursor < s.text.length) { s.moveCursor(1); s.backspace() }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                if (s.kind == dev.thorreader.app.ui.TypingSession.Kind.MULTILINE && !e.isShiftPressed) s.insert("\n") else stopTyping("Enter")
+                if (s.kind == dev.thorreader.app.ui.TypingSession.Kind.MULTILINE && !e.isShiftPressed) s.insert("\n") else {
+                    s.entered = true
+                    stopTyping("Enter")
+                }
             KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> stopTyping("Back")
             else -> {
                 // Physical / Bluetooth keyboard: type the character.
@@ -1420,7 +1437,7 @@ class ThorApp : Application() {
     /** Something drawn over Settings (the library draws these after it), or typing in it. */
     private fun popupOverSettings(): Boolean =
         browsing != null || seriesInfo != null || downloads.screenOpen || filtersOpen || updateOpen || collection != null ||
-            editInfoBook != null || lookup.reviewing != null || typing != null || inspecting != null
+            editInfoBook != null || shelfFor != null || namingShelf != null || lookup.reviewing != null || typing != null || inspecting != null
 
     /** Uptime of the last automatic watched-folder refresh (0: none yet). */
     private var foldersRefreshedAt = 0L
@@ -1642,9 +1659,10 @@ class ThorApp : Application() {
             Log.d(TAG, "Key down: ${KeyEvent.keyCodeToString(code)} ($code)")
         }
         // Typing a text field (bottom-screen keyboard): the buttons and any keyboard type there.
-        if (typing != null && handleTypingKey(e)) {
-            // (The key that ended a note: its release isn't for the page.)
-            if (session != null && typing == null) endedBy = code
+        val typed = typing
+        if (typed != null && handleTypingKey(e)) {
+            // (The key that ended a note: its release isn't for the page. Nor, after "Done", for what is under the keyboard.)
+            if ((session != null || typed.entered) && typing == null) endedBy = code
             return true
         }
         val s = session
