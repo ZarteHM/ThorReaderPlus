@@ -333,6 +333,7 @@ plain text in the book's font.
 | `Surface.Pressed` | #33FFFFFF (20 %) | Touch press (120 ms), replaces the ripple |
 | `Surface.Divider` | #14FFFFFF (8 %) | 1 dp separators |
 | `Surface.Track` | #29FFFFFF (16 %) | Progress / slider tracks, cover placeholders while loading |
+| `Heat.Low / Mid / High` | #24FFFFFF / #40FFFFFF / #66FFFFFF | The journal's calendar: some reading / 15 min / 1 h. White only. On `High` a number has 3.5:1 in the lightest corner of the glass |
 | `Switch.TrackOn / ThumbOn` | #D9FFFFFF / #FF000000 | Switch on: **monochrome, never the accent** |
 | `Switch.TrackOff / ThumbOff` | #2EFFFFFF / #B3FFFFFF | Switch off |
 | `ChipColors.On / OnText` | #F2F2F2 / #000000 | Chosen chip (the spec's `Chip.On`; `Chip` is the composable). |
@@ -772,6 +773,11 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   counted between touches / buttons while a book is open (more than 5 minutes of silence counts
   nothing); pages when the saved place moves forward 1-2 views after 2 s. Backups carry it and a
   restore merges both, keeping the larger value.
+  `JournalStats.kt` (pure, `JournalStatsTest`): what the tab shows, all from those days, nothing more is saved. `read` (a day
+  of reading: 1 min, a page or a finished book), `heat`, `Streak`, `MonthGrid`, `YearReview`. Days are epoch days (local dates), so
+  changes of clocks don't matter; `until(today)` leaves out days after today and damaged ones (`LocalDate` would throw).
+  In the calendar the focus alone chooses a day, and brings the line over the grid into view (`BringIntoViewRequester`). The first day of the
+  week is the console's; the texts are in English.
 - `engine/LinePaginator.kt` — pure page breaking from line/image boxes (unit-tested).
 - `io/ImageHeader.kt` — image sizes from file headers.
 - Unit tests: `app/src/test/.../LayoutTest.kt` (screen placement per mode/direction, spread

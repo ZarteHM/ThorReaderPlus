@@ -7,6 +7,8 @@ import dev.thorreader.app.ui.Ambient
 import dev.thorreader.app.ui.AmbientMath
 import dev.thorreader.app.ui.AmbientMotion
 import dev.thorreader.app.ui.AuroraArgb
+import dev.thorreader.app.ui.FocusBands
+import dev.thorreader.app.ui.FocusRing
 import dev.thorreader.app.ui.GlassKind
 import dev.thorreader.app.ui.GlassMath
 import dev.thorreader.app.ui.readerVeil
@@ -487,6 +489,28 @@ class AmbientMotionTest {
             }
         }
         allRead()
+    }
+
+    /** The journal's calendar, on the Settings sheet: the numbers, the levels, the ring on the lightest day. */
+    @Test
+    fun theCalendarReadsOnGlass() {
+        val heats = listOf(AuroraArgb.HEAT_1, AuroraArgb.HEAT_2, AuroraArgb.HEAT_3)
+        val least = DoubleArray(3) { 99.0 }
+        for ((w, h) in screens) for (p in palettes) for (phase in 0..60 step 12) for (i in 0..12) for (j in 2..12) {
+            val x = i / 12f
+            val y = j / 12f
+            val glass = GlassMath.frostedAt(AmbientMath.colorAt(p, x, y, w, h, phase.toFloat(), 1f), x, y, w, h)
+            var before = AccentMath.luminance(AuroraArgb.over(AuroraArgb.SURFACE_ROW, glass))
+            heats.forEachIndexed { n, heat ->
+                val cell = AuroraArgb.over(heat, glass)
+                least[n] = minOf(least[n], reads(AuroraArgb.INK_PRIMARY, cell))
+                assertTrue("each level is lighter", AccentMath.luminance(cell) > before)
+                before = AccentMath.luminance(cell)
+                val focused = AuroraArgb.over(heat, AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, glass))
+                assertEquals(FocusRing.Inside, FocusBands.ringOn(focused))
+            }
+        }
+        assertTrue("${least.toList()}", least[0] >= 4.5 && least[1] >= 4.5 && least[2] >= 3.0)
     }
 
     @Test
