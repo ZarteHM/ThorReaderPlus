@@ -184,7 +184,10 @@ object OnlineLogic {
      */
     fun ownedUnits(names: Collection<String?>, books: List<Book>): Set<Pair<MangaUnits.Kind, Float>> = ownedBooks(names, books).keys
 
-    /** The same, with the books. */
+    /** The library's book that is the chapter [title] of the series [names]. */
+    fun ownedBook(title: String, names: Collection<String?>, books: List<Book>): Book? = numberOf(title)?.let { ownedBooks(names, books)[it]?.firstOrNull() }
+
+    /** [ownedUnits], with the books. */
     private fun ownedBooks(names: Collection<String?>, books: List<Book>): Map<Pair<MangaUnits.Kind, Float>, List<Book>> {
         val keys = names.map { compact(it) }.filter { it.isNotEmpty() }.toSet()
         if (keys.isEmpty()) return emptyMap()

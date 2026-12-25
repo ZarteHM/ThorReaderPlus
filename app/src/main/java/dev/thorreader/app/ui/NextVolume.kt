@@ -51,6 +51,7 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.opds.StreamReading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -116,6 +117,7 @@ internal class NextUpPanel(private val app: ThorApp) {
         val p = panel ?: return
         when (p.act) {
             NextPanel.Act.READ -> p.book?.let { app.openNext(it) }
+            NextPanel.Act.STREAM -> app.session?.stream?.openNext()
             NextPanel.Act.DOWNLOAD -> next?.get?.let { catalog?.download(listOf(it.get)) }
             NextPanel.Act.NONE -> Unit
         }
@@ -136,8 +138,26 @@ internal fun NextVolumeHost(session: ReaderSession, screen: Screen, mode: Readin
     }
     val atEnd by remember(session) { derivedStateOf { session.atEnd } }
     if (!atEnd) return
-    NextVolumeLookup(session)
+    val stream = session.stream
+    if (stream != null) StreamNextLookup(session, stream) else NextVolumeLookup(session)
     if (next.open) next.panel?.let { NextVolumePanel(session, it) }
+}
+
+/** After a chapter read from its catalog: the row that follows in the list it was opened from. Nothing is asked for here. */
+@Composable
+private fun StreamNextLookup(session: ReaderSession, stream: StreamReading) {
+    val app = ThorApp.instance
+    val next = session.next
+    val owner = remember { Any() }
+    DisposableEffect(owner) { onDispose { next.gone(owner) } }
+    val row = stream.next ?: return
+    val flow = remember { app.db.books().observeAll() }
+    val books = flow.collectAsState(null).value ?: return
+    val owned = produceState<Boolean?>(null, books) {
+        value = withContext(Dispatchers.Default) { app.online.bookOf(stream.catalog, stream.place.series, row, books) != null }
+    }.value ?: return
+    val panel = NextPanel.ofStream(row, stream.book.series, stream.catalog.name, stream.nextState, app.online.offline, owned)
+    SideEffect { next.publish(owner, panel, null, null) }
 }
 
 /** The open book's series; [comic]: the book, if it is a comic, which has no collection. */
@@ -217,8 +237,8 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
     var onMain by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     val inputModes = LocalInputModeManager.current
-    LaunchedEffect(p.other == null) {
-        if (started && inside) return@LaunchedEffect
+    LaunchedEffect(p.other == null, p.said) {
+        if (started && inside && !p.said) return@LaunchedEffect
         grabFocus(main, inputModes) { onMain }
         started = true
     }
@@ -245,8 +265,8 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val get = next.next?.get?.get
-                        val title = p.book?.title ?: get?.let(NextPanel::titleOf).orEmpty()
-                        NextCover(p.book, title, get?.entry?.thumbnail)
+                        val title = p.name ?: p.book?.title ?: get?.let(NextPanel::titleOf).orEmpty()
+                        NextCover(p.book, title, get?.entry?.thumbnail ?: session.stream?.next?.thumbnail)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             p.label?.let { Text(it, color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
@@ -260,10 +280,11 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                 }
             }
             PanelFooter {
-                GlassButton("Library", Modifier.height(48.dp), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
+                val focus = Modifier.focusRequester(main).onFocusChanged { onMain = it.hasFocus }
+                GlassButton("Library", Modifier.height(48.dp).then(if (p.said) focus else Modifier), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
                 Spacer(Modifier.weight(1f))
-                PrimaryButton(
-                    p.main, Modifier.height(48.dp).focusRequester(main).onFocusChanged { onMain = it.hasFocus }, enabled = p.act != NextPanel.Act.NONE,
+                if (!p.said) PrimaryButton(
+                    p.main, Modifier.height(48.dp).then(focus), enabled = p.act != NextPanel.Act.NONE,
                 ) { pressed(next::act) }
             }
         }

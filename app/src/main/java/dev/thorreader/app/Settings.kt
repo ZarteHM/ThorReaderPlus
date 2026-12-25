@@ -170,7 +170,7 @@ class Settings(private val prefs: SharedPreferences) {
         val k = id.toString()
         scrollBooks = if (on) scrollBooks + k else scrollBooks - k
         pageBooks = if (on) pageBooks - k else pageBooks + k
-        prefs.edit().putStringSet("scroll_books", scrollBooks).putStringSet("page_books", pageBooks).apply()
+        prefs.edit().putStringSet("scroll_books", ofLibrary(scrollBooks)).putStringSet("page_books", ofLibrary(pageBooks)).apply()
     }
 
     /** Is [b] read by scrolling? Its own choice, else its type's. */
@@ -473,7 +473,7 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateMangaShoulderSwap(bookId: Long, series: String?, on: Boolean) {
         val k = shoulderKey(bookId, series)
         shoulderSwapOff = if (on) shoulderSwapOff - k else shoulderSwapOff + k
-        prefs.edit().putStringSet("shoulder_swap_off", shoulderSwapOff).apply()
+        prefs.edit().putStringSet("shoulder_swap_off", ofLibrary(shoulderSwapOff)).apply()
     }
 
     /** "First page alone" (comics / PDF) per series, or per book without one: only those turned ON are stored. */
@@ -484,7 +484,7 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateFirstPageAlone(bookId: Long, series: String?, on: Boolean) {
         val k = shoulderKey(bookId, series)
         firstAloneOn = if (on) firstAloneOn + k else firstAloneOn - k
-        prefs.edit().putStringSet("first_page_alone", firstAloneOn).apply()
+        prefs.edit().putStringSet("first_page_alone", ofLibrary(firstAloneOn)).apply()
     }
 
     /** "Trim borders" (comics / PDF), kept like "First page alone". */
@@ -506,7 +506,7 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateContrast(bookId: Long, series: String?, level: Strength) {
         val k = shoulderKey(bookId, series)
         contrastBy = if (level == Strength.OFF) contrastBy - k else contrastBy + (k to level)
-        prefs.edit().putStringSet("contrast", writeContrast(contrastBy)).apply()
+        prefs.edit().putStringSet("contrast", writeContrast(contrastBy.filterKeys { !isPassing(it) })).apply()
     }
 
     /** "Warm filter": less blue on every page read, whatever the book. */
@@ -579,7 +579,7 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun updateTurnStyleOverride(bookId: Long, s: dev.thorreader.app.engine.TurnStyle?) {
         turnStyleByBook = if (s == null) turnStyleByBook - bookId else turnStyleByBook + (bookId to s)
-        prefs.edit().putStringSet("turn_style_book", turnStyleByBook.map { (id, v) -> "$id:${v.name}" }.toSet()).apply()
+        prefs.edit().putStringSet("turn_style_book", turnStyleByBook.filterKeys { it >= 0 }.map { (id, v) -> "$id:${v.name}" }.toSet()).apply()
     }
 
     var turnSpeed by mutableStateOf(
@@ -891,6 +891,11 @@ class Settings(private val prefs: SharedPreferences) {
             val level = Strength.entries.firstOrNull { it != Strength.OFF && it.name == e.substringBefore('|') } ?: return@mapNotNull null
             e.substringAfter('|', "").takeIf { it.isNotEmpty() }?.let { it to level }
         }.toMap()
+
+        /** A key by the id of a chapter read from a catalog (below 0): it counts while the app runs, and isn't saved. */
+        internal fun isPassing(key: String): Boolean = key.removePrefix("book:").let { it.startsWith("-") && it.toLongOrNull() != null }
+
+        private fun ofLibrary(keys: Set<String>): Set<String> = keys.filterNotTo(HashSet(), ::isPassing)
 
         internal fun writeContrast(by: Map<String, Strength>): Set<String> = by.map { (key, level) -> "${level.name}|$key" }.toSet()
 

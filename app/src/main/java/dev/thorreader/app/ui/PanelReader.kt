@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.BlankUnit
+import dev.thorreader.app.engine.FixedUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.PanelDetector
 import dev.thorreader.app.engine.PanelMode
@@ -46,7 +47,9 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
     if (mode != ReadingMode.TOP) return
     // Looked for once per page, by one screen.
     val view = p.views[at] // (says how its pages are trimmed too)
-    if (screen == Screen.TOP) LaunchedEffect(at, p.layoutId, view) {
+    val missing = view.units.firstOrNull { !session.here(it) } as? FixedUnit
+    if (screen == Screen.TOP) LaunchedEffect(at, p.layoutId, view, missing == null) {
+        if (missing != null) return@LaunchedEffect panels.waiting(at)
         val list = ArrayList<PanelMode.Shot>()
         view.units.forEachIndexed { i, unit ->
             if (unit is BlankUnit) return@forEachIndexed
@@ -71,7 +74,12 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
                 )
             },
         ) {
-            if (shot == null) HouseProgressBadge("Loading…", Modifier.align(Alignment.Center))
+            if (missing != null) {
+                // (On the top screen: one that failed rather than one on its way.)
+                val pages = session.stream?.pages
+                val say = view.units.firstOrNull { it is FixedUnit && pages?.error(it.page) != null } as? FixedUnit ?: missing
+                if (pages != null && screen == Screen.TOP) StreamCell(pages, say.page)
+            } else if (shot == null) HouseProgressBadge("Loading…", Modifier.align(Alignment.Center))
             else Canvas(Modifier.fillMaxSize()) {
                 val w = shot.page.width
                 val h = shot.page.height

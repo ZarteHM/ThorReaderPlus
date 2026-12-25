@@ -13,6 +13,8 @@
 >   are split over two views. Kept for the whole series.
 > - **Next in series**: going past the last page of a manga, comic or book offers the next one, from the library or your catalog.
 >   Nothing opens or downloads without a press.
+> - **Read a catalog's chapter without downloading it** (Suwayomi, Komga, Kavita, page by page): "Read" in the catalog window. The
+>   library stays as it is, and the next chapter follows.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
 > - **Listening to any other book** (EPUB, MOBI, FB2, TXT, DOCX…): Android's voice reads it, in the book's language, with the same bar,

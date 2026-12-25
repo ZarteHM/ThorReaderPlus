@@ -74,14 +74,16 @@ enum class ReaderTile {
 
         /**
          * Page theme, text and choosing words are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
-         * a page on each. [audio]: one that can be listened to. [text]: one whose text can be searched.
+         * a page on each. [audio]: one that can be listened to. [text]: one whose text can be searched. [stream]: a chapter read from its
+         * catalog, which keeps no marks and whose pages aren't all here.
          */
         fun shown(
-            reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false,
+            reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false, stream: Boolean = false,
         ): List<ReaderTile> = entries.filter {
             when (it) {
                 Listen -> audio
                 Search -> text
+                Bookmark, Contents -> !stream
                 Theme, Text, Words -> reflowable
                 SwapScreens -> !reflowable && mode.isBook
                 Panels, Picture -> !reflowable

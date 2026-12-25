@@ -55,7 +55,11 @@ class EdgePulse(val side: Side, val seq: Int)
  * position and a cache of rendered pages. Lives in [ThorApp], so it survives the reader moving
  * between the top-screen and bottom-screen activities (mode changes never close the book).
  */
-class ReaderSession(private val app: ThorApp, initialBook: Book) {
+class ReaderSession internal constructor(
+    private val app: ThorApp, initialBook: Book,
+    /** A chapter read from its catalog, page by page: [book] isn't in the library, and nothing about it is saved there. Null: a book of the library. */
+    internal val stream: dev.thorreader.app.opds.StreamReading? = null,
+) {
 
     var book by mutableStateOf(initialBook)
         private set
@@ -169,7 +173,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             val t0 = SystemClock.uptimeMillis()
             try {
                 val report = progressReporter()
-                onEngine { engine = EngineFactory.open(app, initialBook, report) }
+                onEngine {
+                    engine = if (stream != null) ImageArchiveEngine(stream.pages.archive, null, initialBook.title, null)
+                    else EngineFactory.open(app, initialBook, report)
+                }
+                // (Closed meanwhile, this isn't reached.)
+                stream?.pages?.came = { prefetch() }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -190,11 +199,11 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(
                         textStyle = if (reflowable) app.settings.textStyleFor(book.id) else BookTextStyle.OWN,
-                        splitWide = if (reflowable) SplitWide.AUTO else app.settings.splitWideFor(book.id),
+                        splitWide = if (reflowable || stream != null) SplitWide.AUTO else app.settings.splitWideFor(book.id),
                         // Endless scroll has no pairs of pages: it keeps the layout it has, so the list doesn't move.
                         firstAlone = !reflowable &&
                             (pagination?.config?.firstAlone?.takeIf { scrolling } ?: app.settings.firstPageAlone(book.id, book.series)),
-                        trim = !reflowable && app.settings.trimBorders(book.id, book.series),
+                        trim = !reflowable && stream == null && app.settings.trimBorders(book.id, book.series),
                     )
                     .forScroll(scroll, reflowable) // endless scroll: one full-width text page
             }
@@ -387,6 +396,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** The library shows this layout's page count ("412 pages"): save it once it is known. */
     private fun rememberPageCount() {
+        if (stream != null) return
         val n = pagination?.takeIf { it.complete }?.pageCount ?: return
         saveCurrentPage()
         if (n == book.layoutPages) return
@@ -408,6 +418,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         // The last view is never "passed": its pages are counted here.
         p.views.getOrNull(viewIndex)?.let { app.journal.pages(book, it.pages) }
         app.journal.finished(book)
+        if (stream != null) {
+            scheduleSave() // (scrolling, the last page may never be at the top)
+            return
+        }
         val id = book.id
         app.scope.launch(Dispatchers.IO + NonCancellable) {
             app.db.books().setCompleted(id, at)
@@ -429,6 +443,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** At the start, and after a waiting backup gave this book its marks back; [joined]: those that are now part of another. */
     fun loadMarks(joined: Set<Long> = emptySet()) {
+        if (stream != null) return // it has none
         scope.launch {
             val saved = app.marks.of(book.id)
             // (One set while they were being read is kept.)
@@ -480,6 +495,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun clearLeft(reason: String) = marks.filter { it.kind == BookMark.AUTO }.forEach { removeMark(it, reason) }
 
     private fun mark(u: PageUnit, kind: String, reason: String): Boolean {
+        if (stream != null) return false
         val a = bookmarkAnchorOf(u) ?: return false
         val m = BookMark(BookMark.newId(), book.id, kind, a.chapter, a.fraction)
         Log.i(TAG, "Mark $kind on ${pagination?.pageNumber(u)?.let { "page $it" } ?: "view ${viewIndex + 1}"} of '${book.title}' ($reason)")
@@ -548,7 +564,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         // Progress sync: once the whole book is laid out, see if another device read further.
         if (p.complete && !syncChecked) {
             syncChecked = true
-            app.progressSync.bookReady(this, "book opened")
+            if (stream == null) app.progressSync.bookReady(this, "book opened")
         }
     }
 
@@ -595,9 +611,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun cached(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float): Rendered? =
         if (unit is BlankUnit) null else cache.get(cacheKey(p, unit, slot, zoom))
 
+    /** The picture of [unit] is there to be drawn. False only for a page still to come from a catalog. */
+    fun here(unit: PageUnit): Boolean = stream == null || unit !is FixedUnit || stream.pages.has(unit.page)
+
     /** Must be called on the main thread. [keep] = false: not stored in the page cache. */
     suspend fun render(p: Pagination, unit: PageUnit, slot: SlotSize, zoom: Float, keep: Boolean = true): Rendered? {
-        if (unit is BlankUnit) return null
+        if (unit is BlankUnit || !here(unit)) return null
         val eng = engine ?: return null
         val key = cacheKey(p, unit, slot, zoom)
         cache.get(key)?.let { return it }
@@ -615,6 +634,8 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         }
         val r = job.await()
         if (r != null && keep) cache.put(key, r)
+        // (Larger, for a zoom or a panel, it may only be too big.)
+        if (r == null && keep && zoom <= 1f && unit is FixedUnit) stream?.pages?.broken(unit.page)
         return r
     }
 
@@ -702,6 +723,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** Render the current view first, then neighbours, so turning pages is instant. */
     private fun prefetch() {
+        askForPages()
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             val p = pagination ?: return@launch
@@ -732,6 +754,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 if (!firstViewShown && i == viewIndex) firstViewShown = true
             }
         }
+    }
+
+    /** A catalog's chapter: the pages on screen are asked for first. (Not those the slider runs past.) */
+    private fun askForPages() {
+        if (stream == null || scrubbing) return
+        stream.pages.show(pagesHere.mapNotNull { (it as? FixedUnit)?.page })
     }
 
     // ---- atomic page turns ---------------------------------------------------------------
@@ -791,6 +819,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         }
         if (viewReady(p, target)) {
             show(target, cause, stepsFrom)
+            return
+        }
+        if (v.units.any { !here(it) }) {
+            show(target) // (its place says that it is loading: the turn doesn't wait for the network)
             return
         }
         commitJob = scope.launch {
@@ -1644,6 +1676,11 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         if (landing?.note == true) return null
         val a = p.anchorOf(viewIndex) ?: return null
         val prog = progress
+        if (stream != null) {
+            countPages(p, a)
+            book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
+            return stream.keep(a.chapter, atEnd = p.isLastView(viewIndex) || (scrolling && scrollAtBottom))
+        }
         val moved = a.chapter != book.posChapter || a.fraction != book.posFraction
         val visit = landing?.visit == true
         if (!visit) countPages(p, a) else countedAt = a
@@ -1704,7 +1741,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         }
         savePosition()
         app.progressSync.flush("book closed")
-        app.tracking.bookClosed(book, "book closed")
+        if (stream == null) app.tracking.bookClosed(book, "book closed")
         showStatus(null)
         scope.cancel()
         // Read on the engine thread: an open still running there finishes first and sets it.
@@ -1712,6 +1749,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         executor.shutdown()
         cache.evictAll()
         thumbs.evictAll()
+        stream?.close()
     }
 
     private companion object {
