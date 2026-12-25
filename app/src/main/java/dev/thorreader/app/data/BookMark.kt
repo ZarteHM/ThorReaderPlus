@@ -228,8 +228,8 @@ object MarkRules {
     /** The longest quote or note: a backup cuts what is longer. */
     const val MAX_TEXT = 20_000
 
-    /** A book with one of these is never removed by itself: the reader put them there. */
-    fun keepsBook(marks: List<BookMark>): Boolean = marks.any { it.kind != BookMark.AUTO }
+    /** A book with one of these, or put [onShelf] by itself, is never removed by itself: the reader did that. */
+    fun keepsBook(marks: List<BookMark>, onShelf: Boolean): Boolean = onShelf || marks.any { it.kind != BookMark.AUTO }
 
     /** The one bookmark an older version of the app knows about: the last one set. */
     fun forOlder(marks: List<BookMark>): BookMark? =

@@ -141,10 +141,11 @@ class MarksTest {
 
     @Test
     fun aBookWithMarksIsNeverRemovedByItself() {
-        assertFalse(MarkRules.keepsBook(emptyList()))
-        assertFalse("the page left isn't the reader's", MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO))))
-        assertTrue(MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO), mark(2))))
-        assertTrue(MarkRules.keepsBook(listOf(mark(2, kind = BookMark.HIGHLIGHT))))
+        assertFalse(MarkRules.keepsBook(emptyList(), onShelf = false))
+        assertFalse("the page left isn't the reader's", MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO)), onShelf = false))
+        assertTrue(MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO), mark(2)), onShelf = false))
+        assertTrue(MarkRules.keepsBook(listOf(mark(2, kind = BookMark.HIGHLIGHT)), onShelf = false))
+        assertTrue("put on a shelf by itself", MarkRules.keepsBook(emptyList(), onShelf = true))
     }
 
     private fun light(from: Int, until: Int, quote: String, note: String? = null, id: Long = 0, chapter: Int = 2) =

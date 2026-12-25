@@ -22,6 +22,8 @@
 - **New shelf** is at the end of the list. Hold a shelf, touch its **…** or press X to rename or delete it. Deleting a shelf
   never removes a book, its place or its marks.
 - When a book's file goes missing from a watched folder, its shelves wait for it and come back with it.
+- When a series gets another name (by hand, from the online lookup or a restore), it stays on its shelves.
+- **Remove finished** keeps a book that you put on a shelf by itself. Volumes on a shelf only with their series are still removed.
 - Shelves are kept in backups. A restore adds to your shelves and takes nothing off them. Older backups can still be restored.
 - The help line now calls LB / RB **Tabs**.
 
