@@ -126,7 +126,7 @@ class ReaderMenuTest {
     @Test
     fun tilesForBooksAndComics() {
         val book = listOf(
-            ReaderTile.Bookmark, ReaderTile.GoToPage, ReaderTile.Contents, ReaderTile.SavePage,
+            ReaderTile.Bookmark, ReaderTile.GoToPage, ReaderTile.Contents, ReaderTile.Words, ReaderTile.SavePage,
             ReaderTile.Theme, ReaderTile.Text, ReaderTile.Mode, ReaderTile.Pages,
         )
         for (m in ReadingMode.entries) {
@@ -137,7 +137,7 @@ class ReaderMenuTest {
             )
             val comic = ReaderTile.shown(reflowable = false, m)
             assertEquals("a page on each screen: they can swap", m.isBook, ReaderTile.SwapScreens in comic)
-            assertEquals(book - ReaderTile.Theme - ReaderTile.Text, comic - ReaderTile.SwapScreens - ReaderTile.Panels - ReaderTile.Picture)
+            assertEquals(book - ReaderTile.Theme - ReaderTile.Text - ReaderTile.Words, comic - ReaderTile.SwapScreens - ReaderTile.Panels - ReaderTile.Picture)
         }
         assertTrue(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), FixedUnit(1, Part.WHOLE)))))
         assertFalse(canSwap(PageView(listOf(FixedUnit(0, Part.WHOLE), BlankUnit))))

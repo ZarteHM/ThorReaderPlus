@@ -123,6 +123,29 @@ class ChapterTextTest {
     }
 
     @Test
+    fun theWordUnderAFinger() {
+        val t = laid("one two three four", 7, pageLines = 2) // "one two" / "three" // "four"; 5 wide, lines of 12, letters 10 high
+        val u = SliceUnit(0, 0, 0f, 100f, SlotSize(100, 100), 0f, 1f, null, overflow = false)
+        assertEquals(0, t.wordNear(u, 3f, 5f, 2f))
+        assertEquals("between two words, a little nearer to one", 1, t.wordNear(u, 18.5f, 5f, 3f))
+        assertEquals("beside the text", null, t.wordNear(u, 60f, 5f, 4f))
+        assertEquals("dragged there: the nearest", 1, t.wordNear(u, 60f, 5f))
+        assertEquals("under the last line", 2, t.wordNear(u, 3f, 90f))
+        assertEquals("not a word of the next page", 2, t.wordNear(u, 99f, 99f))
+        assertEquals("not above the page's own part", 2, t.wordNear(u.copy(y0 = 11f), 3f, 3f))
+    }
+
+    @Test
+    fun aSelectionHasALimit() {
+        val t = laid("one two three four five", 100)
+        assertEquals(4, t.reach(0, 4, 1000))
+        assertEquals("one two", 1, t.reach(0, 4, 8))
+        assertEquals("backwards too", 3, t.reach(4, 0, 10))
+        assertEquals("a word at least", 2, t.reach(2, 4, 1))
+        for (w in 0..4) assertTrue(t.text(t.from(0), t.until(t.reach(0, w, 12))).length <= 12)
+    }
+
+    @Test
     fun rightToLeft() {
         val t = laid("\u0643\u0627\u0646\u062A abc", 20)
         assertTrue(t.rtl(0))

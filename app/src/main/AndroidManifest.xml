@@ -17,6 +17,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- "Look up": the dictionaries and translators that take a few words. Nothing else is asked about, or sent by itself. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TRANSLATE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DEFINE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ThorApp"
         android:allowBackup="false"

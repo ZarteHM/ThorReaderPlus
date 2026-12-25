@@ -839,6 +839,26 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putInt("bookmark_color", argb).apply()
     }
 
+    // ---- choosing words -----------------------------------------------------------------
+
+    /** What L1 / R1 do was said once, over the first bar opened with the gamepad. */
+    var wordsHintSeen = prefs.getBoolean("words_hint_seen", false)
+        private set
+
+    fun seeWordsHint() {
+        wordsHintSeen = true
+        prefs.edit().putBoolean("words_hint_seen", true).apply()
+    }
+
+    /** The app the reader last looked words up in: first in the list. */
+    var lookUpApp: String? = prefs.getString("look_up_app", null)
+        private set
+
+    fun updateLookUpApp(component: String) {
+        lookUpApp = component
+        prefs.edit().putString("look_up_app", component).apply()
+    }
+
     // ---- first-run tutorial -------------------------------------------------------------
 
     /** Tutorial steps already shown/done: bit n = [TutorialStep] ordinal n. */

@@ -321,10 +321,13 @@ enum class BottomUse {
          */
         fun of(
             mode: ReadingMode, reading: Boolean, typing: Boolean, inspecting: Boolean, closing: Boolean, closingBook: Boolean,
-            card: Boolean, ready: Boolean, yielded: Boolean, panels: Boolean = false, marks: Boolean = false,
+            card: Boolean, ready: Boolean, yielded: Boolean, panels: Boolean = false, marks: Boolean = false, lookingUp: Boolean = false,
         ): BottomUse = when {
+            // The words chosen are looked up in another app, there.
+            reading && lookingUp && mode != ReadingMode.BOTTOM -> FREE
             mode != ReadingMode.TOP || closingBook -> READER
             // Panel by panel: the whole page goes on the bottom screen. The panel of marks always does.
+            reading && typing -> KEYBOARD // the note of a highlight
             reading && (panels || marks) -> READER
             reading -> FREE
             typing -> KEYBOARD

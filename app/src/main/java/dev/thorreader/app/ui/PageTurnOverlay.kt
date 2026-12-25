@@ -246,6 +246,7 @@ private class Pictures(val session: ReaderSession, val p: Pagination, val densit
                 val at = android.graphics.Rect(f.x, f.y, f.x + f.w, f.y + f.h)
                 c.drawBitmap(r.bitmap, null, at, bitmapPaint)
                 if (tintPaint != null) c.drawRect(at, tintPaint)
+                if (reflow) drawHighlightsNative(c, session.words, unit, p, theme, r.bitmap.width, f.x.toFloat(), f.y.toFloat(), f.w.toFloat(), density)
             }
             if (dim) c.drawColor(android.graphics.Color.argb(153, 0, 0, 0))
             // Comics / PDF: the page number pill (books have it printed in the page).

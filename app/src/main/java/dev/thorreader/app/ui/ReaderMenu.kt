@@ -378,6 +378,10 @@ private fun RowScope.QuickTile(
             val n = session.find.found.size
             opens(ReaderPane.Search, ThorIcons.Search, "Search", if (n == 0) "In this book" else foundLabel(n, session.find.searching, session.find.full))
         }
+        ReaderTile.Words -> Tile(ThorIcons.Edit, "Select text", "Y", enabled = view != null) {
+            app.menuScreen = null
+            session.words.start(pad = inputModes.inputMode == InputMode.Keyboard)
+        }
         ReaderTile.SavePage -> {
             val scope = rememberCoroutineScope()
             val value = if (save.busy) "Saving…" else if (save.savedView == session.viewIndex) "Saved" else "Pictures"
@@ -676,7 +680,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         }
         HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }
-    if (session.find.available) HelpText("Gamepad: A opens notes and links on the page")
+    if (session.reflowable) HelpText("Gamepad: A opens notes and links · Y selects words")
     val picker = panes.open == ReaderPane.BookmarkColour
     Row(
         Modifier

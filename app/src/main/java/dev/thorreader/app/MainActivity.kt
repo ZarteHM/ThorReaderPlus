@@ -71,7 +71,7 @@ class MainActivity : HostActivity() {
                 mode, reading = app.session != null, typing = app.typing != null, inspecting = app.inspecting != null,
                 closing = closing != null, closingBook = closing?.mode?.isBook == true,
                 card = setting, ready = app.card.ready, yielded = app.cardYield.yielded, panels = app.session?.panels?.on == true,
-                marks = app.session?.marksPanel?.open == true,
+                marks = app.session?.marksPanel?.open == true, lookingUp = app.lookUpOut,
             ),
         )
     }

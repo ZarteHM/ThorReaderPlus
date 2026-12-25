@@ -67,13 +67,13 @@ class ReaderPanes {
 
 /** The quick tiles, in the order shown. */
 enum class ReaderTile {
-    Listen, Bookmark, GoToPage, Contents, Search, SavePage, Picture, Theme, SwapScreens, Panels, Text, Mode, Pages;
+    Listen, Bookmark, GoToPage, Contents, Search, Words, SavePage, Picture, Theme, SwapScreens, Panels, Text, Mode, Pages;
 
     companion object {
         const val COLUMNS = 4
 
         /**
-         * Page theme and text are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
+         * Page theme, text and choosing words are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
          * a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched.
          */
         fun shown(
@@ -82,7 +82,7 @@ enum class ReaderTile {
             when (it) {
                 Listen -> audio
                 Search -> text
-                Theme, Text -> reflowable
+                Theme, Text, Words -> reflowable
                 SwapScreens -> !reflowable && mode.isBook
                 Panels, Picture -> !reflowable
                 else -> true

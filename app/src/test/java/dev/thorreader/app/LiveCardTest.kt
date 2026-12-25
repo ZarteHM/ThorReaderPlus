@@ -243,6 +243,23 @@ class LiveCardTest {
     }
 
     @Test
+    fun aNoteAndLookingWordsUp() {
+        fun use(mode: ReadingMode, typing: Boolean = false, marks: Boolean = false, up: Boolean = false, reading: Boolean = true) = BottomUse.of(
+            mode, reading, typing, inspecting = false, closing = false, closingBook = false, card = false, ready = true, yielded = false,
+            marks = marks, lookingUp = up,
+        )
+        assertEquals(BottomUse.KEYBOARD, use(ReadingMode.TOP, typing = true))
+        assertEquals("from the panel, which comes back after", BottomUse.KEYBOARD, use(ReadingMode.TOP, typing = true, marks = true))
+        for (m in listOf(ReadingMode.BOOK, ReadingMode.BOOK_REVERSED)) {
+            assertEquals("the keyboard is turned with the page", BottomUse.READER, use(m, typing = true))
+            assertEquals("left to the other app", BottomUse.FREE, use(m, up = true))
+            assertEquals(BottomUse.READER, use(m, up = true, reading = false))
+        }
+        assertEquals(BottomUse.FREE, use(ReadingMode.TOP, up = true))
+        assertEquals("the app goes on the top screen", BottomUse.READER, use(ReadingMode.BOTTOM, up = true))
+    }
+
+    @Test
     fun theReaderKeepsTheBottomScreenInTheOtherModes() {
         for (m in ReadingMode.entries.filter { it != ReadingMode.TOP }) {
             assertEquals(BottomUse.READER, use(mode = m, reading = true))

@@ -71,6 +71,8 @@ class TypingSession(
     byPad: Boolean = true,
     /** The keyboard has only just opened: A was meant for the button that opened it. */
     private val tooSoon: () -> Boolean = { false },
+    /** The longest text. */
+    private val max: Int = Int.MAX_VALUE,
 ) {
     enum class Kind { TEXT, NUMBER, MULTILINE, SECRET }
 
@@ -107,7 +109,8 @@ class TypingSession(
     }
 
     fun insert(s: String) {
-        val t = if (kind == Kind.NUMBER) s.filter { it.isDigit() || it == '.' } else if (kind == Kind.MULTILINE) s else s.replace("\n", " ")
+        val all = if (kind == Kind.NUMBER) s.filter { it.isDigit() || it == '.' } else if (kind == Kind.MULTILINE) s else s.replace("\n", " ")
+        val t = all.take((max - text.length).coerceAtLeast(0)).let { if (it.length < all.length && it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
         if (t.isEmpty()) return
         set(text.substring(0, cursor) + t + text.substring(cursor), cursor + t.length)
         if (shift && kind != Kind.NUMBER) shift = false

@@ -96,6 +96,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** The notes and links of the pages. */
     internal val links = dev.thorreader.app.ui.BookLinkReader(app, this)
 
+    /** Choosing words, the highlights and their notes. */
+    internal val words = dev.thorreader.app.ui.WordReader(app, this)
+
     /** Edge feedback: a quick pulse (tap/button) ... */
     var edgePulse by mutableStateOf<EdgePulse?>(null)
         private set
@@ -178,7 +181,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             Log.i(TAG, "Opened '${initialBook.title}' (${format.label}) in ${SystemClock.uptimeMillis() - t0} ms")
             if (format == BookFormat.EPUB) listen.look()
             find.available = (engine as? ReflowEngine)?.searchable == true
-            if (reflowable) links.watch()
+            if (reflowable) {
+                links.watch()
+                words.watch()
+            }
             snapshotFlow {
                 LayoutConfig.build(app.settings.mode, book.rtl, app.screens, app.settings)
                     .copy(
@@ -1668,6 +1674,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         listen.close()
         find.bookClosed()
         links.bookClosed()
+        words.bookClosed()
         finishTurnNow("book closed")
         // Closed while scrubbing: the scrub was never confirmed, so the place to keep (and
         // sync) is where scrubbing began, not the preview page.

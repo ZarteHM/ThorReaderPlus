@@ -10,6 +10,9 @@ class ChapterMarks(val chapter: Int, val lines: Map<String, List<Mark>>)
 class SlicePlace(val scale: Float, val left: Float, val top: Float, private val y0: Float) {
     fun x(pt: Float) = left + pt * scale
     fun y(pt: Float) = top + (pt - y0) * scale
+    /** The other way round. */
+    fun ptX(px: Float) = (px - left) / scale
+    fun ptY(px: Float) = y0 + (px - top) / scale
     fun rect(m: Mark) = Rect(x(m.x0), y(m.y0), x(m.x1), y(m.y1))
 
     companion object {

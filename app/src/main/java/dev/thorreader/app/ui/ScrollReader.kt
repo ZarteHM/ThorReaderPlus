@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,12 +30,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,25 +164,65 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
 
         val density = LocalDensity.current
         val currentP by rememberUpdatedState(p)
+        val words = session.words
+        val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+        /** The page at [o] of the list, where [o] is on its picture, and how big a pixel is there. */
+        fun pictureAt(o: Offset, width: Int): Triple<ScrollItem, Offset, Float>? {
+            val item = state.layoutInfo.visibleItemsInfo.firstOrNull { o.y >= it.offset && o.y < it.offset + it.size } ?: return null
+            val page = currentPages.getOrNull(item.index) ?: return null
+            val bmp = session.cached(currentP, page.unit, page.slot, 1f)?.bitmap ?: return null
+            val shownW = min(width, bmp.width)
+            val k = bmp.width.toFloat() / shownW
+            return Triple(page, Offset((o.x - (width - shownW) / 2f) * k, (o.y - item.offset) * k), k)
+        }
+        if (session.reflowable) {
+            ShowWords(session, p, pages, state, heightPx)
+            DisposableEffect(state, screen) {
+                val key = Any()
+                words.shows(key, screen) {
+                    val at = place.value ?: return@shows emptyList()
+                    state.layoutInfo.visibleItemsInfo.mapNotNull { i ->
+                        val page = currentPages.getOrNull(i.index) ?: return@mapNotNull null
+                        val bmp = session.cached(currentP, page.unit, page.slot, 1f)?.bitmap ?: return@mapNotNull null
+                        val w = min(at.size.width, bmp.width)
+                        val left = (at.size.width - w) / 2f
+                        val shown = Rect(left, i.offset.toFloat(), left + w, i.offset + bmp.height * (w.toFloat() / bmp.width))
+                        WordReader.Area(page.unit, at, shown, Size(bmp.width.toFloat(), bmp.height.toFloat()))
+                    }
+                }
+                onDispose { words.gone(key) }
+            }
+        }
+        val menuMs = app.settings.menuHoldMs
+        val holds = if (!session.reflowable) Modifier else Modifier.onGloballyPositioned { place.value = it }.holdsWords(
+            menuMs,
+            lights = { o -> pictureAt(o, place.value?.size?.width ?: widthPx)?.let { (page, at, k) -> words.held(page.unit, currentP, at, WordSlop.value * density.density * k) } == true },
+            drags = { o -> place.value?.let { words.dragTo(screen, it, o) } },
+            done = words::released,
+            menu = {
+                words.close()
+                app.menuScreen = screen
+            },
+        )
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(Unit) {
+            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).then(holds).pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { o ->
-                        val item = if (!session.reflowable) null else state.layoutInfo.visibleItemsInfo.firstOrNull { o.y >= it.offset && o.y < it.offset + it.size }
-                        val page = item?.let { currentPages.getOrNull(it.index) }
-                        val bmp = page?.let { session.cached(currentP, it.unit, it.slot, 1f)?.bitmap }
-                        if (item != null && page != null && bmp != null) {
-                            val shownW = min(size.width, bmp.width)
-                            val k = bmp.width.toFloat() / shownW
-                            val at = Offset((o.x - (size.width - shownW) / 2f) * k, (o.y - item.offset) * k)
+                        val on = if (session.reflowable) pictureAt(o, size.width) else null
+                        if (on != null) {
+                            val (page, at, k) = on
                             if (session.links.touched(page.unit, currentP, at, LinkSlop.toPx() * k, screen)) return@detectTapGestures
+                            val edge = WordEdge.toPx()
+                            if (o.x > edge && o.x < size.width - edge && words.touched(page.unit, currentP, at)) return@detectTapGestures
                             // A sentence is chosen: the pages scroll with a finger or the buttons.
                             if (listen.on) listen.touched(page.unit, currentP, at, ListenSlop.toPx() * k)
                         }
                         if (listen.on) listen.barTouched() else if (o.y > size.height / 2f) session.forward() else session.back()
                     },
-                    onLongPress = { app.menuScreen = screen },
+                    // (Books: see holdsWords.)
+                    onLongPress = if (session.reflowable) null else { _ -> app.menuScreen = screen },
                 )
             },
         ) {
@@ -213,13 +258,18 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                             modifier = Modifier.width(with(density) { shownW.toDp() }).drawWithContent {
                                 drawContent()
                                 if (colors.tinted) drawRect(colors.tint, blendMode = BlendMode.Modulate)
+                                val picture = Size(b.width.toFloat(), b.height.toFloat())
+                                if (session.reflowable) drawHighlights(words, it.unit, p, app.settings.theme, picture, Rect(Offset.Zero, size))
                                 if (listen.on) drawListenLines(
                                     listen, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )
                                 if (session.find.on) drawFoundLines(
                                     session.find, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size),
                                 )
-                                if (session.reflowable) drawLinkOutline(session.links, it.unit, p, app.settings.theme, Size(b.width.toFloat(), b.height.toFloat()), Rect(Offset.Zero, size))
+                                if (session.reflowable) {
+                                    drawLinkOutline(session.links, it.unit, p, app.settings.theme, picture, Rect(Offset.Zero, size))
+                                    drawChosenWords(words, it.unit, p, app.settings.theme, picture, Rect(Offset.Zero, size))
+                                }
                             },
                         )
                     } else {
@@ -232,6 +282,55 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         EdgeShadow(session, setOf(Side.LEFT, Side.RIGHT))
     }
     ListenBarOverlay(session, null, screen)
+}
+
+/**
+ * A finger that stays on the pages of a book: held a moment on a word, it [lights] up; then [drags] extends the choice, lifting
+ * the finger is [done], and staying there opens the [menu]. Off a word the menu opens at once. Before that nothing is taken.
+ */
+private fun Modifier.holdsWords(menuMs: Int, lights: (Offset) -> Boolean, drags: (Offset) -> Unit, done: () -> Unit, menu: () -> Unit): Modifier = composed {
+    val nowLights by rememberUpdatedState(lights)
+    val nowDrags by rememberUpdatedState(drags)
+    val nowDone by rememberUpdatedState(done)
+    val nowMenu by rememberUpdatedState(menu)
+    pointerInput(menuMs) {
+        val wordMs = WordPick.holdMs(menuMs)
+        awaitEachGesture {
+            val down = awaitFirstDown() // (not the touch that stops the list)
+            val slop = viewConfiguration.touchSlop
+            /** Until the finger moves or is lifted (true), or [ms] have passed. */
+            suspend fun AwaitPointerEventScope.leaves(ms: Long): Boolean = withTimeoutOrNull(ms) {
+                while (true) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    if (e.changes.size > 1 || e.changes.none { it.pressed } || (e.changes[0].position - down.position).getDistance() > slop) break
+                }
+                true
+            } == true
+            if (leaves(wordMs)) return@awaitEachGesture
+            var lit = nowLights(down.position)
+            if (!lit) nowMenu()
+            // From here on the list gets nothing: it neither scrolls nor takes this for a tap.
+            var moved = false
+            val opensAt = down.uptimeMillis + menuMs
+            var now = down.uptimeMillis + wordMs
+            while (true) {
+                val waits = lit && !moved
+                val e = if (waits) withTimeoutOrNull((opensAt - now).coerceAtLeast(1)) { awaitPointerEvent(PointerEventPass.Initial) } else awaitPointerEvent(PointerEventPass.Initial)
+                if (e == null) {
+                    lit = false
+                    nowMenu()
+                    continue
+                }
+                val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
+                now = c.uptimeMillis
+                e.changes.forEach { it.consume() }
+                if (e.changes.none { it.pressed }) break
+                if ((c.position - down.position).getDistance() > slop) moved = true
+                if (lit && moved) nowDrags(c.position)
+            }
+            if (lit) nowDone()
+        }
+    }
 }
 
 /** How far a swipe goes, at least, to mean "go on" at the end of the list. */
@@ -336,6 +435,20 @@ private fun ShowLink(session: ReaderSession, p: Pagination, pages: List<ScrollIt
             state.animateScrollToItem(at, (lines.first().top - heightPx / 4f).toInt())
             links.shown()
         }
+    }
+}
+
+/** Scrolls to the word the d-pad is on, if it is out of sight. */
+@Composable
+private fun ShowWords(session: ReaderSession, p: Pagination, pages: List<ScrollItem>, state: LazyListState, heightPx: Int) {
+    val words = session.words
+    val pick = words.pick
+    LaunchedEffect(pick) {
+        if (pick == null || !words.byPad) return@LaunchedEffect
+        val at = pages.indices.firstOrNull { words.endOn(pages[it].unit, p) != null } ?: return@LaunchedEffect
+        val word = words.endOn(pages[at].unit, p) ?: return@LaunchedEffect
+        val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+        if (item == null || item.offset + word.top < 0 || item.offset + word.bottom > heightPx) state.animateScrollToItem(at, (word.top - heightPx / 3f).toInt())
     }
 }
 

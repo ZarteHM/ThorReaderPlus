@@ -120,7 +120,7 @@ internal fun BoxScope.NoteHost(session: ReaderSession, screen: Screen, mode: Rea
 }
 
 /** The warm filter of the pages, over the whole panel (solid, of this [corner]). */
-private fun Modifier.warmed(tint: Color, corner: Dp): Modifier =
+internal fun Modifier.warmed(tint: Color, corner: Dp): Modifier =
     if (tint == Color.Unspecified) this
     else drawWithContent {
         drawContent()

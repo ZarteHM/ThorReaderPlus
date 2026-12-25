@@ -65,6 +65,7 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
         filter = MarkFilter.All
         removed = null
         focused = null
+        startOn = 0
         enter = true
         tab = if (by == Opener.CHIP) Tab.Marks else app.marksTab
         app.marksTab = tab
@@ -101,6 +102,22 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
         focused = null
         session.removeMark(m, "panel")
         removed = m
+    }
+
+    /** The mark the list opens on (its note has just been written); 0: the nearest to the page. */
+    var startOn = 0L
+        private set
+
+    /** Writes the note of a highlight; the panel is there again when it is done. */
+    fun editNote(m: BookMark) {
+        startOn = m.id
+        session.words.edit(m, byPad)
+    }
+
+    fun noteWritten() {
+        if (!open) return
+        gate.changed()
+        enter = true
     }
 
     fun undo() {
