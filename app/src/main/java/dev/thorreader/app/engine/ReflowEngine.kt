@@ -101,6 +101,7 @@ class ReflowEngine(
         val t0 = System.currentTimeMillis()
         displayLists.values.forEach { it.destroy() }
         displayLists.clear()
+        dropThumbList()
         // This document's own stylesheet: other books, and an import going on, never see it. (The global one
         // wouldn't do anyway: MuPDF doesn't look at it again once a document is laid out.)
         doc.style(true, MuPdf.css(imageCapPt(cfg), cfg.textStyle, cfg.rtl))
@@ -535,6 +536,48 @@ class ReflowEngine(
         return Rendered(bmp, unit.overflow)
     }
 
+    /** The chapter page the last [thumb] came from: the next ones usually do too. */
+    private var thumbList: Pair<Long, DisplayList>? = null
+
+    private fun dropThumbList() {
+        thumbList?.second?.destroy()
+        thumbList = null
+    }
+
+    override fun thumb(unit: PageUnit, box: SlotSize, cfg: LayoutConfig): Bitmap? {
+        if (unit !is SliceUnit || layoutIdFor(cfg) != layoutId) return null
+        val key = (unit.chapter.toLong() shl 32) or unit.page.toLong()
+        // (Its own list: the pages being read keep theirs.)
+        val dl = displayLists[key] ?: thumbList?.takeIf { it.first == key }?.second ?: run {
+            dropThumbList()
+            val page = doc.loadPage(unit.chapter, unit.page)
+            try {
+                page.toDisplayList().also { thumbList = key to it }
+            } finally {
+                page.destroy()
+            }
+        }
+        val size = thumbSize(unit.slot.w.toFloat(), unit.slot.h.toFloat(), box)
+        val by = size.w.toFloat() / unit.slot.w
+        val place = SlicePlace.of(unit, cfg)
+        val s = place.scale * by
+        val top = place.top * by
+        val bmp = Bitmap.createBitmap(size.w, size.h, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        val dev = AndroidDrawDevice(bmp, 0, 0, false)
+        try {
+            dl.run(dev, Matrix(s, 0f, 0f, s, place.left * by, top - unit.y0 * s), null)
+            dev.close()
+        } finally {
+            dev.destroy()
+        }
+        // The lines of the pages before and after.
+        val canvas = Canvas(bmp)
+        canvas.drawRect(0f, 0f, size.w.toFloat(), top, erase)
+        canvas.drawRect(0f, top + (unit.y1 - unit.y0) * s, size.w.toFloat(), size.h.toFloat(), erase)
+        return bmp
+    }
+
     /** Find the font most of the book's text uses (once for each "Font", from the first page with text). */
     private fun ensureBodyFont(unit: SliceUnit) {
         if (bodyFont != null || bodyFontTries >= 5) return
@@ -695,6 +738,7 @@ class ReflowEngine(
     override fun close() {
         displayLists.values.forEach { it.destroy() }
         displayLists.clear()
+        dropThumbList()
         runCatching { epub?.close() }
         doc.destroy()
         file?.close()

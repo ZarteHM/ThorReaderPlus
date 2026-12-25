@@ -652,6 +652,8 @@ private fun RemoveRow(book: Book, asking: Boolean, onAsk: (Boolean) -> Unit, onR
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text("Remove \"${book.title}\"?", color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("The file itself stays on your device.", color = Ink.Secondary, style = TypeScale.Caption)
+        val marked by produceState(false, book.id) { value = ThorApp.instance.db.marks().count(book.id) > 0 }
+        if (marked) Text("Its bookmarks and notes are removed too.", color = Ink.Secondary, style = TypeScale.Caption)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text("Cancel", color = Ink.Primary, style = TypeScale.Label) }

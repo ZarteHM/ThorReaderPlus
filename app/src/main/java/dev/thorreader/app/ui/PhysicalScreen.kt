@@ -35,7 +35,7 @@ fun PhysicalScreen(screen: Screen) {
     val mode = app.settings.mode
     val active = when (screen) {
         Screen.TOP -> mode != ReadingMode.BOTTOM
-        Screen.BOTTOM -> mode != ReadingMode.TOP || app.session?.panels?.on == true
+        Screen.BOTTOM -> mode != ReadingMode.TOP || app.session?.panels?.on == true || app.session?.marksPanel?.open == true
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Burn-in protection: everything sits a pixel or two off and drifts slowly (BurnIn).
@@ -140,7 +140,13 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
             }
         } else {
             // (Another book opened from this one: nothing of its pages is kept.)
-            key(session) { ReaderScreen(session, screen, mode) }
+            val panel = screen == Screen.BOTTOM && session.marksPanel.open
+            if (!panel || mode != ReadingMode.TOP || session.panels.on) key(session) { ReaderScreen(session, screen, mode) }
+            if (panel) {
+                // Over the page, which stays where it is behind it.
+                key(session) { MarksPanelScreen(session) }
+                return@Box ModeToastOverlay()
+            }
             if (app.menuScreen == null) {
                 BackPill(session, Modifier.align(Alignment.BottomCenter).padding(bottom = if (session.barShown) 50.dp else 36.dp))
             }

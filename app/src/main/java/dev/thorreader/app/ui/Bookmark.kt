@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -138,6 +140,21 @@ fun BookmarkRibbon(visible: Boolean, side: Side) {
             Canvas(Modifier.size(RIBBON_W_DP.dp, RIBBON_H_DP.dp)) { ribbon(color) }
         }
     }
+}
+
+/** The ribbon in small, without its shadow: in the lists, and over the small pages. */
+@Composable
+internal fun MiniRibbon(modifier: Modifier = Modifier) {
+    val color = Color(ThorApp.instance.settings.bookmarkColor)
+    Spacer(
+        modifier.size(10.dp, 26.dp).drawWithCache {
+            val path = Path().apply {
+                moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height)
+                lineTo(size.width / 2f, size.height - size.width * 0.45f); lineTo(0f, size.height); close()
+            }
+            onDrawBehind { drawPath(path, color) }
+        },
+    )
 }
 
 /** A colour to pick: a check on the chosen one. (A white circle around it is the gamepad's focus.) */

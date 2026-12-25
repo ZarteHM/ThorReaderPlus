@@ -165,7 +165,7 @@ private fun GeneralTab() {
     )
     ModeBadgeRow()
 
-    SectionLabel("Bookmark", icon = ThorIcons.Bookmark)
+    SectionLabel("Bookmark and highlight colour", icon = ThorIcons.Bookmark)
     BookmarkColorPicker()
 }
 
