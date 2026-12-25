@@ -9,6 +9,7 @@ import dev.thorreader.app.backup.BackupWork
 import dev.thorreader.app.backup.BackupZip
 import dev.thorreader.app.backup.HereBook
 import dev.thorreader.app.backup.Restore
+import dev.thorreader.app.backup.addWaiting
 import dev.thorreader.app.backup.backupAddress
 import dev.thorreader.app.backup.matchBackup
 import dev.thorreader.app.backup.mergeBook
@@ -247,6 +248,42 @@ class BackupTest {
         assertTrue(worthKeeping(BackupBook(b, marks = listOf(BookMark(bookId = 1, kind = BookMark.HIGHLIGHT, chapter = 0, fraction = 0f, textStart = 0, textEnd = 4)))))
         assertTrue(worthKeeping(BackupBook(b, images = mapOf("front" to "covers/1.jpg"))))
         assertFalse("read again from the file", worthKeeping(BackupBook(b, images = mapOf("cover" to "covers/1.jpg"))))
+    }
+
+    /** An old backup put back while the file is gone: what waits for it since is the most recent, and stays. */
+    @Test
+    fun whatWaitsIsNeverReplaced() {
+        fun light(from: Int, note: String) =
+            BookMark(bookId = 0, kind = BookMark.HIGHLIGHT, chapter = 1, fraction = 0f, textStart = from, textEnd = from + 3, quote = "abc", note = note)
+        val waiting = BackupBook(
+            book("a.cbz").copy(posChapter = 8, lastOpenedAt = 90, title = "New", editedFields = "title"),
+            marks = listOf(light(0, "recent"), light(50, "both, here")), folder = "F", movedAt = 90, turnStyle = "CURL",
+            images = mapOf("front" to "covers/new.jpg", "spine" to "covers/spine.jpg"),
+        )
+        val old = BackupBook(
+            book("a.cbz").copy(posChapter = 2, lastOpenedAt = 10, title = "Old"),
+            marks = listOf(light(50, "both, backup"), light(80, "older")), folder = "F", movedAt = 10, contrast = "LOW",
+            images = mapOf("front" to "covers/old.jpg", "back" to "covers/back.jpg"),
+        )
+        val other = BackupBook(book("a.cbz"), folder = "G")
+
+        val kept = addWaiting(listOf(waiting), listOf(old, other), Restore.KEEP_HERE)
+        assertEquals("another folder: another book", 2, kept.size)
+        kept[0].let {
+            assertEquals(8, it.book.posChapter)
+            assertEquals(90L, it.movedAt)
+            assertEquals("New", it.book.title)
+            assertEquals(listOf("recent", "both, here", "older"), it.marks.map { m -> m.note })
+            assertEquals("CURL" to "LOW", it.turnStyle to it.contrast)
+            assertEquals(mapOf("front" to "covers/new.jpg", "spine" to "covers/spine.jpg", "back" to "covers/back.jpg"), it.images)
+        }
+        val used = addWaiting(listOf(waiting), listOf(old), Restore.USE_BACKUP).single()
+        assertEquals(2, used.book.posChapter)
+        assertEquals(10L, used.movedAt)
+        assertEquals("Old", used.book.title)
+        assertEquals(setOf("recent", "both, backup", "older"), used.marks.map { it.note }.toSet())
+        assertEquals(mapOf("front" to "covers/old.jpg", "spine" to "covers/spine.jpg", "back" to "covers/back.jpg"), used.images)
+        assertEquals("done twice: the same", used, addWaiting(listOf(used), listOf(old), Restore.USE_BACKUP).single())
     }
 
     @Test

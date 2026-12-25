@@ -152,7 +152,7 @@ class MarksTest {
 
     @Test
     fun highlightsThatTouchBecomeOne() {
-        val a = light(0, 8, "one, two", "first", 1) // o n e t w o + 2
+        val a = light(0, 6, "one, two", "first", 1)
         val b = light(6, 14, "two three", "second", 2).copy(textStart = 3 + 0, textEnd = 11)
         val joined = MarkRules.join(listOf(light(0, 6, "one, two", "first", 1), light(30, 34, "four", id = 3), light(0, 6, "one, two", id = 4, chapter = 5)), b.copy(id = 9))
         assertEquals(listOf(1L), joined.gone.map { it.id })
@@ -182,7 +182,7 @@ class MarksTest {
     @Test
     fun aRestoreJoinsHighlights() {
         val here = listOf(light(0, 6, "one two", "mine", 1), light(11, 15, "four", id = 2))
-        val backup = listOf(light(3, 11, "two three", "theirs"))
+        val backup = listOf(light(3, 13, "two three fo", "theirs"))
         val r = MarkRules.restore(here, backup, 1, use = false)
         val all = r.put.single()
         assertEquals("one two three four", all.quote)
@@ -191,6 +191,22 @@ class MarksTest {
         assertEquals("one of the rows is kept, the other goes", setOf(1L, 2L), setOf(all.id, r.gone.single()))
         val again = MarkRules.restore(listOf(all), backup, 1, use = true)
         assertTrue("restored twice: the same", again.put.isEmpty() && again.gone.isEmpty())
+    }
+
+    /** Places of another version of the file: the numbers overlap, the words don't. */
+    @Test
+    fun aRestoreNeverJoinsWordsThatDiffer() {
+        fun both(here: BookMark, backup: BookMark) {
+            val r = MarkRules.restore(listOf(here), listOf(backup), 1, use = true)
+            assertTrue(r.gone.isEmpty())
+            assertEquals(listOf(here, backup.copy(bookId = 1)), r.all)
+            assertEquals(1, r.put.size)
+        }
+        both(light(0, 6, "one two", "mine", 1), light(3, 8, "three", "theirs")) // shifted
+        both(light(0, 11, "one two three", "mine", 1), light(3, 6, "six", "theirs")) // inside
+        both(light(3, 6, "two", "mine", 1), light(3, 6, "six", "theirs")) // the same numbers
+        both(light(0, 6, "one two", "mine", 1), light(6, 11, "three", "theirs")) // side by side
+        both(light(0, 6, "one", "mine", 1), light(2, 6, "e tw", "theirs")) // a quote that isn't as long as its place
     }
 
     // ---- the list ----

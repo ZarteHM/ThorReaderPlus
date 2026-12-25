@@ -222,6 +222,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     private val ranges = HashMap<Long, IntRange?>()
 
     private fun rangeOf(m: BookMark, text: ChapterText): IntRange? {
+        if (text.letters == 0) return null // a chapter that couldn't be read: its highlights aren't gone for that
         if (m.id !in ranges) ranges[m.id] = text.find(m.textStart ?: -1, m.textEnd ?: -1, m.quote)
         return ranges[m.id]
     }

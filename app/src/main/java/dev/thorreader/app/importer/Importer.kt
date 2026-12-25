@@ -222,9 +222,14 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                         } else if (b.id == open) {
                             Log.i(TAG, "File gone from watched folder, but '${b.title}' is open: kept for now")
                         } else if (put) {
-                            Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
-                            withContext(Dispatchers.Main) { app.removeBook(b, remember = false) }
-                            removed++
+                            withContext(Dispatchers.Main) {
+                                if (app.inUse(b.id)) Log.i(TAG, "File gone from watched folder, but '${b.title}' was just opened: kept for now")
+                                else {
+                                    Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
+                                    app.removeBook(b, remember = false)
+                                    removed++
+                                }
+                            }
                         }
                     }
                     // A book the user removed from the library stays removed (adding it by hand brings it back).

@@ -2,6 +2,7 @@ package dev.thorreader.app.backup
 
 import dev.thorreader.app.Settings
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.MarkRules
 
 /** A library book and the name of the folder its file is in. */
 data class HereBook(val book: Book, val folder: String? = null)
@@ -126,6 +127,57 @@ fun mergeBook(here: Book, hereMarked: Boolean, from: BackupBook, how: Restore): 
     }
     // The date it joined the library is the first one, so "Recently added" keeps its order.
     return b.copy(addedAt = if (how != Restore.KEEP_HERE && backup.addedAt > 0) backup.addedAt else here.addedAt)
+}
+
+/**
+ * Two entries of the same file waiting for it, as one: [here] and what [from] knows, by the rules of a restore. Pictures are
+ * never lost: those only one side has are kept.
+ */
+fun mergeWaiting(here: BackupBook, from: BackupBook, how: Restore): BackupBook {
+    val use = how != Restore.KEEP_HERE
+    fun <T> pick(mine: T?, theirs: T?): T? = if (use) theirs ?: mine else mine ?: theirs
+    val reading = if (takesReading(here.book, here.marks.isNotEmpty(), from, how)) from else here
+    val text = pick(here.takeIf { it.hasTextStyle }, from.takeIf { it.hasTextStyle })
+    val work = if (here.work == null || from.work == null) here.work ?: from.work else {
+        val (over, under) = if (use) from.work to here.work else here.work to from.work
+        BackupWork(over.key, over.name ?: under.name, under.links + over.links, if (over.hardcoverPages > 0) over.hardcoverPages else under.hardcoverPages)
+    }
+    return here.copy(
+        book = mergeBook(here.book, here.marks.isNotEmpty(), from, how),
+        marks = MarkRules.restore(here.marks.map { it.copy(id = 0) }, from.marks, here.book.id, use).all,
+        source = here.source ?: from.source,
+        movedAt = reading.movedAt,
+        listenPlace = reading.listenPlace,
+        modeChosen = here.modeChosen || from.modeChosen,
+        scroll = pick(here.scroll, from.scroll),
+        splitWide = pick(here.splitWide, from.splitWide),
+        turnStyle = pick(here.turnStyle, from.turnStyle),
+        textFont = text?.textFont,
+        lineSpacing = text?.lineSpacing,
+        textAlign = text?.textAlign,
+        shoulderOff = here.shoulderOff || from.shoulderOff,
+        firstAlone = here.firstAlone || from.firstAlone,
+        trimBorders = here.trimBorders || from.trimBorders,
+        contrast = pick(here.contrast, from.contrast),
+        work = work,
+        images = if (use) here.images + from.images else from.images + here.images,
+    )
+}
+
+private val BackupBook.hasTextStyle get() = textFont != null || lineSpacing != null || textAlign != null
+
+/** The same file, in two lists of what waits? */
+fun sameFile(a: BackupBook, b: BackupBook): Boolean =
+    a.book.fileName == b.book.fileName && a.book.sizeBytes == b.book.sizeBytes && a.folder == b.folder
+
+/** What waits already ([here]) and what comes to wait ([more]), each file once; [how]: [more] against [here]. */
+fun addWaiting(here: List<BackupBook>, more: List<BackupBook>, how: Restore): List<BackupBook> {
+    val out = here.toMutableList()
+    for (b in more) {
+        val i = out.indexOfFirst { sameFile(it, b) }
+        if (i < 0) out += b else out[i] = mergeWaiting(out[i], b, how)
+    }
+    return out
 }
 
 private fun String?.fields() = this?.split(',')?.filter { it.isNotBlank() }.orEmpty()

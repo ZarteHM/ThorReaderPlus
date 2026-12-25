@@ -2404,6 +2404,10 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   first). Gamepad: `ThorApp.handleWordKey`; the release of the button that opened something is swallowed (`endedBy`).
 - **Overlaps**: `MarkRules.join`, also after a restore (`Restored.gone` are the rows joined into another). Quote and note stay under
   `MAX_TEXT` (20,000 characters), the limit of backups. `MarkStore.write` is one transaction and tells whether it worked.
+- A restore joins two highlights only if the letters they share are the same, and never two that are merely side by side: the numbers
+  may come from another version of the file. The same goes for entries waiting for one file: `mergeWaiting` / `addWaiting`
+  (`backup/BackupRules.kt`) put them together. A waiting list that can't be read is never written over: a restore renames it
+  `pending.json.bad`, and books whose file is gone stay in the library until then.
 - `ui/LookUp.kt` is the only place where words leave the app, to the app the reader picked. `<queries>` in the manifest: PROCESS_TEXT,
   TRANSLATE and DEFINE only. In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
   when our screen is touched.

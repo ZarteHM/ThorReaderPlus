@@ -126,16 +126,25 @@ object MarkRules {
     /** Two marks of the same kind at the same place: the same one. (One page left per book.) */
     fun same(a: BookMark, b: BookMark): Boolean = a.kind == b.kind && when (a.kind) {
         BookMark.AUTO -> true
-        BookMark.HIGHLIGHT -> a.chapter == b.chapter && a.textStart == b.textStart && a.textEnd == b.textEnd
+        BookMark.HIGHLIGHT -> a.chapter == b.chapter && a.textStart == b.textStart && a.textEnd == b.textEnd && sameWords(a.quote, b.quote)
         else -> a.chapter == b.chapter && abs(a.fraction - b.fraction) < SAME_PLACE
     }
 
-    /** What [restore] asks for: [put] has the id of the row it replaces, 0 for a new one; [gone] are the rows joined to another. */
-    class Restored(val put: List<BookMark>, val gone: List<Long>)
+    /** (The numbers of the letters aren't enough: they may come from another version of the file.) */
+    private fun sameWords(a: String?, b: String?) = a == b || a == null || b == null || lettersOf(a).contentEquals(lettersOf(b))
+
+    private fun lettersOf(s: String): IntArray = s.codePoints().map(TextMatch::letter).filter { it != 0 }.toArray()
+
+    /**
+     * What [restore] asks for: [put] has the id of the row it replaces, 0 for a new one; [gone] are the rows joined to another.
+     * [all]: every mark there is then.
+     */
+    class Restored(val put: List<BookMark>, val gone: List<Long>, val all: List<BookMark>)
 
     /**
      * What a backup adds to the marks [here] of a book: those it has and [here] hasn't. Nothing here is lost. A highlight
-     * noted on both sides keeps its note, or takes the backup's if it wins ([use]); highlights that overlap are joined.
+     * noted on both sides keeps its note, or takes the backup's if it wins ([use]); highlights that overlap are joined, if
+     * the words they share are the same.
      */
     fun restore(here: List<BookMark>, backup: List<BookMark>, bookId: Long, use: Boolean): Restored {
         val now = here.toMutableList()
@@ -147,42 +156,51 @@ object MarkRules {
                 continue
             }
             val new = b.copy(id = 0, bookId = bookId)
-            val joined = join(now, new)
+            val joined = join(now, new, sideBySide = false)
             val keep = joined.gone.firstOrNull { it.id != 0L } ?: joined.gone.firstOrNull()
             now -= joined.gone.toSet()
             now += if (keep == null) new else joined.mark.copy(id = keep.id, createdAt = keep.createdAt)
             gone += joined.gone.map { it.id }.filter { it != 0L && it != keep?.id }
         }
-        return Restored(now.filter { it !in here }, gone)
+        return Restored(now.filter { it !in here }, gone, now)
     }
 
     /** A highlight, and the ones that are now part of it. */
     class Joined(val mark: BookMark, val gone: List<BookMark>)
 
-    /** The highlight [new] put with those of [here] that it touches or overlaps. Their notes follow one another. */
-    fun join(here: List<BookMark>, new: BookMark): Joined {
+    /** The highlight [new] put with those of [here] that it overlaps, or only touches ([sideBySide]). Their notes follow one another. */
+    fun join(here: List<BookMark>, new: BookMark, sideBySide: Boolean = true): Joined {
         var m = new
         val gone = ArrayList<BookMark>()
         if (new.kind != BookMark.HIGHLIGHT) return Joined(new, gone)
         do {
-            val other = here.firstOrNull { it !in gone && touch(it, m) && joined(it, m) != null } ?: break
+            val other = here.firstOrNull { it !in gone && touch(it, m, sideBySide) && joined(it, m) != null } ?: break
             m = joined(other, m)!!.copy(id = new.id, bookId = new.bookId, createdAt = new.createdAt)
             gone += other
         } while (true)
         return Joined(m, gone)
     }
 
-    private fun touch(a: BookMark, b: BookMark): Boolean {
+    private fun touch(a: BookMark, b: BookMark, sideBySide: Boolean): Boolean {
         if (a.kind != BookMark.HIGHLIGHT || a.chapter != b.chapter) return false
         val from = a.textStart ?: return false
         val until = a.textEnd ?: return false
-        return from <= (b.textEnd ?: return false) && (b.textStart ?: return false) <= until
+        val shared = minOf(until, b.textEnd ?: return false) - maxOf(from, b.textStart ?: return false)
+        return shared > 0 || sideBySide && shared == 0
     }
 
-    /** [a] and [b] as one; null: too long for a backup to keep whole, so they stay two. */
+    /**
+     * [a] and [b] as one. Null, so they stay two: too long for a backup to keep whole, or the letters they share aren't the
+     * same (one was made in another version of the file).
+     */
     private fun joined(a: BookMark, b: BookMark): BookMark? {
         val (one, two) = if (a.textStart!! < b.textStart!! || (a.textStart == b.textStart && a.textEnd!! >= b.textEnd!!)) a to b else b to a
-        val quote = if (two.textEnd!! <= one.textEnd!!) one.quote else joinQuotes(one.quote ?: return null, two.quote ?: return null, one.textEnd - two.textStart!!)
+        val first = lettersOf(one.quote ?: return null)
+        val second = lettersOf(two.quote ?: return null)
+        if (first.size != one.textEnd!! - one.textStart!! || second.size != two.textEnd!! - two.textStart!!) return null
+        val from = two.textStart - one.textStart
+        for (i in 0 until minOf(second.size, first.size - from)) if (first[from + i] != second[i]) return null
+        val quote = if (two.textEnd <= one.textEnd) one.quote else joinQuotes(one.quote, two.quote, one.textEnd - two.textStart)
         val notes = listOfNotNull(one.note, two.note).filter { it.isNotBlank() }
         val note = when {
             notes.size < 2 -> notes.firstOrNull()
@@ -190,7 +208,7 @@ object MarkRules {
             notes[0] in notes[1] -> notes[1]
             else -> notes[0] + "\n\n" + notes[1]
         }
-        if ((quote?.length ?: 0) > MAX_TEXT || (note?.length ?: 0) > MAX_TEXT) return null
+        if (quote.length > MAX_TEXT || (note?.length ?: 0) > MAX_TEXT) return null
         return one.copy(textEnd = maxOf(one.textEnd, two.textEnd), quote = quote, note = note)
     }
 
