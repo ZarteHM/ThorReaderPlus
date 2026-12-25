@@ -24,7 +24,8 @@
 > - **Several bookmarks per book**, and a panel on the bottom screen with the chapters, the marks and every page in small.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
-> - **Reading journal** (Settings → Journal): time, pages and finished books, kept on the console.
+> - **Reading journal** (Settings → Journal): time, pages and finished books, the days in a row, a calendar and your year. Kept on
+>   the console.
 > - **Panel by panel** (X, comics and PDF): one panel at a time on the top screen, the whole page
 >   with that panel marked on the bottom one.
 > - **Backup and restore** (Settings → Backup): your places, bookmarks, book info, covers and

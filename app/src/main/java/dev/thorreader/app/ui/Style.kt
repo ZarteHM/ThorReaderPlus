@@ -123,6 +123,11 @@ object AuroraArgb {
     const val SURFACE_DIVIDER = 0x14FFFFFF
     const val SURFACE_TRACK = 0x29FFFFFF
 
+    /** The journal's calendar: a day with some reading, 15 minutes, an hour. White only, never the accent. */
+    const val HEAT_1 = 0x24FFFFFF
+    const val HEAT_2 = 0x40FFFFFF
+    const val HEAT_3 = 0x66FFFFFF
+
     const val SWITCH_TRACK_ON = 0xD9FFFFFF.toInt()
     const val SWITCH_THUMB_ON = 0xFF000000.toInt()
     const val SWITCH_TRACK_OFF = 0x2EFFFFFF
@@ -200,6 +205,13 @@ object Surface {
     val Track = Color(AuroraArgb.SURFACE_TRACK)
     /** [Row] already laid on black: for things that slide over or overlap others (swipe rows, stacked cards). */
     val RowOnBase = Color(AuroraArgb.over(AuroraArgb.SURFACE_ROW, AuroraArgb.INK_BASE))
+}
+
+/** The journal's days, from little to a lot of reading. */
+object Heat {
+    val Low = Color(AuroraArgb.HEAT_1)
+    val Mid = Color(AuroraArgb.HEAT_2)
+    val High = Color(AuroraArgb.HEAT_3)
 }
 
 /** On / off switches: monochrome, never the accent. */

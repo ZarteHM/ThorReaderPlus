@@ -27,6 +27,17 @@
 - Shelves are kept in backups. A restore adds to your shelves and takes nothing off them. Older backups can still be restored.
 - The help line now calls LB / RB **Tabs**.
 
+### A reading journal you can see
+- **Settings → Journal** now shows how many days in a row you have read, and your longest run. A day counts from 1 minute, one page
+  or a finished book; until you have read today, the run of yesterday is kept.
+- A calendar, month by month: the lighter a day, the longer you read, and a dot marks a finished book. Touch a day, or go to it
+  with the d-pad, for its time, its pages and its books.
+- Your year: time, pages, finished books, days read, a bar for each month, the best month, the longest run and the book you spent
+  the most time on. The years before are there too.
+- It is all made from the journal you already have. The day-by-day list of the last 7 days is replaced by the calendar, and
+  the list of finished books is now the one of the year.
+- A day after today, from when the clock was wrong, is no longer counted.
+
 ## 0.3.1-plus.21
 
 ### Highlights, notes and looking words up
