@@ -44,6 +44,13 @@ class PanelMode {
         fromEnd = false
     }
 
+    /** The pages of the view [at] aren't all there yet: no panel to show, but the next button turns the page. */
+    fun waiting(at: Int) {
+        view = at
+        shots = emptyList()
+        index = 0
+    }
+
     /** The next ([delta] 1) or previous panel on view [at]; past the last one, [turn] the page. */
     fun step(delta: Int, at: Int, turn: () -> Boolean): Boolean {
         val list = shots

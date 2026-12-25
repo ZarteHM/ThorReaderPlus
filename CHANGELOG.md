@@ -1,5 +1,20 @@
 # Changelog
 
+## Next
+
+### Reading a chapter without downloading it
+- **Read** in the catalog window, next to Download: a chapter or book that the catalog gives page by page (Suwayomi, Komga,
+  Kavita) opens at once. It isn't added to the library, and nothing goes to Download/Thor Reader. In a Suwayomi series,
+  open the chapter first.
+- The page on screen comes first, then the next two. The others are asked for as you go. The pages are deleted when you close the chapter.
+- A page that doesn't come says why. **Try again**, or A, asks for it again; the pages you already have can still be read.
+- Past the last page, **Next: Chapter 13** reads on, from the list you came from. If the library has that chapter, its file opens.
+- Closing goes back to the catalog window, on the chapter you read. The chapter opens again where you left it, and the
+  right-to-left setting is kept for the online series. Removing the catalog forgets both.
+- The time and pages count in the reading journal. Bookmarks, Contents, Trim borders and Split wide pages need the whole
+  file, so they aren't in the menu.
+- Progress sync and reading lists aren't told, and the app asks Suwayomi not to change its reading progress.
+
 ## 0.3.1-plus.22
 
 ### Listening to any book

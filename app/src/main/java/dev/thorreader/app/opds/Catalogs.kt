@@ -129,6 +129,7 @@ class Catalogs(private val app: ThorApp) {
         list.removeAll { it.id == c.id }
         save()
         app.online.forget(c.id)
+        app.streams.forget(c.id)
         // Its remembered downloads go too (the books stay in the library).
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
@@ -421,20 +422,48 @@ class Catalogs(private val app: ThorApp) {
         }
     }
 
+    /** A request for one page that can be given up from another thread. */
+    internal class PageCall {
+        @Volatile private var conn: HttpURLConnection? = null
+        @Volatile var cancelled = false
+            private set
+
+        fun on(c: HttpURLConnection) {
+            conn = c
+            if (cancelled) c.disconnect()
+        }
+
+        /** (Closes the connection: not on the main thread.) */
+        fun cancel() {
+            cancelled = true
+            conn?.let { runCatching { it.disconnect() } }
+        }
+    }
+
+    /** The picture of one page of a chapter that is read without being saved. Not on the main thread. */
+    internal fun streamedPage(c: Catalog, url: String, call: PageCall): ByteArray = page(c, url, call).first
+
     /** One streamed page (tried twice: the server may still be fetching it from its source). */
-    private fun page(c: Catalog, url: String): Pair<ByteArray, String> {
+    private fun page(c: Catalog, url: String, call: PageCall? = null): Pair<ByteArray, String> {
         var last: IOException? = null
         repeat(2) { attempt ->
             try {
-                return open(c, url, "image/*").use { (conn, stream) ->
+                return open(c, url, "image/*", call).use { (conn, stream) ->
                     val type = (conn.contentType ?: "").lowercase()
                     if (!type.startsWith("image/")) throw IOException("The server didn't send a page picture.")
-                    dev.thorreader.app.io.Limits.readCapped(stream, MAX_PAGE, "a page") to type
+                    try {
+                        dev.thorreader.app.io.Limits.readCapped(stream, MAX_PAGE, "a page") to type
+                    } catch (e: IOException) {
+                        // (Shown on the page: no technical words.)
+                        throw if (call == null || e is dev.thorreader.app.io.TooLargeException) e else IOException("The connection to ${c.host} was lost.", e)
+                    }
                 }
             } catch (e: IOException) {
                 last = e
+                if (call?.cancelled == true) throw e
                 if (attempt == 0) Thread.sleep(1500)
             }
+            if (call?.cancelled == true) throw IOException(CANCELLED)
         }
         throw last ?: IOException(NOT_A_BOOK)
     }
@@ -483,13 +512,14 @@ class Catalogs(private val app: ThorApp) {
      * sent to the catalog's own host: over HTTPS, or over plain http only to a private IP address
      * (see [signInAllowed]); to a home-network name over http it is held back.
      */
-    private fun open(c: Catalog, url: String, accept: String): Open {
+    private fun open(c: Catalog, url: String, accept: String, call: PageCall? = null): Open {
         var u = secure(url, c)
         var withheld = false
         var answered = false
         repeat(8) {
             val conn = try {
                 (URL(u).openConnection() as HttpURLConnection).apply {
+                    call?.on(this)
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
                     readTimeout = 30_000
@@ -641,9 +671,9 @@ class Catalogs(private val app: ThorApp) {
         private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20
-        private const val MAX_BOOK = 500L shl 20
+        internal const val MAX_BOOK = 500L shl 20
         private const val MAX_PAGE = 30L shl 20
-        private const val MAX_PAGES = 2000
+        internal const val MAX_PAGES = 2000
         const val SUWAYOMI_PATH = "/api/opds/v1.2"
     }
 }

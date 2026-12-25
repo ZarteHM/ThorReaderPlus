@@ -49,9 +49,11 @@ import androidx.compose.ui.unit.dp
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesFeed
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.Catalog
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.opds.StreamPlace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -59,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 /** A folder of the catalog (or a search), as far as it has been read. Kept while a folder of it is open: going up asks for nothing. */
 @Stable
-private class BrowsePage(val url: String, val title: String) {
+internal class BrowsePage(val url: String, val title: String, val search: Boolean = false) {
     var entries by mutableStateOf<List<Opds.Entry>>(emptyList())
     var next by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
@@ -91,6 +93,35 @@ private class BrowsePage(val url: String, val title: String) {
     val start: String? get() = at ?: entries.firstOrNull { it.reachable }?.let { Opds.key(it) }
 }
 
+/**
+ * Where the catalog window is: its folders, one in the other, and its search. [ThorApp.catalogVisit] keeps it while a chapter is read
+ * from it: closing the chapter comes back to the same place.
+ */
+@Stable
+internal class CatalogVisit(val catalog: String, first: BrowsePage) {
+    val stack = mutableStateListOf(first)
+    var template by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+
+    /** The chapter [e] of the folder [page] is being read: the window comes back to its row. */
+    fun reads(page: BrowsePage, e: Opds.Entry) {
+        if (page !in stack) return
+        while (stack.last() !== page) stack.removeAt(stack.size - 1).job?.cancel()
+        page.at = Opds.key(e)
+    }
+
+    /**
+     * Where [e], a row of the folder on top, is among the chapters. Suwayomi's chapters have their pages on a page of their own:
+     * the list is then the folder it was opened from. A search says nothing of what comes next.
+     */
+    fun placeOf(e: Opds.Entry, series: String?): StreamPlace {
+        val top = stack.last()
+        val list = stack.getOrNull(stack.size - 2)?.takeIf { StreamLogic.openedFrom(it.entries, it.at, e) } ?: top
+        val at = if (list === top) top.entries.indexOf(e) else list.entries.indexOfFirst { Opds.key(it) == list.at }
+        return StreamPlace(list.entries, if (list.search) -1 else at, series, if (list.search) e.baseId else list.url) { reads(list, it) }
+    }
+}
+
 /** The parts of a series asked for in one go; "Load more" goes on from there. */
 private const val MAX_PARTS = 40
 
@@ -108,9 +139,12 @@ fun CatalogBrowser(c: Catalog) {
     val app = ThorApp.instance
     val scope = rememberCoroutineScope()
     // Opened from the Online shelf: straight at that series (Back then closes).
-    val stack = remember(c.id) { mutableStateListOf(app.browsingStart?.let { (u, t) -> BrowsePage(u, t) } ?: BrowsePage(c.url, c.name)) }
-    var template by remember(c.id) { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    // Back from a chapter read from here: where it was, on that chapter.
+    val visit = remember(c.id) {
+        app.catalogVisit?.takeIf { it.catalog == c.id }?.also { it.stack.last().moves = app.padMoves }
+            ?: CatalogVisit(c.id, app.browsingStart?.let { (u, t) -> BrowsePage(u, t) } ?: BrowsePage(c.url, c.name)).also { app.catalogVisit = it }
+    }
+    val stack = visit.stack
     val booksFlow = remember { app.db.books().observeAll() }
     val books by booksFlow.collectAsState(initial = emptyList())
     val guard = remember { SettleGuard().also { it.moved() } }
@@ -128,7 +162,7 @@ fun CatalogBrowser(c: Catalog) {
     }
     fun open(url: String, title: String, from: String?) {
         from?.let { stack.last().at = it }
-        stack += BrowsePage(url, title)
+        stack += BrowsePage(url, title, search = from == null)
         guard.moved()
     }
 
@@ -177,8 +211,8 @@ fun CatalogBrowser(c: Catalog) {
                     page.arrive++
                 }
                 guard.moved()
-                if (template == null) app.catalogs.searchTemplate(c, read.last)?.let {
-                    template = it
+                if (visit.template == null) app.catalogs.searchTemplate(c, read.last)?.let {
+                    visit.template = it
                     guard.moved() // the field pushes the rows down
                 }
             } catch (e: java.io.IOException) {
@@ -226,11 +260,12 @@ fun CatalogBrowser(c: Catalog) {
                     seriesTitle?.let { t -> RoundIconButton(ThorIcons.Info, "Series info") { app.seriesInfo = c to t } }
                     RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose()) { close() }
                 }
-                template?.let { t ->
+                visit.template?.let { t ->
                     fun search() {
+                        val query = visit.query
                         if (query.isNotBlank()) open(Opds.searchUrl(t, query), "Search: ${query.trim()}", null)
                     }
-                    SearchLine(query, { query = it }, start = page.loaded && page.entries.isEmpty(), onSearch = ::search)
+                    SearchLine(visit.query, { visit.query = it }, start = page.loaded && page.entries.isEmpty(), onSearch = ::search)
                 }
                 if (page.entries.isEmpty()) Box(Modifier.padding(16.dp)) {
                     val error = page.error
@@ -242,7 +277,14 @@ fun CatalogBrowser(c: Catalog) {
                     }
                 } else androidx.compose.runtime.key(page) {
                     page.cut?.let { why -> CutShort(why, wide, page.loading, page.soFar) { page.next?.let { load(page, it, top = true) } } }
-                    Rows(c, page, wide, owned, onOpen = { e, url -> open(url, e.title, Opds.key(e)) }, onDownload = { app.online.download(c, it, seriesTitle) }) { load(page, it) }
+                    Rows(
+                        c, page, wide, owned, onOpen = { e, url -> open(url, e.title, Opds.key(e)) },
+                        onRead = { e ->
+                            page.at = Opds.key(e)
+                            app.streams.read(c, e, visit.placeOf(e, seriesTitle))
+                        },
+                        onDownload = { app.online.download(c, it, seriesTitle) },
+                    ) { load(page, it) }
                 }
             }
         }
@@ -310,7 +352,7 @@ private fun CutShort(why: String, wide: Boolean, loading: Boolean, soFar: Int, o
 @Composable
 private fun Rows(
     c: Catalog, page: BrowsePage, wide: Boolean, owned: (Opds.Entry) -> Boolean,
-    onOpen: (Opds.Entry, String) -> Unit, onDownload: (Opds.Entry) -> Unit, onMore: (String) -> Unit,
+    onOpen: (Opds.Entry, String) -> Unit, onRead: (Opds.Entry) -> Unit, onDownload: (Opds.Entry) -> Unit, onMore: (String) -> Unit,
 ) {
     val app = ThorApp.instance
     val first = LocalPanelFocus.current?.first
@@ -335,7 +377,10 @@ private fun Rows(
                 Box(Modifier.onFocusChanged { if (it.hasFocus) on[0] = key else if (on[0] == key) on[0] = null }) {
                     val nav = e.navigation
                     when {
-                        e.isBook -> BookEntryRow(c, e, owned(e), key in unfolded, here, { unfolded = if (key in unfolded) unfolded - key else unfolded + key }) { onDownload(e) }
+                        e.isBook -> BookEntryRow(
+                            c, e, owned(e), key in unfolded, here, alone = page.entries.size == 1,
+                            fold = { unfolded = if (key in unfolded) unfolded - key else unfolded + key }, onRead = { onRead(e) },
+                        ) { onDownload(e) }
                         nav != null -> FolderRow(c, e, owned(e), here) { onOpen(e, nav.href) }
                         e.isSuwayomiChapter -> UnavailableRow(e, wide)
                     }
@@ -398,9 +443,14 @@ private fun UnavailableRow(e: Opds.Entry, wide: Boolean) {
     }
 }
 
-/** A book: pressed, it shows its description; its button downloads it. */
+/**
+ * A book: pressed, it shows its description; its buttons read it at once, when the catalog gives its pages one by one, and download it.
+ * [here]: the gamepad starts on it; on "Read" if it is [alone] there.
+ */
 @Composable
-private fun BookEntryRow(c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolean, here: Modifier, fold: () -> Unit, onDownload: () -> Unit) {
+private fun BookEntryRow(
+    c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolean, here: Modifier, alone: Boolean, fold: () -> Unit, onRead: () -> Unit, onDownload: () -> Unit,
+) {
     val index = ThorApp.instance.online
     val key = index.chapterKey(c, e)
     val progress = index.progress[key]
@@ -411,13 +461,19 @@ private fun BookEntryRow(c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolea
     val failed = index.failed[key]
     val pages = e.stream?.pseCount?.takeIf { e.best == null }?.let { "$it pages, fetched one by one" }
     val summary = e.summary?.trim()?.ifEmpty { null }
+    // (Like the other button, it stays while the gamepad is on it.)
+    var onReads by remember { mutableStateOf(false) }
+    val reads = e.stream != null && (!got || onReads)
     Column {
         SeriesRow(
-            here, onClick = { if (summary != null || failed != null) fold() },
+            if (reads && alone) Modifier else here, onClick = { if (summary != null || failed != null) fold() },
             end = {
                 Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     var onButton by remember { mutableStateOf(false) }
                     if (coming?.percent != null) ComingPart(coming, Ink.Secondary)
+                    if (reads) GlassButton(
+                        "Read", (if (alone) here else Modifier).onFocusChanged { onReads = it.isFocused }, ThorIcons.Read, enabled = !index.offline, onClick = onRead,
+                    )
                     // (The button stays while the gamepad is on it.)
                     if (got && !onButton) Box(Modifier.padding(start = 10.dp, end = 10.dp)) { InLibrary(Ink.Secondary) }
                     else GlassButton(

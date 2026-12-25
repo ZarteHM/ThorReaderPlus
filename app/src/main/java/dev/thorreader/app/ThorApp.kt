@@ -74,7 +74,19 @@ class ThorApp : Application() {
     lateinit var catalogs: dev.thorreader.app.opds.Catalogs
 
     /** The catalog being browsed (over the library), or null. */
-    var browsing by mutableStateOf<dev.thorreader.app.opds.Catalog?>(null)
+    var browsing: dev.thorreader.app.opds.Catalog?
+        get() = browsingState.value
+        set(value) {
+            catalogVisit = null // opened or closed: from its start next time
+            browsingState.value = value
+        }
+    private val browsingState = mutableStateOf<dev.thorreader.app.opds.Catalog?>(null)
+
+    /** Where the catalog window is; kept while a chapter read from it takes its place. */
+    internal var catalogVisit: dev.thorreader.app.ui.CatalogVisit? = null
+
+    /** Chapters read from a catalog without downloading them. */
+    internal val streams by lazy { dev.thorreader.app.opds.StreamReader(this) }
 
     /** Where the catalog window opens instead of the catalog's root (a series from the Online shelf): address to title. */
     var browsingStart by mutableStateOf<Pair<String, String>?>(null)
@@ -342,6 +354,8 @@ class ThorApp : Application() {
         trimCaches()
         refreshScreens()
         watchDisplays()
+        // (None is open yet.)
+        scope.launch(Dispatchers.IO) { runCatching { dev.thorreader.app.opds.StreamPages.clear(this@ThorApp) } }
         MuPdf.logNativeSupport()
         // Burn-in protection: a pixel-shift step falls due every few minutes; it is taken at
         // the next page turn (or touch outside the reader), never while a page is being read.
@@ -441,7 +455,7 @@ class ThorApp : Application() {
         session?.let { s ->
             if (s.book.readingMode != mode) {
                 s.applyMode(mode)
-                if (keep) {
+                if (keep && s.stream == null) {
                     val id = s.book.id
                     settings.markModeChosen(id) // chosen while reading: this book keeps it
                     scope.launch(Dispatchers.IO) { db.books().setMode(id, mode.name) }
@@ -767,7 +781,7 @@ class ThorApp : Application() {
         val s = session ?: return
         if (bookAnim != null || bookAnimStarting) return
         stopRepeating()
-        if (!settings.bookAnim) return closeBook(reason)
+        if (!settings.bookAnim || s.stream != null) return closeBook(reason) // (no cover to close, nor a place for it)
         bookAnimStarting = true // a double press of B closes once
         scope.launch {
             val book = s.book
@@ -979,6 +993,19 @@ class ThorApp : Application() {
         }
     }
 
+    /** Read a chapter of a catalog without downloading it ([dev.thorreader.app.opds.StreamReader]); after another one, its mode and scrolling go on. */
+    internal fun openStream(s: dev.thorreader.app.opds.StreamReading) {
+        val before = session?.takeIf { it.stream != null }
+        val mode = before?.let { it.panels.modeBefore ?: settings.mode } ?: settings.modeFor(s.book)
+        val scroll = before?.scroll ?: settings.scrollFor(s.book)
+        closeBook("opening another book", returnToLibrary = false)
+        session = ReaderSession(this, s.book.copy(mode = mode.name), s).also { it.scroll = scroll }
+        ambient.showNone() // no cover, and not the last book's colours
+        userActive()
+        setMode(mode)
+        tutorialDone(TutorialStep.OPEN_BOOK)
+    }
+
     /**
      * Text settings are per book: show the book's own, or give a book that has none yet the
      * current ones (so later changes in other books don't affect it).
@@ -996,7 +1023,7 @@ class ThorApp : Application() {
 
     /** A text setting changed in the menu: save it to the open book. */
     private fun saveBookText() {
-        val id = session?.book?.id ?: return
+        val id = session?.takeIf { it.stream == null }?.book?.id ?: return
         val s = settings
         scope.launch(Dispatchers.IO) { db.books().setText(id, s.fontPt, s.fontPtBottom, s.sameFont, s.marginLevel) }
     }
@@ -1376,7 +1403,7 @@ class ThorApp : Application() {
         if (session != null) stopTyping("leaving: $reason") // a note being written is kept
         session?.finishTurnNow("leaving: $reason") // lid closed mid-turn: finish instantly (position is saved below)
         progressSync.flush("leaving: $reason") // the X4 can pick up from here right away
-        session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
+        session?.let { if (it.stream == null) tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
         journal.left()
         val s = session ?: return
         if (s.listen.playing) journal.active(s.book) // still listening: its time goes on from here
@@ -1389,7 +1416,7 @@ class ThorApp : Application() {
 
     private fun onReturn(reason: String) {
         Log.i(TAG, "Back: $reason")
-        val s = session ?: return
+        val s = session?.takeIf { it.stream == null } ?: return
         progressSync.bookReady(s, "back to the book: $reason") // read on the X4 meanwhile?
         if (autoBookmarkBook != s.book.id) return
         returnJob?.cancel()
@@ -1429,14 +1456,14 @@ class ThorApp : Application() {
         lookUpOut = false
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps the mark of the page left
-        closedBookId = s.book.id
+        if (s.stream == null) closedBookId = s.book.id
         returnJob?.cancel()
         s.close()
         journal.left() // after it: closing also ends the listening, and counts its last pages
         session = null
         settings.restoreDefaultText()
         // A volume just finished can now be removed, the next ones downloaded (its series only).
-        online.autoManage("book closed", s.book)
+        if (s.stream == null) online.autoManage("book closed", s.book)
         keepScreenOn = false // the library lets the screen time out normally
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
@@ -1480,6 +1507,8 @@ class ThorApp : Application() {
      */
     fun setReadingDirection(book: Book, rtl: Boolean) {
         session?.let { if (it.book.id == book.id) it.applyRtl(rtl) }
+        // A chapter read from a catalog: remembered for its online series, the library's books stay as they are.
+        session?.stream?.let { if (it.book.id == book.id) return it.keepDirection(rtl) }
         scope.launch(Dispatchers.IO) {
             val dao = db.books()
             dao.setRtlOverride(book.id, rtl)
@@ -1710,6 +1739,7 @@ class ThorApp : Application() {
         }
         if (s != null && menuScreen == null && handleWordKey(s, e)) return true
         if (s != null && menuScreen == null && handleNoteKey(s, e)) return true
+        if (s != null && menuScreen == null && handleStreamKey(s, e)) return true
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
         if (s != null && menuScreen == null && handleFindKey(s, e)) return true
         if (s != null && menuScreen == null && handleListenKey(s, e)) return true
@@ -1795,6 +1825,17 @@ class ThorApp : Application() {
                 turn?.let { startRepeating(code, it) }
             }
         }
+        return true
+    }
+
+    /** A page of a catalog's chapter didn't load: A tries again, for all of those that are needed now. */
+    private fun handleStreamKey(s: ReaderSession, e: KeyEvent): Boolean {
+        val code = e.keyCode
+        val pages = s.stream?.pages ?: return false
+        if (code != KeyEvent.KEYCODE_BUTTON_A && code != KeyEvent.KEYCODE_DPAD_CENTER) return false
+        if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0 || !pages.canRetry) return false
+        pages.retry()
+        endedBy = code // (its release is for nothing else)
         return true
     }
 

@@ -292,7 +292,7 @@ private fun QuickTiles(
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ReaderTile.shown(
-                session.reflowable, mode, session.listen.available, session.find.available,
+                session.reflowable, mode, session.listen.available, session.find.available, session.stream != null,
             ).chunked(ReaderTile.COLUMNS).forEach { row ->
                 val at = row.indexOf(ReaderTile.Mode)
                 if (at >= 0 && app.tutorialShows(TutorialStep.CHOOSE_MODE)) Column(Modifier.fillMaxWidth()) {
@@ -400,7 +400,7 @@ private fun RowScope.QuickTile(
             }
         }
         ReaderTile.Picture -> {
-            val trimmed = settings.trimBorders(session.book.id, session.book.series)
+            val trimmed = session.stream == null && settings.trimBorders(session.book.id, session.book.series)
             opens(ReaderPane.Picture, ThorIcons.Picture, "Picture", pictureValue(trimmed, adjusted = session.colors.matrix != null))
         }
         ReaderTile.Theme -> opens(ReaderPane.Theme, ThorIcons.PageTheme, "Page theme", settings.theme.label)
@@ -542,11 +542,13 @@ private fun BookmarkPagePane(session: ReaderSession, first: Modifier, closePane:
 private fun PicturePane(session: ReaderSession, first: Modifier) {
     val settings = ThorApp.instance.settings
     val book = session.book
-    OnOffRow(
+    // (To find the borders, several pages have to be looked at first: not for a chapter read from its catalog.)
+    val trims = session.stream == null
+    if (trims) OnOffRow(
         "Trim borders" + if (book.series != null) ", whole series" else "",
         settings.trimBorders(book.id, book.series), first,
     ) { settings.updateTrimBorders(book.id, book.series, it) }
-    ChoiceRow("Contrast", Strength.entries, settings.contrastFor(book.id, book.series), { it.label }) { settings.updateContrast(book.id, book.series, it) }
+    ChoiceRow("Contrast", Strength.entries, settings.contrastFor(book.id, book.series), { it.label }, start = if (trims) Modifier else first) { settings.updateContrast(book.id, book.series, it) }
     WarmFilterRow()
 }
 
@@ -728,8 +730,8 @@ private fun MoreRows(session: ReaderSession) {
         ) { settings.updateMangaShoulderSwap(book.id, book.series, it) }
     }
     if (!session.reflowable) {
-        // Which wide pages count as double-page spreads (split across the two screens).
-        ChoiceRow("Split wide pages (this book)", SplitWide.entries, settings.splitWideFor(book.id), { it.label }) {
+        // Which wide pages count as double-page spreads (split across the two screens). The sizes must be known first.
+        if (session.stream == null) ChoiceRow("Split wide pages (this book)", SplitWide.entries, settings.splitWideFor(book.id), { it.label }) {
             settings.updateSplitWide(book.id, it)
         }
         OnOffRow(

@@ -161,7 +161,8 @@ private fun scanOf(b: Bitmap): PageScan {
     return scanner.done()
 }
 
-abstract class FixedEngine(private val title: String, private val sizeCache: File) : BookEngine {
+/** [sizeCache]: null for a book whose pages come one by one (a catalog's chapter): their sizes aren't known, nor asked for. */
+abstract class FixedEngine(private val title: String, private val sizeCache: File?) : BookEngine {
     override val reflowable = false
     private var sizes: FloatArray? = null // w0,h0,w1,h1,...
     private val loggedOverflow = HashSet<String>()
@@ -177,8 +178,9 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
     private fun ensureSizes(progress: (Float) -> Unit): FloatArray {
         sizes?.let { return it }
         val n = pageCount
+        val file = sizeCache ?: return FloatArray(n * 2) { if (it % 2 == 0) 1f else 1.4f }.also { sizes = it }
         val cached = runCatching {
-            DataInputStream(sizeCache.inputStream().buffered()).use { s ->
+            DataInputStream(file.inputStream().buffered()).use { s ->
                 if (s.readInt() != n) null else FloatArray(n * 2) { s.readFloat() }
             }
         }.getOrNull()
@@ -195,7 +197,7 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
             if (i % 10 == 0) progress(i.toFloat() / n)
         }
         runCatching {
-            DataOutputStream(sizeCache.outputStream().buffered()).use { o ->
+            DataOutputStream(file.outputStream().buffered()).use { o ->
                 o.writeInt(n)
                 s.forEach(o::writeFloat)
             }
@@ -237,7 +239,7 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
     // ---- "Trim borders": nothing here runs while it is off ----
 
     /** Beside the page sizes, whose own file stays as it always was. */
-    private val trimCache = File(sizeCache.parentFile, sizeCache.name.removeSuffix(".bin") + ".trim")
+    private val trimCache = sizeCache?.let { File(it.parentFile, it.name.removeSuffix(".bin") + ".trim") }
 
     /** The borders found so far: those of the pages [typical] is made from, then of each page rendered. */
     private var margins: HashMap<Int, Margins>? = null
@@ -247,8 +249,9 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
 
     private fun knownMargins(): HashMap<Int, Margins> = margins ?: HashMap<Int, Margins>().also { m ->
         margins = m
+        val file = trimCache ?: return@also
         runCatching {
-            DataInputStream(trimCache.inputStream().buffered()).use { s ->
+            DataInputStream(file.inputStream().buffered()).use { s ->
                 if (s.readInt() != TRIM_VERSION || s.readInt() != pageCount || s.readInt() != sizes.contentHashCode()) return@use
                 val read = HashMap<Int, Margins>()
                 repeat(s.readInt()) { read[s.readInt()] = Margins(s.readFloat(), s.readFloat(), s.readFloat(), s.readFloat(), s.readBoolean()) }
@@ -261,9 +264,10 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
     /** Writes the borders found since last time. */
     fun saveMargins() {
         val m = margins ?: return
+        val file = trimCache ?: return
         if (m.size == marginsSaved) return
         runCatching {
-            DataOutputStream(trimCache.outputStream().buffered()).use { o ->
+            DataOutputStream(file.outputStream().buffered()).use { o ->
                 o.writeInt(TRIM_VERSION)
                 o.writeInt(pageCount)
                 o.writeInt(sizes.contentHashCode())
@@ -440,7 +444,7 @@ class ImageArchiveEngine(
     private val archive: ImageArchive,
     private val file: SafFile?,
     title: String,
-    sizeCache: File,
+    sizeCache: File?,
 ) : FixedEngine(title, sizeCache) {
     override val pageCount: Int = archive.pages.size
 

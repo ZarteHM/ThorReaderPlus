@@ -75,6 +75,7 @@ import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.ChapterTitle
+import dev.thorreader.app.engine.FixedUnit
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
@@ -285,7 +286,8 @@ fun PageSlot(
     val zoomTier = if (zoom > 1.3f) DOUBLE_TAP_ZOOM else 1f
 
     var rendered by remember(unit.key, unit.cut, p.layoutId, slot) { mutableStateOf(session.cached(p, unit, slot, 1f)) }
-    LaunchedEffect(unit.key, unit.cut, p.layoutId, slot, zoomTier) {
+    val here = session.here(unit)
+    LaunchedEffect(unit.key, unit.cut, p.layoutId, slot, zoomTier, here) {
         session.render(p, unit, slot, zoomTier)?.let { rendered = it }
     }
     val currentRendered by rememberUpdatedState(rendered)
@@ -357,6 +359,11 @@ fun PageSlot(
                 }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // "Try again" on a page that didn't load.
+                    if (down.isConsumed && !session.here(unit)) {
+                        do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed })
+                        return@awaitEachGesture
+                    }
                     // A touch on the bookmark ribbon: swipe UP removes it. Never turns the page or
                     // starts the hold-for-menu ring.
                     if (currentMarked && inRibbonZone(down.position, size.width, currentRibbonSide, this)) {
@@ -633,6 +640,8 @@ fun PageSlot(
                 }
             }
             if (maxScroll > 1f) OverflowHints(sc, maxScroll, background)
+        } else if (!here && unit is FixedUnit) {
+            session.stream?.let { StreamCell(it.pages, unit.page) }
         }
 
         PageOverlays(session, p, unit, rtl)

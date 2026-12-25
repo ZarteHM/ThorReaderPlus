@@ -182,6 +182,13 @@ class OnlineIndex(private val app: ThorApp) {
         }
     }
 
+    /** The library's book that is the row [e] of a catalog: downloaded from there, or the same chapter of the online series [onlineTitle]. Off the screen's thread. */
+    fun bookOf(c: Catalog, onlineTitle: String?, e: Opds.Entry, books: List<Book>): Book? {
+        app.catalogs.downloadedUri(c, e)?.let { uri -> books.firstOrNull { it.uri == uri }?.let { return it } }
+        if (onlineTitle == null || !e.isSuwayomiChapter) return null
+        return OnlineLogic.ownedBook(e.title, namesOf(c, onlineTitle, books), books)
+    }
+
     /** What the library doesn't have of [list], all that [item] has: see [OnlineLogic.missing]. Off the screen's thread. */
     fun missing(item: Item, list: List<Opds.Entry>, books: List<Book>): List<Opds.Entry> {
         val c = item.catalog
@@ -365,6 +372,14 @@ class OnlineIndex(private val app: ThorApp) {
                 count(item.key, done = 1)
             }
         }
+    }
+
+    /** The row [e] with its pages one by one, from its details page if it has to be asked (Suwayomi); null: they aren't offered. */
+    internal suspend fun streamOf(c: Catalog, e: Opds.Entry): Opds.Entry? {
+        if (e.stream != null) return e
+        if (!e.isSuwayomiChapter) return null
+        val nav = e.navigation ?: return null
+        return app.catalogs.feed(c, nav.href).entries.firstOrNull { it.stream != null }
     }
 
     /** The file of a chapter row: itself when it has one, else its details page's (Suwayomi). */

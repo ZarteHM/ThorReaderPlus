@@ -11,6 +11,7 @@ import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.bookUnitIndexFor
 import dev.thorreader.app.opds.Catalogs
+import dev.thorreader.app.opds.StreamNext
 import dev.thorreader.app.ui.SeriesPage.Sort
 import dev.thorreader.app.ui.SeriesPage.Spot
 import kotlin.math.floor
@@ -254,12 +255,19 @@ internal data class NextPanel(
     val act: Act,
     /** "Read Vol. 5": the one the library has, past the missing one the main button is about. */
     val other: String? = null,
+    /** What is shown as its name, when it is neither [book] nor the catalog's [NextVolume.get]. */
+    val name: String? = null,
 ) {
     enum class Act {
         READ, DOWNLOAD,
+        /** Its pages, straight from the catalog. */
+        STREAM,
         /** Nothing: it is coming in, or there is no network. */
         NONE,
     }
+
+    /** Nothing can be done about it: no main button. */
+    val said: Boolean get() = main.isEmpty()
 
     /** All that a press answers: when it changes, a press begun before must not count. */
     val buttons: List<Any?> get() = listOf(book?.id, label, main, act, other)
@@ -298,6 +306,32 @@ internal data class NextPanel(
                 main = if (coming) "Downloading…" else if (failure != null) "Try again" else "Download",
                 act = if (coming || offline) Act.NONE else Act.DOWNLOAD,
                 other = owned?.let { read(it.book, it.label) },
+            )
+        }
+
+        /**
+         * After a chapter read from its catalog without downloading it: [row] comes next there. [owned]: the library has it.
+         * [catalog] and [series]: their names.
+         */
+        fun ofStream(row: Opds.Entry, series: String?, catalog: String, state: StreamNext, offline: Boolean, owned: Boolean): NextPanel {
+            val chapter = Opds.cleanTitle(row.title)
+            // (Known at once for a row that offers nothing at all.)
+            val never = !owned && (state == StreamNext.Unavailable || (row.stream == null && !(row.isSuwayomiChapter && row.navigation != null)))
+            val failure = (state as? StreamNext.Failed)?.why.takeIf { !offline || owned }
+            val opening = state == StreamNext.Opening
+            return NextPanel(
+                "Next: $chapter", null, null,
+                status = when {
+                    never -> "$chapter isn't available yet."
+                    failure != null -> Catalogs.besideRetry(failure)
+                    owned -> "In your library"
+                    offline -> "You're offline."
+                    else -> "On $catalog"
+                },
+                warning = !never && failure != null,
+                main = if (never) "" else if (opening) "Opening…" else if (failure != null) "Try again" else "Read",
+                act = if (never || opening || (offline && !owned)) Act.NONE else Act.STREAM,
+                name = series ?: chapter,
             )
         }
 

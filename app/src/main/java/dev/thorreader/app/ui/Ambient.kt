@@ -122,6 +122,9 @@ class Ambient(
     fun show(book: Book, focus: Boolean = false) =
         request("${book.id}:${CustomCovers.frontPath(book)}", book.title, focus) { ThorApp.instance.palettes.of(book) }
 
+    /** No book to take colours from: the neutral ones, at once. */
+    fun showNone() = request("none", "no cover", focus = false) { CoverPalette.NEUTRAL }
+
     /** The same for a catalog's book or series with the focus; [cover]: its picture as shown (null: it has none). */
     fun showOnline(key: String, title: String, cover: Bitmap?) = request("online:$key:${cover != null}", title, focus = true) {
         if (cover == null) CoverPalette.NEUTRAL else ThorApp.instance.palettes.ofOnline(key, title, cover)

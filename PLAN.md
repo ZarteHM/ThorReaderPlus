@@ -2464,3 +2464,22 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **Backups**: `BackupData.shelves` (empty ones too, series keys) and `BackupBook.shelves` (names). A restore only adds
   (`restoreShelves`, `ShelfDao.putBook`). Books waiting for their file know their shelves by name, so renaming or deleting one also changes
   the waiting list (`BackupStore.changeShelf`), or the file's return would bring a deleted shelf back.
+
+## Reading a catalog's chapter without downloading it
+- Any row with an OPDS-PSE link (`Opds.Entry.stream`) has "Read". `opds/StreamReader` (`app.streams`) opens it: `StreamReading` (the
+  chapter, its place in the list, its pages) goes to `ReaderSession.stream` with a `Book` that is **not** in the database (id below 0,
+  the same for a whole online series). Null `stream` = a book of the library. Every write about the book is skipped when it isn't null:
+  places, marks, finished, sync, reading lists, automatic downloads (`ReaderSession`, `ThorApp`). **A new write there needs the same check.**
+- `engine/StreamLogic.kt` (pure, `StreamTest`): `PageQueue` (on screen, then 2 ahead; a failed page only again by `retry` or when it
+  comes back on screen), the title, the next row, where to start.
+- `opds/StreamPages`: one request at a time (30 MB a page, 500 MB a chapter, 2000 pages), given up when a page on screen would wait
+  behind it (`Catalogs.PageCall` closes the connection). Files in `cacheDir/stream/<id>`, deleted on closing and as the app starts.
+  Nothing waits on the engine's thread: `ReaderSession.render` gives null for a page that isn't here, and `came` renders again.
+- The engine is `ImageArchiveEngine` without a size file: every page counts as 1:1.4, so no page is split or trimmed; drawn, it has its
+  real shape. A turn to a page that isn't here shows its place at once, without animation (`commitWhenReady`), with `ui/StreamCell`.
+- `ThorApp.catalogVisit` (`CatalogVisit`) keeps the catalog window's folders while the reader is there; setting `browsing` drops it.
+- The next chapter is the next row of that list, asked for only when "Read" is pressed (`NextPanel.ofStream`). None after a search.
+- Kept in the preferences `stream_reading` (not in backups): the last page by catalog and chapter, the direction by catalog and series.
+  The scrolling, the page turn and the like of an id below 0 count while the app runs, and aren't saved (`Settings.isPassing`).
+- Not checked on real servers: whether Kavita or Komga note the pages asked for as read. The app sends no such request itself, and
+  puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.

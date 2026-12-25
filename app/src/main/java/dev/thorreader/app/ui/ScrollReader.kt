@@ -229,7 +229,8 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             // Keys are the pages themselves (not their place in the list), so pages added before
             // the one on screen (earlier chapters laid out) don't move what is shown.
             items(pages, key = { it.unit.key }) { it ->
-                val bmp by produceState<ImageBitmap?>(null, it) {
+                val here = session.here(it.unit)
+                val bmp by produceState<ImageBitmap?>(null, it, here) {
                     val b = session.render(p, it.unit, it.slot, 1f)?.bitmap
                     // The page at the top cut another way is taller or shorter: the same line of it stays there.
                     val old = heights[it.unit.key]
@@ -272,6 +273,10 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                                 }
                             },
                         )
+                    } else if (!here && it.unit is FixedUnit) {
+                        // (In the first screen of its place: a page can be much taller than the screen.)
+                        val tall = with(density) { min(hPx, heightPx).toDp() }
+                        session.stream?.let { s -> StreamCell(s.pages, it.unit.page, Modifier.align(Alignment.TopCenter).height(tall)) }
                     } else {
                         Text("…", color = Ink.Disabled, fontSize = 20.sp)
                     }

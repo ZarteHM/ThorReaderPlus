@@ -1,0 +1,169 @@
+package dev.thorreader.app.opds
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.mutableStateMapOf
+import dev.thorreader.app.TAG
+import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.PageQueue
+import dev.thorreader.app.io.ImageArchive
+import dev.thorreader.app.io.SafeImages
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * The pages of a chapter read from its catalog, got one at a time as they are needed ([PageQueue]) and kept in the cache
+ * until the chapter is closed. Main thread, but for [archive]. Nothing here ever waits on the engine's thread.
+ */
+internal class StreamPages(
+    private val catalogs: Catalogs, private val catalog: Catalog, private val link: Opds.Link, context: Context, private val scope: CoroutineScope,
+) {
+    val count = (link.pseCount ?: 0).coerceAtMost(Catalogs.MAX_PAGES)
+    private val queue = PageQueue(count, mutableStateMapOf(), mutableStateMapOf())
+    private val dir = File(root(context), UUID.randomUUID().toString())
+
+    /** Told when a page has come. */
+    var came: () -> Unit = {}
+
+    private class Run(val page: Int, val call: Catalogs.PageCall)
+
+    private var running: Run? = null
+    private var starting: Job? = null
+    private val jobs = HashSet<Job>()
+    private var lookedAt = 0L
+    private var closed = false
+
+    /** Bytes kept so far (one request at a time, or nearly: the limit needn't be exact). */
+    @Volatile private var size = 0L
+
+    fun has(page: Int): Boolean = queue.has(page)
+    fun error(page: Int): String? = queue.error(page)
+    val canRetry: Boolean get() = queue.canRetry
+
+    /** [pages] are on screen: they come first. */
+    fun show(pages: List<Int>) {
+        if (closed || !queue.show(pages)) return
+        val now = SystemClock.uptimeMillis()
+        // (Pages running past under a held button aren't asked for one by one.)
+        val fast = now - lookedAt < FAST_MS
+        lookedAt = now
+        go(if (fast) FAST_MS else 0)
+    }
+
+    fun retry() {
+        if (!closed && queue.retry()) go()
+    }
+
+    /** [page] came, but it can't be drawn. */
+    fun broken(page: Int) {
+        if (!closed && queue.has(page)) queue.failed(page, NOT_A_PICTURE)
+    }
+
+    private fun go(wait: Long = 0) {
+        starting?.cancel()
+        if (closed) return
+        running?.let { r ->
+            if (queue.keeps(r.page)) return
+            running = null
+            scope.launch(Dispatchers.IO) { r.call.cancel() }
+        }
+        if (wait > 0) starting = scope.launch { delay(wait); next() } else next()
+    }
+
+    private fun next() {
+        val page = queue.next() ?: return
+        val run = Run(page, Catalogs.PageCall())
+        running = run
+        val job = scope.launch {
+            val why = withContext(Dispatchers.IO) { fetch(page, run.call) }
+            if (closed) return@launch
+            val current = running === run
+            if (current) running = null
+            // (One no longer waited for that came all the same is kept.)
+            if (why == null) queue.came(page) else if (current) queue.failed(page, why)
+            if (why == null) came()
+            if (current && running == null) go()
+        }
+        jobs += job
+        job.invokeOnCompletion { scope.launch { jobs -= job } }
+    }
+
+    /** Null once [page] is in the cache, else why it isn't. */
+    private fun fetch(page: Int, call: Catalogs.PageCall): String? = try {
+        val bytes = catalogs.streamedPage(catalog, Opds.pageUrl(link.href, page), call)
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        // (Size-checked: no image bombs from a catalog.)
+        SafeImages.sampleFor(o.outWidth, o.outHeight, Int.MAX_VALUE) ?: throw IOException(NOT_A_PICTURE)
+        size += bytes.size
+        if (size > Catalogs.MAX_BOOK) throw IOException("That chapter is too large.")
+        try {
+            dir.mkdirs()
+            val part = File.createTempFile("page", null, dir)
+            part.writeBytes(bytes)
+            if (!part.renameTo(file(page))) throw IOException("rename failed")
+        } catch (e: IOException) {
+            Log.w(TAG, "Online reading: page ${page + 1} couldn't be kept", e)
+            throw IOException("There is no room to keep this page.")
+        }
+        null
+    } catch (e: IOException) {
+        if (!call.cancelled) Log.w(TAG, "Online reading: page ${page + 1} from '${catalog.host}': ${e.message}")
+        e.message ?: "It can't be reached."
+    } catch (e: Exception) {
+        Log.e(TAG, "Online reading: page ${page + 1} failed unexpectedly", e)
+        "It failed (${e.javaClass.simpleName})."
+    } catch (e: OutOfMemoryError) {
+        "This page is too big to open on this device."
+    }
+
+    private fun file(page: Int) = File(dir, "$page")
+
+    /** For the engine. Only pages that are here ([has]) are read. */
+    val archive = object : ImageArchive {
+        override val pages: List<String> = List(count) { "$it" }
+        override fun read(page: String): ByteArray = File(dir, page).readBytes()
+        override fun open(page: String): java.io.InputStream = File(dir, page).inputStream()
+        override fun comicInfo(): ByteArray? = null
+        override fun close() = Unit
+    }
+
+    /** Stops asking, and forgets every page. */
+    fun close() {
+        if (closed) return
+        closed = true
+        starting?.cancel()
+        val call = running?.call
+        running = null
+        val left = jobs.toList()
+        scope.launch(Dispatchers.IO + NonCancellable) {
+            call?.cancel()
+            // (A page just arriving is written first.)
+            left.joinAll()
+            dir.deleteRecursively()
+        }
+    }
+
+    companion object {
+        private const val FAST_MS = 250L
+        private const val NOT_A_PICTURE = "The server didn't send a page picture."
+
+        private fun root(context: Context) = File(context.cacheDir, "stream")
+
+        /** As the app starts: what a chapter left when Android ended the app. */
+        fun clear(context: Context) {
+            root(context).deleteRecursively()
+        }
+    }
+}
