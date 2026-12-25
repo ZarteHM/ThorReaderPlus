@@ -43,6 +43,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     private val staged = File(dir, "staged")
     private val decision = File(dir, "apply.json")
     private val pendingFile = File(dir, "pending.json")
+    private val badPending = File(dir, "pending.json.bad")
     private val pendingImages = File(dir, "pending")
 
     private fun prefs(name: String): SharedPreferences = app.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -69,7 +70,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         cached = null
         if (p == null || p.books.isEmpty() && p.watchedFolders.isEmpty() && p.catalogs.isEmpty()) {
             pendingFile.delete()
-            pendingImages.deleteRecursively()
+            // (Those of a list that couldn't be read stay with it.)
+            if (!badPending.exists()) pendingImages.deleteRecursively()
             return
         }
         dir.mkdirs()
@@ -93,6 +95,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     suspend fun keepGone(ids: Collection<Long>) = withContext(Dispatchers.IO) {
         waitingLock.withLock {
             val before = pending()
+            // (Written over, all that waits in it would be lost: the books stay in the library for now.)
+            if (before == null && pendingFile.isFile) throw IOException("The waiting list can't be read")
             val old = before?.books.orEmpty()
             val (data, images) = collect()
             // (What waits already comes last in it.)
@@ -108,7 +112,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 }.toMap())
             }
             savePending((before ?: BackupData(appVersion = data.appVersion, madeAt = data.madeAt, books = emptyList())).copy(
-                books = old.filter { o -> kept.none { sameFile(it, o) } } + kept,
+                // (What was just in the library is the most recent: it wins.)
+                books = addWaiting(kept, old, Restore.KEEP_HERE),
             ))
             Log.i(TAG, "Backup: ${kept.size} books without a file wait for it")
         }
@@ -332,6 +337,11 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         pendingImages.mkdirs()
         val here = db.books().all().map { HereBook(it, folderOf(it.uri)) }
         val before = pending()
+        if (before == null && pendingFile.isFile) {
+            Log.w(TAG, "Backup: the waiting list can't be read; set aside as ${badPending.name}")
+            badPending.delete()
+            if (!pendingFile.renameTo(badPending)) throw IOException("Couldn't set the waiting list aside")
+        }
         val waitingBefore = before?.books.orEmpty()
         val found = matchBackup(data.books, here)
         val byId = here.associate { it.book.id to it.book }
@@ -364,7 +374,6 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 part to to
             }.toMap())
         }
-        val kept = waitingBefore.filter { old -> unmatched.none { sameFile(it, old) } }
 
         val held = app.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet()
         val main = prefs("thor_reader")
@@ -376,7 +385,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             BackupData(
                 appVersion = data.appVersion,
                 madeAt = data.madeAt,
-                books = kept + unmatched,
+                books = addWaiting(waitingBefore, unmatched, how),
                 watchedFolders = before?.watchedFolders.orEmpty() + (data.watchedFolders - regained - watched),
                 catalogs = applyCatalogs(data.catalogs) +
                     before?.catalogs.orEmpty().filter { old -> data.catalogs.none { it.id == old.id } },
@@ -388,9 +397,6 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val set = removed.getStringSet("uris", emptySet())!!.toSet() + data.removedUris
         removed.edit().putStringSet("uris", set - restoredUris - here.map { it.book.uri }.toSet()).commit()
     }
-
-    private fun sameFile(a: BackupBook, b: BackupBook) =
-        a.book.fileName == b.book.fileName && a.book.sizeBytes == b.book.sizeBytes && a.folder == b.folder
 
     private fun applySettings(data: BackupData, use: Boolean) {
         val main = prefs("thor_reader")
@@ -547,8 +553,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         if (found.isEmpty()) return emptySet()
         val byId = books.associateBy { it.id }
         val done = HashSet<Long>()
-        val marks = found.values.associateWith { db.marks().of(it) }
-        db.withTransaction {
+        val joined = HashSet<Long>()
+        val marks = db.withTransaction {
+            // (Read here: one set meanwhile isn't missed.)
+            val marks = found.values.associateWith { db.marks().of(it) }
             found.forEach { (i, id) ->
                 var merged = mergeBook(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how)
                 val cover = waiting.books[i].images["cover"]?.let { File(pendingImages, it) }
@@ -559,15 +567,17 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 }
                 db.books().update(merged)
                 MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).let { r ->
+                    joined += r.gone
                     r.gone.forEach { db.marks().delete(it) }
                     r.put.forEach { db.marks().put(it) }
                 }
                 if (merged.lookupState !in listOf(null, "pending", "retry")) done += id
             }
+            marks
         }
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how, pendingImages) }
         savePending(waiting.copy(books = waiting.books.filterIndexed { i, _ -> i !in found }))
-        withContext(Dispatchers.Main) { ThorApp.instance.session?.takeIf { it.book.id in found.values }?.loadMarks() }
+        withContext(Dispatchers.Main) { ThorApp.instance.session?.takeIf { it.book.id in found.values }?.loadMarks(joined) }
         Log.i(TAG, "Backup: ${found.size} waiting books got their place back")
         return done
     }

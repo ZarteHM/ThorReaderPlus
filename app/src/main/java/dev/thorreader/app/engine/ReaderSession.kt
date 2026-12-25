@@ -241,12 +241,19 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Links: those of a chapter, where one leads, the file a chapter is and the chapter a file is (-1: none). */
     suspend fun linksOf(chapter: Int, layout: String): List<PageLink>? = onEngine { (engine as? ReflowEngine)?.linksOf(chapter, layout) }
     suspend fun placeOf(uri: String): LinkPlace? = onEngine { (engine as? ReflowEngine)?.placeOf(uri) }
-    /** The words of a chapter on the pages of the layout [layout]; null: it isn't this one any more. Behind the pages being read. */
+    /** The words of a chapter on the pages of the layout [layout]; null: it isn't this one any more. Behind the pages being read. No letters: it couldn't be read. */
     suspend fun textOf(chapter: Int, layout: String): ChapterText? {
         val t0 = SystemClock.uptimeMillis()
         val text = ChapterText.Builder()
         var page = 0
-        while (onEngineBackground { (engine as? ReflowEngine)?.addText(chapter, page, layout, text) } ?: return null) page++
+        try {
+            while (onEngineBackground { (engine as? ReflowEngine)?.addText(chapter, page, layout, text) } ?: return null) page++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Words: chapter ${chapter + 1} couldn't be read", e)
+            return ChapterText.Builder().build()
+        }
         return withContext(Dispatchers.Default) { text.build() }.also {
             Log.d(TAG, "Words: ${it.words} in chapter ${chapter + 1}, ${it.letters} letters, ${page + 1} pages (${SystemClock.uptimeMillis() - t0} ms)")
         }
@@ -418,12 +425,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         loadMarks()
     }
 
-    /** At the start, and after a waiting backup gave this book its marks back. */
-    fun loadMarks() {
+    /** At the start, and after a waiting backup gave this book its marks back; [joined]: those that are now part of another. */
+    fun loadMarks(joined: Set<Long> = emptySet()) {
         scope.launch {
             val saved = app.marks.of(book.id)
             // (One set while they were being read is kept.)
-            marks = (saved + marks.filter { m -> saved.none { it.id == m.id } }).sortedWith(BookMark.ORDER)
+            marks = (saved + marks.filter { m -> m.id !in joined && saved.none { it.id == m.id } }).sortedWith(BookMark.ORDER)
         }
     }
 

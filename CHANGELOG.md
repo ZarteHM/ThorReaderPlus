@@ -26,6 +26,7 @@
 - All of a book's bookmarks are kept in backups. Older backups can still be restored.
 
 ### Fixed
+- Restoring an older backup no longer replaces what waits for a missing file: both are put together.
 - Finished books are no longer removed automatically when they have bookmarks or highlights. When a book's file is missing, its
   marks wait for it and come back with it.
 - Closing the lid or leaving the app no longer replaces the bookmark you set yourself, and coming back no longer removes it.

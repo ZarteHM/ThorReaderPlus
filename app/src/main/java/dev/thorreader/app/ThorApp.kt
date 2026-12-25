@@ -166,8 +166,8 @@ class ThorApp : Application() {
             if (value != null) tutorialDone(TutorialStep.OPEN_MENU)
         }
 
-    /** The tab the panel of marks opens on: the last one used (kept while the app runs). */
-    internal var marksTab = dev.thorreader.app.ui.MarksPanel.Tab.Chapters
+    /** The tab the panel of marks opens on: the last one chosen (kept while the app runs); null: none yet. */
+    internal var marksTab: dev.thorreader.app.ui.MarksPanel.Tab? = null
 
     /** Set by the library while it shows something Back should close (search, a category). */
     var libraryBack: (() -> Boolean)? = null

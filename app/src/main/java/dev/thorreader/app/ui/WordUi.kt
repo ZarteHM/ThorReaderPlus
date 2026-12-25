@@ -142,14 +142,18 @@ internal fun drawHighlightsNative(
     }
 }
 
+/** Of the words chosen and their handles. A cover's accent can be as pale as the paper: the ink of the page then. */
+private fun chosenColor(theme: PageTheme): Color {
+    val accent = accentArgb()
+    return if (AccentMath.contrast(accent, theme.paper.toArgb()) >= 1.8) Color(accent) else theme.ink
+}
+
 /** The words chosen, and the one the d-pad is on. */
 internal fun DrawScope.drawChosenWords(words: WordReader, unit: PageUnit, p: Pagination, theme: PageTheme, picture: Size, shown: Rect) {
     val rects = words.chosenOn(unit, p)
     if (rects.isEmpty()) return
     val k = shown.width / picture.width
-    val accent = accentArgb()
-    // A cover's accent can be as pale as the paper: the ink of the page then.
-    val color = if (AccentMath.contrast(accent, theme.paper.toArgb()) >= 1.8) Color(accent) else theme.ink
+    val color = chosenColor(theme)
     drawPath(penPath(rects, k, shown.left, shown.top, density), color, alpha = 0.35f, blendMode = theme.pen)
     val out = 3.dp.toPx()
     for (r in words.cursorOn(unit, p)) drawRoundRect(
@@ -205,7 +209,7 @@ private fun Modifier.beside(around: Rect, gap: Dp): Modifier = layout { m, c ->
 private fun Handle(words: WordReader, screen: Screen, start: Boolean, x: Float, line: Rect) {
     val at by rememberUpdatedState(Offset(x, line.center.y))
     var mine by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val color = Accent
+    val color = chosenColor(ThorApp.instance.settings.theme)
     Box(
         Modifier
             .offset { (HandleZone / 2).roundToPx().let { IntOffset(x.roundToInt() - it, (line.bottom + (HandleDot / 2).toPx()).roundToInt() - it) } }

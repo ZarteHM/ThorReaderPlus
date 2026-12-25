@@ -67,8 +67,10 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
         focused = null
         startOn = 0
         enter = true
-        tab = if (by == Opener.CHIP) Tab.Marks else app.marksTab
-        app.marksTab = tab
+        if (by == Opener.CHIP) app.marksTab = Tab.Marks
+        // (The first time, not on an empty list. While a book is being laid out, its chapters may not be there yet.)
+        val none = session.pagination?.let { it.complete && it.chapters.isEmpty() } == true
+        tab = app.marksTab ?: if (none) Tab.Pages else Tab.Chapters
         app.menuScreen = null
         open = true
     }
