@@ -1,6 +1,7 @@
 package dev.thorreader.app.engine
 
 import dev.thorreader.app.listen.Mark
+import dev.thorreader.app.listen.SpokenText
 import dev.thorreader.app.listen.TextMatch
 import java.lang.Character.UnicodeScript
 
@@ -11,7 +12,7 @@ import java.lang.Character.UnicodeScript
  */
 class ChapterText private constructor(
     private val n: Int, private val cps: IntArray, private val box: FloatArray, private val line: IntArray, private val spaced: BooleanArray,
-    private val linePage: IntArray, private val lineY: FloatArray,
+    private val linePage: IntArray, private val lineY: FloatArray, private val blocks: IntArray,
 ) {
     /** Takes the characters as MuPDF walks through them. */
     class Builder {
@@ -24,6 +25,10 @@ class ChapterText private constructor(
         private var linePage = IntArray(256)
         private var lineY = FloatArray(512)
         private var space = true
+        private val blocks = IntList()
+
+        /** What follows is apart from what came before, as far as MuPDF can tell: a paragraph, a title. */
+        fun block() = blocks.add(n)
 
         fun line(page: Int, y0: Float, y1: Float) {
             if (lines == linePage.size) {
@@ -57,7 +62,7 @@ class ChapterText private constructor(
         }
 
         fun build() = ChapterText(
-            n, cps.copyOf(n), box.copyOf(n * 4), line.copyOf(n), spaced.copyOf(n), linePage.copyOf(lines), lineY.copyOf(lines * 2),
+            n, cps.copyOf(n), box.copyOf(n * 4), line.copyOf(n), spaced.copyOf(n), linePage.copyOf(lines), lineY.copyOf(lines * 2), blocks.toArray(),
         )
     }
 
@@ -166,10 +171,75 @@ class ChapterText private constructor(
         return out.toString()
     }
 
-    /** Where the letters [from] until [until] are, a [Mark] for each line. */
-    fun lines(from: Int, until: Int): List<Mark> {
+    /** Where the letters [from] until [until] are, a [Mark] for each line. [whole]: with the quotes, full stops... that touch them. */
+    fun lines(from: Int, until: Int, whole: Boolean = false): List<Mark> {
         if (from !in 0 until until || until > letters) return emptyList()
-        return glyphLines(glyph(from), glyph(until - 1))
+        return if (whole) glyphLines(before(glyph(from)), after(glyph(until - 1))) else glyphLines(glyph(from), glyph(until - 1))
+    }
+
+    private fun before(k: Int): Int {
+        var a = k
+        while (a > 0 && !spaced[a] && TextMatch.letter(cps[a - 1]) == 0) a--
+        return a
+    }
+
+    private fun after(k: Int): Int {
+        var b = k
+        while (b + 1 < n && !spaced[b + 1] && TextMatch.letter(cps[b + 1]) == 0) b++
+        return b
+    }
+
+    /** How much of the whole [lines] of the letters [from] until [until] comes before the letter [at], 0..1, counted as [Mark.chars]. */
+    fun share(from: Int, until: Int, at: Int): Float {
+        if (from !in 0 until until || until > letters || at <= from) return 0f
+        val a = before(glyph(from))
+        return (glyph(minOf(at, until - 1)) - a).toFloat() / (after(glyph(until - 1)) - a + 1)
+    }
+
+    // ---- reading aloud ----------------------------------------------------------------------------
+
+    /**
+     * The whole text, for a voice: no hyphen that only a line's end put there. [paragraphs]: the letters its paragraphs and
+     * titles start with (see the function of that name); null: MuPDF's blocks.
+     */
+    fun spoken(paragraphs: IntArray? = null): SpokenText {
+        val begins = BooleanArray(n)
+        if (paragraphs == null) for (k in blocks) if (k < n) begins[k] = true
+        paragraphs?.forEach { at ->
+            if (at !in 0 until letters) return@forEach
+            // Between the letter before and this one: a paragraph is on a new line, with its dash or its quote.
+            val gap = (if (at == 0) 0 else glyph(at - 1) + 1)..glyph(at)
+            for (k in gap) if (k == 0 || line[k] != line[k - 1]) begins[k] = true
+        }
+        val out = StringBuilder(n + n / 4)
+        val ranks = IntList()
+        val starts = IntList()
+        for (k in 0 until n) {
+            if (k > 0 && (begins[k] || (spaced[k] && !cut(k - 1) && !(alone(cps[k]) && alone(cps[k - 1]))))) {
+                out.append(' ')
+                ranks.add(rank[k])
+            }
+            if (k == 0 || begins[k]) starts.add(out.length)
+            if (cps[k] == SOFT) continue
+            out.appendCodePoint(cps[k])
+            repeat(Character.charCount(cps[k])) { ranks.add(rank[k]) }
+        }
+        return SpokenText(out.toString(), ranks.toArray(), starts.toArray(), letters)
+    }
+
+    /** The letters that paragraphs and titles start with, from the chapter's [html]; null: it doesn't read like the pages. */
+    fun paragraphs(html: String): IntArray? {
+        val breaks = ArrayList<Int>()
+        val there = TextMatch.scan(html, emptySet(), breaks = breaks).letters
+        val at = TextMatch.align(there, lettersHere)
+        if (at.count { it >= 0 } < letters / 2) return null
+        val out = IntList()
+        for (b in breaks) {
+            var i = b
+            while (i < at.size && at[i] < 0) i++
+            if (i < at.size) out.add(at[i])
+        }
+        return out.toArray()
     }
 
     fun lines(word: Int): List<Mark> = glyphLines(first[word], last[word])

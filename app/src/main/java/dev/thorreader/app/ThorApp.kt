@@ -1498,7 +1498,7 @@ class ThorApp : Application() {
             withContext(Dispatchers.Main) { marks.deleteBook(book.id) }
             book.coverPath?.let { File(it).delete() }
             dev.thorreader.app.io.CustomCovers.removeAll(book.id)
-            getSharedPreferences("listen", MODE_PRIVATE).edit().remove("place_${book.id}").apply()
+            getSharedPreferences("listen", MODE_PRIVATE).edit().remove("place_${book.id}").remove("voice_device_${book.id}").apply()
             palettes.remove(book.id)
             dev.thorreader.app.convert.BookSource.convertedFile(this@ThorApp, book.uri, book.sizeBytes).let { f ->
                 f.delete()
@@ -2008,7 +2008,7 @@ class ThorApp : Application() {
         return true
     }
 
-    /** Read-aloud books: X listens; then A plays / pauses, Y / X are the sentences before / after, B stops. */
+    /** Text books: X listens; then A plays / pauses, Y / X are the sentences before / after, B stops. */
     private fun handleListenKey(s: ReaderSession, e: KeyEvent): Boolean {
         val listen = s.listen
         if (!listen.available) return false
@@ -2016,7 +2016,7 @@ class ThorApp : Application() {
             KeyEvent.KEYCODE_BUTTON_X -> if (listen.on) listen::next else listen::start
             else -> if (!listen.on) return false else when (e.keyCode) {
                 KeyEvent.KEYCODE_BUTTON_Y -> listen::previous
-                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> listen::playPause
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> listen::mainButton
                 // On release, so that the release can't also close the book.
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_UP) leaveListening("button B")

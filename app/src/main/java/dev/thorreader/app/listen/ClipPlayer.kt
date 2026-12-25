@@ -1,12 +1,6 @@
 package dev.thorreader.app.listen
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.PlaybackParams
@@ -14,10 +8,9 @@ import android.util.Log
 import dev.thorreader.app.TAG
 
 /**
- * Plays one audio file at a time with Android's own MediaPlayer, and shares the sound with the other
- * apps. Main thread only. Every answer of a player that was replaced meanwhile is ignored.
+ * Plays one audio file at a time with Android's own MediaPlayer. Main thread only. Every answer of a player that was replaced meanwhile is ignored.
  */
-class ClipPlayer(private val context: Context, private val events: Events) {
+class ClipPlayer(context: Context, private val events: Events) {
     interface Events {
         /** Ready at the place asked for (after [open] or [seek]). */
         fun ready()
@@ -58,7 +51,17 @@ class ClipPlayer(private val context: Context, private val events: Events) {
     val positionMs: Long get() = if (prepared) mp?.currentPosition?.toLong() ?: 0L else 0L
     val durationMs: Long get() = if (prepared) mp?.duration?.toLong() ?: 0L else 0L
 
-    private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    private val sound = SoundShare(context, object : SoundShare.Events {
+        override fun interrupted(back: Boolean) = events.interrupted(back)
+        override fun givenBack() = events.givenBack()
+        override fun lowered(low: Boolean) {
+            duck = if (low) 0.25f else 1f
+            applyVolume()
+        }
+    })
+
+    /** Listening is over: other apps can go on. */
+    fun giveSoundBack() = sound.giveBack()
 
     fun open(source: MediaDataSource, atMs: Long) {
         release()
@@ -66,7 +69,7 @@ class ClipPlayer(private val context: Context, private val events: Events) {
         mp = p
         startAt = atMs
         try {
-            p.setAudioAttributes(attributes)
+            p.setAudioAttributes(SoundShare.SPEECH)
             p.setOnPreparedListener {
                 if (mp === p) {
                     prepared = true
@@ -109,7 +112,7 @@ class ClipPlayer(private val context: Context, private val events: Events) {
     fun play(speed: Float): Boolean {
         val p = mp ?: return false
         if (!prepared) return false
-        if (!takeSound()) return false
+        if (!sound.take()) return false
         return try {
             duck = 1f
             applyVolume()
@@ -133,51 +136,5 @@ class ClipPlayer(private val context: Context, private val events: Events) {
         prepared = false
         seeking = false
         runCatching { p.release() }
-    }
-
-    // ---- sharing the sound --------------------------------------------------------------------
-
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private var hasSound = false
-    private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    giveSoundBack()
-                    events.interrupted(back = false)
-                }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> events.interrupted(back = true)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                    duck = 0.25f
-                    applyVolume()
-                }
-                AudioManager.AUDIOFOCUS_GAIN -> {
-                    duck = 1f
-                    applyVolume()
-                    events.givenBack()
-                }
-            }
-        }
-        .build()
-
-    private val unplugged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = events.interrupted(back = false)
-    }
-
-    private fun takeSound(): Boolean {
-        if (hasSound) return true
-        if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
-        hasSound = true
-        context.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
-        return true
-    }
-
-    /** Listening is over: other apps can go on. */
-    fun giveSoundBack() {
-        if (!hasSound) return
-        hasSound = false
-        audio.abandonAudioFocusRequest(request)
-        runCatching { context.unregisterReceiver(unplugged) }
     }
 }

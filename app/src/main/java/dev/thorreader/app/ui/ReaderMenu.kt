@@ -79,6 +79,8 @@ import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.engine.leftUnitIndex
 import dev.thorreader.app.importer.formatNumber
 import dev.thorreader.app.listen.SleepChoice
+import dev.thorreader.app.listen.VoiceLanguage
+import dev.thorreader.app.listen.VoiceListener
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -677,6 +679,15 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         if (listen.on) {
             ChoiceRow("Sleep timer", SleepChoice.entries, listen.sleepChoice, { it.label }) { listen.chooseSleep(it) }
             sleepHelp(listen.sleepChoice, listen.sleepMinutes)?.let { HelpText(it) }
+        }
+        if (listen is VoiceListener) {
+            val device = java.util.Locale.getDefault()
+            listen.bookLanguage?.takeIf { !VoiceLanguage.same(it, device) }?.let { book ->
+                ChoiceRow("Voice language", listOf(false, true), listen.deviceLanguage, { voiceLanguageLabel(it, if (it) device else book) }) {
+                    listen.chooseLanguage(device = it)
+                }
+            }
+            GlassButton("Voice settings") { listen.openVoiceSettings() }
         }
         HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }

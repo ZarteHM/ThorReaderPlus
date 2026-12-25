@@ -213,6 +213,9 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         return text
     }
 
+    /** The words of [ch] if they were already read for the layout [id]. */
+    fun known(ch: Int, id: String): ChapterText? = if (id == layout) known[ch] else null
+
     private fun pageAt(p: Pagination, view: Int): Any? =
         p.views.getOrNull(view)?.units?.firstNotNullOfOrNull { it as? SliceUnit }?.let { listOf(p.layoutId, it.chapter, it.page, it.y0) }
 

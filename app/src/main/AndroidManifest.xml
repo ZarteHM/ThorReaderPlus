@@ -12,12 +12,12 @@
     <!-- Updates of this app itself, when the user asks for one; Android asks before installing. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Read-aloud books go on playing with the screens off. -->
+    <!-- Books being listened to go on playing with the screens off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- "Look up": the dictionaries and translators that take a few words. Nothing else is asked about, or sent by itself. -->
+    <!-- "Look up": the dictionaries and translators that take a few words. Nothing is sent by itself. TTS_SERVICE: the speech engine that reads books without audio (Android hides it otherwise). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -28,6 +28,9 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.DEFINE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -94,7 +97,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Runs only while a read-aloud book is listened to. -->
+        <!-- Runs only while a book is listened to. -->
         <service
             android:name=".listen.ListenService"
             android:exported="false"

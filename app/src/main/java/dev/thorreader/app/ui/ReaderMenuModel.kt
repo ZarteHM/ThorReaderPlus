@@ -74,7 +74,7 @@ enum class ReaderTile {
 
         /**
          * Page theme, text and choosing words are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
-         * a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched.
+         * a page on each. [audio]: one that can be listened to. [text]: one whose text can be searched.
          */
         fun shown(
             reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false,

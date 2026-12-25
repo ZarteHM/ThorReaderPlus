@@ -87,8 +87,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** The chapters, the marks and the pages, on the bottom screen. */
     internal val marksPanel = dev.thorreader.app.ui.MarksPanel(app, this)
 
-    /** The audio of a read-aloud EPUB. */
-    val listen = dev.thorreader.app.listen.Listener(app, this)
+    /** Listening: Android's voice, or the book's own audio once it is known to have some. */
+    var listen: dev.thorreader.app.listen.Listener by mutableStateOf(dev.thorreader.app.listen.VoiceListener(app, this))
+        private set
 
     /** Searching in the book's text. */
     val find = dev.thorreader.app.search.Finder(app, this)
@@ -179,7 +180,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
                 showStatus(null) // also clears "Unpacking comic…" if unpacking failed
             }
             Log.i(TAG, "Opened '${initialBook.title}' (${format.label}) in ${SystemClock.uptimeMillis() - t0} ms")
-            if (format == BookFormat.EPUB) listen.look()
+            if (reflowable) (listen as? dev.thorreader.app.listen.VoiceListener)?.look { listen = it }
             find.available = (engine as? ReflowEngine)?.searchable == true
             if (reflowable) {
                 links.watch()
@@ -261,6 +262,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** (Reads the file: not on the main thread.) */
     fun pageHtml(chapter: Int): String? = (engine as? ReflowEngine)?.htmlOf(chapter)
+    fun bookLanguage(): String? = (engine as? ReflowEngine)?.language
     fun pathOf(chapter: Int): String? = (engine as? ReflowEngine)?.pathOf(chapter)
     fun chapterOf(path: String): Int = (engine as? ReflowEngine)?.chapterOf(path) ?: -1
 

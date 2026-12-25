@@ -16,6 +16,10 @@ import java.net.URLDecoder
 class EpubSections(file: SafFile) : Closeable {
     private val zip: ZipFile = ZipFile.builder().setSeekableByteChannel(file.newChannel()).get()
 
+    /** The first `dc:language` of the package file, as it is written. */
+    var language: String? = null
+        private set
+
     /** Zip paths of the spine items, in reading order. */
     val spine: List<String> = runCatching { readSpine() }.getOrDefault(emptyList())
 
@@ -80,6 +84,7 @@ class EpubSections(file: SafFile) : Closeable {
                         val href = p.getAttributeValue(null, "href")
                         if (id != null && href != null) manifest[id] = href
                     }
+                    "language" -> if (language == null) language = runCatching { p.nextText().trim().ifEmpty { null } }.getOrNull()
                     "itemref" -> p.getAttributeValue(null, "idref")?.let { order += it }
                 }
             }

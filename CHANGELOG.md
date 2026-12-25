@@ -2,6 +2,17 @@
 
 ## Next
 
+### Listening to any book
+- Books without audio of their own can now be read aloud too, by Android's voice: press **X**, or **Listen** in the reader menu.
+  EPUB, MOBI, FB2, TXT, DOCX and the other text books; not PDF or comics. EPUBs that come with their audio keep it.
+- Everything else is as for read-aloud EPUBs: the same bar and buttons, the sentence marked, pages that turn by themselves, the
+  speed, the sleep timer, headphone buttons, and it goes on with the screens off. X starts again where you stopped.
+- A pause starts the sentence again. The sleep timer lets the voice finish its sentence, without a fade.
+- The voice speaks the language of the book. If that isn't the one of the console, **Voice language** (reader menu → Reading) lets
+  you choose, for each book. **Voice settings** opens Android's own page, where the engine and the voice are chosen.
+- A voice on the console is preferred to one that needs the internet. When the voice is missing, the bar says so; touch it or
+  press A to open the right settings.
+
 ### Your own shelves
 - Put books and whole series on shelves of your own ("To read this summer", "Lent"). They are in the sort menu: **Group by →
   Shelf**, in the Library and Completed tabs.

@@ -159,7 +159,10 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     /** Back from the app that was given words: the pages take their screen again. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) app.lookingUp(false)
+        if (isTopResumedActivity) {
+            app.lookingUp(false)
+            app.session?.listen?.appBack()
+        }
     }
 
     override fun onStart() {
