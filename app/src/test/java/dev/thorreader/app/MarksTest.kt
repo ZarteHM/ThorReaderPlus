@@ -121,22 +121,22 @@ class MarksTest {
         val here = listOf(mark(1, 0.5f, id = 11), mark(3, id = 12), mark(8, kind = BookMark.AUTO, id = 13))
         val backup = listOf(mark(1, 0.5f), mark(2, 0.1f), mark(2, 0.1f), mark(2, 0.3f), mark(9, kind = BookMark.AUTO))
         for (use in listOf(false, true)) {
-            val put = MarkRules.restore(here, backup, bookId = 5, use = use)
+            val put = MarkRules.restore(here, backup, bookId = 5, use = use).put
             assertEquals(listOf(0.1f, 0.3f), put.map { it.fraction })
             assertTrue(put.all { it.id == 0L && it.bookId == 5L && it.chapter == 2 })
         }
-        assertEquals(5, MarkRules.restore(emptyList(), backup + mark(1), 5, use = false).size)
+        assertEquals(5, MarkRules.restore(emptyList(), backup + mark(1), 5, use = false).put.size)
     }
 
     @Test
     fun aNoteOfTheSameHighlight() {
         fun h(note: String?, id: Long = 0) = mark(2, kind = BookMark.HIGHLIGHT, id = id, note = note)
-        assertTrue("kept here", MarkRules.restore(listOf(h("mine", 4)), listOf(h("theirs")), 1, use = false).isEmpty())
-        val used = MarkRules.restore(listOf(h("mine", 4)), listOf(h("theirs")), 1, use = true).single()
+        assertTrue("kept here", MarkRules.restore(listOf(h("mine", 4)), listOf(h("theirs")), 1, use = false).put.isEmpty())
+        val used = MarkRules.restore(listOf(h("mine", 4)), listOf(h("theirs")), 1, use = true).put.single()
         assertEquals(4L, used.id)
         assertEquals("theirs", used.note)
-        assertTrue("no note never erases one", MarkRules.restore(listOf(h("mine", 4)), listOf(h(null)), 1, use = true).isEmpty())
-        assertEquals("theirs", MarkRules.restore(listOf(h(null, 4)), listOf(h("theirs")), 1, use = false).single().note)
+        assertTrue("no note never erases one", MarkRules.restore(listOf(h("mine", 4)), listOf(h(null)), 1, use = true).put.isEmpty())
+        assertEquals("theirs", MarkRules.restore(listOf(h(null, 4)), listOf(h("theirs")), 1, use = false).put.single().note)
     }
 
     @Test
@@ -145,6 +145,52 @@ class MarksTest {
         assertFalse("the page left isn't the reader's", MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO))))
         assertTrue(MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO), mark(2))))
         assertTrue(MarkRules.keepsBook(listOf(mark(2, kind = BookMark.HIGHLIGHT))))
+    }
+
+    private fun light(from: Int, until: Int, quote: String, note: String? = null, id: Long = 0, chapter: Int = 2) =
+        mark(chapter, from / 100f, BookMark.HIGHLIGHT, id, note = note).copy(textStart = from, textEnd = until, quote = quote)
+
+    @Test
+    fun highlightsThatTouchBecomeOne() {
+        val a = light(0, 8, "one, two", "first", 1) // o n e t w o + 2
+        val b = light(6, 14, "two three", "second", 2).copy(textStart = 3 + 0, textEnd = 11)
+        val joined = MarkRules.join(listOf(light(0, 6, "one, two", "first", 1), light(30, 34, "four", id = 3), light(0, 6, "one, two", id = 4, chapter = 5)), b.copy(id = 9))
+        assertEquals(listOf(1L), joined.gone.map { it.id })
+        assertEquals("one, two three", joined.mark.quote)
+        assertEquals(0 to 11, joined.mark.textStart to joined.mark.textEnd)
+        assertEquals("first\n\nsecond", joined.mark.note)
+        assertEquals(9L, joined.mark.id)
+        // Side by side, and one that bridges two others.
+        assertEquals("one two", MarkRules.join(listOf(light(0, 3, "one", id = 1)), light(3, 6, "two")).mark.quote)
+        val bridge = MarkRules.join(listOf(light(0, 3, "one", id = 1), light(6, 11, "three", id = 2)), light(3, 6, "two"))
+        assertEquals(2, bridge.gone.size)
+        assertEquals("one two three", bridge.mark.quote)
+        // Inside another: nothing is said twice.
+        val inside = MarkRules.join(listOf(a), light(2, 4, "e, t"))
+        assertEquals(a.quote, inside.mark.quote)
+        assertEquals("first", inside.mark.note)
+    }
+
+    @Test
+    fun whatABackupWouldCutIsNotJoined() {
+        val long = "x".repeat(MarkRules.MAX_TEXT - 10)
+        val joined = MarkRules.join(listOf(light(0, 6, "one two", long, 1)), light(3, 6, "two", "more than ten letters"))
+        assertTrue(joined.gone.isEmpty())
+        assertEquals("two", joined.mark.quote)
+    }
+
+    @Test
+    fun aRestoreJoinsHighlights() {
+        val here = listOf(light(0, 6, "one two", "mine", 1), light(11, 15, "four", id = 2))
+        val backup = listOf(light(3, 11, "two three", "theirs"))
+        val r = MarkRules.restore(here, backup, 1, use = false)
+        val all = r.put.single()
+        assertEquals("one two three four", all.quote)
+        assertEquals("mine\n\ntheirs", all.note)
+        assertEquals(1, r.gone.size)
+        assertEquals("one of the rows is kept, the other goes", setOf(1L, 2L), setOf(all.id, r.gone.single()))
+        val again = MarkRules.restore(listOf(all), backup, 1, use = true)
+        assertTrue("restored twice: the same", again.put.isEmpty() && again.gone.isEmpty())
     }
 
     // ---- the list ----

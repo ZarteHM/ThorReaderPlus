@@ -412,8 +412,8 @@ object BackupJson {
             fraction = o.fraction("fraction"),
             textStart = from,
             textEnd = to,
-            quote = o.str("quote", MAX_TEXT)?.ifBlank { null },
-            note = o.str("note", MAX_TEXT)?.ifBlank { null },
+            quote = o.str("quote", MarkRules.MAX_TEXT)?.ifBlank { null },
+            note = o.str("note", MarkRules.MAX_TEXT)?.ifBlank { null },
             createdAt = o.count("createdAt"),
         )
     }
