@@ -15,6 +15,7 @@
 >   Nothing opens or downloads without a press.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
+> - **Several bookmarks per book**, and a panel on the bottom screen with the chapters, the marks and every page in small.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
 > - **Reading journal** (Settings → Journal): time, pages and finished books, kept on the console.
@@ -178,7 +179,7 @@ Each book remembers its own mode. Switch from the reader menu.
 - Typing (search, Edit info, Settings) happens on a built-in keyboard on the bottom screen, so
   the list on the top screen stays visible and filters as you type. D-pad + A to type, B to
   delete, Start for Done; a physical or Bluetooth keyboard also works.
-- A bookmark per book, shown as a ribbon on the page (choose its colour; swipe it up to remove).
+- Bookmarks, as many as you like in a book, shown as a ribbon on the page (choose its colour; swipe it up to remove).
   Closing the lid or leaving the app bookmarks your page automatically, and the ribbon slides
   away again when you come straight back.
 - A short first-run tutorial (can be shown again from the reader menu).

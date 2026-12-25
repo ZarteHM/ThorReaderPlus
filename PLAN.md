@@ -233,7 +233,7 @@ page" always moves the right way physically.
    after the title. Popup: "Mark as completed" / "Mark as unread" (unread keeps the position).
    Completed books live in the Completed view (default sort: date completed).
 7. versionName 0.2.0, versionCode 2. Room DB v4 (migration 3->4 adds the new columns).
-8. **Bookmark (step 12, still v0.2.0)**: ONE per book, stored as an Anchor (book location:
+8. **Bookmark (step 12, still v0.2.0)** (several per book since 0.3.1-plus.21: see "Marks"): ONE per book, stored as an Anchor (book location:
    `Book.bookmarkChapter` / `bookmarkFraction`, fixed pages use fraction 0.5 for the right half of
    a split spread), so it survives font/margin/mode changes. Reader menu: "Bookmark" toggle under
    Return / Close (two-page views ask "Left page / Right page"), "Go to bookmark" when it is on
@@ -502,14 +502,14 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - `ui/ReaderMenuModel.kt` is pure (`ReaderMenuTest`): `ReaderPanes` (which pane is open, and B),
   `ReaderTile.shown` (which tiles), `PagePlace` (page numbers), `ScrubMath` (slider, chapter marks,
   buttons), `ChapterSteps`, `readerGlass` and `readerVeil` (black 40 % under the warm glass, else 50 %).
-  `ui/ReaderMenu.kt` draws the menu; the slider, the number pad and the chapters are in `ui/Navigation.kt`.
+  `ui/ReaderMenu.kt` draws the menu; the slider, the number pad and the chips are in `ui/Navigation.kt`; the chapters are in the panel ("Marks").
 - **One pane at a time**, under the tiles; the bookmark colour picker, under its own row, counts as one.
   `ThorApp.menuBack` closes it and gives the focus back to its opener; it answers false when none was open, and
   B then closes the menu. The gamepad's focus goes into a pane when it opens (not after a tap).
 - **One solid accent**: "Return to reading", or "Go" while the number pad is open (then the other is glass).
 - **Page numbers**: always `Pagination.pageNumberOfView` / `pageCount`, through `placeOf`. Never
   `viewIndex + 1`: a view can show two pages (that was "Page 2 of 90" against "Page 3 of 176"). While
-  laying out the numbers aren't known: a percentage, and `backPage` / `bookmarkPage` are null.
+  laying out the numbers aren't known: a percentage, and `backPage` is null.
 - **Slider**: in the menu it takes the focus. Left / right (`DPad.physical`, as the Thor is held) = 1 view,
   shoulders = 10; letting go jumps, and so does closing the menu with the button held. `handleKey` offers the shoulders to the menu first; anywhere but on
   the slider they turn the page as before. Its paths and brushes are made once per size; moving it doesn't
@@ -897,6 +897,7 @@ Causes confirmed in code before fixing:
   natively (see the "MuPDF native support" log line), KF8 files from the wild, AVIF decoding.
 
 ### Bookmark code map (step 12)
+(The storage and the session functions changed in 0.3.1-plus.21: see "Marks".)
 - `engine/Layout.kt`: `bookmarkAnchorOf`, `unitHolds`, `leftUnitIndex` (unit-tested in `BookmarkTest`).
 - `engine/ReaderSession.kt`: `bookmark`, `bookmarkHere`, `bookmarkPage`, `setBookmark(unitIndex)`,
   `setBookmarkOnLaterPage`, `clearBookmark`, `goToBookmark` (all logged with a reason);
@@ -2365,3 +2366,23 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - `Landing` (`ReaderSession.landing`): the page a link led to. Until a page is turned, progress sync and the journal keep the
   place left; a page opened to read a note isn't saved as the place in the book, and none of them finishes the book.
 - Known limits: in continuous scroll, the way back is to the top of the page left. Tried on an emulator; not yet on a Thor.
+
+## Marks (bookmarks, chapters, thumbnails)
+- `data/BookMark.kt`: table `marks`, one row per mark. Kinds: BOOKMARK (set by the reader), AUTO (left here: lid closed, app
+  left; removed on return), HIGHLIGHT (not used yet; `textStart` / `textEnd` / `note` wait for it). `MarkStore` writes in
+  order, off the main thread, and removes a book with its marks in one transaction. `MarkRules`: what a restore adds.
+- **Database 6 -> 7** (`MIGRATION_6_7`): creates the table, moves each book's bookmark into it, empties the old columns, which
+  stay unused. No destructive fallback. room-testing isn't a dependency, so `MarksTest` compares the statements with the
+  entity through a fake database. After any change to the entity or the SQL, also run the statements on a real SQLite file
+  and install over the previous version.
+- `ReaderSession`: `marks` (loaded at open), `ribbonOn`, `setBookmark`, `removeBookmarks`, `markLeft` / `clearLeft` (only ever
+  touch AUTO), `removeMark` / `restoreMark`. The first words are read afterwards, on the engine thread.
+- **Backups**: `BackupBook.marks`; the old single-bookmark fields are still written, for older versions, and read as a mark.
+- **Panel**: `ui/MarksPanelModel.kt` (state, pure, `MarksPanelTest`), `ui/MarksPanelUi.kt` (drawing),
+  `ThorApp.handleMarksKey` (gamepad). Bottom screen in the four modes: over the page in Book and Bottom, on the free screen in
+  Top, which is released when it closes (`BottomUse`).
+- **Going to a place** (`jumpToChosen`, `jumpToMark`): a `Landing` with `visit = false`. B returns, but it counts as reading,
+  unlike a followed link.
+- **Small pages** (`BookEngine.thumb`, `ReaderSession.thumb`): drawn small directly, one at a time, after page turns and
+  prefetch; 24 MB kept. EPUB pages need the full layout: "Laying out…" until then. On the emulator: about 80 ms each in an
+  EPUB with very long chapters, 40 ms in a 390 MB CBZ, 10 ms in a PDF (log: "Small picture of … in N ms").
