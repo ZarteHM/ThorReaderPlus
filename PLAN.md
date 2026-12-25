@@ -2445,7 +2445,9 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   Checked on a real SQLite with a filled version 7, and against the tables Room makes (`AppDatabase_Impl`); `ShelvesTest` reads the
   statements only.
 - `ShelfStore`: all the writes, one after the other; none of them touches `books`. `followingSeries` goes around every change of
-  a series name by hand (Edit info, Add series, Series info): a series whose books all went to one other series takes its shelves along.
+  a series name (Edit info, Add series, Series info, the online lookup, a restore, a file that comes back): a series whose books all
+  went to one other series takes its shelves along. The lookup does one book at a time, so there the last book decides.
+- "Remove finished" keeps a book put on a shelf by itself (`MarkRules.keepsBook`), not one that is there only with its series.
 - `ui/ShelfLogic.kt` (pure): what is on a shelf, the list with its counts, the marks of the panel. The series of a book is the one its
   stack has: from the file name if the book has none (`ShelfLogic.seriesOf`).
 - `ui/ShelvesUi.kt`: the rows, the menus of a shelf and of a stack, the panels `Shelves` (`app.shelfFor`) and `New shelf` / `Rename shelf`

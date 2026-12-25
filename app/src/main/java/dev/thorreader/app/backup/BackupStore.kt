@@ -16,6 +16,7 @@ import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.SeriesDirection
+import dev.thorreader.app.data.followingSeries
 import dev.thorreader.app.data.putBook
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.BookTextStyle
@@ -372,6 +373,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             data.seriesDirections.forEach { (key, rtl) ->
                 if (use || db.books().seriesRtl(key) == null) db.books().setSeriesDirection(SeriesDirection(key, rtl))
             }
+            // Before the backup's shelves are added: only those from here follow a series that takes the backup's name.
+            db.followingSeries {
+                found.forEach { (i, id) -> db.books().update(mergeBook(byId.getValue(id), marks[id] != null, data.books[i], how)) }
+            }
             // Shelves are put together, whoever wins: nothing leaves them.
             val now = System.currentTimeMillis()
             val shelves = db.shelves()
@@ -379,8 +384,6 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             data.shelves.forEach { s -> seriesKey(s.name)?.let { shelves.idOf(it) }?.let { id -> s.series.forEach { shelves.addSeries(id, it) } } }
             found.forEach { (i, id) ->
                 shelves.putBook(id, data.books[i].shelves, now)
-                val current = byId.getValue(id)
-                db.books().update(mergeBook(current, marks[id] != null, data.books[i], how))
                 MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).let { r ->
                     r.gone.forEach { db.marks().delete(it) }
                     r.put.forEach { db.marks().put(it) }
@@ -583,7 +586,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val marks = db.withTransaction {
             // (Read here: one set meanwhile isn't missed.)
             val marks = found.values.associateWith { db.marks().of(it) }
-            found.forEach { (i, id) ->
+            val merges = found.map { (i, id) ->
                 var merged = mergeBook(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how)
                 val cover = waiting.books[i].images["cover"]?.let { File(pendingImages, it) }
                 if (cover?.isFile == true && merged.coverPath == null) {
@@ -591,15 +594,18 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                     cover.copyTo(to, overwrite = true)
                     merged = merged.copy(coverPath = to.path)
                 }
-                db.books().update(merged)
+                merged
+            }
+            db.followingSeries { merges.forEach { db.books().update(it) } }
+            found.forEach { (i, id) ->
                 db.shelves().putBook(id, waiting.books[i].shelves, System.currentTimeMillis())
                 MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).let { r ->
                     joined += r.gone
                     r.gone.forEach { db.marks().delete(it) }
                     r.put.forEach { db.marks().put(it) }
                 }
-                if (merged.lookupState !in listOf(null, "pending", "retry")) done += id
             }
+            merges.forEach { if (it.lookupState !in listOf(null, "pending", "retry")) done += it.id }
             marks
         }
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how, pendingImages) }

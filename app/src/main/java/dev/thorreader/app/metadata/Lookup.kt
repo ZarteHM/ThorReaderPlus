@@ -174,7 +174,9 @@ class MetadataLookup(private val app: ThorApp) {
         if (updated.description == null) updated = updated.copy(description = book.description)
         if (updated.genres == null) updated = updated.copy(genres = book.genres)
         if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
-        dao.saveMeta(updated)
+        // (Without a series, the one in its file's name counts.)
+        if (updated.series != book.series || book.series.isNullOrBlank()) app.shelves.followingSeries { dao.saveMeta(updated) }
+        else dao.saveMeta(updated)
         if (updated.coverPath != book.coverPath) app.palettes.of(updated) // the new cover's colours
         // Japanese manga: the rest of the series reads right-to-left too (unless set by hand).
         if (updated.mangaRtl && !book.mangaRtl) seriesKey(updated.series)?.let { dao.setSeriesAutoRtl(it) }

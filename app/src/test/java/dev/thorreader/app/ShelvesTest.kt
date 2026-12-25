@@ -161,6 +161,20 @@ class ShelvesTest {
         assertTrue("one has none now", ShelfLogic.moved(before, before + mapOf(1L to "arrakis", 2L to null)).isEmpty())
         assertEquals("joined to another", mapOf("dune" to "emma"), ShelfLogic.moved(before, before + mapOf(1L to "emma", 2L to "emma")))
         assertTrue(ShelfLogic.moved(before, before).isEmpty())
+        // The lookup does one book after the other: the shelf goes with the last one.
+        val half = before + mapOf(1L to "arrakis")
+        assertEquals(mapOf("dune" to "arrakis"), ShelfLogic.moved(half, half + mapOf(2L to "arrakis")))
+    }
+
+    @Test
+    fun allThatChangesASeriesTakesItsShelvesAlong() {
+        fun code(path: String) = listOf("src/main", "app/src/main").map { java.io.File("$it/java/dev/thorreader/app/$path") }.first { it.exists() }.readText()
+        assertTrue("lookup", "followingSeries { dao.saveMeta(updated) }" in code("metadata/Lookup.kt"))
+        assertTrue("found on the web", "followingSeries { app.db.books().setSeriesIfBlank(" in code("manga/BookSeries.kt"))
+        val backup = code("backup/BackupStore.kt")
+        assertEquals("restore, and a file that comes back", 2, backup.split("db.followingSeries {").size - 1)
+        val apply = backup.substringAfter("private suspend fun apply(")
+        assertTrue("before the backup's shelves", apply.indexOf("db.followingSeries {") < apply.indexOf("restoreShelves("))
     }
 
     // ---- backups ----

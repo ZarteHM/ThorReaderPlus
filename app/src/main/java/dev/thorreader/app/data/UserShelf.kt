@@ -122,6 +122,9 @@ interface ShelfDao {
 
     @Query("SELECT (SELECT COUNT(*) FROM shelf_books WHERE bookId = :bookId) + (SELECT COUNT(*) FROM shelf_series WHERE seriesKey = :key)")
     suspend fun countWith(bookId: Long, key: String?): Int
+
+    @Query("SELECT COUNT(*) FROM shelf_books WHERE bookId = :bookId")
+    suspend fun countAlone(bookId: Long): Int
 }
 
 /** In a transaction: [bookId] on the shelves called [names]; those that aren't there are made. */
@@ -222,27 +225,33 @@ class ShelfStore(private val db: AppDatabase, private val scope: CoroutineScope,
     /** Is this book on a shelf, by itself or with its series [key]? */
     suspend fun has(bookId: Long, key: String?): Boolean = db.shelves().countWith(bookId, key) > 0
 
-    /**
-     * [edit] changes the info of books. A series all of whose books went to the same other one takes its shelves with it.
-     * Not on the main thread.
-     */
-    suspend fun followingSeries(edit: suspend () -> Unit) = db.withTransaction {
-        val dao = db.shelves()
-        if (dao.seriesCount() == 0) {
-            edit()
-            return@withTransaction
-        }
-        val before = seriesOfBooks()
-        edit()
-        ShelfLogic.moved(before, seriesOfBooks()).forEach { (from, to) ->
-            dao.copySeries(from, to)
-            dao.removeSeries(from)
-        }
-    }
+    /** Was this book put on a shelf by itself (not only with its series)? */
+    suspend fun hasAlone(bookId: Long): Boolean = db.shelves().countAlone(bookId) > 0
 
-    private suspend fun seriesOfBooks(): Map<Long, String?> {
-        val books = db.books().all()
-        val known = MangaShelf.mangaSeriesIn(books)
-        return books.associate { it.id to ShelfLogic.seriesOf(it, known) }
+    /** See [AppDatabase.followingSeries]. */
+    suspend fun followingSeries(edit: suspend () -> Unit) = db.followingSeries(edit)
+}
+
+/**
+ * Everything that can change the series of a book already here goes through this. [edit] changes the info of books, in one
+ * transaction (nothing slow in it). A series all of whose books went to the same other one takes its shelves with it.
+ */
+suspend fun AppDatabase.followingSeries(edit: suspend () -> Unit) = withTransaction {
+    val dao = shelves()
+    if (dao.seriesCount() == 0) {
+        edit()
+        return@withTransaction
     }
+    val before = seriesOfBooks()
+    edit()
+    ShelfLogic.moved(before, seriesOfBooks()).forEach { (from, to) ->
+        dao.copySeries(from, to)
+        dao.removeSeries(from)
+    }
+}
+
+private suspend fun AppDatabase.seriesOfBooks(): Map<Long, String?> {
+    val books = books().all()
+    val known = MangaShelf.mangaSeriesIn(books)
+    return books.associate { it.id to ShelfLogic.seriesOf(it, known) }
 }

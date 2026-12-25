@@ -119,7 +119,7 @@ class BookSeries(private val app: ThorApp) {
                 }
             } ?: continue
             Log.i(TAG, "Book series of '${b.title}': ${found.first} #${found.second ?: "?"}")
-            app.db.books().setSeriesIfBlank(b.id, found.first, found.second?.toFloat())
+            app.shelves.followingSeries { app.db.books().setSeriesIfBlank(b.id, found.first, found.second?.toFloat()) }
         }
     }
 
