@@ -168,7 +168,7 @@ internal fun BoxScope.WordHost(session: ReaderSession, screen: Screen) {
     if (words.pick == null || (words.holding && !words.gripped)) return
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { host = it }.presses(words.gate)) {
-        Box(Modifier.fillMaxSize().touchCloses(words.gate) { words.close() })
+        Box(Modifier.fillMaxSize().touchCloses(words.gate) { if (!ThorApp.instance.lookUpOut) words.close() })
         val at = host ?: return@Box
         val lines = words.linesIn(screen, at)
         val handles = !words.byPad

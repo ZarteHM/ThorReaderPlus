@@ -2,6 +2,19 @@
 
 ## Next
 
+### Highlights, notes and looking words up
+- Books: hold a finger on a word, then let go: it is chosen, and a small bar opens: **Highlight**, **Note**, **Look up**,
+  **Copy**. Keep holding and slide, or pull the two handles, to take more words. Holding for 2 seconds still opens the menu.
+- Gamepad: **Y** starts on the page (or **Select text** in the reader menu), the d-pad goes from word to word, L1 / R1 take
+  fewer or more words, A opens the bar, B closes.
+- Highlights stay on their words when you change the text size, the font or the reading mode. Two that overlap become one,
+  and their notes are kept.
+- **Note**: written with the keyboard of the bottom screen. If it can't be saved, the app says so and lets you try again.
+- Touch a highlight to change its note or remove it (with **Undo**). They are also in the **Marks** list, with a pencil for
+  the note, and in the backups.
+- **Look up** gives the chosen words to a dictionary or translation app that you pick. Nothing is sent before you pick one.
+- Not for comics, manga and PDF.
+
 ### Several bookmarks, chapters and small pages
 - A book can have as many bookmarks as you like. The bookmark you already had is kept.
 - **Contents** in the reader menu, now there for every book, opens a panel on the bottom screen: **Chapters**, **Marks** and
@@ -13,6 +26,8 @@
 - All of a book's bookmarks are kept in backups. Older backups can still be restored.
 
 ### Fixed
+- Finished books are no longer removed automatically when they have bookmarks or highlights. When a book's file is missing, its
+  marks wait for it and come back with it.
 - Closing the lid or leaving the app no longer replaces the bookmark you set yourself, and coming back no longer removes it.
 - The warm filter also covers the panel of a note or a web link, so it is no longer whiter than the page in the evening.
 - Bottom screen with one page, or in continuous scroll: a long note shows more lines. The panel is as wide as the screen, with

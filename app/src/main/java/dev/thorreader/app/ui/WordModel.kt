@@ -191,7 +191,9 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
                 val near = chapters(i - 1..i + 2)
                 val lit = session.marks.filter { it.kind == BookMark.HIGHLIGHT }.mapTo(HashSet()) { it.chapter }
                 // Pages turned one after the other go first; highlights are waited for.
-                if (here.none { it in lit }) delay(SETTLE_MS)
+                // A very long chapter holds up the pages for longer: only once the reader has settled on one.
+                val long = here.any { ch -> p.views.count { v -> v.units.any { it is SliceUnit && it.chapter == ch } } > LONG_VIEWS }
+                if (long) delay(LONG_SETTLE_MS) else if (here.none { it in lit }) delay(SETTLE_MS)
                 for (ch in here + (near - here.toSet()).filter { it in lit }) textOf(ch, near)
             }
         }
@@ -715,6 +717,8 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
 
     private companion object {
         const val SETTLE_MS = 250L
+        const val LONG_SETTLE_MS = 1500L
+        const val LONG_VIEWS = 60
         const val MAX_CHAPTERS = 4
         const val MESSAGE_MS = 2000L
         const val HINT_MS = 4000L

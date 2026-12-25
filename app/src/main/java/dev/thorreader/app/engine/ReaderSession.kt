@@ -242,7 +242,15 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     suspend fun linksOf(chapter: Int, layout: String): List<PageLink>? = onEngine { (engine as? ReflowEngine)?.linksOf(chapter, layout) }
     suspend fun placeOf(uri: String): LinkPlace? = onEngine { (engine as? ReflowEngine)?.placeOf(uri) }
     /** The words of a chapter on the pages of the layout [layout]; null: it isn't this one any more. Behind the pages being read. */
-    suspend fun textOf(chapter: Int, layout: String): ChapterText? = onEngineBackground { (engine as? ReflowEngine)?.textOf(chapter, layout) }
+    suspend fun textOf(chapter: Int, layout: String): ChapterText? {
+        val t0 = SystemClock.uptimeMillis()
+        val text = ChapterText.Builder()
+        var page = 0
+        while (onEngineBackground { (engine as? ReflowEngine)?.addText(chapter, page, layout, text) } ?: return null) page++
+        return withContext(Dispatchers.Default) { text.build() }.also {
+            Log.d(TAG, "Words: ${it.words} in chapter ${chapter + 1}, ${it.letters} letters, ${page + 1} pages (${SystemClock.uptimeMillis() - t0} ms)")
+        }
+    }
 
     /** (Reads the file: not on the main thread.) */
     fun pageHtml(chapter: Int): String? = (engine as? ReflowEngine)?.htmlOf(chapter)

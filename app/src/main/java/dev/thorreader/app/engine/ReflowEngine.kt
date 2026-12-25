@@ -222,28 +222,32 @@ class ReflowEngine(
     }
 
     private fun walkChapter(ch: Int, walker: (page: Int) -> StructuredTextWalker) {
-        for (p in 0 until doc.countPages(ch)) {
-            val page = doc.loadPage(ch, p)
+        for (p in 0 until doc.countPages(ch)) walkPage(ch, p, walker(p))
+    }
+
+    private fun walkPage(ch: Int, p: Int, walker: StructuredTextWalker, options: String? = null) {
+        val page = doc.loadPage(ch, p)
+        try {
+            val st = if (options == null) page.toStructuredText() else page.toStructuredText(options)
             try {
-                val st = page.toStructuredText()
-                try {
-                    st.walk(walker(p))
-                } finally {
-                    st.destroy()
-                }
+                st.walk(walker)
             } finally {
-                page.destroy()
+                st.destroy()
             }
+        } finally {
+            page.destroy()
         }
     }
 
-    /** The words of chapter [ch] on the pages of the layout [layout]; null: it isn't this one any more. */
-    fun textOf(ch: Int, layout: String): ChapterText? {
+    /**
+     * Adds page [p] of chapter [ch] to its [text]; false: it was the last one. Null: the layout isn't [layout] any more.
+     * One page at a time, because a very long chapter takes seconds: the pages being read are drawn in between.
+     */
+    fun addText(ch: Int, p: Int, layout: String, text: ChapterText.Builder): Boolean? {
         if (layout != layoutId || ch !in chapters.indices) return null
-        val t0 = System.currentTimeMillis()
-        val text = ChapterText.Builder()
-        walkChapter(ch) { page -> GlyphCollector(page, text::line, text::char) }
-        return text.build().also { Log.d(TAG, "Words: ${it.words} in chapter ${ch + 1}, ${it.letters} letters (${System.currentTimeMillis() - t0} ms)") }
+        val pages = doc.countPages(ch)
+        if (p < pages) walkPage(ch, p, GlyphCollector(p, text::line, text::char), WHOLE_TEXT)
+        return p + 1 < pages
     }
 
     /** How the page [u] of the layout [layout] begins, for a mark on it; null: no text, or that layout is gone. */
@@ -762,6 +766,12 @@ class ReflowEngine(
     private companion object {
         const val CACHE_MAGIC = 0x54524C32 // "TRL2"
         const val MAX_BITMAP = SlicePlace.MAX_BITMAP
+
+        /**
+         * The text with what sticks out of the page (a word longer than a line). MuPDF leaves it out by default, and
+         * how much sticks out changes with the text size: the letters after it wouldn't keep their numbers.
+         */
+        const val WHOLE_TEXT = "mediabox-clip=no"
 
         /** The line a link leads to is the first one that ends more than this under its target, in points. */
         const val PLACE_SLACK = 3f
