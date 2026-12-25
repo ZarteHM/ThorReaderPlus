@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.engine.ChapterTitle
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
@@ -334,7 +335,8 @@ private fun RowScope.ChapterButton(name: String?, forward: Boolean, left: Boolea
 @Composable
 internal fun JumpChips(session: ReaderSession, onFocusLost: suspend () -> Unit, onJump: () -> Unit) {
     val back = session.recentJump
-    val mark = session.bookmark != null && session.pagination != null && !session.bookmarkHere
+    val last = MarkRules.forOlder(session.marks)
+    val mark = last != null && session.pagination != null && !session.bookmarkHere
     // Read while composing: the chip about to be removed still has the focus then.
     val onMark = remember { booleanArrayOf(false) }
     val lost = !mark && onMark[0]
@@ -348,9 +350,10 @@ internal fun JumpChips(session: ReaderSession, onFocusLost: suspend () -> Unit, 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back) Chip(backLabel(session.backPage), icon = ThorIcons.Back) { session.jumpBack(); onJump() }
         if (mark) {
-            val page = session.bookmarkPage
+            val view = session.pagination?.findView(last!!.anchor) ?: 0
+            val page = session.pagination?.pageNumberOfView(view)
             Box(Modifier.onFocusChanged { onMark[0] = it.hasFocus }) {
-                Chip(if (page != null) "Go to bookmark (page $page)" else "Go to bookmark", icon = ThorIcons.Bookmark) { session.goToBookmark(); onJump() }
+                Chip(if (page != null) "Go to bookmark (page $page)" else "Go to bookmark", icon = ThorIcons.Bookmark) { session.jumpTo(view); onJump() }
             }
         }
     }

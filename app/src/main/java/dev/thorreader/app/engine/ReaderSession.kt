@@ -19,6 +19,7 @@ import dev.thorreader.app.TAG
 import dev.thorreader.app.Background
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.importer.BookFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -382,68 +383,90 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         Log.i(TAG, "Completed '${book.title}' (last page reached)")
     }
 
-    // ---- bookmark (one per book, stored as a book location) ---------------------------------
+    // ---- marks: bookmarks, the page left, highlights (stored as book locations) ---------------
 
-    /** The bookmark, or null. */
-    val bookmark: Anchor?
-        get() {
-            val ch = book.bookmarkChapter ?: return null
-            return Anchor(ch, book.bookmarkFraction ?: 0f)
+    /** This book's marks, in its order. Changed at once here; [MarkStore] writes them behind. */
+    var marks by mutableStateOf<List<BookMark>>(emptyList())
+        private set
+
+    init {
+        scope.launch {
+            val saved = app.marks.of(initialBook.id)
+            // (One set while they were being read is kept.)
+            marks = (saved + marks.filter { m -> saved.none { it.id == m.id } }).sortedWith(BookMark.ORDER)
         }
+    }
 
-    /** Does the current view show the bookmarked page? */
-    val bookmarkHere: Boolean
-        get() {
-            val a = bookmark ?: return false
-            val v = pagination?.views?.getOrNull(viewIndex) ?: return false
-            return v.units.any { unitHolds(it, a) }
-        }
+    /** Does page [u] carry a bookmark (or the mark of the page left)? */
+    fun ribbonOn(u: PageUnit): Boolean = marks.any { it.ribbon && unitHolds(u, it.anchor) }
 
-    /** View index the bookmark is on (for "Go to bookmark"), or null. */
-    val bookmarkView: Int? get() = bookmark?.let { a -> pagination?.findView(a) }
+    private val pagesHere: List<PageUnit> get() = pagination?.views?.getOrNull(viewIndex)?.units.orEmpty()
 
-    /** The bookmark's page number; null when it isn't known yet (still laying out). */
-    val bookmarkPage: Int?
-        get() {
-            val p = pagination ?: return null
-            val v = bookmarkView ?: return null
-            return p.pageNumberOfView(v)
-        }
+    /** Does the current view show a bookmarked page? */
+    val bookmarkHere: Boolean get() = marks.isNotEmpty() && pagesHere.any(::ribbonOn)
 
-    /** Bookmark unit [unitIndex] (reading order) of the current view. Moves an existing one. */
+    /** Bookmark unit [unitIndex] (reading order) of the current view. */
     fun setBookmark(unitIndex: Int, reason: String): Boolean {
-        val v = pagination?.views?.getOrNull(viewIndex) ?: return false
-        val u = v.units.getOrNull(unitIndex) ?: return false
+        val u = pagesHere.getOrNull(unitIndex) ?: return false
+        if (marks.any { it.kind == BookMark.BOOKMARK && unitHolds(u, it.anchor) }) return true
+        // The page left there becomes a bookmark.
+        marks.filter { it.kind == BookMark.AUTO && unitHolds(u, it.anchor) }.forEach { removeMark(it, reason) }
+        return mark(u, BookMark.BOOKMARK, reason)
+    }
+
+    /** Take the bookmarks off the pages on screen, or off [u] alone. The others stay. */
+    fun removeBookmarks(reason: String, u: PageUnit? = null) {
+        val on = if (u != null) listOf(u) else pagesHere
+        marks.filter { m -> m.ribbon && on.any { unitHolds(it, m.anchor) } }.forEach { removeMark(it, reason) }
+    }
+
+    /**
+     * The book is left (lid closed, app hidden): its later page (the right-hand one; left-hand in RTL) gets the mark of the
+     * page left, the only one of the book, unless the pages on screen are bookmarked. True if they carry that mark.
+     */
+    fun markLeft(reason: String): Boolean {
+        val pages = pagesHere
+        val u = pages.lastOrNull { it !is BlankUnit } ?: run {
+            Log.i(TAG, "Page left not marked ($reason): book not laid out yet")
+            return false
+        }
+        val on = marks.filter { m -> m.ribbon && pages.any { unitHolds(it, m.anchor) } }
+        if (on.isNotEmpty()) return on.any { it.kind == BookMark.AUTO }
+        clearLeft(reason)
+        return mark(u, BookMark.AUTO, reason)
+    }
+
+    /** Back in the book: the mark of the page left goes away. Never a bookmark. */
+    fun clearLeft(reason: String) = marks.filter { it.kind == BookMark.AUTO }.forEach { removeMark(it, reason) }
+
+    private fun mark(u: PageUnit, kind: String, reason: String): Boolean {
         val a = bookmarkAnchorOf(u) ?: return false
-        storeBookmark(a, "ON at ${pagination?.pageNumber(u)?.let { "page $it" } ?: "view ${viewIndex + 1}"}", reason)
+        val m = BookMark(BookMark.newId(), book.id, kind, a.chapter, a.fraction)
+        Log.i(TAG, "Mark $kind on ${pagination?.pageNumber(u)?.let { "page $it" } ?: "view ${viewIndex + 1}"} of '${book.title}' ($reason)")
+        restoreMark(m)
+        val eng = engine as? ReflowEngine ?: return true
+        val layout = pagination?.layoutId ?: return true
+        if (u !is SliceUnit) return true
+        // How the page begins, to tell it from the others in the list. (Written even if the book is closed meanwhile.)
+        app.scope.launch {
+            val quote = runCatching { onEngine { eng.quoteOf(u, layout) } }.getOrNull() ?: return@launch
+            marks = marks.map { if (it.id == m.id) it.copy(quote = quote) else it }
+            app.marks.write("quote") { it.setQuote(m.id, quote) }
+        }
         return true
     }
 
-    /** Bookmark the later page of the current view (the right-hand page; left-hand in RTL). */
-    fun setBookmarkOnLaterPage(reason: String): Boolean {
-        val v = pagination?.views?.getOrNull(viewIndex) ?: run {
-            Log.i(TAG, "Bookmark not set ($reason): book not laid out yet")
-            return false
-        }
-        val idx = v.units.indexOfLast { it !is BlankUnit }
-        return idx >= 0 && setBookmark(idx, reason)
+    fun removeMark(m: BookMark, reason: String) {
+        if (marks.none { it.id == m.id }) return
+        marks = marks.filter { it.id != m.id }
+        Log.i(TAG, "Mark ${m.kind} removed from '${book.title}' ($reason)")
+        app.marks.write("remove") { it.delete(m.id) }
     }
 
-    fun clearBookmark(reason: String) {
-        if (bookmark == null) return
-        storeBookmark(null, "OFF", reason)
-    }
-
-    /** Go to the bookmarked page. */
-    fun goToBookmark() {
-        bookmarkView?.let { jumpTo(it) }
-    }
-
-    private fun storeBookmark(a: Anchor?, what: String, reason: String) {
-        book = book.copy(bookmarkChapter = a?.chapter, bookmarkFraction = a?.fraction)
-        val id = book.id
-        Log.i(TAG, "Bookmark $what for '${book.title}' (reason: $reason)")
-        app.scope.launch(Dispatchers.IO + NonCancellable) { app.db.books().setBookmark(id, a?.chapter, a?.fraction) }
+    /** Puts [m] in the book: a new one, or one just removed, as it was. */
+    fun restoreMark(m: BookMark) {
+        marks = (marks.filter { it.id != m.id } + m).sortedWith(BookMark.ORDER)
+        app.marks.write("add") { it.put(m) }
     }
 
     /** Completion changed from the library popup while this book is open. */

@@ -46,12 +46,12 @@ enum class Restore {
     USE_BACKUP,
 }
 
-/** Has this book been opened, finished or bookmarked? */
-val Book.wasRead: Boolean get() = lastOpenedAt > 0 || completedAt != null || bookmarkChapter != null
+/** Has this book been opened or finished, or has it a mark ([marked])? */
+fun Book.wasRead(marked: Boolean): Boolean = lastOpenedAt > 0 || completedAt != null || marked
 
-/** Does the backup's reading place replace the one [here]? */
-fun takesReading(here: Book, backup: Book, how: Restore): Boolean =
-    backup.wasRead && (how != Restore.KEEP_HERE || !here.wasRead)
+/** Does the backup's reading place replace the one [here]? [hereMarked]: that book has marks. */
+fun takesReading(here: Book, hereMarked: Boolean, backup: BackupBook, how: Restore): Boolean =
+    backup.book.wasRead(backup.marks.isNotEmpty()) && (how != Restore.KEEP_HERE || !here.wasRead(hereMarked))
 
 /** Do the backup's book details replace the ones [here]? */
 fun takesInfo(here: Book, backup: Book, how: Restore): Boolean = when (how) {
@@ -61,19 +61,19 @@ fun takesInfo(here: Book, backup: Book, how: Restore): Boolean = when (how) {
 
 /**
  * [here] with what the backup knows. The file (uri, name, size, format, cover) stays the one
- * found here, and something the backup doesn't have never erases something here.
+ * found here, and something the backup doesn't have never erases something here. Its marks are put together
+ * apart: [dev.thorreader.app.data.MarkRules.restore].
  */
-fun mergeBook(here: Book, backup: Book, how: Restore): Book {
+fun mergeBook(here: Book, hereMarked: Boolean, from: BackupBook, how: Restore): Book {
+    val backup = from.book
     var b = here
-    if (takesReading(here, backup, how)) {
+    if (takesReading(here, hereMarked, from, how)) {
         b = b.copy(
             posChapter = backup.posChapter,
             posFraction = backup.posFraction,
             progress = backup.progress,
             lastOpenedAt = backup.lastOpenedAt,
             completedAt = backup.completedAt ?: here.completedAt,
-            bookmarkChapter = backup.bookmarkChapter ?: here.bookmarkChapter,
-            bookmarkFraction = if (backup.bookmarkChapter != null) backup.bookmarkFraction else here.bookmarkFraction,
             lastPage = backup.lastPage,
             layoutPages = backup.layoutPages,
         )

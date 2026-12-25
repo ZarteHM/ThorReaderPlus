@@ -232,6 +232,50 @@ class ReflowEngine(
         return glyphs
     }
 
+    /** How the page [u] of the layout [layout] begins, for a mark on it; null: no text, or that layout is gone. */
+    fun quoteOf(u: SliceUnit, layout: String): String? {
+        if (layout != layoutId || u.chapter !in chapters.indices) return null
+        val out = StringBuilder()
+        val page = doc.loadPage(u.chapter, u.page)
+        try {
+            val st = page.toStructuredText()
+            try {
+                st.walk(PageStart(u, out))
+            } finally {
+                st.destroy()
+            }
+        } finally {
+            page.destroy()
+        }
+        return dev.thorreader.app.data.MarkRules.quoteOf(out.toString())
+    }
+
+    /** The first letters of the lines of one page. */
+    private class PageStart(val u: SliceUnit, val out: StringBuilder) : StructuredTextWalker {
+        private var on = false
+
+        override fun beginLine(bbox: Rect?, wmode: Int, dir: Point?) {
+            val middle = bbox?.let { (it.y0 + it.y1) / 2 } ?: return
+            on = middle >= u.y0 && middle < u.y1
+        }
+
+        override fun endLine() {
+            if (on) out.append(' ')
+            on = false
+        }
+
+        override fun onChar(c: Int, origin: Point?, font: Font?, size: Float, quad: Quad?, argb: Int, flags: Int, p7: Int) {
+            if (on && out.length < dev.thorreader.app.data.MarkRules.QUOTE_READ) out.appendCodePoint(c)
+        }
+
+        override fun onImageBlock(bbox: Rect?, transform: Matrix?, image: Image?) = Unit
+        override fun beginTextBlock(bbox: Rect?, p1: Int) = Unit
+        override fun endTextBlock() = Unit
+        override fun beginStruct(standard: String?, raw: String?, idx: Int) = Unit
+        override fun endStruct() = Unit
+        override fun onVector(bbox: Rect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
+    }
+
     private class GlyphCollector(val page: Int, val out: dev.thorreader.app.listen.ChapterGlyphs) : StructuredTextWalker {
         override fun beginLine(bbox: Rect?, wmode: Int, dir: Point?) {
             if (bbox != null) out.line(page, bbox.y0, bbox.y1)

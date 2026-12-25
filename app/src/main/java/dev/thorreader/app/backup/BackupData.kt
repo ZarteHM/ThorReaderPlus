@@ -13,6 +13,8 @@ import dev.thorreader.app.Settings
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.BookMark
+import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.SplitWide
 import dev.thorreader.app.engine.Strength
@@ -77,6 +79,8 @@ data class BackupWork(
  */
 data class BackupBook(
     val book: Book,
+    /** Its bookmarks and highlights ([BookMark.bookId] and [BookMark.id] mean nothing here). */
+    val marks: List<BookMark> = emptyList(),
     /** Name of the folder the file is in. */
     val folder: String? = null,
     /** The watched folder (tree uri) it came from, [DOWNLOADS], or null. */
@@ -202,6 +206,7 @@ object BackupJson {
     private const val MAX_NAME = 1000
     private const val MAX_TEXT = 20_000
     private const val MAX_BOOKS = 100_000
+    private const val MAX_MARKS = 10_000 // of one book
     private val LOOKUP_STATES = listOf("pending", "done", "nomatch", "review", "retry", "off")
     private val TYPES = listOf("Manga", "Comics", "Books")
 
@@ -244,7 +249,9 @@ object BackupJson {
             .putOpt("folder", b.folder).putOpt("source", b.source)
             .put("posChapter", k.posChapter).put("posFraction", k.posFraction.toDouble()).put("progress", k.progress.toDouble())
             .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt)
-            .putOpt("bookmarkChapter", k.bookmarkChapter).putOpt("bookmarkFraction", k.bookmarkFraction?.toDouble())
+            .put("marks", JSONArray().also { a -> b.marks.forEach { a.put(mark(it)) } })
+            // For the versions before 0.3.1-plus.21, which only know one.
+            .also { o -> MarkRules.forOlder(b.marks)?.let { o.put("bookmarkChapter", it.chapter).put("bookmarkFraction", it.fraction.toDouble()) } }
             .put("lastPage", k.lastPage).put("layoutPages", k.layoutPages).put("movedAt", b.movedAt)
             .put("title", k.title).putOpt("author", k.author).putOpt("series", k.series)
             .putOpt("seriesNumber", k.seriesNumber?.toDouble()).putOpt("genres", k.genres).putOpt("description", k.description)
@@ -263,6 +270,11 @@ object BackupJson {
             .putOpt("listenPlace", b.listenPlace)
             .put("images", map(b.images))
     }
+
+    private fun mark(m: BookMark) = JSONObject()
+        .put("kind", m.kind).put("chapter", m.chapter).put("fraction", m.fraction.toDouble())
+        .putOpt("textStart", m.textStart).putOpt("textEnd", m.textEnd).putOpt("quote", m.quote).putOpt("note", m.note)
+        .put("createdAt", m.createdAt)
 
     /** Throws [NotABackup], [Newer], or anything else for a damaged file. */
     fun read(text: String): BackupData {
@@ -336,8 +348,6 @@ object BackupJson {
             progress = o.fraction("progress"),
             lastOpenedAt = o.count("lastOpenedAt"),
             completedAt = o.long("completedAt")?.takeIf { it > 0 },
-            bookmarkChapter = o.long("bookmarkChapter")?.takeIf { it in 0..Int.MAX_VALUE }?.toInt(),
-            bookmarkFraction = o.number("bookmarkFraction")?.toFloat()?.coerceIn(0f, 1f),
             lastPage = o.small("lastPage"),
             layoutPages = o.small("layoutPages"),
             isManga = o.opt("isManga") == true,
@@ -362,6 +372,7 @@ object BackupJson {
         )
         return BackupBook(
             book = book,
+            marks = marks(o, book.lastOpenedAt),
             folder = o.str("folder"),
             source = o.str("source")?.takeIf { it == BackupBook.DOWNLOADS || it.startsWith("content://") },
             movedAt = o.count("movedAt"),
@@ -381,6 +392,33 @@ object BackupJson {
             images = images,
         )
     }
+
+    /** The marks of the book [o]; the one bookmark of a backup made before 0.3.1-plus.21 ([opened]: when the book last was). */
+    private fun marks(o: JSONObject, opened: Long): List<BookMark> {
+        if (o.has("marks")) return o.objects("marks").take(MAX_MARKS).mapNotNull(::mark)
+        val chapter = o.index("bookmarkChapter") ?: return emptyList()
+        return listOf(BookMark(bookId = 0, kind = BookMark.BOOKMARK, chapter = chapter, fraction = o.fraction("bookmarkFraction"), createdAt = opened))
+    }
+
+    private fun mark(o: JSONObject): BookMark? {
+        val kind = o.str("kind")?.takeIf { it in BookMark.KINDS } ?: return null
+        val from = o.index("textStart")
+        val to = o.index("textEnd")
+        if (kind == BookMark.HIGHLIGHT && (from == null || to == null || to <= from)) return null
+        return BookMark(
+            bookId = 0,
+            kind = kind,
+            chapter = o.index("chapter") ?: return null,
+            fraction = o.fraction("fraction"),
+            textStart = from,
+            textEnd = to,
+            quote = o.str("quote", MAX_TEXT)?.ifBlank { null },
+            note = o.str("note", MAX_TEXT)?.ifBlank { null },
+            createdAt = o.count("createdAt"),
+        )
+    }
+
+    private fun JSONObject.index(k: String): Int? = long(k)?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
 
     private fun JSONObject.str(k: String, max: Int = MAX_NAME): String? = (opt(k) as? String)?.take(max)
     private fun JSONObject.number(k: String): Double? = (opt(k) as? Number)?.toDouble()?.takeIf { it.isFinite() }

@@ -79,7 +79,6 @@ import dev.thorreader.app.engine.Rendered
 import dev.thorreader.app.engine.Side
 import dev.thorreader.app.engine.SlotSize
 import dev.thorreader.app.engine.bookUnitIndexFor
-import dev.thorreader.app.engine.unitHolds
 import dev.thorreader.app.engine.screenPages
 import dev.thorreader.app.engine.isSplitSpread
 import kotlin.math.abs
@@ -207,7 +206,7 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                         view.wide || view.units.size == 1 -> if (rtl) null else view.units.firstOrNull()
                         else -> view.units.getOrNull(if (rtl) 1 else 0)
                     }
-                    val ribbonThere = session.bookmark?.let { a -> topLeftUnit?.let { unitHolds(it, a) } } == true
+                    val ribbonThere = topLeftUnit?.let(session::ribbonOn) == true
                     CornerBadge(s, Modifier.align(Alignment.TopStart).padding(start = if (ribbonThere) 50.dp else 3.dp, top = 2.dp))
                 }
                 ListenBarOverlay(session, view, screen)
@@ -291,7 +290,7 @@ fun PageSlot(
     val currentP by rememberUpdatedState(p) // the gesture handler outlives re-publishes
     // Bookmark ribbon: on this page? Which top corner (the page's outer side; single pages
     // follow the running header: left, or right in right-to-left books).
-    val marked = session.bookmark?.let { unitHolds(unit, it) } == true
+    val marked = session.ribbonOn(unit)
     val ribbonSide = if (edges.size == 1) edges.first() else if (rtl) Side.RIGHT else Side.LEFT
     val currentMarked by rememberUpdatedState(marked)
     val currentRibbonSide by rememberUpdatedState(ribbonSide)
@@ -338,7 +337,7 @@ fun PageSlot(
                             ev.changes.forEach { dy += it.positionChange().y; dx += it.positionChange().x; it.consume() }
                             if (ev.changes.none { it.pressed }) break
                             if (-dy > RIBBON_SWIPE_DP.dp.toPx() && -dy > abs(dx)) {
-                                session.clearBookmark("swiped up on the ribbon")
+                                session.removeBookmarks("swiped up on the ribbon", unit)
                                 ev.changes.forEach { it.consume() }
                                 waitForUpOrCancellation()
                                 break

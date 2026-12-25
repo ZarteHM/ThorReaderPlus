@@ -13,6 +13,7 @@ import dev.thorreader.app.backup.backupAddress
 import dev.thorreader.app.backup.matchBackup
 import dev.thorreader.app.backup.mergeBook
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.engine.BookTextStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,8 +40,14 @@ class BackupTest {
         books = listOf(
             BackupBook(
                 book("a.cbz").copy(
-                    uri = "", posChapter = 12, progress = 0.5f, lastOpenedAt = 9, bookmarkChapter = 3, bookmarkFraction = 0.25f,
+                    uri = "", posChapter = 12, progress = 0.5f, lastOpenedAt = 9,
                     series = "Blame", seriesNumber = 2f, rtlOverride = true, mode = "BOOK", fontTop = 12f, editedFields = "title",
+                ),
+                marks = listOf(
+                    BookMark(bookId = 0, kind = BookMark.BOOKMARK, chapter = 3, fraction = 0.25f, quote = "It was a dark night", createdAt = 7),
+                    BookMark(bookId = 0, kind = BookMark.BOOKMARK, chapter = 1, fraction = 0.5f, createdAt = 8),
+                    BookMark(bookId = 0, kind = BookMark.AUTO, chapter = 9, fraction = 0f, createdAt = 9),
+                    BookMark(bookId = 0, kind = BookMark.HIGHLIGHT, chapter = 2, fraction = 0.1f, textStart = 40, textEnd = 52, quote = "words", note = "why?", createdAt = 6),
                 ),
                 folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL", firstAlone = true,
                 trimBorders = true, contrast = "HIGH",
@@ -216,29 +223,30 @@ class BackupTest {
     fun keepingWhatIsHere() {
         val here = book("a.cbz", id = 7).copy(posChapter = 4, lastOpenedAt = 50, mode = "TOP", title = "Mine", editedFields = "title")
         val backup = book("a.cbz").copy(
-            posChapter = 9, lastOpenedAt = 10, bookmarkChapter = 2, mode = "BOOK", fontTop = 12f, title = "Theirs",
-        )
-        val kept = mergeBook(here, backup, Restore.KEEP_HERE)
+            posChapter = 9, lastOpenedAt = 10, mode = "BOOK", fontTop = 12f, title = "Theirs",
+        ).let(::BackupBook)
+        val kept = mergeBook(here, false, backup, Restore.KEEP_HERE)
         assertEquals(4, kept.posChapter)
         assertEquals("Mine", kept.title)
         assertEquals("TOP", kept.mode)
         assertEquals(12f, kept.fontTop) // only fills what was empty
         assertEquals(7L, kept.id)
         // A book never opened here takes the backup's place.
-        assertEquals(9, mergeBook(book("a.cbz"), backup, Restore.KEEP_HERE).posChapter)
+        assertEquals(9, mergeBook(book("a.cbz"), false, backup, Restore.KEEP_HERE).posChapter)
+        // Bookmarked here: it was read, its place stays.
+        assertEquals(0, mergeBook(book("a.cbz"), true, backup, Restore.KEEP_HERE).posChapter)
     }
 
     @Test
     fun usingTheBackupNeverErases() {
-        val here = book("a.cbz", id = 7).copy(posChapter = 4, lastOpenedAt = 50, bookmarkChapter = 1, author = "Here")
+        val here = book("a.cbz", id = 7).copy(posChapter = 4, lastOpenedAt = 50, author = "Here")
         val opened = book("b.cbz").copy(posChapter = 9, lastOpenedAt = 10, title = "Theirs")
-        val used = mergeBook(here, opened, Restore.USE_BACKUP)
+        val used = mergeBook(here, false, BackupBook(opened), Restore.USE_BACKUP)
         assertEquals(9, used.posChapter)
-        assertEquals(1, used.bookmarkChapter)
         assertEquals("Here", used.author)
         assertEquals("Theirs", used.title)
         assertEquals("a.cbz", used.fileName) // the file is the one found here
         // Never opened in the backup: the place here stays.
-        assertEquals(4, mergeBook(here, book("b.cbz"), Restore.USE_BACKUP).posChapter)
+        assertEquals(4, mergeBook(here, false, BackupBook(book("b.cbz")), Restore.USE_BACKUP).posChapter)
     }
 }

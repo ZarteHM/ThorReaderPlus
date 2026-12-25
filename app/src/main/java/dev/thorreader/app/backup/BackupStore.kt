@@ -11,6 +11,8 @@ import dev.thorreader.app.Settings
 import dev.thorreader.app.TAG
 import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.BookMark
+import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.BookTextStyle
@@ -112,6 +114,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val custom = File(app.filesDir, "covers/custom").listFiles().orEmpty()
             .sortedBy { it.lastModified() }.groupBy { it.name.substringBefore('-') }
 
+        val marks = db.marks().all().sortedWith(BookMark.ORDER).groupBy { it.bookId }
         val books = db.books().all().mapIndexed { i, b ->
             val id = b.id.toString()
             val pictures = LinkedHashMap<String, String>()
@@ -129,6 +132,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 ?: BackupBook.DOWNLOADS.takeIf { b.uri in downloaded }
             BackupBook(
                 book = b,
+                marks = marks[b.id].orEmpty(),
                 folder = folderOf(b.uri),
                 source = source,
                 movedAt = sync.getLong("moved_$id", 0),
@@ -290,16 +294,19 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val found = matchBackup(data.books, here)
         val byId = here.associate { it.book.id to it.book }
 
+        val marks = db.marks().all().groupBy { it.bookId }
+
         db.withTransaction {
             data.seriesDirections.forEach { (key, rtl) ->
                 if (use || db.books().seriesRtl(key) == null) db.books().setSeriesDirection(SeriesDirection(key, rtl))
             }
             found.forEach { (i, id) ->
                 val current = byId.getValue(id)
-                db.books().update(mergeBook(current, data.books[i].book, how))
+                db.books().update(mergeBook(current, marks[id] != null, data.books[i], how))
+                MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).forEach { db.marks().put(it) }
             }
         }
-        found.forEach { (i, id) -> applyExtras(byId.getValue(id), data.books[i], how, staged) }
+        found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks[id] != null, data.books[i], how, staged) }
 
         val stamp = System.currentTimeMillis()
         val unmatched = data.books.indices.filter { it !in found }.map { i ->
@@ -423,8 +430,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         return waiting
     }
 
-    /** What isn't in the books table: per-book choices, links and pictures of [book]. */
-    private fun applyExtras(book: Book, b: BackupBook, how: Restore, imagesDir: File) {
+    /** What isn't in the books table: per-book choices, links and pictures of [book]. [marked]: it had marks here. */
+    private fun applyExtras(book: Book, marked: Boolean, b: BackupBook, how: Restore, imagesDir: File) {
         val id = book.id.toString()
         val main = prefs("thor_reader")
         fun set(key: String) = main.getStringSet(key, emptySet())!!.toSet()
@@ -459,10 +466,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         e.commit()
 
         val sync = prefs("progress_sync")
-        if (b.movedAt > 0 && takesReading(book, b.book, how)) sync.edit().putLong("moved_$id", b.movedAt).commit()
+        if (b.movedAt > 0 && takesReading(book, marked, b, how)) sync.edit().putLong("moved_$id", b.movedAt).commit()
         b.work?.let { applyWork(it, "b:$id", use) }
         // (With the place in the text: one without the other would start in the wrong place.)
-        if (b.listenPlace != null && takesReading(book, b.book, how)) prefs("listen").edit().putString("place_$id", b.listenPlace).commit()
+        if (b.listenPlace != null && takesReading(book, marked, b, how)) prefs("listen").edit().putString("place_$id", b.listenPlace).commit()
 
         val custom = File(app.filesDir, "covers/custom").apply { mkdirs() }
         b.images.forEach { (part, entry) ->
@@ -493,9 +500,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         if (found.isEmpty()) return emptySet()
         val byId = books.associateBy { it.id }
         val done = HashSet<Long>()
+        val marks = found.values.associateWith { db.marks().of(it) }
         db.withTransaction {
             found.forEach { (i, id) ->
-                var merged = mergeBook(byId.getValue(id), waiting.books[i].book, how)
+                var merged = mergeBook(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how)
                 val cover = waiting.books[i].images["cover"]?.let { File(pendingImages, it) }
                 if (cover?.isFile == true && merged.coverPath == null) {
                     val to = File(File(app.filesDir, "covers").apply { mkdirs() }, "restored-$id.jpg")
@@ -503,10 +511,11 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                     merged = merged.copy(coverPath = to.path)
                 }
                 db.books().update(merged)
+                MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).forEach { db.marks().put(it) }
                 if (merged.lookupState !in listOf(null, "pending", "retry")) done += id
             }
         }
-        found.forEach { (i, id) -> applyExtras(byId.getValue(id), waiting.books[i], how, pendingImages) }
+        found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how, pendingImages) }
         savePending(waiting.copy(books = waiting.books.filterIndexed { i, _ -> i !in found }))
         Log.i(TAG, "Backup: ${found.size} waiting books got their place back")
         return done
