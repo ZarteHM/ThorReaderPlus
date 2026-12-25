@@ -40,7 +40,6 @@ import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.engine.TurnSupport
 import dev.thorreader.app.engine.isSplitSpread
 import dev.thorreader.app.engine.screenPages
-import dev.thorreader.app.engine.unitHolds
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -252,7 +251,7 @@ private class Pictures(val session: ReaderSession, val p: Pagination, val densit
             // Comics / PDF: the page number pill (books have it printed in the page).
             if (!reflow && settings.showHeader) p.pageNumber(unit)?.let { drawNumberPill(c, it.toString(), w, h, p.config.rtl) }
             // The bookmark ribbon on its page.
-            if (session.bookmark?.let { unitHolds(unit, it) } == true) {
+            if (session.ribbonOn(unit)) {
                 drawRibbonNative(c, settings.bookmarkColor, ribbonSide, w.toFloat(), density)
             }
         }

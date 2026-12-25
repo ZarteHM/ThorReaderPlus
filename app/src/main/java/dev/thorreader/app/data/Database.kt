@@ -59,7 +59,7 @@ data class Book(
     val fontBottom: Float? = null,
     val sameFont: Boolean? = null,
     val marginLevel: Int? = null,
-    /** The bookmark (one per book) as a book location; null = none. */
+    /** Always null since version 7: the bookmarks are in [BookMark]. (The columns stay, for the older versions' sake.) */
     val bookmarkChapter: Int? = null,
     val bookmarkFraction: Float? = null,
     /** Page number shown at the reading position in the last-used layout (0 = unknown). */
@@ -137,6 +137,7 @@ interface BookDao {
     @Query("SELECT * FROM series_direction")
     suspend fun seriesDirections(): List<SeriesDirection>
 
+    /** (With its marks: [MarkStore.deleteBook].) */
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -149,9 +150,6 @@ interface BookDao {
     /** Marked finished / unread by hand: back to the first page (the next read starts from the top). */
     @Query("UPDATE books SET completedAt = :at, posChapter = 0, posFraction = 0, progress = 0, lastPage = 0 WHERE id = :id")
     suspend fun setCompletedFromStart(id: Long, at: Long?)
-
-    @Query("UPDATE books SET bookmarkChapter = :chapter, bookmarkFraction = :fraction WHERE id = :id")
-    suspend fun setBookmark(id: Long, chapter: Int?, fraction: Float?)
 
     @Query("UPDATE books SET lastPage = :page WHERE id = :id")
     suspend fun setLastPage(id: Long, page: Int)
@@ -226,9 +224,10 @@ data class SeriesDirection(@PrimaryKey val seriesKey: String, val rtl: Boolean)
 fun seriesKey(series: String?): String? =
     series?.trim()?.replace(Regex("\\s+"), " ")?.lowercase()?.takeIf { it.isNotEmpty() }
 
-@Database(entities = [Book::class, SeriesDirection::class], version = 6, exportSchema = false)
+@Database(entities = [Book::class, SeriesDirection::class, BookMark::class], version = 7, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun books(): BookDao
+    abstract fun marks(): MarkDao
 
     companion object {
         /** v1 -> v2: add the per-series reading direction table. Existing books are kept. */
@@ -278,6 +277,24 @@ abstract class AppDatabase : RoomDatabase() {
                 ).forEach { db.execSQL("ALTER TABLE books ADD COLUMN $it") }
             }
         }
+
+        /**
+         * v6 -> v7 (0.3.1-plus.21): several marks per book, in their own table; each book's bookmark is moved there. All of
+         * it or nothing: Room runs a migration in one transaction.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) = MARKS_SQL.forEach(db::execSQL)
+        }
+
+        internal val MARKS_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `marks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER NOT NULL, " +
+                "`kind` TEXT NOT NULL, `chapter` INTEGER NOT NULL, `fraction` REAL NOT NULL, `textStart` INTEGER, `textEnd` INTEGER, " +
+                "`quote` TEXT, `note` TEXT, `createdAt` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_marks_bookId` ON `marks` (`bookId`)",
+            "INSERT INTO marks (bookId, kind, chapter, fraction, createdAt) " +
+                "SELECT id, 'BOOKMARK', bookmarkChapter, COALESCE(bookmarkFraction, 0), lastOpenedAt FROM books WHERE bookmarkChapter IS NOT NULL",
+            "UPDATE books SET bookmarkChapter = NULL, bookmarkFraction = NULL WHERE bookmarkChapter IS NOT NULL OR bookmarkFraction IS NOT NULL",
+        )
     }
 }
 

@@ -357,7 +357,7 @@ private fun RowScope.QuickTile(
                 Modifier.focusRequester(openers.getValue(ReaderPane.BookmarkPage)), enabled = view != null,
             ) {
                 when {
-                    here -> session.clearBookmark("menu toggle")
+                    here -> session.removeBookmarks("menu toggle")
                     pages > 1 -> panes.toggle(ReaderPane.BookmarkPage)
                     view != null -> session.setBookmark(view.units.indexOfFirst { it !is BlankUnit }.coerceAtLeast(0), "menu toggle")
                 }

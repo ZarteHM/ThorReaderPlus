@@ -45,6 +45,8 @@ class ThorApp : Application() {
 
     lateinit var settings: Settings
         private set
+    lateinit var marks: dev.thorreader.app.data.MarkStore
+        private set
     lateinit var db: AppDatabase
         private set
     lateinit var backup: dev.thorreader.app.backup.BackupStore
@@ -289,8 +291,9 @@ class ThorApp : Application() {
         instance = this
         MuPdf.init()
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
             .build()
+        marks = dev.thorreader.app.data.MarkStore(db, scope)
         backup = dev.thorreader.app.backup.BackupStore(this, db)
         // A confirmed restore is put back before anything reads the preferences or the books
         // (only at the one start that follows it).
@@ -979,9 +982,9 @@ class ThorApp : Application() {
     // ---- auto-bookmark when leaving / coming back ----------------------------------------
     //
     // Leaving = our last visible activity stopped (app backgrounded or swiped away, lid closed)
-    // or the screen turned off, while a book is open: bookmark the current (later) page.
-    // Coming straight back to that same open book: remove that bookmark after a short moment,
-    // so the reader sees the ribbon slide away. Mode changes move the reader between
+    // or the screen turned off, while a book is open: mark the current (later) page, unless it is
+    // bookmarked. Coming straight back to that same open book: remove that mark after a short moment,
+    // so the reader sees the ribbon slide away. It has its own kind: bookmarks are never touched. Mode changes move the reader between
     // activities; those stops/starts are ignored.
 
     private var startedActivities = 0
@@ -994,7 +997,7 @@ class ThorApp : Application() {
         if (shown && !screenSaver) userActive()
     }
 
-    /** Id of the open book whose bookmark was set automatically on leaving, or null. */
+    /** Id of the open book whose page was marked on leaving, or null. */
     private var autoBookmarkBook: Long? = null
     private var returnJob: Job? = null
 
@@ -1320,8 +1323,7 @@ class ThorApp : Application() {
         val s = session ?: return
         if (s.listen.playing) return // the book goes on being read: nothing to come back to
         returnJob?.cancel()
-        if (autoBookmarkBook == s.book.id && s.bookmarkHere) return // already done (screen off + stop)
-        if (s.setBookmarkOnLaterPage("auto, $reason")) autoBookmarkBook = s.book.id
+        if (s.markLeft(reason)) autoBookmarkBook = s.book.id
     }
 
     private fun onReturn(reason: String) {
@@ -1333,7 +1335,7 @@ class ThorApp : Application() {
         returnJob = scope.launch {
             delay(AUTO_OFF_DELAY_MS) // let the reader see the ribbon before it slides away
             if (session === s && startedActivities > 0 && autoBookmarkBook == s.book.id) {
-                s.clearBookmark("auto, back to the book: $reason")
+                s.clearLeft("back to the book: $reason")
                 autoBookmarkBook = null
             }
         }
@@ -1363,7 +1365,7 @@ class ThorApp : Application() {
         val s = session ?: return
         stopRepeating()
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
-        autoBookmarkBook = null // a closed book keeps its bookmark
+        autoBookmarkBook = null // a closed book keeps the mark of the page left
         closedBookId = s.book.id
         journal.left()
         returnJob?.cancel()
@@ -1441,7 +1443,7 @@ class ThorApp : Application() {
         if (session?.book?.id == book.id) closeBook("book removed from library")
         if (remember) importer.rememberRemoved(book.uri)
         scope.launch(Dispatchers.IO) {
-            db.books().delete(book.id)
+            withContext(Dispatchers.Main) { marks.deleteBook(book.id) }
             book.coverPath?.let { File(it).delete() }
             dev.thorreader.app.io.CustomCovers.removeAll(book.id)
             getSharedPreferences("listen", MODE_PRIVATE).edit().remove("place_${book.id}").apply()
