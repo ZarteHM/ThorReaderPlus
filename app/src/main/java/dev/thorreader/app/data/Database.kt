@@ -59,7 +59,7 @@ data class Book(
     val fontBottom: Float? = null,
     val sameFont: Boolean? = null,
     val marginLevel: Int? = null,
-    /** Always null since version 7: the bookmarks are in [BookMark]. (The columns stay, for the older versions' sake.) */
+    /** Always null since version 7: the bookmarks are in [BookMark]. (The columns stay: dropping them would mean building this table again.) */
     val bookmarkChapter: Int? = null,
     val bookmarkFraction: Float? = null,
     /** Page number shown at the reading position in the last-used layout (0 = unknown). */

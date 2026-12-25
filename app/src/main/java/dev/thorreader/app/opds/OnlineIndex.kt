@@ -611,6 +611,10 @@ class OnlineIndex(private val app: ThorApp) {
         var folderOk = 0
         for ((b, fromCatalog) in work.remove) {
             if (app.inUse(b.id)) continue // opened meanwhile, or about to be
+            if (dev.thorreader.app.data.MarkRules.keepsBook(app.marks.of(b.id))) {
+                Log.i(TAG, "Online: '${b.title}' is finished but has bookmarks or highlights: kept")
+                continue
+            }
             if (fromCatalog) {
                 app.removeBook(b, remember = false)
                 withContext(Dispatchers.IO) { runCatching { app.contentResolver.delete(android.net.Uri.parse(b.uri), null, null) } }

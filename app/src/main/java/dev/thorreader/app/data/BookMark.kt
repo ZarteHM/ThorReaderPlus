@@ -145,6 +145,9 @@ object MarkRules {
         return put
     }
 
+    /** A book with one of these is never removed by itself: the reader put them there. */
+    fun keepsBook(marks: List<BookMark>): Boolean = marks.any { it.kind != BookMark.AUTO }
+
     /** The one bookmark an older version of the app knows about: the last one set. */
     fun forOlder(marks: List<BookMark>): BookMark? =
         (marks.filter { it.kind == BookMark.BOOKMARK }.ifEmpty { marks.filter { it.kind == BookMark.AUTO } }).maxByOrNull { it.createdAt }

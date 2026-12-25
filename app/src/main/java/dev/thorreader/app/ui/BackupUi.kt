@@ -246,10 +246,7 @@ class BackupModel(private val app: ThorApp) {
 
     private fun change(edit: (BackupData) -> BackupData) {
         app.scope.launch {
-            waiting = withContext(Dispatchers.IO) {
-                app.backup.pending()?.let { app.backup.savePending(edit(it)) }
-                app.backup.pending()
-            }
+            waiting = withContext(Dispatchers.IO) { app.backup.changePending(edit) }
         }
     }
 
@@ -394,7 +391,8 @@ private fun ToFinish(model: BackupModel) {
     val folders = p.watchedFolders.toList() + if (downloads > 0) listOf(BackupBook.DOWNLOADS) else emptyList()
     val others = p.books.filterNot { it.source != null && it.source in folders }
 
-    SectionLabel("To finish the restore")
+    // (Books alone: maybe their files left a watched folder, without any restore.)
+    SectionLabel(if (folders.isEmpty() && p.catalogs.isEmpty()) "Books without their file" else "To finish the restore")
     val step = rememberStep(folders.size + p.catalogs.size + if (others.isEmpty()) 0 else 1)
     StepColumn(step) {
         folders.forEachIndexed { i, source ->

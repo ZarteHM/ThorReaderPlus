@@ -12,6 +12,7 @@ import dev.thorreader.app.backup.Restore
 import dev.thorreader.app.backup.backupAddress
 import dev.thorreader.app.backup.matchBackup
 import dev.thorreader.app.backup.mergeBook
+import dev.thorreader.app.backup.worthKeeping
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.engine.BookTextStyle
@@ -235,6 +236,17 @@ class BackupTest {
         assertEquals(9, mergeBook(book("a.cbz"), false, backup, Restore.KEEP_HERE).posChapter)
         // Bookmarked here: it was read, its place stays.
         assertEquals(0, mergeBook(book("a.cbz"), true, backup, Restore.KEEP_HERE).posChapter)
+    }
+
+    @Test
+    fun aBookWithoutItsFileWaitsOnlyIfSomethingWasDoneWithIt() {
+        val b = book("a.cbz")
+        assertFalse(worthKeeping(BackupBook(b)))
+        assertTrue(worthKeeping(BackupBook(b.copy(lastOpenedAt = 5))))
+        assertTrue(worthKeeping(BackupBook(b.copy(editedFields = "title"))))
+        assertTrue(worthKeeping(BackupBook(b, marks = listOf(BookMark(bookId = 1, kind = BookMark.HIGHLIGHT, chapter = 0, fraction = 0f, textStart = 0, textEnd = 4)))))
+        assertTrue(worthKeeping(BackupBook(b, images = mapOf("front" to "covers/1.jpg"))))
+        assertFalse("read again from the file", worthKeeping(BackupBook(b, images = mapOf("cover" to "covers/1.jpg"))))
     }
 
     @Test

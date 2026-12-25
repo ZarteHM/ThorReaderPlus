@@ -49,6 +49,9 @@ enum class Restore {
 /** Has this book been opened or finished, or has it a mark ([marked])? */
 fun Book.wasRead(marked: Boolean): Boolean = lastOpenedAt > 0 || completedAt != null || marked
 
+/** A book whose file is gone: is there anything to give back if it returns? */
+fun worthKeeping(b: BackupBook): Boolean = b.book.wasRead(b.marks.isNotEmpty()) || !b.book.editedFields.isNullOrBlank() || b.images.keys.any { it != "cover" }
+
 /** Does the backup's reading place replace the one [here]? [hereMarked]: that book has marks. */
 fun takesReading(here: Book, hereMarked: Boolean, backup: BackupBook, how: Restore): Boolean =
     backup.book.wasRead(backup.marks.isNotEmpty()) && (how != Restore.KEEP_HERE || !here.wasRead(hereMarked))
