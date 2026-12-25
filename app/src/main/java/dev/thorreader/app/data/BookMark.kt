@@ -11,11 +11,13 @@ import androidx.room.Query
 import androidx.room.withTransaction
 import dev.thorreader.app.TAG
 import dev.thorreader.app.engine.Anchor
+import dev.thorreader.app.listen.TextMatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
@@ -93,12 +95,13 @@ interface MarkDao {
 class MarkStore(private val db: AppDatabase, private val scope: CoroutineScope) {
     private var last: Job? = null
 
-    /** Main thread. */
-    fun write(what: String, block: suspend (MarkDao) -> Unit) {
+    /** Main thread. All of [block], or nothing of it; then [done] is told if it worked (on the main thread too). */
+    fun write(what: String, done: ((Boolean) -> Unit)? = null, block: suspend (MarkDao) -> Unit) {
         val before = last
         last = scope.launch(Dispatchers.IO + NonCancellable) {
             before?.join()
-            runCatching { block(db.marks()) }.onFailure { Log.e(TAG, "Marks: could not write ($what)", it) }
+            val ok = runCatching { db.withTransaction { block(db.marks()) } }.onFailure { Log.e(TAG, "Marks: could not write ($what)", it) }.isSuccess
+            if (done != null) withContext(Dispatchers.Main) { done(ok) }
         }
     }
 
@@ -127,23 +130,84 @@ object MarkRules {
         else -> a.chapter == b.chapter && abs(a.fraction - b.fraction) < SAME_PLACE
     }
 
+    /** What [restore] asks for: [put] has the id of the row it replaces, 0 for a new one; [gone] are the rows joined to another. */
+    class Restored(val put: List<BookMark>, val gone: List<Long>)
+
     /**
-     * What a backup adds to the marks [here] of a book: those it has and [here] hasn't. Nothing here is taken away. A
-     * highlight noted on both sides keeps its note, or takes the backup's if it wins ([use]). [put] has the id of the row it
-     * replaces, 0 for a new one.
+     * What a backup adds to the marks [here] of a book: those it has and [here] hasn't. Nothing here is lost. A highlight
+     * noted on both sides keeps its note, or takes the backup's if it wins ([use]); highlights that overlap are joined.
      */
-    fun restore(here: List<BookMark>, backup: List<BookMark>, bookId: Long, use: Boolean): List<BookMark> {
-        val put = ArrayList<BookMark>()
+    fun restore(here: List<BookMark>, backup: List<BookMark>, bookId: Long, use: Boolean): Restored {
+        val now = here.toMutableList()
+        val gone = ArrayList<Long>()
         for (b in backup) {
-            val mine = here.firstOrNull { same(it, b) }
-            if (mine == null) {
-                if (put.none { same(it, b) }) put += b.copy(id = 0, bookId = bookId)
-            } else if (!b.note.isNullOrBlank() && b.note != mine.note && (use || mine.note.isNullOrBlank())) {
-                if (put.none { it.id == mine.id }) put += mine.copy(note = b.note)
+            val mine = now.firstOrNull { same(it, b) }
+            if (mine != null) {
+                if (!b.note.isNullOrBlank() && b.note != mine.note && (use || mine.note.isNullOrBlank())) now[now.indexOf(mine)] = mine.copy(note = b.note)
+                continue
             }
+            val new = b.copy(id = 0, bookId = bookId)
+            val joined = join(now, new)
+            val keep = joined.gone.firstOrNull { it.id != 0L } ?: joined.gone.firstOrNull()
+            now -= joined.gone.toSet()
+            now += if (keep == null) new else joined.mark.copy(id = keep.id, createdAt = keep.createdAt)
+            gone += joined.gone.map { it.id }.filter { it != 0L && it != keep?.id }
         }
-        return put
+        return Restored(now.filter { it !in here }, gone)
     }
+
+    /** A highlight, and the ones that are now part of it. */
+    class Joined(val mark: BookMark, val gone: List<BookMark>)
+
+    /** The highlight [new] put with those of [here] that it touches or overlaps. Their notes follow one another. */
+    fun join(here: List<BookMark>, new: BookMark): Joined {
+        var m = new
+        val gone = ArrayList<BookMark>()
+        if (new.kind != BookMark.HIGHLIGHT) return Joined(new, gone)
+        do {
+            val other = here.firstOrNull { it !in gone && touch(it, m) && joined(it, m) != null } ?: break
+            m = joined(other, m)!!.copy(id = new.id, bookId = new.bookId, createdAt = new.createdAt)
+            gone += other
+        } while (true)
+        return Joined(m, gone)
+    }
+
+    private fun touch(a: BookMark, b: BookMark): Boolean {
+        if (a.kind != BookMark.HIGHLIGHT || a.chapter != b.chapter) return false
+        val from = a.textStart ?: return false
+        val until = a.textEnd ?: return false
+        return from <= (b.textEnd ?: return false) && (b.textStart ?: return false) <= until
+    }
+
+    /** [a] and [b] as one; null: too long for a backup to keep whole, so they stay two. */
+    private fun joined(a: BookMark, b: BookMark): BookMark? {
+        val (one, two) = if (a.textStart!! < b.textStart!! || (a.textStart == b.textStart && a.textEnd!! >= b.textEnd!!)) a to b else b to a
+        val quote = if (two.textEnd!! <= one.textEnd!!) one.quote else joinQuotes(one.quote ?: return null, two.quote ?: return null, one.textEnd - two.textStart!!)
+        val notes = listOfNotNull(one.note, two.note).filter { it.isNotBlank() }
+        val note = when {
+            notes.size < 2 -> notes.firstOrNull()
+            notes[1] in notes[0] -> notes[0]
+            notes[0] in notes[1] -> notes[1]
+            else -> notes[0] + "\n\n" + notes[1]
+        }
+        if ((quote?.length ?: 0) > MAX_TEXT || (note?.length ?: 0) > MAX_TEXT) return null
+        return one.copy(textEnd = maxOf(one.textEnd, two.textEnd), quote = quote, note = note)
+    }
+
+    /** [b] after [a], less its first [shared] letters, which [a] has. */
+    private fun joinQuotes(a: String, b: String, shared: Int): String {
+        var left = shared
+        var i = 0
+        while (i < b.length && left > 0) {
+            val cp = b.codePointAt(i)
+            if (TextMatch.letter(cp) != 0) left--
+            i += Character.charCount(cp)
+        }
+        return if (shared == 0) "$a $b" else a + b.substring(i)
+    }
+
+    /** The longest quote or note: a backup cuts what is longer. */
+    const val MAX_TEXT = 20_000
 
     /** A book with one of these is never removed by itself: the reader put them there. */
     fun keepsBook(marks: List<BookMark>): Boolean = marks.any { it.kind != BookMark.AUTO }

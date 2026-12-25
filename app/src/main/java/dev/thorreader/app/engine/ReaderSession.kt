@@ -235,6 +235,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     /** Links: those of a chapter, where one leads, the file a chapter is and the chapter a file is (-1: none). */
     suspend fun linksOf(chapter: Int, layout: String): List<PageLink>? = onEngine { (engine as? ReflowEngine)?.linksOf(chapter, layout) }
     suspend fun placeOf(uri: String): LinkPlace? = onEngine { (engine as? ReflowEngine)?.placeOf(uri) }
+    /** The words of a chapter on the pages of the layout [layout]; null: it isn't this one any more. Behind the pages being read. */
+    suspend fun textOf(chapter: Int, layout: String): ChapterText? = onEngineBackground { (engine as? ReflowEngine)?.textOf(chapter, layout) }
+
     /** (Reads the file: not on the main thread.) */
     fun pageHtml(chapter: Int): String? = (engine as? ReflowEngine)?.htmlOf(chapter)
     fun pathOf(chapter: Int): String? = (engine as? ReflowEngine)?.pathOf(chapter)
@@ -481,6 +484,16 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun restoreMark(m: BookMark) {
         marks = (marks.filter { it.id != m.id } + m).sortedWith(BookMark.ORDER)
         app.marks.write("add") { it.put(m) }
+    }
+
+    /** The highlight [m] in place of the ones that are now part of it. [done]: whether it was written. */
+    fun putHighlight(m: BookMark, inPlaceOf: List<BookMark>, done: (Boolean) -> Unit) {
+        val old = inPlaceOf.mapTo(HashSet()) { it.id }
+        marks = (marks.filter { it.id != m.id && it.id !in old } + m).sortedWith(BookMark.ORDER)
+        app.marks.write("highlight", done) { dao ->
+            old.forEach { dao.delete(it) }
+            dao.put(m)
+        }
     }
 
     /** Completion changed from the library popup while this book is open. */

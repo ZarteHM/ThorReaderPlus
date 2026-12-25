@@ -217,12 +217,17 @@ class ReflowEngine(
 
     private fun glyphsOf(ch: Int): dev.thorreader.app.listen.ChapterGlyphs {
         val glyphs = dev.thorreader.app.listen.ChapterGlyphs()
+        walkChapter(ch) { page -> GlyphCollector(page, glyphs::line, glyphs::char) }
+        return glyphs
+    }
+
+    private fun walkChapter(ch: Int, walker: (page: Int) -> StructuredTextWalker) {
         for (p in 0 until doc.countPages(ch)) {
             val page = doc.loadPage(ch, p)
             try {
                 val st = page.toStructuredText()
                 try {
-                    st.walk(GlyphCollector(p, glyphs))
+                    st.walk(walker(p))
                 } finally {
                     st.destroy()
                 }
@@ -230,7 +235,15 @@ class ReflowEngine(
                 page.destroy()
             }
         }
-        return glyphs
+    }
+
+    /** The words of chapter [ch] on the pages of the layout [layout]; null: it isn't this one any more. */
+    fun textOf(ch: Int, layout: String): ChapterText? {
+        if (layout != layoutId || ch !in chapters.indices) return null
+        val t0 = System.currentTimeMillis()
+        val text = ChapterText.Builder()
+        walkChapter(ch) { page -> GlyphCollector(page, text::line, text::char) }
+        return text.build().also { Log.d(TAG, "Words: ${it.words} in chapter ${ch + 1}, ${it.letters} letters (${System.currentTimeMillis() - t0} ms)") }
     }
 
     /** How the page [u] of the layout [layout] begins, for a mark on it; null: no text, or that layout is gone. */
@@ -277,14 +290,16 @@ class ReflowEngine(
         override fun onVector(bbox: Rect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
     }
 
-    private class GlyphCollector(val page: Int, val out: dev.thorreader.app.listen.ChapterGlyphs) : StructuredTextWalker {
+    private class GlyphCollector(
+        val page: Int, val line: (page: Int, y0: Float, y1: Float) -> Unit, val char: (cp: Int, x0: Float, y0: Float, x1: Float, y1: Float) -> Unit,
+    ) : StructuredTextWalker {
         override fun beginLine(bbox: Rect?, wmode: Int, dir: Point?) {
-            if (bbox != null) out.line(page, bbox.y0, bbox.y1)
+            if (bbox != null) line(page, bbox.y0, bbox.y1)
         }
 
         override fun onChar(c: Int, origin: Point?, font: Font?, size: Float, quad: Quad?, argb: Int, flags: Int, p7: Int) {
             val r = quad?.toRect() ?: return
-            out.char(c, r.x0, r.y0, r.x1, r.y1)
+            char(c, r.x0, r.y0, r.x1, r.y1)
         }
 
         override fun onImageBlock(bbox: Rect?, transform: Matrix?, image: Image?) = Unit

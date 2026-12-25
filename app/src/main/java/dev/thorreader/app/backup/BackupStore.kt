@@ -345,7 +345,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             found.forEach { (i, id) ->
                 val current = byId.getValue(id)
                 db.books().update(mergeBook(current, marks[id] != null, data.books[i], how))
-                MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).forEach { db.marks().put(it) }
+                MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).let { r ->
+                    r.gone.forEach { db.marks().delete(it) }
+                    r.put.forEach { db.marks().put(it) }
+                }
             }
         }
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks[id] != null, data.books[i], how, staged) }
@@ -555,7 +558,10 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                     merged = merged.copy(coverPath = to.path)
                 }
                 db.books().update(merged)
-                MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).forEach { db.marks().put(it) }
+                MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).let { r ->
+                    r.gone.forEach { db.marks().delete(it) }
+                    r.put.forEach { db.marks().put(it) }
+                }
                 if (merged.lookupState !in listOf(null, "pending", "retry")) done += id
             }
         }
