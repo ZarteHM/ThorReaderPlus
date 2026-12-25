@@ -1094,6 +1094,8 @@ class ThorApp : Application() {
 
     fun lookingUp(on: Boolean) {
         if (on != lookUpOut) Log.i(TAG, if (on) "Look up: leaving for another app" else "Look up: back")
+        // (The touch that comes back to the page doesn't close what is chosen on it.)
+        if (lookUpOut && !on) session?.words?.gate?.changed()
         lookUpOut = on
     }
 

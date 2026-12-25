@@ -15,6 +15,8 @@
 >   Nothing opens or downloads without a press.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
+> - **Highlights, notes and look up** in books: hold a word or press Y, then mark it, write a note, or give it to a dictionary or
+>   translation app you pick.
 > - **Several bookmarks per book**, and a panel on the bottom screen with the chapters, the marks and every page in small.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.

@@ -207,7 +207,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         )
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).then(holds).pointerInput(Unit) {
+            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { o ->
                         val on = if (session.reflowable) pictureAt(o, size.width) else null
@@ -224,7 +224,7 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                     // (Books: see holdsWords.)
                     onLongPress = if (session.reflowable) null else { _ -> app.menuScreen = screen },
                 )
-            },
+            }.then(holds), // (inside: the taps above take the touch as soon as they see it)
         ) {
             // Keys are the pages themselves (not their place in the list), so pages added before
             // the one on screen (earlier chapters laid out) don't move what is shown.

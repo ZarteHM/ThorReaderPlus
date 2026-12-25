@@ -2369,7 +2369,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 
 ## Marks (bookmarks, chapters, thumbnails)
 - `data/BookMark.kt`: table `marks`, one row per mark. Kinds: BOOKMARK (set by the reader), AUTO (left here: lid closed, app
-  left; removed on return), HIGHLIGHT (not used yet; `textStart` / `textEnd` / `note` wait for it). `MarkStore` writes in
+  left; removed on return), HIGHLIGHT (see "Words"). `MarkStore` writes in
   order, off the main thread, and removes a book with its marks in one transaction. `MarkRules`: what a restore adds.
 - **Database 6 -> 7** (`MIGRATION_6_7`): creates the table, moves each book's bookmark into it, empties the old columns, which
   stay unused. No destructive fallback. room-testing isn't a dependency, so `MarksTest` compares the statements with the
@@ -2386,3 +2386,24 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **Small pages** (`BookEngine.thumb`, `ReaderSession.thumb`): drawn small directly, one at a time, after page turns and
   prefetch; 24 MB kept. EPUB pages need the full layout: "Laying out…" until then. On the emulator: about 80 ms each in an
   EPUB with very long chapters, 40 ms in a 390 MB CBZ, 10 ms in a PDF (log: "Small picture of … in N ms").
+
+## Words (highlights, notes, look up)
+- **A highlight's place** is its chapter and two letter numbers (`textStart`, `textEnd`): only letters and digits are counted,
+  so spaces, punctuation, ligatures and line-end hyphens don't matter. `engine/ChapterText.kt` (pure) counts them and finds words,
+  lines and boxes. The table `marks` is unchanged (version 7).
+- **The numbers must be the same at every size, width and font.** `ReflowEngine.addText` therefore reads the text with
+  `mediabox-clip=no`: by default MuPDF leaves out what sticks out of the page (a word longer than a line), and that changes with
+  the size. To check after a MuPDF update: open a book with a very long word, change size and font, and compare the letters in the
+  log ("Words: … in chapter …, N letters"). `ChapterTextTest` covers the counting, not MuPDF.
+- If the words at those numbers aren't the stored ones (another edition), `ChapterText.find` looks for them in the chapter, the nearest first; not found:
+  greyed in the list, never deleted.
+- **Speed**: read in the background, one MuPDF page at a time, so that page turns come in between. On the emulator: 0.3 to 0.9 s for
+  10,000 letters, about 12 s for 520,000 (a chapter that long waits until the reader rests on a page, `LONG_VIEWS`).
+- `ui/WordModel.kt`: `WordPick` (pure, `WordsTest`), `WordReader` (selection, bar, notes, messages). `ui/WordUi.kt`: drawing.
+  Touch: `ui/Reader.kt`, and `holdsWords` in `ui/ScrollReader.kt`, which must stay inside the tap handler (it takes the touch
+  first). Gamepad: `ThorApp.handleWordKey`; the release of the button that opened something is swallowed (`endedBy`).
+- **Overlaps**: `MarkRules.join`, also after a restore (`Restored.gone` are the rows joined into another). Quote and note stay under
+  `MAX_TEXT` (20,000 characters), the limit of backups. `MarkStore.write` is one transaction and tells whether it worked.
+- `ui/LookUp.kt` is the only place where words leave the app, to the app the reader picked. `<queries>` in the manifest: PROCESS_TEXT,
+  TRANSLATE and DEFINE only. In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
+  when our screen is touched.
