@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.3.1-plus.21
 
 ### Highlights, notes and looking words up
 - Books: hold a finger on a word, then let go: it is chosen, and a small bar opens: **Highlight**, **Note**, **Look up**,
