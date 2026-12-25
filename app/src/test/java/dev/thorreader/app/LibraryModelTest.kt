@@ -252,18 +252,19 @@ class LibraryModelTest {
         fun text(h: List<dev.thorreader.app.ui.PadHint>) = h.joinToString { it.label }
         fun hints(
             on: String, layout: LibraryLayout = LibraryLayout.GRID, shelf: Shelf = Shelf.LIBRARY,
-            groups: Boolean = false, inGroup: Boolean = false, canHide: Boolean = true, searching: Boolean = false,
-        ) = libraryHints(FocusOn.of(on), shelf, layout, groups, inGroup, canHide, searching)
-        assertEquals("Inspect, Options, Filters, Shelves", text(hints("book:1", LibraryLayout.FLOW)))
-        assertEquals("Read, Options, Back, Filters, Shelves", text(hints("book:1", LibraryLayout.LIST, inGroup = true)))
-        assertEquals("Open, Hide, Filters, Shelves", text(hints("group:Dune", groups = true)))
-        assertEquals("Open, Filters, Shelves", text(hints("group:Manga", groups = true, canHide = false)))
-        // Only what works: X does nothing on a series or a button, Y and LB / RB nothing during a search.
-        assertEquals("Open, Filters, Shelves", text(hints("series:Dune", LibraryLayout.LIST)))
-        assertEquals("Select, Filters, Shelves", text(hints(LibraryFocus.BAR + "sort", groups = true)))
+            groups: Boolean = false, inGroup: Boolean = false, canHide: Boolean = true, searching: Boolean = false, shelves: Boolean = false,
+        ) = libraryHints(FocusOn.of(on), shelf, layout, groups, inGroup, canHide, searching, shelves = shelves)
+        assertEquals("Inspect, Options, Filters, Tabs", text(hints("book:1", LibraryLayout.FLOW)))
+        assertEquals("Read, Options, Back, Filters, Tabs", text(hints("book:1", LibraryLayout.LIST, inGroup = true)))
+        assertEquals("Open, Hide, Filters, Tabs", text(hints("group:Dune", groups = true)))
+        assertEquals("Open, Filters, Tabs", text(hints("group:Manga", groups = true, canHide = false)))
+        assertEquals("Open, Options, Filters, Tabs", text(hints("group:Summer", groups = true, shelves = true)))
+        // Only what works: X does nothing on a button, Y and LB / RB nothing during a search.
+        assertEquals("Open, Options, Filters, Tabs", text(hints("series:Dune", LibraryLayout.LIST)))
+        assertEquals("Select, Filters, Tabs", text(hints(LibraryFocus.BAR + "sort", groups = true)))
         assertEquals("Inspect, Options, Back", text(hints("book:1", searching = true)))
         assertEquals("Select, Back", text(hints(LibraryFocus.BAR + "field", searching = true)))
-        assertEquals("Open, Options, Filters, Shelves", text(hints("online:x", shelf = Shelf.ONLINE)))
+        assertEquals("Open, Options, Filters, Tabs", text(hints("online:x", shelf = Shelf.ONLINE)))
         assertEquals(listOf(PadButton.LB, PadButton.RB), hints("book:1").last().buttons)
     }
 

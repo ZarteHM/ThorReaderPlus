@@ -15,6 +15,8 @@ import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.data.MarkRules
+import dev.thorreader.app.data.ShelfRules
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.SplitWide
 import dev.thorreader.app.engine.Strength
@@ -59,7 +61,12 @@ data class BackupData(
     val syncByName: Boolean? = null,
     val syncSendInfo: Boolean? = null,
     val journal: JournalData = JournalData(),
+    /** The reader's shelves, empty ones too. The books on them are in [BackupBook.shelves]. */
+    val shelves: List<BackupShelf> = emptyList(),
 )
+
+/** A shelf of the reader; [series]: keys of the whole series on it. */
+data class BackupShelf(val name: String, val createdAt: Long, val series: List<String> = emptyList())
 
 /** A catalog without its sign-in; [url] is only "scheme://host:port" (see [backupAddress]). */
 data class BackupCatalog(val id: String, val name: String, val url: String)
@@ -83,6 +90,8 @@ data class BackupBook(
     val marks: List<BookMark> = emptyList(),
     /** Name of the folder the file is in. */
     val folder: String? = null,
+    /** Names of the shelves it was put on by itself. */
+    val shelves: List<String> = emptyList(),
     /** The watched folder (tree uri) it came from, [DOWNLOADS], or null. */
     val source: String? = null,
     val movedAt: Long = 0,
@@ -207,6 +216,8 @@ object BackupJson {
     private const val MAX_TEXT = 20_000
     private const val MAX_BOOKS = 100_000
     private const val MAX_MARKS = 10_000 // of one book
+    private const val MAX_SHELVES = 1000
+    private const val MAX_SHELF_SERIES = 10_000 // of one shelf
     private val LOOKUP_STATES = listOf("pending", "done", "nomatch", "review", "retry", "off")
     private val TYPES = listOf("Manga", "Comics", "Books")
 
@@ -234,6 +245,9 @@ object BackupJson {
         })
         o.putOpt("syncByName", d.syncByName).putOpt("syncSendInfo", d.syncSendInfo)
         o.put("journal", d.journal.toJson())
+        o.put("shelves", JSONArray().also { a ->
+            d.shelves.forEach { a.put(JSONObject().put("name", it.name).put("createdAt", it.createdAt).put("series", JSONArray(it.series))) }
+        })
         return o.toString()
     }
 
@@ -246,7 +260,7 @@ object BackupJson {
         val k = b.book
         return JSONObject()
             .put("fileName", k.fileName).put("size", k.sizeBytes).put("format", k.format)
-            .putOpt("folder", b.folder).putOpt("source", b.source)
+            .putOpt("folder", b.folder).putOpt("source", b.source).put("shelves", JSONArray(b.shelves))
             .put("posChapter", k.posChapter).put("posFraction", k.posFraction.toDouble()).put("progress", k.progress.toDouble())
             .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt)
             .put("marks", JSONArray().also { a -> b.marks.forEach { a.put(mark(it)) } })
@@ -285,10 +299,12 @@ object BackupJson {
         val books = o.getJSONArray("books")
         require(books.length() <= MAX_BOOKS) { "too many books" }
         val settings = o.optJSONObject("settings")
+        val names = ShelfNames()
+        val shelves = o.objects("shelves").mapNotNull { shelf(it, names) }
         return BackupData(
             appVersion = o.str("app") ?: "",
             madeAt = o.long("madeAt") ?: 0,
-            books = (0 until books.length()).mapNotNull { book(books.getJSONObject(it)) },
+            books = (0 until books.length()).mapNotNull { book(books.getJSONObject(it), names) },
             settings = BackupSettings.clean(
                 settings?.keyList()?.associateWith { k ->
                     val v = settings.opt(k)
@@ -313,6 +329,28 @@ object BackupJson {
             syncByName = o.opt("syncByName") as? Boolean,
             syncSendInfo = o.opt("syncSendInfo") as? Boolean,
             journal = JournalData.parse(o.optJSONObject("journal")),
+            shelves = shelves,
+        )
+    }
+
+    /** The shelves' names of one backup, as good as typed ones; no more than [MAX_SHELVES] different ones in all. */
+    private class ShelfNames {
+        private val keys = HashSet<String>()
+
+        fun of(v: Any?): String? {
+            val name = ShelfRules.clean((v as? String ?: return null).take(MAX_NAME)) ?: return null
+            val key = seriesKey(name) ?: return null
+            if (key !in keys && keys.size >= MAX_SHELVES) return null
+            keys += key
+            return name
+        }
+    }
+
+    private fun shelf(o: JSONObject, names: ShelfNames): BackupShelf? {
+        return BackupShelf(
+            name = names.of(o.opt("name")) ?: return null,
+            createdAt = o.count("createdAt"),
+            series = o.list("series").mapNotNull { v -> seriesKey((v as? String)?.take(MAX_NAME)) }.distinct().take(MAX_SHELF_SERIES),
         )
     }
 
@@ -328,7 +366,7 @@ object BackupJson {
         )
     }
 
-    private fun book(o: JSONObject): BackupBook? {
+    private fun book(o: JSONObject, names: ShelfNames): BackupBook? {
         val fileName = o.str("fileName")?.takeIf { it.isNotEmpty() } ?: return null
         val format = o.str("format")?.takeIf { f -> BookFormat.entries.any { it.name == f } } ?: return null
         val images = o.entries("images") { (it as? String)?.takeIf(BackupZip::isImageName) }
@@ -374,6 +412,7 @@ object BackupJson {
             book = book,
             marks = marks(o, book.lastOpenedAt),
             folder = o.str("folder"),
+            shelves = o.list("shelves").mapNotNull(names::of).distinctBy(::seriesKey),
             source = o.str("source")?.takeIf { it == BackupBook.DOWNLOADS || it.startsWith("content://") },
             movedAt = o.count("movedAt"),
             modeChosen = o.opt("modeChosen") == true,
@@ -439,6 +478,11 @@ object BackupJson {
     private fun JSONObject.strings(k: String): Set<String> {
         val a = optJSONArray(k) ?: return emptySet()
         return (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet()
+    }
+
+    private fun JSONObject.list(k: String): List<Any?> {
+        val a = optJSONArray(k) ?: return emptyList()
+        return (0 until a.length()).map { a.opt(it) }
     }
 
     private fun JSONObject.objects(k: String): List<JSONObject> {

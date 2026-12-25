@@ -50,14 +50,14 @@ class V030FixesTest {
         assertFalse("direction", popup.contains("setReadingDirection"))
         assertTrue("a height limit", popup.contains("heightIn(max = maxHeight)"))
         val scroll = popup.indexOf("verticalScroll(")
-        val remove = popup.indexOf("RemoveRow(")
+        val remove = popup.indexOf("TakeAwayRow(\"Remove from library\"")
         val pinned = popup.indexOf("// Pinned:")
         assertTrue("scroll=$scroll pinned=$pinned remove=$remove len=${popup.length}", scroll in 0 until pinned)
         assertTrue("Remove comes after the scrolling part", pinned < remove)
         assertTrue("and nothing else removes the book", popup.indexOf("app.removeBook(") > remove)
         // It asks first: the row only opens the question, where the gamepad is put on Cancel.
-        val row = code.substringAfter("private fun RemoveRow(").substringBefore("\n}\n")
-        assertTrue("\"Remove from library\", start, warning = true) { onAsk(true) }" in row)
+        val row = code.substringAfter("internal fun TakeAwayRow(").substringBefore("\n}\n")
+        assertTrue("label, start, warning = true) { onAsk(true) }" in row)
         assertTrue("PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text(\"Cancel\"" in row)
     }
 }

@@ -951,7 +951,7 @@ fun EditInfoPanel(book: Book) {
         val final = updated.copy(editedFields = edited, needsReview = false, lookupState = if (changed.isNotEmpty() || picked != null) "done" else book.lookupState)
         // (The app's scope: closing this window must not stop the save.)
         app.scope.launch(Dispatchers.IO) {
-            app.db.books().saveMeta(final)
+            app.shelves.followingSeries { app.db.books().saveMeta(final) }
             android.util.Log.i(dev.thorreader.app.TAG, "Edit info saved for '${final.title}': edited ${changed.ifEmpty { listOf("nothing") }}")
         }
         close()

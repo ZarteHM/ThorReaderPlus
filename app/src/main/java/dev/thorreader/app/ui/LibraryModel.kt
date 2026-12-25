@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.thorreader.app.LibraryView
 import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.HeldShelf
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.importer.formatNumber
@@ -28,7 +29,12 @@ data class LibraryQuery(
     val category: String? = null,
     /** What is known of the series: which volume each is at depends on it. */
     val about: SeriesAbout = SeriesAbout(),
-)
+    /** The reader's shelves, when they are what is shown. */
+    val shelves: List<HeldShelf> = emptyList(),
+) {
+    /** Only some of the library's books are looked at. */
+    val narrowed: Boolean get() = completedOnly || reviewOnly || filter.count > 0 || text.isNotBlank()
+}
 
 /** A book, or a series of 2+ books, ready to show: nothing is left to work out while scrolling. */
 @Immutable
@@ -197,8 +203,12 @@ data class ShelfContent(
             }).filter { q.filter.matches(it) }
             val review = searched.filter { it.needsReview }
             val matching = if (q.reviewOnly && review.isNotEmpty()) review else searched
+            val known = MangaShelf.mangaSeriesIn(q.books)
             val shown = when {
                 q.view == LibraryView.ALL -> LibraryLogic.sort(matching, q.sort, q.ascending)
+                q.category != null && q.view == LibraryView.SHELVES ->
+                    q.shelves.firstOrNull { LibraryLogic.sameName(it.shelf.name, q.category) }
+                        ?.let { LibraryLogic.sort(ShelfLogic.booksOn(it, matching, known), q.sort, q.ascending) }.orEmpty()
                 q.category != null -> LibraryLogic.booksIn(matching, q.view, q.category, q.sort, q.ascending)
                 else -> emptyList()
             }
@@ -206,9 +216,10 @@ data class ShelfContent(
                 query = q, total = q.books.size, completed = completed, onShelf = onShelf.size, found = matching.size,
                 review = review.map { it.id },
                 // Inside a series, its books one by one.
-                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about, MangaShelf.mangaSeriesIn(q.books)),
+                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about, known),
                 inItems = shown.size,
                 groups = if (q.view == LibraryView.ALL || q.category != null) emptyList()
+                else if (q.view == LibraryView.SHELVES) ShelfLogic.groups(q.shelves, matching, known, q.groupAscending, empty = !q.narrowed)
                 else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden),
             )
         }

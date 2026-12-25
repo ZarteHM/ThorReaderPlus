@@ -137,7 +137,7 @@ interface BookDao {
     @Query("SELECT * FROM series_direction")
     suspend fun seriesDirections(): List<SeriesDirection>
 
-    /** (With its marks: [MarkStore.deleteBook].) */
+    /** (With its marks, and off its shelves: [MarkStore.deleteBook].) */
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -224,10 +224,11 @@ data class SeriesDirection(@PrimaryKey val seriesKey: String, val rtl: Boolean)
 fun seriesKey(series: String?): String? =
     series?.trim()?.replace(Regex("\\s+"), " ")?.lowercase()?.takeIf { it.isNotEmpty() }
 
-@Database(entities = [Book::class, SeriesDirection::class, BookMark::class], version = 7, exportSchema = false)
+@Database(entities = [Book::class, SeriesDirection::class, BookMark::class, UserShelf::class, ShelfBook::class, ShelfSeries::class], version = 8, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun books(): BookDao
     abstract fun marks(): MarkDao
+    abstract fun shelves(): ShelfDao
 
     companion object {
         /** v1 -> v2: add the per-series reading direction table. Existing books are kept. */
@@ -294,6 +295,20 @@ abstract class AppDatabase : RoomDatabase() {
             "INSERT INTO marks (bookId, kind, chapter, fraction, createdAt) " +
                 "SELECT id, 'BOOKMARK', bookmarkChapter, COALESCE(bookmarkFraction, 0), lastOpenedAt FROM books WHERE bookmarkChapter IS NOT NULL",
             "UPDATE books SET bookmarkChapter = NULL, bookmarkFraction = NULL WHERE bookmarkChapter IS NOT NULL OR bookmarkFraction IS NOT NULL",
+        )
+
+        /** v7 -> v8 (0.3.1-plus.22): the reader's own shelves, in three new tables. Nothing that was there is touched. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) = SHELVES_SQL.forEach(db::execSQL)
+        }
+
+        internal val SHELVES_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `shelves` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`nameKey` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shelves_nameKey` ON `shelves` (`nameKey`)",
+            "CREATE TABLE IF NOT EXISTS `shelf_books` (`shelfId` INTEGER NOT NULL, `bookId` INTEGER NOT NULL, PRIMARY KEY(`shelfId`, `bookId`))",
+            "CREATE INDEX IF NOT EXISTS `index_shelf_books_bookId` ON `shelf_books` (`bookId`)",
+            "CREATE TABLE IF NOT EXISTS `shelf_series` (`shelfId` INTEGER NOT NULL, `seriesKey` TEXT NOT NULL, PRIMARY KEY(`shelfId`, `seriesKey`))",
         )
     }
 }

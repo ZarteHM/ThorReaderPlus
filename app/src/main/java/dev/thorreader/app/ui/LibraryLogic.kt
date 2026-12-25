@@ -91,6 +91,7 @@ object LibraryLogic {
         LibraryView.SERIES -> listOfNotNull(b.series?.trim()?.takeIf { it.isNotEmpty() })
         LibraryView.GENRE -> dev.thorreader.app.metadata.Genres.of(b.genres) // French and English merged
         LibraryView.TYPE -> listOf(typeOf(b))
+        LibraryView.SHELVES -> emptyList() // not in the book itself: ShelfLogic
     }
 
     const val UNKNOWN_AUTHOR = "Unknown author"

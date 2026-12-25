@@ -473,6 +473,8 @@ internal fun LibraryHints(
     f: LibraryFocus, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean,
     /** The group showing "Hide?". */
     revealed: String?,
+    /** The groups are the reader's shelves. */
+    shelves: Boolean,
     modifier: Modifier,
 ) {
     val over = when {
@@ -481,7 +483,7 @@ internal fun LibraryHints(
         f.place == groupPlace(revealed) -> HintsOver.HIDE
         else -> HintsOver.HIDE_ELSEWHERE
     }
-    ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching, over), modifier)
+    ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching, over, shelves), modifier)
 }
 
 /** What takes some of the gamepad's buttons for itself in the library. */
@@ -495,12 +497,12 @@ internal enum class HintsOver {
 
 /**
  * What the gamepad's buttons do, [on] being where it is: only what works there. [groups]: the list
- * of authors, series... ([canHide]: its entries can be hidden); [searching]: Y and LB / RB do nothing,
+ * of authors, series... ([canHide]: its entries can be hidden; [shelves]: they have a menu); [searching]: Y and LB / RB do nothing,
  * as when something is open [over] the books.
  */
 internal fun libraryHints(
     on: FocusOn, shelf: Shelf, layout: LibraryLayout, groups: Boolean, inGroup: Boolean, canHide: Boolean, searching: Boolean,
-    over: HintsOver = HintsOver.NOTHING,
+    over: HintsOver = HintsOver.NOTHING, shelves: Boolean = false,
 ): List<PadHint> = buildList {
     when (over) {
         HintsOver.MENU -> {
@@ -523,9 +525,13 @@ internal fun libraryHints(
         }
         groups -> {
             add(PadHint(PadButton.A, "Open"))
-            if (canHide) add(PadHint(PadButton.X, "Hide"))
+            if (shelves) add(PadHint(PadButton.X, "Options"))
+            else if (canHide) add(PadHint(PadButton.X, "Hide"))
         }
-        on == FocusOn.SERIES -> add(PadHint(PadButton.A, "Open"))
+        on == FocusOn.SERIES -> {
+            add(PadHint(PadButton.A, "Open"))
+            add(PadHint(PadButton.X, "Options"))
+        }
         else -> {
             add(PadHint(PadButton.A, if (layout == LibraryLayout.LIST) "Read" else "Inspect"))
             add(PadHint(PadButton.X, "Options"))
@@ -538,6 +544,6 @@ internal fun libraryHints(
     if (inGroup || searching) add(PadHint(PadButton.B, "Back"))
     if (!searching) {
         add(PadHint(PadButton.Y, "Filters"))
-        add(PadHint("Shelves", listOf(PadButton.LB, PadButton.RB)))
+        add(PadHint("Tabs", listOf(PadButton.LB, PadButton.RB)))
     }
 }

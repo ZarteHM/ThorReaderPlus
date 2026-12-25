@@ -1,5 +1,19 @@
 # Changelog
 
+## Next
+
+### Your own shelves
+- Put books and whole series on shelves of your own ("To read this summer", "Lent"). They are in the sort menu: **Group by →
+  Shelf**, in the Library and Completed tabs.
+- **Add to shelf** is in the menu of a book (hold it, or press X), and a series in the library now has a menu too, with
+  **Open series** and **Add to shelf**. A book of a series can be put alone, or with the **Whole series**: volumes added
+  later are then on the shelf too.
+- **New shelf** is at the end of the list. Hold a shelf, touch its **…** or press X to rename or delete it. Deleting a shelf
+  never removes a book, its place or its marks.
+- When a book's file goes missing from a watched folder, its shelves wait for it and come back with it.
+- Shelves are kept in backups. A restore adds to your shelves and takes nothing off them. Older backups can still be restored.
+- The help line now calls LB / RB **Tabs**.
+
 ## 0.3.1-plus.21
 
 ### Highlights, notes and looking words up

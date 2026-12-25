@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.thorreader.app.LibraryChip
 import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.LibraryView
 import dev.thorreader.app.ReadingMode
@@ -76,16 +77,20 @@ import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.HeldShelf
+import dev.thorreader.app.data.seriesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The library (always on the top screen, mode 3). Over the books: the shelves' tabs, search, Filters,
  * view, "+" and Settings ([LibraryBar]), and the sort chip, whose menu sorts the list (Recently read,
- * Recently added, Progress, Title) or groups it (Author, Series, Genre, Type: names with counts;
+ * Recently added, Progress, Title) or groups it (Shelf, Author, Series, Genre, Type: names with counts;
  * tapping one shows its books, back arrow or B returns). Works with the d-pad and A/B. The layout
  * follows the space it is given ([LibraryFrame]).
  */
@@ -96,6 +101,8 @@ fun LibraryScreen() {
     val flow = remember { app.db.books().observeAll() }
     val loaded by flow.collectAsStateWithLifecycle(initialValue = null)
     val books = loaded ?: emptyList()
+    val shelfFlow = remember { app.shelves.all }
+    val shelves by shelfFlow.collectAsStateWithLifecycle(initialValue = null)
 
     // Online only while there are catalogs to show.
     val shelf = settings.shelf.takeUnless { it == Shelf.ONLINE && app.catalogs.list.isEmpty() } ?: Shelf.LIBRARY
@@ -179,11 +186,12 @@ fun LibraryScreen() {
     LaunchedEffect(app.catalogs.list.size) { if (app.catalogs.list.isNotEmpty()) app.online.refresh(fetch = false) }
     // Library shows every book (completed ones too, with their check); Completed only the finished ones.
     // Filtered, sorted and stacked off the screen's thread; what was there stays until the new is ready.
-    val wanted = loaded?.let {
+    val wanted = loaded?.takeIf { view != LibraryView.SHELVES || shelves != null }?.let {
         LibraryQuery(
             it, shelf == Shelf.COMPLETED, app.libraryFilter, query, reviewOnly, view,
             // The flat list and the books inside a group use the last flat sort chosen.
             settings.flatSort, settings.flatAsc, settings.groupAsc, settings.hiddenFor(view), category.takeIf { view != LibraryView.ALL }, about,
+            shelves.orEmpty().takeIf { view == LibraryView.SHELVES }.orEmpty(),
         )
     }
     val content by produceState<ShelfContent?>(null, wanted) {
@@ -193,7 +201,7 @@ fun LibraryScreen() {
     // series, the sort menu, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
     fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.updateOpen ||
-        addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
+        app.shelfFor != null || app.namingShelf != null || addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
     DisposableEffect(Unit) {
         app.libraryY = {
@@ -227,10 +235,12 @@ fun LibraryScreen() {
     var left by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(category) { category?.let { left = it } }
     val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
-        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow
+        app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow ||
+        app.shelfFor != null || app.namingShelf != null
 
     // Things to fill in are open: the card's buttons are off meanwhile.
-    val filling = app.settingsOpen || app.editInfoBook != null || app.seriesInfo != null || app.lookup.reviewing != null || addFlow
+    val filling = app.settingsOpen || app.editInfoBook != null || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
+        app.shelfFor != null || app.namingShelf != null
     DisposableEffect(filling) {
         app.card.locked = filling
         onDispose { app.card.locked = false }
@@ -266,7 +276,11 @@ fun LibraryScreen() {
                 onQuery = { query = it },
                 onReview = { reviewOnly = !reviewOnly },
                 onSort = { sortOpen = it },
-                onChip = { settings.tapChip(it); category = null },
+                onChip = {
+                    settings.tapChip(it)
+                    category = null
+                    if (it == LibraryChip.SHELF && shelves?.isEmpty() == true) places.wantNext() // on "New shelf"
+                },
                 onAdd = { addOpen = it },
             ),
         )
@@ -292,7 +306,8 @@ fun LibraryScreen() {
                     GroupHeader(group, c.inItems, { leaveGroup() }, Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp))
                     // Its last book was removed or moved (Edit info): say so; Back goes back to the groups.
                     if (c.items.isEmpty()) EmptyMessage(
-                        if (q.text.isNotBlank() || q.reviewOnly) "Nothing here matches." else "No books here any more.\nB or the back button goes back.",
+                        if (q.view == LibraryView.SHELVES) (if (q.narrowed) "Nothing here matches." else "Nothing on this shelf.\nPress X on a book, then \"Add to shelf\".")
+                        else if (q.text.isNotBlank() || q.reviewOnly) "Nothing here matches." else "No books here any more.\nB or the back button goes back.",
                         ThorIcons.Library, shelf,
                     )
                     else BookList(c.items, frame, app.tutorialShows(TutorialStep.OPEN_BOOK))
@@ -301,7 +316,14 @@ fun LibraryScreen() {
                     c.groups,
                     q.view, frame, left,
                     groupListStates.getOrPut(q.view) { androidx.compose.foundation.lazy.LazyListState() },
-                    if (q.hidden.isNotEmpty()) "All entries are hidden.\nSettings → Library → Hidden items" else null,
+                    if (q.view == LibraryView.SHELVES) when {
+                        q.shelves.isEmpty() -> "No shelves yet. A shelf is your own list of books and series."
+                        app.libraryFilter.count > 0 -> "Nothing matches the filters.\nY changes them."
+                        q.text.isNotBlank() -> "Nothing matches \"${q.text.trim()}\"."
+                        q.completedOnly -> "No completed books on your shelves."
+                        else -> null
+                    }
+                    else if (q.hidden.isNotEmpty()) "All entries are hidden.\nSettings → Library → Hidden items" else null,
                     revealed,
                     onReveal = { revealed = it },
                     onHide = { name ->
@@ -311,7 +333,12 @@ fun LibraryScreen() {
                         notice = "Hidden" to { settings.unhide(q.view, name); notice = null }
                         noticeSeq++
                     },
-                    onAdd = if (q.view == LibraryView.AUTHORS || q.view == LibraryView.SERIES) ({ addFlow = true }) else null,
+                    onAdd = when (q.view) {
+                        LibraryView.AUTHORS, LibraryView.SERIES -> ({ addFlow = true })
+                        LibraryView.SHELVES -> ({ app.namingShelf = ShelfNaming() })
+                        else -> null
+                    },
+                    shelves = q.shelves,
                 ) { category = it }
             }
         }
@@ -319,7 +346,7 @@ fun LibraryScreen() {
     // (Not behind a pop-up in the centre: these buttons do something else there.)
     if (c != null && books.isNotEmpty() && !popupOver) LibraryHints(
         places, shelf, settings.libraryLayout, groups = view != LibraryView.ALL && category == null, inGroup = category != null,
-        canHide = view != LibraryView.TYPE, searching = searchOpen, revealed = revealed,
+        canHide = view != LibraryView.TYPE, searching = searchOpen, revealed = revealed, shelves = view == LibraryView.SHELVES,
         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
     )
     // "Hidden · Undo" / result of Add author/series, for about 4 s.
@@ -344,6 +371,20 @@ fun LibraryScreen() {
     // After the collection: it can open from there too.
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
+    app.shelfFor?.let { t -> androidx.compose.runtime.key(t) { ShelvesPanel(t, shelves.orEmpty()) } }
+    app.namingShelf?.let { n ->
+        androidx.compose.runtime.key(n) {
+            ShelfNamePanel(n, shelves.orEmpty()) { name ->
+                scope.launch {
+                    // From the list: the gamepad goes to the shelf's row, once it is there. (Not in Completed: it is empty.)
+                    val row = if (app.shelfFor != null) null
+                    else withTimeoutOrNull(600) { snapshotFlow { content }.first { c -> c?.groups?.any { it.first == name } == true } }
+                    if (row != null) places.mark(groupPlace(name))
+                    if (app.namingShelf === n) app.namingShelf = null
+                }
+            }
+        }
+    }
     app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
     }
     }
@@ -397,9 +438,9 @@ private fun BookList(books: List<ShelfItem>, frame: LibraryFrame, showTutorial: 
 }
 
 /**
- * The Author / Series / Genre / Type list: "Frank Herbert · 1" rows. Author, Series and Genre
- * entries can be hidden (swipe left, hold, or X); Type can't. Author and Series end with a faint
- * "Add author/series" line, and tapping the empty space below the list does the same.
+ * The Shelf / Author / Series / Genre / Type list: "Frank Herbert · 1" rows. Author, Series and Genre
+ * entries can be hidden (swipe left, hold, or X); Type can't; a shelf has a menu. Author and Series end with a faint
+ * "Add author/series" line, the shelves with "New shelf", and tapping the empty space below the list does the same.
  */
 @Composable
 private fun CategoryList(
@@ -414,9 +455,12 @@ private fun CategoryList(
     onReveal: (String?) -> Unit,
     onHide: (String) -> Unit,
     onAdd: (() -> Unit)?,
+    shelves: List<HeldShelf>,
     open: (String) -> Unit,
 ) {
     val canHide = view != LibraryView.TYPE
+    val byName = remember(shelves) { shelves.associate { it.shelf.name to it.shelf } }
+    if (view == LibraryView.SHELVES && categories.isEmpty()) ArriveOn(PLACE_ADD_GROUP)
     // The tap handler below lives across recompositions: it reads the latest values through these.
     val curRevealed by androidx.compose.runtime.rememberUpdatedState(revealed)
     val curOnReveal by androidx.compose.runtime.rememberUpdatedState(onReveal)
@@ -445,7 +489,9 @@ private fun CategoryList(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
                 )
             }
-            items(categories, key = { it.first }) { (name, count) ->
+            if (view == LibraryView.SHELVES) items(categories, key = { it.first }) { (name, count) ->
+                byName[name]?.let { ShelfRow(it, count) { open(name) } }
+            } else items(categories, key = { it.first }) { (name, count) ->
                 ManagedRow(
                     name, count, canHide,
                     revealed = revealed == name,
@@ -461,7 +507,7 @@ private fun CategoryList(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .libraryPlace(LibraryFocus.BAR + "add-group")
+                        .libraryPlace(PLACE_ADD_GROUP)
                         .onFocusChanged { focused = it.isFocused }
                         .focusClick(RoundedCornerShape(Radius.Row)) { if (revealed != null) onReveal(null) else onAdd() }
                         .height(48.dp)
@@ -470,16 +516,18 @@ private fun CategoryList(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThorIcon(ThorIcons.Add, null, 16.dp, color)
-                    Text(if (view == LibraryView.SERIES) "Add series" else "Add author", color = color, style = TypeScale.Body)
+                    Text(if (view == LibraryView.SHELVES) "New shelf" else if (view == LibraryView.SERIES) "Add series" else "Add author", color = color, style = TypeScale.Body)
                 }
             }
         } }
     }
 }
 
+private const val PLACE_ADD_GROUP = LibraryFocus.BAR + "add-group"
+
 /**
  * A book or a series in list view: small cover, title, author and series, how far it is. A tap / A
- * reads the book (a series: opens its collection); hold / X opens the book's popup.
+ * reads the book (a series: opens its collection); hold / X opens its popup.
  */
 @Composable
 private fun BookRow(item: ShelfItem) {
@@ -494,7 +542,7 @@ private fun BookRow(item: ShelfItem) {
     Row(
         Modifier
             .fillMaxWidth()
-            .shelfItem(item, source, { focused = it }, options = if (item.series == null) ({ menu = true }) else null) {
+            .shelfItem(item, source, { focused = it }, options = { menu = true }) {
                 if (item.series != null) app.collection = item.series else app.openBookAnimated(item.cover.id)
             }
             .background(Surface.Row, shape)
@@ -513,6 +561,7 @@ private fun BookRow(item: ShelfItem) {
         else if (item.progress != null) Text(item.progressText, color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
         if (item.series != null) Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
+            ItemMenu(item, menu) { menu = false }
         } else Box(
             // For the finger only: the gamepad has X, and doesn't stop here.
             Modifier
@@ -559,6 +608,8 @@ internal data class BesideAnchor(val gap: Int, val margin: Int) : PopupPositionP
 internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: () -> Unit) {
     val app = ThorApp.instance
     var confirmRemove by remember { mutableStateOf(false) }
+    // (Some have it only in their file name: their collection's.)
+    val seriesName = book.series?.trim()?.ifEmpty { null } ?: series ?: app.collection
     val initialFocus = remember { FocusRequester() }
     // Never taller than the screen: the items scroll, "Remove from library" stays pinned below.
     val maxHeight = menuMaxHeight()
@@ -581,6 +632,10 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                 if (series != null) MenuRow(ThorIcons.Contents, "Open series") {
                     close()
                     app.openCollection(series, book)
+                }
+                MenuRow(ThorIcons.Library, "Add to shelf") {
+                    close()
+                    app.shelfFor = ShelfTarget(book, seriesName)
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -615,9 +670,15 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
         }
         // Pinned: always visible, whatever the scroll.
         PopupDivider()
-        RemoveRow(book, confirmRemove, { confirmRemove = it }) {
+        TakeAwayRow("Remove from library", "Remove \"${book.title}\"?", "Remove", confirmRemove, { confirmRemove = it }, {
             app.removeBook(book)
             close()
+        }) {
+            Text("The file itself stays on your device.", color = Ink.Secondary, style = TypeScale.Caption)
+            val marked by produceState(false, book.id) { value = app.db.marks().count(book.id) > 0 }
+            if (marked) Text("Its bookmarks and notes are removed too.", color = Ink.Secondary, style = TypeScale.Caption)
+            val shelved by produceState(false, book.id) { value = app.shelves.has(book.id, seriesKey(seriesName)) }
+            if (shelved) Text("It leaves your shelves too.", color = Ink.Secondary, style = TypeScale.Caption)
         }
     }
     MenuPopupFocus(initialFocus)
@@ -625,11 +686,13 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
 }
 
 /**
- * "Remove from library"; once pressed, the question takes its place, with the gamepad on "Cancel".
- * Cancel or B: back on the row.
+ * [label] ("Remove from library"); once pressed, the [question] takes its place, with [details] under it and the gamepad
+ * on "Cancel"; [yes] does it. Cancel or B: back on the row.
  */
 @Composable
-private fun RemoveRow(book: Book, asking: Boolean, onAsk: (Boolean) -> Unit, onRemove: () -> Unit) {
+internal fun TakeAwayRow(
+    label: String, question: String, yes: String, asking: Boolean, onAsk: (Boolean) -> Unit, onYes: () -> Unit, details: @Composable () -> Unit,
+) {
     val place = remember { FocusRequester() }
     var there by remember { mutableStateOf(false) }
     val before = remember { mutableStateOf(asking) }
@@ -642,23 +705,21 @@ private fun RemoveRow(book: Book, asking: Boolean, onAsk: (Boolean) -> Unit, onR
         }
         before.value = asking
     }
-    // "Remove" comes where the row was: the second tap of a double tap must not answer it.
+    // [yes] comes where the row was: the second tap of a double tap must not answer it.
     val tooSoon = rememberTooSoon(asking)
     val start = Modifier.onFocusChanged { there = it.isFocused }.focusRequester(place)
     if (!asking) {
-        MenuRow(ThorIcons.Trash, "Remove from library", start, warning = true) { onAsk(true) }
+        MenuRow(ThorIcons.Trash, label, start, warning = true) { onAsk(true) }
         return
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text("Remove \"${book.title}\"?", color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("The file itself stays on your device.", color = Ink.Secondary, style = TypeScale.Caption)
-        val marked by produceState(false, book.id) { value = ThorApp.instance.db.marks().count(book.id) > 0 }
-        if (marked) Text("Its bookmarks and notes are removed too.", color = Ink.Secondary, style = TypeScale.Caption)
+        Text(question, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        details()
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text("Cancel", color = Ink.Primary, style = TypeScale.Label) }
-        PopupItem(Modifier.weight(1f), onClick = { if (!tooSoon()) onRemove() }, quiet = true) { focused ->
-            Text("Remove", color = if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.Label)
+        PopupItem(Modifier.weight(1f), onClick = { if (!tooSoon()) onYes() }, quiet = true) { focused ->
+            Text(yes, color = if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.Label)
         }
     }
 }

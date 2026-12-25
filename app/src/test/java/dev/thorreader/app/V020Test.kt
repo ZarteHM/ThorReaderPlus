@@ -382,10 +382,10 @@ class SortTest {
     fun theRowChips() {
         // Order and kinds of the one library row.
         assertEquals(
-            listOf("Recently read", "Recently added", "Progress", "Title", "Author", "Series", "Genre", "Type"),
+            listOf("Recently read", "Recently added", "Progress", "Title", "Shelf", "Author", "Series", "Genre", "Type"),
             LibraryChip.entries.map { it.label },
         )
-        assertEquals(4, LibraryChip.entries.count { it.grouped })
+        assertEquals(5, LibraryChip.entries.count { it.grouped })
         assertEquals(LibraryView.TYPE, LibraryChip.TYPE.view)
         assertEquals(SortOrder.PROGRESS, LibraryChip.PROGRESS.sort)
     }

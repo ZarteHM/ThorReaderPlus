@@ -150,11 +150,14 @@ internal fun inspectItem(item: ShelfItem) {
     if (item.series != null) app.collection = item.series else app.startInspect(item.cover)
 }
 
-/** The book's own menu, beside what this is placed in. A series has none. */
+/** The menu of a book or a series, beside what this is placed in. */
 @Composable
 internal fun ItemMenu(item: ShelfItem, open: Boolean, close: () -> Unit) {
-    if (!open || item.series != null) return
-    MenuPopup(besideAnchor(), onDismiss = close) { BookPopup(item.cover, item.collection, ThorApp.instance.settings.modeFor(item.cover), close) }
+    if (!open) return
+    MenuPopup(besideAnchor(), onDismiss = close) {
+        if (item.series != null) SeriesPopup(item.series, close)
+        else BookPopup(item.cover, item.collection, ThorApp.instance.settings.modeFor(item.cover), close)
+    }
 }
 
 /** Where the open / close animations lift the cover of [books] from and land it: this, on screen. */
@@ -246,13 +249,13 @@ internal fun BookGrid(items: List<ShelfItem>, frame: LibraryFrame, modifier: Mod
 
 /**
  * A cover of the grid. [label]: the line under it. [lifts]: the open / close animations start and land
- * here. [marked]: an edge in the accent. [menu]: X or holding it opens the book's popup, and with [more]
+ * here. [marked]: an edge in the accent. [menu]: X or holding it opens its popup, and with [more]
  * a small "⋯" on the cover too. [title]: a line under the label (null: none). [press]: A, if it isn't [open].
  */
 @Composable
 internal fun GridCell(
     item: ShelfItem, cellPx: Int, modifier: Modifier = Modifier, label: String = item.title, lifts: Boolean = true,
-    marked: Boolean = false, menu: Boolean = item.series == null, more: Boolean = false,
+    marked: Boolean = false, menu: Boolean = true, more: Boolean = false,
     title: String? = null, press: (() -> Unit)? = null, open: () -> Unit = { inspectItem(item) },
 ) {
     var menuOpen by remember { mutableStateOf(false) }

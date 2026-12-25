@@ -111,11 +111,12 @@ class MarkStore(private val db: AppDatabase, private val scope: CoroutineScope) 
         return db.marks().of(bookId)
     }
 
-    /** Main thread. A book and its marks, together. */
+    /** Main thread. A book, its marks and its places on the shelves, together. */
     suspend fun deleteBook(bookId: Long) {
         last?.join()
         db.withTransaction {
             db.marks().deleteOf(bookId)
+            db.shelves().removeBook(bookId)
             db.books().delete(bookId)
         }
     }

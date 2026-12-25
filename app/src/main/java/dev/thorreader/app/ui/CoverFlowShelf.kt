@@ -283,7 +283,7 @@ private fun FlowBook(item: ShelfItem, hPx: Int, isCurrent: () -> Boolean, onCurr
             .shelfItem(item, source, {
                 focused = it
                 if (it) onCurrent()
-            }, options = if (item.series == null) ({ menu = true }) else null) {
+            }, options = { menu = true }) {
                 onCurrent()
                 inspectItem(item)
             }

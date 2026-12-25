@@ -14,7 +14,9 @@ import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.data.MarkRules
+import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.SeriesDirection
+import dev.thorreader.app.data.putBook
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.BookTextStyle
 import dev.thorreader.app.engine.LineSpacing
@@ -86,6 +88,19 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     suspend fun changePending(edit: (BackupData) -> BackupData): BackupData? = waitingLock.withLock {
         pending()?.let { savePending(edit(it)) }
         pending()
+    }
+
+    /**
+     * [change] gives the shelf of [key] the name [to], or deletes it (null). If it did, the waiting books follow: one step
+     * for [keepGone] and [adopt].
+     */
+    suspend fun changeShelf(key: String, to: String?, change: suspend () -> Boolean): Boolean = waitingLock.withLock {
+        if (!change()) return@withLock false
+        val p = pending() ?: return@withLock true
+        val books = p.books.map { b -> b.copy(shelves = ShelfRules.renamed(b.shelves, key, to)) }
+        // (The shelf itself is changed: that isn't undone by this.)
+        if (books != p.books) runCatching { savePending(p.copy(books = books)) }.onFailure { Log.e(TAG, "Backup: the shelves of the waiting books couldn't follow", it) }
+        true
     }
 
     /**
@@ -162,6 +177,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             .sortedBy { it.lastModified() }.groupBy { it.name.substringBefore('-') }
 
         val marks = db.marks().all().sortedWith(BookMark.ORDER).groupBy { it.bookId }
+        val shelves = db.shelves().all().sortedBy { it.shelf.nameKey }
+        val onShelves = HashMap<Long, MutableList<String>>()
+        shelves.forEach { s -> s.books.forEach { onShelves.getOrPut(it) { ArrayList() } += s.shelf.name } }
         val books = db.books().all().mapIndexed { i, b ->
             val id = b.id.toString()
             val pictures = LinkedHashMap<String, String>()
@@ -181,6 +199,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 book = b,
                 marks = marks[b.id].orEmpty(),
                 folder = folderOf(b.uri),
+                shelves = onShelves[b.id].orEmpty(),
                 source = source,
                 movedAt = sync.getLong("moved_$id", 0),
                 modeChosen = id in chosen,
@@ -259,6 +278,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             syncByName = sync.getBoolean("by_name", false),
             syncSendInfo = sync.getBoolean("send_info", true),
             journal = JournalFile(app).read(),
+            shelves = shelves.map { BackupShelf(it.shelf.name, it.shelf.createdAt, it.series.sorted()) },
         )
         return data to images
     }
@@ -352,7 +372,13 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             data.seriesDirections.forEach { (key, rtl) ->
                 if (use || db.books().seriesRtl(key) == null) db.books().setSeriesDirection(SeriesDirection(key, rtl))
             }
+            // Shelves are put together, whoever wins: nothing leaves them.
+            val now = System.currentTimeMillis()
+            val shelves = db.shelves()
+            restoreShelves(shelves.shelves(), data.shelves, use, now).forEach { if (it.id == 0L) shelves.insert(it) else shelves.update(it) }
+            data.shelves.forEach { s -> seriesKey(s.name)?.let { shelves.idOf(it) }?.let { id -> s.series.forEach { shelves.addSeries(id, it) } } }
             found.forEach { (i, id) ->
+                shelves.putBook(id, data.books[i].shelves, now)
                 val current = byId.getValue(id)
                 db.books().update(mergeBook(current, marks[id] != null, data.books[i], how))
                 MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).let { r ->
@@ -566,6 +592,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                     merged = merged.copy(coverPath = to.path)
                 }
                 db.books().update(merged)
+                db.shelves().putBook(id, waiting.books[i].shelves, System.currentTimeMillis())
                 MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).let { r ->
                     joined += r.gone
                     r.gone.forEach { db.marks().delete(it) }
