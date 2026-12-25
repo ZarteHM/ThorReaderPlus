@@ -36,6 +36,7 @@
   the most time on. The years before are there too.
 - It is all made from the journal you already have. The day-by-day list of the last 7 days is replaced by the calendar, and
   the list of finished books is now the one of the year.
+- Listening counts as reading time, also with the screens off. A book that you only opened isn't listed.
 - A day after today, from when the clock was wrong, is no longer counted.
 
 ## 0.3.1-plus.21

@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +35,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -60,7 +64,10 @@ import dev.thorreader.app.io.NaturalOrder
 // The reader's own shelves (T31): their rows in the library ("Group by" -> "Shelf"), "Add to shelf", their names.
 
 /** What "Add to shelf" is about: [book] (and its [series], if it has one), or a whole [series]. */
-class ShelfTarget(val book: Book?, val series: String?)
+class ShelfTarget(val book: Book?, val series: String?) {
+    /** The shelf just made from the panel: the gamepad goes to it. */
+    var made by mutableStateOf<String?>(null)
+}
 
 /** The name being typed: of a new shelf, with [add] put on it ([whole]: its series), or a new one for [shelf]. */
 class ShelfNaming(val shelf: UserShelf? = null, val add: ShelfTarget? = null, val whole: Boolean = false)
@@ -171,6 +178,17 @@ internal fun ShelvesPanel(target: ShelfTarget, all: List<HeldShelf>) {
         app.libraryBack = { if (app.typing == null) close(); true }
         onDispose { app.libraryBack = prev }
     }
+    // Back from "New shelf". (When a pop-up closes, Android gives the focus to the first control: this goes on until it is on the row.)
+    val rows = remember { HashMap<String, FocusRequester>() }
+    var at by remember { mutableStateOf<String?>(null) }
+    val inputModes = LocalInputModeManager.current
+    val named = app.namingShelf == null
+    LaunchedEffect(target.made, named) {
+        val made = target.made
+        if (made == null || !named) return@LaunchedEffect
+        if (inputModes.inputMode == InputMode.Keyboard) grabFocus(rows.getOrPut(made) { FocusRequester() }, null) { at == made }
+        target.made = null
+    }
     OverlayPanel(
         "Shelves", onClose = ::close, maxWidth = 480.dp,
         header = {
@@ -190,7 +208,11 @@ internal fun ShelvesPanel(target: ShelfTarget, all: List<HeldShelf>) {
             shelves.forEachIndexed { i, s ->
                 key(s.shelf.id) {
                     val mark = ShelfLogic.markOf(s, book?.id, seriesKey, whole)
-                    ShelfCheck(s.shelf.name, mark, if (i == 0) Modifier.panelStart() else Modifier) {
+                    val name = s.shelf.name
+                    // (The same modifiers on every row, always: one that comes or goes makes the row lose the focus.)
+                    val place = Modifier.focusRequester(rows.getOrPut(name) { FocusRequester() })
+                        .onFocusChanged { if (it.isFocused) at = name else if (at == name) at = null }
+                    ShelfCheck(name, mark, if (i == 0) place.panelStart() else place) {
                         val on = mark == ShelfLogic.Mark.OFF
                         when {
                             mark == ShelfLogic.Mark.WITH_SERIES -> Unit

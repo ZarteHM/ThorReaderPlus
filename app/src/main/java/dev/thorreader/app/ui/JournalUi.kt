@@ -171,8 +171,8 @@ private fun Calendar(data: JournalData, today: Long) {
             }
         }
     }
-    // Every book of the day; a day with only a glance at one has none.
-    if (data.day(chosen).read) data.days[chosen].orEmpty().values.sortedByDescending { it.millis }.forEach { e ->
+    // Every book read that day, not the ones only opened.
+    data.days[chosen].orEmpty().values.filter { it.read }.sortedByDescending { it.millis }.forEach { e ->
         JournalRow(e.title, figures(e.millis, e.pages) + if (e.finished) " · finished" else "")
     }
 }
@@ -194,7 +194,8 @@ private fun Day(day: Long, number: Int, total: JournalTotal, today: Long, chosen
         Modifier
             .size(DayCell)
             .onFocusChanged { if (it.isFocused) onFocus(day) }
-            .focusClick(DayShape) { onChoose(day) }
+            // The lighter days get only the ring: with the focused fill too, the number would be under 4.5:1.
+            .focusClick(DayShape, FocusRing.Inside, fill = heat < 2) { onChoose(day) }
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDay(day, total)
                 selected = chosen

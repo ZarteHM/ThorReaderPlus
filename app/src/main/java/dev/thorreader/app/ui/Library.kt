@@ -377,7 +377,13 @@ fun LibraryScreen() {
             ShelfNamePanel(n, shelves.orEmpty()) { name ->
                 scope.launch {
                     // From the list: the gamepad goes to the shelf's row, once it is there. (Not in Completed: it is empty.)
-                    val row = if (app.shelfFor != null) null
+                    // From "Add to shelf": to its line there, in the same way.
+                    val panel = app.shelfFor
+                    if (panel != null) {
+                        withTimeoutOrNull(600) { snapshotFlow { shelves }.first { all -> all?.any { it.shelf.name == name } == true } }
+                        panel.made = name
+                    }
+                    val row = if (panel != null) null
                     else withTimeoutOrNull(600) { snapshotFlow { content }.first { c -> c?.groups?.any { it.first == name } == true } }
                     if (row != null) places.mark(groupPlace(name))
                     if (app.namingShelf === n) app.namingShelf = null

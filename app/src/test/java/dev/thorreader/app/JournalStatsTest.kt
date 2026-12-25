@@ -1,7 +1,9 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.journal.JournalData
+import dev.thorreader.app.journal.JournalEntry
 import dev.thorreader.app.journal.MonthGrid
+import dev.thorreader.app.journal.ReadingClock
 import dev.thorreader.app.journal.Streak
 import dev.thorreader.app.journal.YearReview
 import dev.thorreader.app.journal.chosenDay
@@ -167,6 +169,30 @@ class JournalStatsTest {
         assertNull(pages.bestMonth)
         assertNull(pages.mostRead)
         assertEquals(1, pages.daysRead)
+    }
+
+    @Test fun aBookOnlyOpenedHasNoLine() {
+        assertFalse(JournalEntry("A", millis = 16_000).read)
+        assertTrue(JournalEntry("A", millis = minute).read)
+        assertTrue(JournalEntry("A", pages = 1).read)
+        assertTrue(JournalEntry("A", finished = true).read)
+        // Nor is it the most read, next to pages with no time.
+        val y = YearReview.of(JournalData().add(d("2026-05-01"), "a|1", "A", millis = 16_000).add(d("2026-05-01"), "b|1", "B", pages = 2), 2026)
+        assertNull(y.mostRead)
+        assertNull(y.bestMonth)
+    }
+
+    /** Listening with the screens off: counted every 10 s, a pause isn't, and the clock starts again with the sound. */
+    @Test fun listeningCountsWithoutTheReader() {
+        val clock = ReadingClock()
+        var heard = 0L
+        for (t in 0L..15 * minute step 10_000) heard += clock.tick(t)
+        heard += clock.stop(15 * minute + 4_000)
+        assertEquals(15 * minute + 4_000, heard)
+        heard += clock.tick(18 * minute)
+        assertEquals(15 * minute + 4_000, heard)
+        heard += clock.tick(18 * minute + 10_000)
+        assertEquals(15 * minute + 14_000, heard)
     }
 
     @Test fun daysMonthsYearsAndTotalsAgree() {

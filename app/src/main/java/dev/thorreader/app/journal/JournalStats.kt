@@ -13,6 +13,9 @@ private const val READ_MS = 60_000L
 /** Whether this is a day of reading. */
 val JournalTotal.read: Boolean get() = millis >= READ_MS || pages > 0 || finished > 0
 
+/** Whether this is worth a line: a book that was only opened isn't. */
+val JournalEntry.read: Boolean get() = millis >= READ_MS || pages > 0 || finished
+
 /** How light a day is in the calendar: 0 (nothing read) to 3 (an hour and more). */
 val JournalTotal.heat: Int
     get() = when {
@@ -121,9 +124,9 @@ data class YearReview(
                 total = inYear.total(),
                 daysRead = read.size,
                 months = months.toList(),
-                bestMonth = months.indices.maxByOrNull { months[it] }?.takeIf { months[it] > 0 }?.plus(1),
+                bestMonth = months.indices.maxByOrNull { months[it] }?.takeIf { months[it] >= READ_MS }?.plus(1),
                 longestStreak = longestRun(read),
-                mostRead = books.values.maxByOrNull { it.second }?.takeIf { it.second > 0 },
+                mostRead = books.values.maxByOrNull { it.second }?.takeIf { it.second >= READ_MS },
                 finished = inYear.finished(Int.MAX_VALUE),
             )
         }

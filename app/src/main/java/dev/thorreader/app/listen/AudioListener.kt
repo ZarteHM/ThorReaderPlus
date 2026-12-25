@@ -206,6 +206,7 @@ class AudioListener(app: ThorApp, session: ReaderSession, openedAt: Anchor, priv
         tickJob?.cancel()
         tickJob = scope.launch {
             while (playing) {
+                count()
                 val list = clips ?: return@launch
                 val pos = player.positionMs
                 val left = timerLeft(list, pos)
