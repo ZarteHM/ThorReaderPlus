@@ -338,7 +338,7 @@ internal fun JumpChips(session: ReaderSession, marks: Modifier, onJump: () -> Un
     val inputModes = LocalInputModeManager.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back) Chip(backLabel(session.backPage), icon = ThorIcons.Back) { session.jumpBack(); onJump() }
-        if (count > 0) Chip("Marks ($count)", icon = ThorIcons.Bookmark, modifier = marks) { 
+        if (count > 0) Chip("Marks ($count)", icon = ThorIcons.Bookmark, modifier = marks) {
             session.marksPanel.show(MarksPanel.Opener.CHIP, inputModes.inputMode == InputMode.Keyboard)
         }
     }

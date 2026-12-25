@@ -2,7 +2,18 @@
 
 ## Next
 
+### Several bookmarks, chapters and small pages
+- A book can have as many bookmarks as you like. The bookmark you already had is kept.
+- **Contents** in the reader menu, now there for every book, opens a panel on the bottom screen: **Chapters**, **Marks** and
+  **Pages** (every page in small, right to left for manga). Touch a place to go to it; B, or **Back to page**, returns.
+- The list of marks shows the first words of the page (a small picture for comics and PDF). A removed mark can be brought
+  back for 6 seconds with **Undo**.
+- **Marks (N)** in the reader menu, in the place of "Go to bookmark", opens the same panel.
+- Gamepad: L1 / R1 change tab, L2 / R2 scroll, A goes there, X removes a mark, B closes.
+- All of a book's bookmarks are kept in backups. Older backups can still be restored.
+
 ### Fixed
+- Closing the lid or leaving the app no longer replaces the bookmark you set yourself, and coming back no longer removes it.
 - The warm filter also covers the panel of a note or a web link, so it is no longer whiter than the page in the evening.
 - Bottom screen with one page, or in continuous scroll: a long note shows more lines. The panel is as wide as the screen, with
   its buttons beside the title. It still never covers the number you touched.

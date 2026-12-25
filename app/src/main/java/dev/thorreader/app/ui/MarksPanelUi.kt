@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -175,11 +178,11 @@ private class Walk {
 
 /**
  * Moves the gamepad in a list of [count] items: into it when it opens, at [start], then with L2 / R2. [seen]: the items that
- * show; [height]: of the list, in pixels.
+ * show, or only those that show whole; [height]: of the list, in pixels.
  */
 @Composable
 private fun WalkIn(
-    panel: MarksPanel, walk: Walk, count: Int, start: Int, seen: () -> IntRange, height: () -> Int,
+    panel: MarksPanel, walk: Walk, count: Int, start: Int, seen: (whole: Boolean) -> IntRange, height: () -> Int,
     scrollBy: suspend (Float) -> Unit, scrollTo: suspend (Int) -> Unit,
 ) {
     val inputModes = LocalInputModeManager.current
@@ -191,21 +194,33 @@ private fun WalkIn(
     LaunchedEffect(walk.asked) {
         if (walk.asked == 0) return@LaunchedEffect
         if (walk.by != 0f) scrollBy(walk.by * height())
-        if (walk.at !in seen()) scrollTo(walk.at)
+        if (walk.at !in seen(false)) scrollTo(walk.at)
         if (panel.byPad) walk.take(inputModes)
     }
     DisposableEffect(walk) {
         val move = { down: Boolean ->
-            val shown = seen()
-            if (n > 0 && !shown.isEmpty()) {
+            val shown = seen(true).let { if (it.isEmpty()) seen(false) else it }
+            if (!shown.isEmpty()) {
                 val from = if (walk.focused >= 0) walk.focused else shown.first
-                val step = (shown.last - shown.first).coerceAtLeast(1)
+                val step = shown.last - shown.first + 1
                 walk.go((if (down) from + step else from - step).coerceIn(0, n - 1), if (down) SCREEN else -SCREEN)
             }
         }
         panel.scroller = move
         onDispose { if (panel.scroller === move) panel.scroller = null }
     }
+}
+
+private fun LazyListState.shown(whole: Boolean): IntRange {
+    val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    val items = layoutInfo.visibleItemsInfo.filter { !whole || (it.offset >= 0 && it.offset + it.size <= end) }
+    return if (items.isEmpty()) IntRange.EMPTY else items.first().index..items.last().index
+}
+
+private fun LazyGridState.shown(whole: Boolean): IntRange {
+    val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    val items = layoutInfo.visibleItemsInfo.filter { !whole || (it.offset.y >= 0 && it.offset.y + it.size.height <= end) }
+    return if (items.isEmpty()) IntRange.EMPTY else items.first().index..items.last().index
 }
 
 /** What L2 / R2 scroll by: a little of the list stays in sight. */
@@ -223,7 +238,7 @@ private fun ChaptersTab(session: ReaderSession, p: Pagination, toTabs: () -> Uni
     val state = rememberLazyListState((current - 2).coerceAtLeast(0))
     val walk = remember { Walk() }
     WalkIn(
-        panel, walk, chapters.size, current.coerceAtLeast(0), { state.layoutInfo.visibleItemsInfo.let { (it.firstOrNull()?.index ?: 0)..(it.lastOrNull()?.index ?: -1) } },
+        panel, walk, chapters.size, current.coerceAtLeast(0), { state.shown(it) },
         { state.layoutInfo.viewportSize.height }, { state.scrollBy(it) }, { state.scrollToItem(it) },
     )
     KeepRingInView(before = ChapterRow, after = ChapterRow) {
@@ -288,7 +303,7 @@ private fun MarksTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
     val now by rememberUpdatedState(rows)
     WalkIn(
         panel, walk, rows.size, if (panel.filter == MarkFilter.All) start.coerceAtMost(rows.size - 1) else MarkPlace.nearest(rows, session.viewIndex),
-        { state.layoutInfo.visibleItemsInfo.let { (it.firstOrNull()?.index ?: 0)..(it.lastOrNull()?.index ?: -1) } },
+        { state.shown(it) },
         { state.layoutInfo.viewportSize.height }, { state.scrollBy(it) }, { state.scrollToItem(it) },
     )
     LaunchedEffect(gone) {
@@ -398,7 +413,7 @@ private fun PagesTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
     val state = rememberLazyGridState((current - columns).coerceAtLeast(0))
     val walk = remember { Walk() }
     WalkIn(
-        panel, walk, cells.size, current, { state.layoutInfo.visibleItemsInfo.let { (it.firstOrNull()?.index ?: 0)..(it.lastOrNull()?.index ?: -1) } },
+        panel, walk, cells.size, current, { state.shown(it) },
         { state.layoutInfo.viewportSize.height }, { state.scrollBy(it) }, { state.scrollToItem(it) },
     )
     CompositionLocalProvider(LocalLayoutDirection provides if (p.config.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -431,9 +446,7 @@ private fun PageCellItem(session: ReaderSession, p: Pagination, c: PageCell, her
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(CellHeight).then(if (here) Modifier.border(2.dp, AccentShown, shape) else Modifier).padding(if (here) 4.dp else 0.dp)) {
-            // (4 columns of the width of the screen, less the margins.)
-            SmallPage(session, p, c.unit, null, CellHeight)
+        SmallPage(session, p, c.unit, null, CellHeight, if (here) Modifier.border(2.dp, AccentShown, RoundedCornerShape(Radius.CoverSmall)) else Modifier) {
             if (session.ribbonOn(c.unit)) MiniRibbon(Modifier.align(Alignment.TopStart).padding(start = 8.dp))
         }
         Text(
@@ -443,30 +456,38 @@ private fun PageCellItem(session: ReaderSession, p: Pagination, c: PageCell, her
     }
 }
 
-/** The page [unit] whole, as small as this place, in the colours of the page; an empty place until it is drawn. [width]: null, all there is. */
+/**
+ * The page [unit] whole, as small as this place, in the colours of the page; an empty place until it is drawn. [width]: null,
+ * all there is. [edge] and [over]: on the page itself.
+ */
 @Composable
-private fun SmallPage(session: ReaderSession, p: Pagination, unit: PageUnit, width: Dp?, height: Dp) {
+private fun SmallPage(
+    session: ReaderSession, p: Pagination, unit: PageUnit, width: Dp?, height: Dp, edge: Modifier = Modifier, over: @Composable BoxScope.() -> Unit = {},
+) {
     val density = LocalDensity.current
     val box = remember(density, width, height) { with(density) { SlotSize((width ?: PageWidth).roundToPx(), height.roundToPx()) } }
     val picture by produceState<Bitmap?>(session.cachedThumb(p, unit, box), p.layoutId, unit.key, box) {
         if (value == null) value = session.thumb(p, unit, box)
     }
     val shape = RoundedCornerShape(Radius.CoverSmall)
-    val place = if (width != null) Modifier.size(width, height) else Modifier.fillMaxSize()
-    val bmp = picture ?: return Box(place.background(Surface.Row, shape))
+    val place = if (width != null) Modifier.size(width, height) else Modifier.fillMaxWidth().height(height)
+    val bmp = picture ?: return Box(place.background(Surface.Row, shape).then(edge), content = over)
     val colors = session.colors
     Box(place, contentAlignment = Alignment.Center) {
-        Image(
-            remember(bmp) { bmp.asImageBitmap() }, null,
-            Modifier
-                .aspectRatio(bmp.width.toFloat() / bmp.height)
-                .clip(shape)
-                .drawWithContent {
-                    drawContent()
-                    if (colors.tinted) drawRect(colors.tint, blendMode = BlendMode.Modulate)
-                },
-            contentScale = ContentScale.FillBounds, colorFilter = colors.filter,
-        )
+        Box(Modifier.aspectRatio(bmp.width.toFloat() / bmp.height)) {
+            Image(
+                remember(bmp) { bmp.asImageBitmap() }, null,
+                Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+                    .drawWithContent {
+                        drawContent()
+                        if (colors.tinted) drawRect(colors.tint, blendMode = BlendMode.Modulate)
+                    },
+                contentScale = ContentScale.FillBounds, colorFilter = colors.filter,
+            )
+            Box(Modifier.fillMaxSize().then(edge), content = over)
+        }
     }
 }
 
