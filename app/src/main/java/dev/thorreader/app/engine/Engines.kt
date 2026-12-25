@@ -57,6 +57,9 @@ interface BookEngine : Closeable {
     /** Render one unit for a page area of [slot] pixels. [zoom] > 1 renders sharper for zooming. */
     /** [pageNumber]: printed on reflowable pages (fixed pages show it as an overlay instead). */
     fun render(unit: PageUnit, slot: SlotSize, cfg: LayoutConfig, zoom: Float, pageNumber: Int?): Rendered?
+
+    /** All of the page [unit], small enough for [box], drawn at that size at once; null: it can't be, or its layout is gone. */
+    fun thumb(unit: PageUnit, box: SlotSize, cfg: LayoutConfig): Bitmap?
 }
 
 object EngineFactory {
@@ -319,6 +322,14 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
         }
     }
 
+    override fun thumb(unit: PageUnit, box: SlotSize, cfg: LayoutConfig): Bitmap? {
+        val s = sizes ?: return null
+        if (unit !is FixedUnit || unit.page !in 0 until pageCount) return null
+        // (A place of the page's own shape: a very long page is then small too, instead of as wide as the box.)
+        val size = thumbSize(s[2 * unit.page], s[2 * unit.page + 1], box)
+        return render(FixedUnit(unit.page, Part.WHOLE), size, cfg, 1f, null)?.bitmap
+    }
+
     protected fun isTall(rw: Float, rh: Float, slot: SlotSize) = rh / rw > (slot.h.toFloat() / slot.w) * TALL_FACTOR
 
     /** Scale for a region of [rw] x [rh]: fit the area, or fill its width if the page is very tall. */
@@ -329,6 +340,12 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
         if (maxSide > MAX_BITMAP_SIDE) s *= MAX_BITMAP_SIDE / maxSide
         return s
     }
+}
+
+/** The size of a page [w] x [h] drawn whole in [box], in whole pixels. */
+internal fun thumbSize(w: Float, h: Float, box: SlotSize): SlotSize {
+    val s = min(box.w / w.coerceAtLeast(1f), box.h / h.coerceAtLeast(1f))
+    return SlotSize((w * s).roundToInt().coerceIn(1, box.w), (h * s).roundToInt().coerceIn(1, box.h))
 }
 
 /** PDF / XPS via MuPDF. */

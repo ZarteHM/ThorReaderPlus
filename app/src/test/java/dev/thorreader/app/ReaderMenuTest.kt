@@ -50,13 +50,13 @@ class ReaderMenuTest {
     fun onePaneAtATime() {
         val panes = ReaderPanes()
         panes.toggle(ReaderPane.GoToPage)
-        panes.toggle(ReaderPane.Contents)
-        assertEquals(ReaderPane.Contents, panes.open)
-        panes.toggle(ReaderPane.Contents)
+        panes.toggle(ReaderPane.Mode)
+        assertEquals(ReaderPane.Mode, panes.open)
+        panes.toggle(ReaderPane.Mode)
         assertNull("its own tile closes it", panes.open)
-        assertEquals("still drawn while it folds away", ReaderPane.Contents, panes.lastUnderTiles)
+        assertEquals("still drawn while it folds away", ReaderPane.Mode, panes.lastUnderTiles)
         val before = panes.openings
-        panes.toggle(ReaderPane.Contents)
+        panes.toggle(ReaderPane.Mode)
         assertEquals("opened again: takes the focus again", before + 1, panes.openings)
         // The colour picker is under its own row, not under the tiles.
         panes.toggle(ReaderPane.BookmarkColour)
@@ -91,11 +91,7 @@ class ReaderMenuTest {
             val tiles = ReaderTile.shown(reflowable = false, m)
             assertEquals("after Save page", tiles.indexOf(ReaderTile.SavePage) + 1, tiles.indexOf(ReaderTile.Picture))
             assertFalse("books have Page theme", ReaderTile.Picture in ReaderTile.shown(reflowable = true, m))
-            // Without chapters: no Contents, two rows.
-            val bare = ReaderTile.shown(reflowable = false, m, chapters = false)
-            assertEquals(tiles - ReaderTile.Contents, bare)
-            assertTrue("$m", bare.size <= 2 * ReaderTile.COLUMNS)
-            assertTrue("a book keeps it, grey", ReaderTile.Contents in ReaderTile.shown(reflowable = true, m, chapters = false))
+            assertTrue("every book has it: marks and pages are there too", ReaderTile.Contents in tiles)
         }
     }
 

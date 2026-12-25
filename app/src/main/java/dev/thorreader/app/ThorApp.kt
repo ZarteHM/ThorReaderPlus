@@ -158,11 +158,15 @@ class ThorApp : Application() {
             if (value != null && menuScreenState.value == null) {
                 stopRepeating() // a button held to turn pages doesn't go on behind the menu
                 session?.links?.close()
+                session?.marksPanel?.close()
                 session?.finishTurnNow("menu opened")
             }
             menuScreenState.value = value
             if (value != null) tutorialDone(TutorialStep.OPEN_MENU)
         }
+
+    /** The tab the panel of marks opens on: the last one used (kept while the app runs). */
+    internal var marksTab = dev.thorreader.app.ui.MarksPanel.Tab.Chapters
 
     /** Set by the library while it shows something Back should close (search, a category). */
     var libraryBack: (() -> Boolean)? = null
@@ -415,6 +419,7 @@ class ThorApp : Application() {
             session?.finishTurnNow("mode change")
             session?.next?.close()
             session?.links?.close()
+            session?.marksPanel?.close()
             // A refused bottom-screen launch only counts for that time: try properly next Mode 4.
             if (mode != ReadingMode.BOTTOM) bottomFallback = false
             settings.updateMode(mode)
@@ -754,6 +759,7 @@ class ThorApp : Application() {
             val book = s.book
             val mode = settings.mode
             menuScreen = null
+            s.marksPanel.close()
             s.next.close()
             s.finishTurnNow("closing the book")
             // Let the menu disappear before the pages are copied.
@@ -1500,6 +1506,10 @@ class ThorApp : Application() {
                 session?.next?.close()
                 true
             }
+            session?.marksPanel?.open == true -> {
+                session?.marksPanel?.back()
+                true
+            }
             session?.links?.active == true -> {
                 session?.links?.close()
                 true
@@ -1597,6 +1607,7 @@ class ThorApp : Application() {
         if (typing != null && handleTypingKey(e)) return true
         val s = session
         if (s != null && s.scrubScreen != null) return handleScrubKey(s, e)
+        if (s != null && s.marksPanel.open && handleMarksKey(s, e)) return true
         if (s != null && s.next.open && handleNextKey(s, e)) return true
         // Reader menu open: the d-pad and A move through the menu instead of turning pages, and
         // B closes what is open in it first (number pad, chapters...), then the menu.
@@ -1777,17 +1788,47 @@ class ThorApp : Application() {
         return true
     }
 
+    /**
+     * The panel of marks, always on the bottom screen: the d-pad and A move through it, L1 / R1 change its tab, L2 / R2 go a
+     * screen up or down, X takes a mark away, Y filters, B goes back to the menu, Start and Select to the page.
+     */
+    private fun handleMarksKey(s: ReaderSession, e: KeyEvent): Boolean {
+        val panel = s.marksPanel
+        val down = e.action == KeyEvent.ACTION_DOWN
+        val pressed = down && e.repeatCount == 0
+        if (pressed) panel.byPad = true
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            -> windows[Screen.BOTTOM]?.superDispatchKeyEvent(e)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER,
+            -> if (!down || pressed) windows[Screen.BOTTOM]?.superDispatchKeyEvent(e)
+            KeyEvent.KEYCODE_BUTTON_B -> if (pressed) {
+                takenB.take()
+                panel.back()
+            }
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (pressed) panel.step(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_PAGE_UP -> if (down) panel.scroller?.invoke(false)
+            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_PAGE_DOWN -> if (down) panel.scroller?.invoke(true)
+            KeyEvent.KEYCODE_BUTTON_X -> if (pressed) panel.removeFocused()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (pressed) panel.nextFilter()
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_SELECT -> if (pressed) panel.close()
+            else -> return false
+        }
+        return true
+    }
+
     /** The button whose press was for the notes and links: its release is too, so that it can't also close the book. */
     private var noteKey = 0
 
     /**
      * Text books: A chooses the first link of the pages, then the d-pad goes from one to the next (up and down move the text
-     * of a note), A follows it and B closes. On the page a link led to, B goes back. While listening, A, X and Y keep their role.
+     * of a note), A follows it and B closes. On the page a link led to, or chosen in the panel of marks (any book), B goes
+     * back. While listening, A, X and Y keep their role.
      */
     private fun handleNoteKey(s: ReaderSession, e: KeyEvent): Boolean {
-        if (!s.reflowable) return false
         val links = s.links
         val code = e.keyCode
+        if (!s.reflowable && code != KeyEvent.KEYCODE_BUTTON_B) return false
         val pressed = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
         when (code) {
             KeyEvent.KEYCODE_BUTTON_B -> {

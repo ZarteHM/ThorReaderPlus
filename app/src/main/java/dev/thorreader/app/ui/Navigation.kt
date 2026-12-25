@@ -47,11 +47,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.ThorApp
-import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.engine.ChapterTitle
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
@@ -327,34 +328,18 @@ private fun RowScope.ChapterButton(name: String?, forward: Boolean, left: Boolea
     }
 }
 
-/**
- * "Back to page N" (a jump in the last 2 minutes) and "Go to bookmark"; both close the menu.
- * [onFocusLost]: "Go to bookmark" went away with the gamepad on it (LB / RB reached the bookmark).
- */
+/** "Back to page N" (a jump in the last 2 minutes), and "Marks (N)" if the book has some: they close the menu. [marks]: on that one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun JumpChips(session: ReaderSession, onFocusLost: suspend () -> Unit, onJump: () -> Unit) {
+internal fun JumpChips(session: ReaderSession, marks: Modifier, onJump: () -> Unit) {
     val back = session.recentJump
-    val last = MarkRules.forOlder(session.marks)
-    val mark = last != null && session.pagination != null && !session.bookmarkHere
-    // Read while composing: the chip about to be removed still has the focus then.
-    val onMark = remember { booleanArrayOf(false) }
-    val lost = !mark && onMark[0]
-    LaunchedEffect(mark) {
-        if (lost) {
-            onMark[0] = false
-            onFocusLost()
-        }
-    }
-    if (!back && !mark) return
+    val count = session.marks.size
+    if (!back && count == 0) return
+    val inputModes = LocalInputModeManager.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back) Chip(backLabel(session.backPage), icon = ThorIcons.Back) { session.jumpBack(); onJump() }
-        if (mark) {
-            val view = session.pagination?.findView(last!!.anchor) ?: 0
-            val page = session.pagination?.pageNumberOfView(view)
-            Box(Modifier.onFocusChanged { onMark[0] = it.hasFocus }) {
-                Chip(if (page != null) "Go to bookmark (page $page)" else "Go to bookmark", icon = ThorIcons.Bookmark) { session.jumpTo(view); onJump() }
-            }
+        if (count > 0) Chip("Marks ($count)", icon = ThorIcons.Bookmark, modifier = marks) { 
+            session.marksPanel.show(MarksPanel.Opener.CHIP, inputModes.inputMode == InputMode.Keyboard)
         }
     }
 }
@@ -425,62 +410,6 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
             go -> Text(label, color = OnAccent, style = TypeScale.Button)
             label == "⌫" -> Text(label, Modifier.semantics { contentDescription = "Delete" }, color = Ink.Primary, fontSize = 18.sp)
             else -> Text(label, color = Ink.Primary, style = TypeScale.Title.merge(TypeScale.Number))
-        }
-    }
-}
-
-private val ChapterRow = 44.dp
-
-/**
- * The chapters, the current one marked; choosing one jumps there. [first]: on the row that takes the
- * gamepad's focus (the current chapter's).
- */
-@Composable
-fun ChapterList(session: ReaderSession, first: Modifier, onJump: () -> Unit) {
-    val p = session.pagination ?: return
-    val chapters = p.chapters
-    if (chapters.isEmpty()) {
-        Text("No chapters in this book's table of contents.", color = Ink.Secondary, style = TypeScale.Caption)
-        return
-    }
-    val current = p.chapterIndexAt(session.viewIndex)
-    val state = rememberLazyListState((current - 2).coerceAtLeast(0))
-    // One more row always stays in view after the focused one: in the turned modes the d-pad can only
-    // go to a row that is there.
-    KeepRingInView(before = ChapterRow, after = ChapterRow) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = ChapterRow * 6), state = state) {
-            itemsIndexed(chapters) { i, (name, view) ->
-                val here = i == current
-                var focused by remember { mutableStateOf(false) }
-                Row(
-                    (if (i == current.coerceAtLeast(0)) first else Modifier)
-                        .fillMaxWidth()
-                        .height(ChapterRow)
-                        .clip(RoundedCornerShape(Radius.Row))
-                        .onFocusChanged { focused = it.isFocused }
-                        .focusClick(RoundedCornerShape(Radius.Row)) {
-                            session.jumpTo(view)
-                            onJump()
-                        }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Spacer(Modifier.size(3.dp, 20.dp).clip(Radius.Pill).accentFill(here))
-                    Text(
-                        chapterTitle(session, name),
-                        modifier = Modifier.weight(1f),
-                        color = Ink.Primary,
-                        style = TypeScale.Body,
-                        fontWeight = if (here) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    p.pageNumberOfView(view)?.let {
-                        Text("$it", color = if (focusShown(focused)) Ink.OnFocus else Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number))
-                    }
-                }
-            }
         }
     }
 }

@@ -12,12 +12,13 @@ class LinkPlace(val layoutId: String, val chapter: Int, val line: Mark)
 
 /**
  * Where a link led, until a page is turned: B goes back, and the place read stays [from], the one before the first link.
- * [note]: opened to read a note, so it isn't even kept as the place to open the book at.
+ * [note]: opened to read a note, so it isn't even kept as the place to open the book at. [visit] false: a place the
+ * reader chose in the panel of marks: B goes back too, but the reading goes on from there.
  */
-data class Landing(val from: Anchor, val note: Boolean) {
+data class Landing(val from: Anchor, val note: Boolean, val visit: Boolean = true) {
     companion object {
         /** A link followed from [here], maybe on the page another one ([before]) led to. */
-        fun after(before: Landing?, here: Anchor, note: Boolean) = Landing(before?.from ?: here, note)
+        fun after(before: Landing?, here: Anchor, note: Boolean) = Landing(before?.takeIf { it.visit }?.from ?: here, note)
     }
 }
 

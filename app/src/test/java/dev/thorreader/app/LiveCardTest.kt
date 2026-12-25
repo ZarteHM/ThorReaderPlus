@@ -232,6 +232,17 @@ class LiveCardTest {
     }
 
     @Test
+    fun thePanelOfMarksTakesTheBottomScreen() {
+        fun top(reading: Boolean, marks: Boolean) = BottomUse.of(
+            ReadingMode.TOP, reading, typing = false, inspecting = false, closing = false, closingBook = false, card = true, ready = true,
+            yielded = true, marks = marks,
+        )
+        assertEquals(BottomUse.READER, top(reading = true, marks = true)) // also from another app
+        assertEquals("closed: given back", BottomUse.FREE, top(reading = true, marks = false))
+        assertEquals("no book any more", BottomUse.FREE, top(reading = false, marks = true))
+    }
+
+    @Test
     fun theReaderKeepsTheBottomScreenInTheOtherModes() {
         for (m in ReadingMode.entries.filter { it != ReadingMode.TOP }) {
             assertEquals(BottomUse.READER, use(mode = m, reading = true))

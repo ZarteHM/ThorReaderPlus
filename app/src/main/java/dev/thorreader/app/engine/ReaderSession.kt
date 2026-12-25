@@ -1,5 +1,6 @@
 package dev.thorreader.app.engine
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -35,7 +36,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
@@ -79,6 +83,9 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
     /** What to read after this book, offered when the reader tries to go past its last page. */
     internal val next = dev.thorreader.app.ui.NextUpPanel(app)
+
+    /** The chapters, the marks and the pages, on the bottom screen. */
+    internal val marksPanel = dev.thorreader.app.ui.MarksPanel(app, this)
 
     /** The audio of a read-aloud EPUB. */
     val listen = dev.thorreader.app.listen.Listener(app, this)
@@ -124,6 +131,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     fun trimMemory(severe: Boolean) {
         val before = cache.size()
         cache.trimToSize(if (severe) cache.size() / 4 else cache.size() / 2)
+        thumbs.trimToSize(if (severe) 0 else thumbs.size() / 2)
         Log.i(TAG, "Memory low${if (severe) " (severe)" else ""}: page cache ${before / 1024} → ${cache.size() / 1024} MB")
     }
 
@@ -513,7 +521,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
     private var syncJumpAnchor: Anchor? = null
 
     /** The reading position now (chapter + fraction; fixed formats: page index). Where a link led isn't it yet ([landing]). */
-    fun syncAnchor(): Anchor? = landing?.from ?: pagination?.anchorOf(viewIndex)
+    fun syncAnchor(): Anchor? = landing?.takeIf { it.visit }?.from ?: pagination?.anchorOf(viewIndex)
 
     /** Is the whole book laid out (so any position can be shown)? */
     val syncReady: Boolean get() = pagination?.complete == true
@@ -566,6 +574,38 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val r = job.await()
         if (r != null && keep) cache.put(key, r)
         return r
+    }
+
+    // ---- small pictures of the pages, for the panel of marks ----------------------------------
+
+    private val thumbs = object : LruCache<String, Bitmap>(THUMBS_KB) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024
+    }
+    private val thumbTurn = Mutex()
+
+    private fun thumbKey(p: Pagination, unit: PageUnit, box: SlotSize) = "${if (unit is SliceUnit) p.layoutId else ""}:${unit.key}@${box.w}x${box.h}"
+
+    fun cachedThumb(p: Pagination, unit: PageUnit, box: SlotSize): Bitmap? = thumbs.get(thumbKey(p, unit, box))
+
+    /**
+     * [unit] small, whole, in [box]. Main thread. One at a time, and only when no page is turning or being prepared, so a
+     * turn waits for one of them at most. Cancelled with its caller (scrolled away, or the panel closed).
+     */
+    suspend fun thumb(p: Pagination, unit: PageUnit, box: SlotSize): Bitmap? {
+        val key = thumbKey(p, unit, box)
+        return thumbs.get(key) ?: thumbTurn.withLock {
+            while (turn != null || prefetchJob?.isActive == true) {
+                snapshotFlow { turn }.first { it == null }
+                prefetchJob?.join()
+            }
+            val eng = engine ?: return null
+            val made = onEngineBackground {
+                val t0 = SystemClock.uptimeMillis()
+                runCatching { eng.thumb(unit, box, p.config) }.onFailure { Log.w(TAG, "No small picture of ${unit.key}", it) }.getOrNull()
+                    .also { Log.d(TAG, "Small picture of ${unit.key} in ${SystemClock.uptimeMillis() - t0} ms") }
+            }
+            made?.also { thumbs.put(key, it) }
+        }
     }
 
     /**
@@ -1099,7 +1139,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         prefetch()
         scheduleSave()
         // (A note is often on the last page: seeing it isn't finishing the book.)
-        if (by == null) checkCompleted()
+        if (by?.visit != true) checkCompleted()
     }
 
     /** True if moving [delta] views would go past the real first/last page of the book. */
@@ -1336,6 +1376,31 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         recordJump(origin)
     }
 
+    /** Jump to a place chosen in the panel of marks: like [jumpTo], and B goes back while its page is there. */
+    fun jumpToChosen(index: Int) {
+        val p = pagination ?: return
+        val target = index.coerceIn(0, p.views.size - 1)
+        if (target == viewIndex) return
+        val origin = currentAnchor()
+        goTo(target, TurnCause.JUMP, by = Landing(origin, note = false, visit = false))
+        recordJump(origin)
+    }
+
+    private var awaitJob: Job? = null
+
+    /** The same for a mark, whose page may not be laid out yet: then as soon as it is, if the reader is still where they were. */
+    fun jumpToMark(a: Anchor) {
+        awaitJob?.cancel()
+        fun there(p: Pagination) = p.complete || p.views.any { v -> v.units.any { unitHolds(it, a) } }
+        val now = pagination ?: return
+        if (there(now)) return jumpToChosen(now.findView(a))
+        val from = currentAnchor()
+        awaitJob = scope.launch {
+            val p = snapshotFlow { pagination }.first { it != null && there(it) } ?: return@launch
+            if (p.findView(from) == viewIndex) jumpToChosen(p.findView(a))
+        }
+    }
+
     /** Jump by [delta] views in reading order (reader menu ±1 / ±10: the full animation). */
     fun jumpBy(delta: Int) = jumpTo(viewIndex + delta, TurnCause.NORMAL)
 
@@ -1346,10 +1411,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         return true
     }
 
-    /** Where a link of the book led, until a page is turned. */
+    /** Where a link of the book, or a choice in the panel of marks, led, until a page is turned. */
     private var landing by mutableStateOf<Landing?>(null)
 
-    /** The page a link led to is still on screen. */
+    /** That page is still on screen: B goes back. */
     val landed: Boolean get() = landing != null && backTarget != null
 
     /** A link leads to view [index]. False if it is on screen already. */
@@ -1365,7 +1430,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             jumpBack()
             return true
         }
-        if (landing == null) {
+        if (landing?.visit != true) {
             // The place left, now: a page turned just before may not be saved yet.
             saveJob?.cancel()
             savePosition()
@@ -1382,7 +1447,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         backTarget = null
         backPillVisible = false
         // (The journal counts nothing on the way back from a link.)
-        if (landing != null) countedAt = p.anchorOf(p.findView(a)) ?: countedAt
+        if (landing?.visit == true) countedAt = p.anchorOf(p.findView(a)) ?: countedAt
         goTo(p.findView(a), TurnCause.JUMP)
         landing = null
         Log.i(TAG, "Back to position before the jump")
@@ -1538,11 +1603,12 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         val a = p.anchorOf(viewIndex) ?: return null
         val prog = progress
         val moved = a.chapter != book.posChapter || a.fraction != book.posFraction
-        if (landing == null) countPages(p, a) else countedAt = a
+        val visit = landing?.visit == true
+        if (!visit) countPages(p, a) else countedAt = a
         book = book.copy(posChapter = a.chapter, posFraction = a.fraction, progress = prog)
         saveCurrentPage()
         // Progress sync: a move made here is sent (soon); one from a sync jump isn't.
-        if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor || landing != null)
+        if (moved) app.progressSync.positionSaved(this, a, fromSync = a == syncJumpAnchor || visit)
         syncJumpAnchor = null
         val id = book.id
         return app.scope.launch(Dispatchers.IO + NonCancellable) {
@@ -1602,6 +1668,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         executor.execute { runCatching { engine?.close() } }
         executor.shutdown()
         cache.evictAll()
+        thumbs.evictAll()
     }
 
     private companion object {
@@ -1612,6 +1679,7 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
 
         /** Rendered pages kept in memory: enough for the current view ±2 plus a zoom (~120 MB). */
         const val CACHE_KB = 120 * 1024
+        const val THUMBS_KB = 24 * 1024 // about 70
 
         /** A turn whose pages aren't ready yet shows "Loading…" only after this long. */
         const val TURN_BADGE_DELAY_MS = 300L

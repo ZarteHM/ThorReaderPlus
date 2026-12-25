@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  * with its [title].
  */
 enum class ReaderPane(val docked: Boolean = false, val title: String = "") {
-    BookmarkPage, GoToPage, Contents, Search,
+    BookmarkPage, GoToPage, Search,
     Picture(docked = true, title = "Picture"), Theme(docked = true, title = "Page theme"), Text(docked = true, title = "Text"),
     Mode, BookmarkColour,
 }
@@ -74,14 +74,12 @@ enum class ReaderTile {
 
         /**
          * Page theme and text are for books, picture and panels for comics and PDF; swapping the screens for comics and PDF, with
-         * a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched. [chapters]: it has some (a comic or
-         * PDF without has no "Contents": its tiles stay on two rows).
+         * a page on each. [audio]: a read-aloud book. [text]: one whose text can be searched.
          */
         fun shown(
-            reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false, chapters: Boolean = true,
+            reflowable: Boolean, mode: ReadingMode, audio: Boolean = false, text: Boolean = false,
         ): List<ReaderTile> = entries.filter {
             when (it) {
-                Contents -> reflowable || chapters
                 Listen -> audio
                 Search -> text
                 Theme, Text -> reflowable

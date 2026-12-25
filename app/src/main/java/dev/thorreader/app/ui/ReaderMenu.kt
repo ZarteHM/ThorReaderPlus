@@ -104,17 +104,18 @@ fun ReaderMenu(session: ReaderSession) {
     // Opened (Select, Start or a hold): the gamepad starts on "Return to reading".
     val firstFocus = remember { FocusRequester() }
     var firstFocused by remember { mutableStateOf(false) }
+    // Back from the panel of marks: on what opened it instead (its chip is gone with the last mark).
+    val from = remember { session.marksPanel.takeReturn()?.let { if (session.marks.isEmpty()) MarksPanel.Opener.TILE else it } }
+    val start = Modifier.focusRequester(firstFocus).onFocusChanged { firstFocused = it.hasFocus }
     val inputModes = LocalInputModeManager.current
     // Opened with Start after a touch: Android first focuses whatever it likes. The menu must not scroll
     // down to that: "Return to reading", which gets the focus next, would be out of sight.
-    var opened by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(from != null) }
     LaunchedEffect(Unit) {
         grabFocus(firstFocus, inputModes) { firstFocused }
         withFrameNanos {}
         opened = true
     }
-    val slider = remember { FocusRequester() }
-    var onSlider by remember { mutableStateOf(false) }
 
     // The docked pane just closed: its tile gets the gamepad back once the menu is there again.
     var undocked by remember { mutableStateOf<ReaderPane?>(null) }
@@ -172,8 +173,7 @@ fun ReaderMenu(session: ReaderSession) {
                 KeepRingInView(before = RingRoom, after = RingRoom, still = { !opened }) {
                     Column(Modifier.verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val back = Modifier.weight(1f).height(48.dp).overNeighbours()
-                                .focusRequester(firstFocus).onFocusChanged { firstFocused = it.hasFocus }
+                            val back = Modifier.weight(1f).height(48.dp).overNeighbours().then(if (from == null) start else Modifier)
                             // One solid accent at a time: the number pad's "Go" or "Search" while it is open.
                             if (panes.open == ReaderPane.GoToPage || panes.open == ReaderPane.Search) GlassButton("Return to reading", back, onClick = leave)
                             else PrimaryButton("Return to reading", back, onClick = leave)
@@ -185,13 +185,13 @@ fun ReaderMenu(session: ReaderSession) {
                         if (session.pagination != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ScrubTrack(
-                                    session, Modifier.fillMaxWidth().focusRequester(slider).onFocusChanged { onSlider = it.hasFocus }, inMenu = true,
+                                    session, Modifier.fillMaxWidth(), inMenu = true,
                                 ) { session.endScrub(true) }
                                 PageSteps(session, narrow)
                             }
-                            JumpChips(session, onFocusLost = { grabFocus(slider, null) { onSlider } }, onJump = leave)
+                            JumpChips(session, if (from == MarksPanel.Opener.CHIP) start else Modifier, onJump = leave)
                         }
-                        QuickTiles(session, panes, openers, closePane, leave)
+                        QuickTiles(session, panes, openers, if (from == MarksPanel.Opener.TILE) start else Modifier, closePane, leave)
                         ReadingRows(session, panes, openers.getValue(ReaderPane.BookmarkColour))
                         FoldHeader("More", app.menuMoreOpen) { app.menuMoreOpen = !app.menuMoreOpen }
                         if (app.menuMoreOpen) MoreRows(session)
@@ -279,7 +279,8 @@ private class SaveState {
 
 @Composable
 private fun QuickTiles(
-    session: ReaderSession, panes: ReaderPanes, openers: Map<ReaderPane, FocusRequester>, closePane: () -> Boolean, leave: () -> Unit,
+    session: ReaderSession, panes: ReaderPanes, openers: Map<ReaderPane, FocusRequester>, contents: Modifier, closePane: () -> Boolean,
+    leave: () -> Unit,
 ) {
     val app = ThorApp.instance
     val mode = app.settings.mode
@@ -289,7 +290,7 @@ private fun QuickTiles(
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ReaderTile.shown(
-                session.reflowable, mode, session.listen.available, session.find.available, chapters = session.pagination?.chapters?.isNotEmpty() == true,
+                session.reflowable, mode, session.listen.available, session.find.available,
             ).chunked(ReaderTile.COLUMNS).forEach { row ->
                 val at = row.indexOf(ReaderTile.Mode)
                 if (at >= 0 && app.tutorialShows(TutorialStep.CHOOSE_MODE)) Column(Modifier.fillMaxWidth()) {
@@ -300,7 +301,7 @@ private fun QuickTiles(
                     TutorialBadge(TutorialStep.CHOOSE_MODE, "Choose how you hold your Thor", ArrowDir.DOWN, Modifier.align(over))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { tile -> key(tile) { QuickTile(tile, session, panes, openers, save) } }
+                    row.forEach { tile -> key(tile) { QuickTile(tile, session, panes, openers, contents, save) } }
                     repeat(ReaderTile.COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -324,10 +325,11 @@ private fun SaveFailed(session: ReaderSession, save: SaveState) {
 /** One quick tile: what it shows now and what A or a tap does. */
 @Composable
 private fun RowScope.QuickTile(
-    tile: ReaderTile, session: ReaderSession, panes: ReaderPanes, openers: Map<ReaderPane, FocusRequester>, save: SaveState,
+    tile: ReaderTile, session: ReaderSession, panes: ReaderPanes, openers: Map<ReaderPane, FocusRequester>, contents: Modifier, save: SaveState,
 ) {
     val app = ThorApp.instance
     val settings = app.settings
+    val inputModes = LocalInputModeManager.current
     val p = session.pagination
     val view = p?.views?.getOrNull(session.viewIndex)
     val pages = view?.units?.count { it !is BlankUnit } ?: 0
@@ -367,7 +369,10 @@ private fun RowScope.QuickTile(
             opens(ReaderPane.GoToPage, ThorIcons.GoToPage, "Go to page", p?.let { placeOf(it, session.viewIndex).here } ?: "", p != null)
         ReaderTile.Contents -> {
             val n = p?.chapters?.size ?: 0
-            opens(ReaderPane.Contents, ThorIcons.Contents, "Contents", if (n == 0) "None" else if (n == 1) "1 chapter" else "$n chapters", n > 0)
+            // (Its panel has the marks and the pages too: also for a book without chapters.)
+            Tile(
+                ThorIcons.Contents, "Contents", if (n == 0) "Marks, pages" else if (n == 1) "1 chapter" else "$n chapters", modifier = contents, enabled = p != null,
+            ) { session.marksPanel.show(MarksPanel.Opener.TILE, inputModes.inputMode == InputMode.Keyboard) }
         }
         ReaderTile.Search -> {
             val n = session.find.found.size
@@ -493,7 +498,6 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
                     when (panes.lastUnderTiles) {
                         ReaderPane.BookmarkPage -> BookmarkPagePane(session, start, closePane)
                         ReaderPane.GoToPage -> NumberPad(session, start, leave)
-                        ReaderPane.Contents -> ChapterList(session, start, leave)
                         ReaderPane.Search -> FindPane(session, start, leave)
                         ReaderPane.Mode -> ModePane(start)
                         ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text, ReaderPane.BookmarkColour, null -> Unit
@@ -684,7 +688,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
             .padding(horizontal = SettingPad),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Bookmark colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+        Text("Bookmark and highlight colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
         Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
         ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
     }
