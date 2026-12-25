@@ -398,8 +398,13 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
         private set
 
     init {
+        loadMarks()
+    }
+
+    /** At the start, and after a waiting backup gave this book its marks back. */
+    fun loadMarks() {
         scope.launch {
-            val saved = app.marks.of(initialBook.id)
+            val saved = app.marks.of(book.id)
             // (One set while they were being read is kept.)
             marks = (saved + marks.filter { m -> saved.none { it.id == m.id } }).sortedWith(BookMark.ORDER)
         }
@@ -438,9 +443,10 @@ class ReaderSession(private val app: ThorApp, initialBook: Book) {
             Log.i(TAG, "Page left not marked ($reason): book not laid out yet")
             return false
         }
+        // One left from another time, on another page, says nothing any more.
+        marks.filter { m -> m.kind == BookMark.AUTO && pages.none { unitHolds(it, m.anchor) } }.forEach { removeMark(it, reason) }
         val on = marks.filter { m -> m.ribbon && pages.any { unitHolds(it, m.anchor) } }
         if (on.isNotEmpty()) return on.any { it.kind == BookMark.AUTO }
-        clearLeft(reason)
         return mark(u, BookMark.AUTO, reason)
     }
 

@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import dev.thorreader.app.BuildConfig
 import dev.thorreader.app.Settings
 import dev.thorreader.app.TAG
+import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
@@ -23,6 +24,10 @@ import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalFile
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.tracking.Service
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -60,7 +65,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     }
 
     @Synchronized
-    fun savePending(p: BackupData?) {
+    private fun savePending(p: BackupData?) {
         cached = null
         if (p == null || p.books.isEmpty() && p.watchedFolders.isEmpty() && p.catalogs.isEmpty()) {
             pendingFile.delete()
@@ -70,6 +75,43 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         dir.mkdirs()
         writeThenRename(pendingFile, BackupJson.write(p))
         cached = p
+    }
+
+    /** Read, change, write as one step: a book gone and one arriving at the same time never undo each other. */
+    private val waitingLock = Mutex()
+
+    /** What the reader answered in Settings. Returns what still waits. */
+    suspend fun changePending(edit: (BackupData) -> BackupData): BackupData? = waitingLock.withLock {
+        pending()?.let { savePending(edit(it)) }
+        pending()
+    }
+
+    /**
+     * The books [ids] leave the library because their file is gone: what was read, marked or edited in them waits with the
+     * books of a restore, and comes back with the file ([adopt]). To call before they are removed.
+     */
+    suspend fun keepGone(ids: Collection<Long>) = withContext(Dispatchers.IO) {
+        waitingLock.withLock {
+            val before = pending()
+            val old = before?.books.orEmpty()
+            val (data, images) = collect()
+            // (What waits already comes last in it.)
+            val gone = data.books.dropLast(old.size).filter { it.book.id in ids && worthKeeping(it) }
+            if (gone.isEmpty()) return@withLock
+            val stamp = System.currentTimeMillis()
+            val kept = gone.mapIndexed { i, b ->
+                b.copy(images = b.images.mapNotNull { (part, entry) ->
+                    val from = images[entry]?.takeIf { it.isFile } ?: return@mapNotNull null
+                    val to = "covers/g$stamp-$i-$part.jpg"
+                    from.copyTo(File(pendingImages, to), overwrite = true)
+                    part to to
+                }.toMap())
+            }
+            savePending((before ?: BackupData(appVersion = data.appVersion, madeAt = data.madeAt, books = emptyList())).copy(
+                books = old.filter { o -> kept.none { sameFile(it, o) } } + kept,
+            ))
+            Log.i(TAG, "Backup: ${kept.size} books without a file wait for it")
+        }
     }
 
     private fun writeThenRename(to: File, text: String) {
@@ -272,7 +314,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         writeThenRename(decision, o.put("tries", tries + 1).toString())
         val data = BackupJson.read(File(staged, "backup.json").readText())
         val how = if (o.optBoolean("useBackup")) Restore.USE_BACKUP else Restore.KEEP_HERE
-        apply(data, how)
+        waitingLock.withLock { apply(data, how) }
         own.edit().remove("restore_failed").putLong("restored_made_at", data.madeAt)
             .putInt("restored_total", data.books.size).commit()
         discard()
@@ -489,7 +531,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
      * Give the books [ids] (all, by default) what a waiting backup book knows about them. Returns
      * the ids that got their details back and need no online lookup.
      */
-    suspend fun adopt(ids: Collection<Long>? = null): Set<Long> {
+    suspend fun adopt(ids: Collection<Long>? = null): Set<Long> = waitingLock.withLock { giveBack(ids) }
+
+    private suspend fun giveBack(ids: Collection<Long>?): Set<Long> {
         val waiting = pending() ?: return emptySet()
         if (waiting.books.isEmpty()) return emptySet()
         val wanted = ids?.toHashSet()
@@ -517,6 +561,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         }
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how, pendingImages) }
         savePending(waiting.copy(books = waiting.books.filterIndexed { i, _ -> i !in found }))
+        withContext(Dispatchers.Main) { ThorApp.instance.session?.takeIf { it.book.id in found.values }?.loadMarks() }
         Log.i(TAG, "Backup: ${found.size} waiting books got their place back")
         return done
     }

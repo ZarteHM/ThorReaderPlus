@@ -139,6 +139,14 @@ class MarksTest {
         assertEquals("theirs", MarkRules.restore(listOf(h(null, 4)), listOf(h("theirs")), 1, use = false).single().note)
     }
 
+    @Test
+    fun aBookWithMarksIsNeverRemovedByItself() {
+        assertFalse(MarkRules.keepsBook(emptyList()))
+        assertFalse("the page left isn't the reader's", MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO))))
+        assertTrue(MarkRules.keepsBook(listOf(mark(1, kind = BookMark.AUTO), mark(2))))
+        assertTrue(MarkRules.keepsBook(listOf(mark(2, kind = BookMark.HIGHLIGHT))))
+    }
+
     // ---- the list ----
 
     @Test

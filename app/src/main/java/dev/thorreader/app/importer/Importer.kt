@@ -205,6 +205,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                         fresh.filter { it.uri.toString() !in removedByUser }.map { FileRef(it.uri.toString(), it.name, it.size) },
                     )
                     val open = ThorApp.instance.session?.book?.id
+                    // The file may come back: what was read and marked in it waits for it, like after a restore.
+                    val lost = gone.filter { matches[it.uri]?.let { u -> freshByUri[u] } == null && it.id != open }
+                    val put = lost.isEmpty() || runCatching { app.backup.keepGone(lost.map { it.id }) }
+                        .onFailure { Log.e(TAG, "Places of ${lost.size} book(s) without a file couldn't be kept: not removed yet", it) }.isSuccess
                     for (b in gone) {
                         val to = matches[b.uri]?.let { freshByUri[it] }
                         if (to != null) {
@@ -217,7 +221,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                             }
                         } else if (b.id == open) {
                             Log.i(TAG, "File gone from watched folder, but '${b.title}' is open: kept for now")
-                        } else {
+                        } else if (put) {
                             Log.i(TAG, "File gone from watched folder: removing '${b.title}'")
                             withContext(Dispatchers.Main) { app.removeBook(b, remember = false) }
                             removed++
