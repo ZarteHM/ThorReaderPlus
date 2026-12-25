@@ -211,9 +211,22 @@ abstract class Listener(protected val app: ThorApp, protected val session: Reade
         resumeAfter = false
         playing = true
         awake.acquire()
+        countedAt = 0
+        count()
+    }
+
+    private var countedAt = 0L
+
+    /** The journal's time, while it plays: called often, counted every few seconds. */
+    protected fun count() {
+        val now = SystemClock.elapsedRealtime()
+        if (!playing || now - countedAt < COUNT_MS) return
+        countedAt = now
+        app.heard()
     }
 
     protected fun stopPlaying() {
+        if (playing) app.heard(stopped = true)
         playing = false
         sleep.hold(SystemClock.elapsedRealtime())
         resumeAfter = false
@@ -460,5 +473,9 @@ abstract class Listener(protected val app: ThorApp, protected val session: Reade
         if (!on || unit !is SliceUnit || unit.chapter != c.chapter) return emptyList()
         val pl = SlicePlace.of(unit, p.config)
         return c.marks.filter { ReadAloudPages.holds(unit, c.chapter, it) }.map { pl.rect(it) }
+    }
+
+    private companion object {
+        const val COUNT_MS = 10_000L
     }
 }

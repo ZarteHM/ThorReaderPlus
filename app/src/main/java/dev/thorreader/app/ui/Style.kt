@@ -123,10 +123,10 @@ object AuroraArgb {
     const val SURFACE_DIVIDER = 0x14FFFFFF
     const val SURFACE_TRACK = 0x29FFFFFF
 
-    /** The journal's calendar: a day with some reading, 15 minutes, an hour. White only, never the accent. */
+    /** The journal's calendar: a day with some reading, 15 minutes, an hour. White only, never the accent; a number reads on each (4.5:1). */
     const val HEAT_1 = 0x24FFFFFF
-    const val HEAT_2 = 0x40FFFFFF
-    const val HEAT_3 = 0x66FFFFFF
+    const val HEAT_2 = 0x3AFFFFFF
+    const val HEAT_3 = 0x4FFFFFFF
 
     const val SWITCH_TRACK_ON = 0xD9FFFFFF.toInt()
     const val SWITCH_THUMB_ON = 0xFF000000.toInt()

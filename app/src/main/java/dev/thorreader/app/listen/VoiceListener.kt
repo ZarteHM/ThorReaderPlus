@@ -213,6 +213,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         override fun started(id: String) {
             val said = asked[id] ?: return
             answers++
+            count()
             prepared()
             // (Asked for before the time was up.)
             if (said.sentence !== saying?.sentence && saying != null && timeIsUp) return timerEnded(said.chapter, said.sentence)
@@ -230,6 +231,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         override fun reached(id: String, offset: Int) {
             val said = asked[id]?.takeIf { it === saying } ?: return
             answers++
+            count()
             letter = said.sentence.letterAt(offset)
             if (steps.size > 1) follow()
         }

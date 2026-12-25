@@ -506,11 +506,13 @@ class AmbientMotionTest {
                 least[n] = minOf(least[n], reads(AuroraArgb.INK_PRIMARY, cell))
                 assertTrue("each level is lighter", AccentMath.luminance(cell) > before)
                 before = AccentMath.luminance(cell)
-                val focused = AuroraArgb.over(heat, AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, glass))
+                // (The two lighter ones get no focused fill.)
+                val focused = if (n == 0) AuroraArgb.over(heat, AuroraArgb.over(AuroraArgb.SURFACE_FOCUSED, glass)) else cell
+                least[n] = minOf(least[n], reads(AuroraArgb.INK_PRIMARY, focused))
                 assertEquals(FocusRing.Inside, FocusBands.ringOn(focused))
             }
         }
-        assertTrue("${least.toList()}", least[0] >= 4.5 && least[1] >= 4.5 && least[2] >= 3.0)
+        assertTrue("${least.toList()}", least.all { it >= 4.5 })
     }
 
     @Test

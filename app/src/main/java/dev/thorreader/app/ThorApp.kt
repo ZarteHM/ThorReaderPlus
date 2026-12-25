@@ -1019,6 +1019,16 @@ class ThorApp : Application() {
         if (shown && !screenSaver) userActive()
     }
 
+    /**
+     * The open book is being read aloud, whether the screens are on or not: that is reading time for the journal.
+     * [stopped]: the sound has just stopped; with the screens off nobody is reading any more.
+     */
+    fun heard(stopped: Boolean = false) {
+        val s = session ?: return
+        journal.active(s.book)
+        if (stopped && !shown) journal.left()
+    }
+
     /** Id of the open book whose page was marked on leaving, or null. */
     private var autoBookmarkBook: Long? = null
     private var returnJob: Job? = null
@@ -1369,6 +1379,7 @@ class ThorApp : Application() {
         session?.let { tracking.bookClosed(it.book, "leaving: $reason") } // lid closed: the lists too
         journal.left()
         val s = session ?: return
+        if (s.listen.playing) journal.active(s.book) // still listening: its time goes on from here
         // Gone to look a word up: the reader comes straight back.
         if (lookUpOut && getSystemService(android.os.PowerManager::class.java).isInteractive) return
         if (s.listen.playing) return // the book goes on being read: nothing to come back to
@@ -1419,9 +1430,9 @@ class ThorApp : Application() {
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps the mark of the page left
         closedBookId = s.book.id
-        journal.left()
         returnJob?.cancel()
         s.close()
+        journal.left() // after it: closing also ends the listening, and counts its last pages
         session = null
         settings.restoreDefaultText()
         // A volume just finished can now be removed, the next ones downloaded (its series only).
