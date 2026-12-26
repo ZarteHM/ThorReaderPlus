@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import dev.thorreader.app.InAppLanguage
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -212,7 +213,7 @@ internal fun MenuPopup(position: PopupPositionProvider, onDismiss: () -> Unit, c
         properties = PopupProperties(focusable = true),
     ) {
         CompositionLocalProvider(LocalMenuPopupByGamepad provides byGamepad, LocalMenuBack provides back, LocalPanelFocus provides null) {
-            if (turn == 0f) content() else TurnedContent(turn, content)
+            InAppLanguage { if (turn == 0f) content() else TurnedContent(turn, content) }
         }
     }
 }

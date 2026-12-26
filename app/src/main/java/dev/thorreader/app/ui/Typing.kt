@@ -1,6 +1,7 @@
 package dev.thorreader.app.ui
 
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,12 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -169,18 +172,18 @@ class TypingSession(
     }
 }
 
-/** A key of the built-in keyboard. The two cursor keys show an icon; the label is its description. */
-sealed class Key(val label: String, val weight: Float = 1f) {
+/** A key of the built-in keyboard. [says]: its name in the language of the app, else [label] is the same in all. The two cursor keys show an icon; the name is its description. */
+sealed class Key(val label: String, val weight: Float = 1f, @StringRes val says: Int = 0) {
     class Char(val c: String) : Key(c)
-    data object Space : Key("space", 4f)
+    data object Space : Key("space", 4f, R.string.key_space)
     data object Back : Key("⌫", 1.5f)
     data object Enter : Key("↵", 1.5f)
     data object Shift : Key("⇧", 1.5f)
-    data object Left : Key("Cursor left")
-    data object Right : Key("Cursor right")
+    data object Left : Key("left", says = R.string.key_left)
+    data object Right : Key("right", says = R.string.key_right)
     data object ToSymbols : Key("?123", 1.5f)
     data object ToLetters : Key("ABC", 1.5f)
-    data object Done : Key("Done", 2f)
+    data object Done : Key("done", 2f, R.string.key_done)
 }
 
 /** Keyboard layouts: QWERTY with shift, a numbers/symbols page, and a number pad. */
@@ -416,7 +419,7 @@ private fun PreviewStrip(s: TypingSession, frame: KeyboardFrame) {
             } else TypedText(s)
         }
         if (s.kind != TypingSession.Kind.NUMBER) {
-            GlassButton("Paste") {
+            GlassButton(stringResource(R.string.paste)) {
                 val clip = app.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
                 clip?.getItemAt(0)?.coerceToText(app)?.toString()?.let { s.insert(it.trim()) }
             }
@@ -495,12 +498,13 @@ private fun RowScope.KeyButton(k: Key, highlighted: Boolean, onPress: (Key) -> U
             },
         contentAlignment = Alignment.Center,
     ) {
+        val label = if (k.says != 0) stringResource(k.says) else k.label
         val color = if (highlighted) ChipColors.OnText else if (solid) OnAccent else Ink.Primary
         when (k) {
-            Key.Left -> ThorIcon(ThorIcons.Back, k.label, 20.dp, color)
-            Key.Right -> ThorIcon(ThorIcons.Back, k.label, 20.dp, color, Modifier.mirrored)
+            Key.Left -> ThorIcon(ThorIcons.Back, label, 20.dp, color)
+            Key.Right -> ThorIcon(ThorIcons.Back, label, 20.dp, color, Modifier.mirrored)
             else -> Text(
-                k.label, color = color, maxLines = 1, softWrap = false,
+                label, color = color, maxLines = 1, softWrap = false,
                 style = when (k) {
                     is Key.Char -> TypeScale.TitleS
                     Key.Back, Key.Enter, Key.Shift -> TypeScale.TitleS.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal) // the key signs stay text

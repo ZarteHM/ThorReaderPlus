@@ -1,6 +1,7 @@
 package dev.thorreader.app
 
 import android.app.Application
+import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.util.Log
@@ -14,24 +15,24 @@ import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.engine.BookAnimMath
 import dev.thorreader.app.engine.LinkTarget
 import dev.thorreader.app.engine.MuPdf
 import dev.thorreader.app.engine.ReaderSession
-import dev.thorreader.app.engine.TurnCause
 import dev.thorreader.app.engine.ScreenMetrics
+import dev.thorreader.app.engine.TurnCause
 import dev.thorreader.app.importer.Importer
+import dev.thorreader.app.ui.frontBox
+import dev.thorreader.app.ui.frontRect
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
-import dev.thorreader.app.engine.BookAnimMath
-import dev.thorreader.app.ui.frontBox
-import dev.thorreader.app.ui.frontRect
-import java.io.File
 
 const val TAG = "ThorReader"
 
@@ -313,9 +314,48 @@ class ThorApp : Application() {
         if (::catalogs.isInitialized) catalogs.trimThumbnails()
     }
 
+    // ---- the language -----------------------------------------------------------------------
+
+    /** The languages of the app's texts, the first one first. Compose state: every window follows it ([InAppLanguage]). */
+    var locales by mutableStateOf<android.os.LocaleList?>(null)
+        private set
+
+    /** What is chosen in Settings → General, or in Android's own settings of the app. */
+    var language by mutableStateOf(AppLanguage.Choice.SYSTEM)
+        private set
+
+    /** Where a text is read from out of any window (notifications, toasts): in the language of the app. */
+    val words: android.content.Context get() = this
+
+    /** For the log ([logged]). */
+    val english: Words by lazy {
+        wordsOf(createConfigurationContext(Configuration(resources.configuration).apply { setLocales(android.os.LocaleList(java.util.Locale.ENGLISH)) }))
+    }
+
+    /** Android changes the texts at once, without closing anything: [onConfigurationChanged]. */
+    fun chooseLanguage(choice: AppLanguage.Choice) {
+        Log.i(TAG, "Language of the app: ${choice.name}")
+        language = choice
+        AppLanguage.choose(this, choice)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val now = resources.configuration.locales
+        if (now == locales) return
+        locales = now
+        language = AppLanguage.chosen(this)
+        Log.i(TAG, "Texts are now in ${AppLanguage.shown(resources)}")
+        // What is not on screen: the notifications, and the names Android shows for them.
+        downloads.languageChanged()
+        dev.thorreader.app.listen.ListenService.languageChanged()
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
+        locales = resources.configuration.locales
+        language = AppLanguage.chosen(this)
         MuPdf.init()
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
             .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
@@ -366,7 +406,7 @@ class ThorApp : Application() {
             }
         }
         // Settings.mode always starts as Mode 3: the library on the top screen.
-        Log.i(TAG, "App started in mode ${settings.mode.number} (${settings.mode.title}), screens=$screens")
+        Log.i(TAG, "App started in mode ${settings.mode.number} (${settings.mode.name}), screens=$screens")
     }
 
     // ---- displays -------------------------------------------------------------------------
@@ -440,7 +480,7 @@ class ThorApp : Application() {
         if (session != null) stopTyping("mode change")
         if (keep) session?.panels?.let { if (it.on) { it.toggle(); it.modeBefore = null } }
         if (mode != settings.mode) {
-            Log.i(TAG, "Mode ${settings.mode.number} -> ${mode.number} (${mode.title}); open book: ${session?.book?.title}")
+            Log.i(TAG, "Mode ${settings.mode.number} -> ${mode.number} (${mode.name}); open book: ${session?.book?.title}")
             lastModeChangeAt = SystemClock.uptimeMillis()
             stopRepeating() // the key-up may arrive at another window during the screen handover
             session?.finishTurnNow("mode change")
@@ -497,7 +537,7 @@ class ThorApp : Application() {
     fun setBookMode(book: Book, mode: ReadingMode) {
         settings.markModeChosen(book.id)
         scope.launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
-        Log.i(TAG, "'${book.title}' will open in mode ${mode.number} (${mode.title})")
+        Log.i(TAG, "'${book.title}' will open in mode ${mode.number} (${mode.name})")
     }
 
     // ---- books ----------------------------------------------------------------------------
@@ -824,7 +864,7 @@ class ThorApp : Application() {
         bookAnimSkip = false
         bookAnimT.floatValue = 0f
         bookAnim = a
-        Log.i(TAG, "Book ${if (a.open) "open" else "close"} animation (${if (a.hinge) "hinge" else "classic"}, ${settings.bookAnimSpeed.label.lowercase()}), mode ${a.mode.number}${if (a.rtl) ", right-to-left" else ""}${if (a.fade) ", fade" else ""}")
+        Log.i(TAG, "Book ${if (a.open) "open" else "close"} animation (${if (a.hinge) "hinge" else "classic"}, ${settings.bookAnimSpeed.name.lowercase()}), mode ${a.mode.number}${if (a.rtl) ", right-to-left" else ""}${if (a.fade) ", fade" else ""}")
         bookAnimJob = scope.launch(androidx.compose.ui.platform.AndroidUiDispatcher.Main) {
             val dur = debugBookMs()?.toFloat() ?: when {
                 a.fade -> BookAnimMath.FADE_MS.toFloat()
@@ -1344,6 +1384,7 @@ class ThorApp : Application() {
         startedActivities++
         Background.setVisible(true)
         if (startedActivities == 1) {
+            language = AppLanguage.chosen(this) // may have been changed in Android's settings
             saverStage = 0 // coming back: screens on, the idle time counts again
             saverJob?.cancel()
             saverJob = null

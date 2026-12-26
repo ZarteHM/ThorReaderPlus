@@ -59,7 +59,7 @@ class BottomScreenPresentation(
             setViewTreeViewModelStoreOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
-                CompositionLocalProvider(LocalHost provides activity) { PhysicalScreen(Screen.BOTTOM) }
+                CompositionLocalProvider(LocalHost provides activity) { InAppLanguage { PhysicalScreen(Screen.BOTTOM) } }
             }
         }
         setContentView(composeView)

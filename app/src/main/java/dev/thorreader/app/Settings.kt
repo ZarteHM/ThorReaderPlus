@@ -9,17 +9,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorMatrix
 import dev.thorreader.app.engine.BookTextStyle
+import androidx.annotation.StringRes
 import dev.thorreader.app.engine.Strength
 
 /** A physical screen of the Thor. */
 enum class Screen { TOP, BOTTOM }
 
 /** The four manual reading modes. */
-enum class ReadingMode(val number: Int, val title: String, val hint: String) {
-    BOOK(1, "Book", "Hold sideways. Top screen = left page."),
-    BOOK_REVERSED(2, "Book reversed", "Hold sideways the other way. Top screen = right page."),
-    TOP(3, "Top screen", "Two pages on the top screen. Bottom screen is free."),
-    BOTTOM(4, "Bottom screen", "Read on the bottom screen. Top screen is free.");
+enum class ReadingMode(val number: Int, @StringRes val title: Int) {
+    BOOK(1, R.string.mode_book),
+    BOOK_REVERSED(2, R.string.mode_book_reversed),
+    TOP(3, R.string.mode_top),
+    BOTTOM(4, R.string.mode_bottom);
 
     val isBook get() = this == BOOK || this == BOOK_REVERSED
 
@@ -39,10 +40,10 @@ enum class ReadingMode(val number: Int, val title: String, val hint: String) {
 }
 
 /** Page theme for reflowable books. Applied as a colour transform on the rendered page. */
-enum class PageTheme(val label: String, val paper: Color, val ink: Color) {
-    PAPER("Paper", Color(0xFFFAF7F0), Color(0xFF1C1C1C)),
-    SEPIA("Sepia", Color(0xFFF1E3C8), Color(0xFF4A3A28)),
-    NIGHT("Night", Color(0xFF000000), Color(0xFF9A9A9A));
+enum class PageTheme(@StringRes val label: Int, val paper: Color, val ink: Color) {
+    PAPER(R.string.theme_paper, Color(0xFFFAF7F0), Color(0xFF1C1C1C)),
+    SEPIA(R.string.theme_sepia, Color(0xFFF1E3C8), Color(0xFF4A3A28)),
+    NIGHT(R.string.theme_night, Color(0xFF000000), Color(0xFF9A9A9A));
 
     /** Maps white -> [paper] and black -> [ink], linearly per channel. */
     val colorMatrix: ColorMatrix by lazy {
@@ -63,18 +64,14 @@ enum class PageTheme(val label: String, val paper: Color, val ink: Color) {
 
 /** Library top-left switch. */
 /** ONLINE: what the saved catalogs hold (Suwayomi, Calibre…); shown only when there are catalogs. */
-enum class Shelf(val label: String) { LIBRARY("Library"), COMPLETED("Completed"), ONLINE("Online") }
+enum class Shelf(@StringRes val label: Int) { LIBRARY(R.string.library), COMPLETED(R.string.tab_completed), ONLINE(R.string.online) }
 
 /** How the library list is built: the flat list (ALL) or one of the groupings. */
-enum class LibraryView(val label: String) { ALL("All"), AUTHORS("Author"), SERIES("Series"), TYPE("Type"), GENRE("Genre"), SHELVES("Shelf") }
+enum class LibraryView { ALL, AUTHORS, SERIES, TYPE, GENRE, SHELVES }
 
 /** Orders for book lists. (AUTHOR is used for tie-breaks and tests; it isn't a chip.) */
-enum class SortOrder(val label: String) {
-    RECENTLY_READ("Recently read"),
-    RECENTLY_ADDED("Recently added"),
-    TITLE("Title"),
-    AUTHOR("Author"),
-    PROGRESS("Progress");
+enum class SortOrder {
+    RECENTLY_READ, RECENTLY_ADDED, TITLE, AUTHOR, PROGRESS;
 
     /** Starting direction: A→Z for text, newest / highest first for the rest. */
     val defaultAscending: Boolean get() = this == TITLE || this == AUTHOR
@@ -84,17 +81,17 @@ enum class SortOrder(val label: String) {
  * The library's one row of chips, in order. Flat chips sort the whole list ([sort]); grouped
  * chips show a list of names ([view]).
  */
-enum class LibraryChip(val label: String, val sort: SortOrder? = null, val view: LibraryView? = null) {
-    RECENTLY_READ("Recently read", sort = SortOrder.RECENTLY_READ),
-    RECENTLY_ADDED("Recently added", sort = SortOrder.RECENTLY_ADDED),
-    PROGRESS("Progress", sort = SortOrder.PROGRESS),
-    TITLE("Title", sort = SortOrder.TITLE),
+enum class LibraryChip(@StringRes val label: Int, val sort: SortOrder? = null, val view: LibraryView? = null) {
+    RECENTLY_READ(R.string.sort_recently_read, sort = SortOrder.RECENTLY_READ),
+    RECENTLY_ADDED(R.string.sort_recently_added, sort = SortOrder.RECENTLY_ADDED),
+    PROGRESS(R.string.sort_progress, sort = SortOrder.PROGRESS),
+    TITLE(R.string.title, sort = SortOrder.TITLE),
     /** The reader's own shelves ([dev.thorreader.app.data.UserShelf]). */
-    SHELF("Shelf", view = LibraryView.SHELVES),
-    AUTHOR("Author", view = LibraryView.AUTHORS),
-    SERIES("Series", view = LibraryView.SERIES),
-    GENRE("Genre", view = LibraryView.GENRE),
-    TYPE("Type", view = LibraryView.TYPE);
+    SHELF(R.string.sort_shelf, view = LibraryView.SHELVES),
+    AUTHOR(R.string.sort_author, view = LibraryView.AUTHORS),
+    SERIES(R.string.series, view = LibraryView.SERIES),
+    GENRE(R.string.sort_genre, view = LibraryView.GENRE),
+    TYPE(R.string.type, view = LibraryView.TYPE);
 
     val grouped: Boolean get() = view != null
 }
@@ -103,10 +100,10 @@ enum class LibraryChip(val label: String, val sort: SortOrder? = null, val view:
 enum class TutorialStep { ADD_BOOKS, OPEN_BOOK, OPEN_MENU, CHOOSE_MODE }
 
 /** Where manga info comes from. BEST asks every source and keeps the best match. */
-enum class MangaSource(val label: String) { BEST("Best match"), ANILIST("AniList"), MANGAUPDATES("MangaUpdates") }
+enum class MangaSource(val label: UiText) { BEST(ui(R.string.best_match)), ANILIST(plain("AniList")), MANGAUPDATES(plain("MangaUpdates")) }
 
 /** Where comic info comes from (each needs the user's own key / token). BEST: every one set up. */
-enum class ComicSource(val label: String) { BEST("Best match"), METRON("Metron"), COMICVINE("ComicVine") }
+enum class ComicSource(val label: UiText) { BEST(ui(R.string.best_match)), METRON(plain("Metron")), COMICVINE(plain("ComicVine")) }
 
 /** Persistent user settings (SharedPreferences), observable by Compose. */
 class Settings(private val prefs: SharedPreferences) {
@@ -906,7 +903,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val MAX_FONT_PT = 24f
         val LISTEN_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
         val MARGIN_DP = listOf(6, 14, 24, 36)
-        val MARGIN_LABELS = listOf("Narrow", "Normal", "Wide", "Extra wide")
+        val MARGIN_LABELS = listOf(R.string.margins_narrow, R.string.margins_normal, R.string.margins_wide, R.string.margins_extra_wide)
         const val DEFAULT_HOLD_MS = 2000
         const val MIN_HOLD_MS = 500
         const val MAX_HOLD_MS = 3000
@@ -929,7 +926,7 @@ class Settings(private val prefs: SharedPreferences) {
             0xFF8A55C8.toInt(), // purple
             0xFFD9508C.toInt(), // pink
         )
-        val BOOKMARK_PRESET_NAMES = listOf("Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink")
+        val BOOKMARK_PRESET_NAMES = listOf(R.string.colour_red, R.string.colour_orange, R.string.colour_gold, R.string.colour_green, R.string.colour_teal, R.string.colour_blue, R.string.colour_purple, R.string.colour_pink)
 
         /** Blue is the default bookmark colour. */
         val DEFAULT_BOOKMARK_COLOR = BOOKMARK_PRESETS[5]
@@ -941,21 +938,21 @@ class Settings(private val prefs: SharedPreferences) {
 }
 
 /** Fast / Normal / Slow for the book open & close animation and the screen swap. */
-enum class AnimSpeed(val label: String, val bookMs: Int, val swapMs: Int, val hingeMs: Int) {
-    FAST("Fast", 500, 180, 900),
-    NORMAL("Normal", 800, 300, 1300),
-    SLOW("Slow", 1200, 500, 1800),
+enum class AnimSpeed(@StringRes val label: Int, val bookMs: Int, val swapMs: Int, val hingeMs: Int) {
+    FAST(R.string.speed_fast, 500, 180, 900),
+    NORMAL(R.string.speed_normal, 800, 300, 1300),
+    SLOW(R.string.speed_slow, 1200, 500, 1800),
 }
 
 /** The library's background: it drifts for a while after a change ([GENTLE]), or never moves. */
-enum class BackgroundMotion(val label: String) { GENTLE("Gentle"), STILL("Still") }
+enum class BackgroundMotion(@StringRes val label: Int) { GENTLE(R.string.motion_gentle), STILL(R.string.motion_still) }
 
 /** Open & close book style: Hinge (book modes: centre, turn, travel to the hinge, open) or Classic. */
-enum class BookAnimStyle(val label: String) { HINGE("Hinge"), CLASSIC("Classic") }
+enum class BookAnimStyle(@StringRes val label: Int) { HINGE(R.string.anim_hinge), CLASSIC(R.string.anim_classic) }
 
 /** The library's views, in the order the view button steps through them. */
-enum class LibraryLayout(val label: String) {
-    LIST("List"), GRID("Grid"), FLOW("Cover flow");
+enum class LibraryLayout(@StringRes val label: Int) {
+    LIST(R.string.view_list), GRID(R.string.view_grid), FLOW(R.string.view_flow);
 
     /** The view the button switches to next. */
     val next: LibraryLayout get() = entries[(ordinal + 1) % entries.size]

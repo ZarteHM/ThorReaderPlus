@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,12 +33,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
 
@@ -180,7 +183,7 @@ fun ModeButton(mode: ReadingMode, selected: Boolean, width: Dp = 104.dp, onClick
     ) {
         ModeIcon(mode, selected)
         Text(
-            "${mode.number}. ${mode.title}",
+            stringResource(R.string.mode_numbered, mode.number, stringResource(mode.title)),
             color = if (selected) AccentText else Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
@@ -203,7 +206,7 @@ fun ModeToastOverlay(modifier: Modifier = Modifier) {
             // House style: one quiet translucent pill with the mode's little icon.
             // Nearly solid in the corner: it sits over the page's first line for a moment.
             HouseBadge(
-                "Mode ${mode.number} · ${mode.title}",
+                stringResource(R.string.mode_badge, mode.number, stringResource(mode.title)),
                 Modifier.clip(HouseStyle.Shape).background(PanelColor).border(1.dp, HouseStyle.Hairline, HouseStyle.Shape),
             ) {
                 ModeIcon(mode, true, Modifier.size(20.dp, 16.dp))
@@ -270,12 +273,13 @@ private fun ChipBox(selected: Boolean, primary: Boolean, onClick: () -> Unit, mo
 }
 
 /** Short names for the compact mode row in the reader menu. */
-val ReadingMode.shortLabel: String
+@get:StringRes
+val ReadingMode.shortLabel: Int
     get() = when (this) {
-        ReadingMode.BOOK -> "Book"
-        ReadingMode.BOOK_REVERSED -> "Reversed"
-        ReadingMode.TOP -> "Top"
-        ReadingMode.BOTTOM -> "Bottom"
+        ReadingMode.BOOK -> R.string.mode_short_book
+        ReadingMode.BOOK_REVERSED -> R.string.mode_short_reversed
+        ReadingMode.TOP -> R.string.mode_short_top
+        ReadingMode.BOTTOM -> R.string.mode_short_bottom
     }
 
 /**
@@ -296,6 +300,6 @@ fun androidx.compose.foundation.layout.RowScope.ModeTile(mode: ReadingMode, sele
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ModeIcon(mode, selected, Modifier.size(40.dp, 32.dp), AccentText)
-        Text(mode.shortLabel, color = Ink.Primary, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(stringResource(mode.shortLabel), color = Ink.Primary, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
     }
 }

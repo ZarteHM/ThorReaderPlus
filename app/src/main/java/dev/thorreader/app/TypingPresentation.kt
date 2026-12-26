@@ -36,7 +36,7 @@ class TypingPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setViewTreeViewModelStoreOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { dev.thorreader.app.ui.BurnInGuard { BottomKeyboard(session) } }
+            setContent { InAppLanguage { dev.thorreader.app.ui.BurnInGuard { BottomKeyboard(session) } } }
         }
         setContentView(view)
         window?.let { w ->

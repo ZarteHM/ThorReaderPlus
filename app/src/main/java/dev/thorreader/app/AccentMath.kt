@@ -15,7 +15,7 @@ object AccentMath {
         0xFF9B6DE0.toInt(), // purple
         0xFFE56FA8.toInt(), // pink
     )
-    val PRESET_NAMES = listOf("Orange", "Red", "Gold", "Green", "Teal", "Blue", "Purple", "Pink")
+    val PRESET_NAMES = listOf(R.string.colour_orange, R.string.colour_red, R.string.colour_gold, R.string.colour_green, R.string.colour_teal, R.string.colour_blue, R.string.colour_purple, R.string.colour_pink)
     val DEFAULT: Int = PRESETS[0]
 
     private fun channel(c: Int, shift: Int): Double {

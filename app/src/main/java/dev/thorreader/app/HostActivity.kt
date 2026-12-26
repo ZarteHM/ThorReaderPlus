@@ -123,7 +123,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         window.prefer60Hz(display)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            CompositionLocalProvider(LocalHost provides this) { PhysicalScreen(screen) }
+            CompositionLocalProvider(LocalHost provides this) { InAppLanguage { PhysicalScreen(screen) } }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
