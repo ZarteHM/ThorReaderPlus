@@ -1,8 +1,9 @@
 # Changelog
 
-## Next
+## 0.3.1-plus.23
 
 - A password-protected CBR (RAR4 or RAR5) says so, when you add it and when you open it. It is no longer added without a cover.
+- What an import ends with (books added or not, and why) can be read in full: it wraps instead of being cut.
 
 ### Reading a chapter without downloading it
 - **Read** in the catalog window, next to Download: a chapter or book that the catalog gives page by page (Suwayomi, Komga,
