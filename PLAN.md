@@ -2481,5 +2481,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - The next chapter is the next row of that list, asked for only when "Read" is pressed (`NextPanel.ofStream`). None after a search.
 - Kept in the preferences `stream_reading` (not in backups): the last page by catalog and chapter, the direction by catalog and series.
   The scrolling, the page turn and the like of an id below 0 count while the app runs, and aren't saved (`Settings.isPassing`).
+- Journal key (`journalKey`): file name and size; without a known series, the id too (catalog and folder), so the "Chapter 1" of two
+  series stay apart. An importer's final status (`Importer.statusFinal`) wraps in the library bar; progress stays on one line.
 - Not checked on real servers: whether Kavita or Komga note the pages asked for as read. The app sends no such request itself, and
   puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.

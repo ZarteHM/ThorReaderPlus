@@ -257,6 +257,8 @@ internal data class NextPanel(
     val other: String? = null,
     /** What is shown as its name, when it is neither [book] nor the catalog's [NextVolume.get]. */
     val name: String? = null,
+    /** The main button is greyed for want of a network: the gamepad doesn't start on it. */
+    val offline: Boolean = false,
 ) {
     enum class Act {
         READ, DOWNLOAD,
@@ -306,6 +308,7 @@ internal data class NextPanel(
                 main = if (coming) "Downloading…" else if (failure != null) "Try again" else "Download",
                 act = if (coming || offline) Act.NONE else Act.DOWNLOAD,
                 other = owned?.let { read(it.book, it.label) },
+                offline = offline && !coming,
             )
         }
 
@@ -332,6 +335,7 @@ internal data class NextPanel(
                 main = if (never) "" else if (opening) "Opening…" else if (failure != null) "Try again" else "Read",
                 act = if (never || opening || (offline && !owned)) Act.NONE else Act.STREAM,
                 name = series ?: chapter,
+                offline = offline && !owned && !never && !opening,
             )
         }
 

@@ -1,5 +1,7 @@
 package dev.thorreader.app
 
+import org.junit.Assert.assertNotEquals
+import dev.thorreader.app.journal.journalKey
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
@@ -227,5 +229,21 @@ class StreamTest {
             val all = ReaderTile.shown(reflowable = false, m)
             assertEquals(all - ReaderTile.Bookmark - ReaderTile.Contents, ReaderTile.shown(reflowable = false, m, stream = true))
         }
+    }
+
+    @Test fun aGreyedReadIsNotWhereTheGamepadStarts() {
+        assertTrue(panel(offline = true).offline)
+        assertFalse(panel().offline)
+        assertFalse(panel(offline = true, owned = true).offline) // the library's file opens without a network
+    }
+
+    @Test fun chaptersWithoutASeriesAreApartInTheJournal() {
+        fun book(folder: String, series: String? = null) = Book(
+            id = StreamLogic.idOf("rtl_c|$folder"), uri = "", fileName = "Chapter 1", format = "CBZ", sizeBytes = 0, title = "Chapter 1", series = series,
+        )
+        assertNotEquals(journalKey(book("a")), journalKey(book("b")))
+        assertEquals(journalKey(book("a")), journalKey(book("a")))
+        assertEquals("Chapter 1|0", journalKey(book("a", series = "Naruto")))
+        assertEquals("a.cbz|12", journalKey(Book(id = 3, uri = "", fileName = "a.cbz", format = "CBZ", sizeBytes = 12, title = "A")))
     }
 }

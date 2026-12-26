@@ -13,6 +13,15 @@ import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.Executors
 
+/**
+ * What [b] is in the journal: its file name and size. A chapter read from its catalog without a known series has neither of its
+ * own ("Chapter 1", 0), so its id tells apart those of different folders (catalog and folder, [dev.thorreader.app.engine.StreamLogic.idOf]).
+ */
+internal fun journalKey(b: Book): String {
+    val key = "${b.fileName}|${b.sizeBytes}"
+    return if (b.id < 0 && b.series == null) "$key|${b.id}" else key
+}
+
 /** The journal's file. It stays on this console (and in the backups the user saves). */
 class JournalFile(context: Context) {
     private val file = File(context.filesDir, "journal.json")
@@ -61,7 +70,7 @@ class ReadingJournal(context: Context) {
     /** A sign of the reader in [book]. */
     fun active(book: Book) {
         if (!on) return
-        reading = key(book) to book.title
+        reading = journalKey(book) to book.title
         record(clock.tick(SystemClock.elapsedRealtime()))
         if (SystemClock.elapsedRealtime() - savedAt > SAVE_MS) save()
     }
@@ -94,7 +103,7 @@ class ReadingJournal(context: Context) {
 
     private fun add(book: Book, pages: Int = 0, finished: Boolean = false) {
         if (!on) return
-        data = data.add(today(), key(book), book.title, pages = pages, finished = finished)
+        data = data.add(today(), journalKey(book), book.title, pages = pages, finished = finished)
         changed = true
     }
 
@@ -105,8 +114,6 @@ class ReadingJournal(context: Context) {
         val d = data
         writer.execute { file.write(d) }
     }
-
-    private fun key(b: Book) = "${b.fileName}|${b.sizeBytes}"
 
     private companion object {
         const val SAVE_MS = 60_000L
