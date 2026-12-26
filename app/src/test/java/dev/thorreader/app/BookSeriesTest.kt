@@ -6,6 +6,7 @@ import dev.thorreader.app.ui.MangaShelf
 import dev.thorreader.app.ui.SeriesPage
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -118,8 +119,8 @@ class BookSeriesTest {
     /** The collection in short: "Book 1", "-Book 2: Dune Messiah". */
     private fun shown(p: SeriesPage) = p.parts.map {
         when (it) {
-            is SeriesPage.Volume -> it.label
-            is SeriesPage.Gap -> "-" + it.range + (it.detail?.let { d -> ": $d" } ?: "")
+            is SeriesPage.Volume -> it.label.en
+            is SeriesPage.Gap -> "-" + it.range.en + (it.detail?.let { d -> ": ${d.en}" } ?: "")
             else -> error("folded parts are not in the page")
         }
     }
@@ -129,12 +130,12 @@ class BookSeriesTest {
         // The user has Dune (no number, found by title) and God Emperor (#4 from its metadata).
         val p = SeriesPage.of("Dune", listOf(book("Dune", "Dune"), book("God Emperor of Dune", "Dune", 4f)), list = dune)!!
         assertEquals(listOf("Book 1", "-Books 2–3: Dune Messiah, Children of Dune", "Book 4", "-Books 5–6: Heretics of Dune, Chapterhouse: Dune"), shown(p))
-        assertEquals("BOOK SERIES", p.overline)
+        assertEquals("Book series", p.overline)
         assertEquals("Books 1–6", p.span)
         assertEquals("In your library: 2 of 6 books", p.library)
         // Unfolded: each with its number and title.
         val gap = p.parts[1] as SeriesPage.Gap
-        assertEquals(listOf("Book 2 · Dune Messiah", "Book 3 · Children of Dune"), gap.lines.map { it.title })
+        assertEquals(listOf("Book 2 · Dune Messiah", "Book 3 · Children of Dune"), gap.lines.map { it.title.en })
         assertTrue(gap.gets.isEmpty())
         // Under their covers: the number, then the title.
         assertEquals(listOf("Dune", "God Emperor of Dune"), p.parts.filterIsInstance<SeriesPage.Volume>().map { it.title })
@@ -151,7 +152,7 @@ class BookSeriesTest {
         val holey = BookSeriesList(listOf(BookSeriesList.Entry(1, "One"), BookSeriesList.Entry(4, "Four")))
         val h = SeriesPage.of("S", listOf(book("One", "S", 1f)), list = holey)!!
         assertEquals(listOf("Book 1", "-Books 2–4: Four"), shown(h))
-        assertEquals(listOf("Books 2–3", "Book 4 · Four"), (h.parts[1] as SeriesPage.Gap).lines.map { it.title })
+        assertEquals(listOf("Books 2–3", "Book 4 · Four"), (h.parts[1] as SeriesPage.Gap).lines.map { it.title.en })
     }
 
     @Test

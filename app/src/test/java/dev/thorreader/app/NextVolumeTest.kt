@@ -11,6 +11,7 @@ import dev.thorreader.app.ui.NextVolume
 import dev.thorreader.app.ui.PastEnd
 import dev.thorreader.app.ui.PressGate
 import dev.thorreader.app.ui.SeriesPage
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,7 +46,7 @@ class NextVolumeTest {
     }
 
     private fun panel(
-        n: NextVolume?, progress: Float? = null, queued: Boolean = false, failed: String? = null, offline: Boolean = false, seen: Boolean = false,
+        n: NextVolume?, progress: Float? = null, queued: Boolean = false, failed: UiText? = null, offline: Boolean = false, seen: Boolean = false,
     ): NextPanel? {
         val gets = listOfNotNull(n!!.get?.get)
         return NextPanel.of(n, "Komga", GetState.of(gets, { progress }, { queued }, { failed }), offline, seen)
@@ -82,7 +83,7 @@ class NextVolumeTest {
         val one = vol(1)
         val begun = vol(2).copy(progress = 0.42f, lastPage = 80)
         val p = panel(next(listOf(one, begun), one))!!
-        assertEquals("42 % read", p.status)
+        assertEquals("42% read", p.status)
         assertEquals("Continue", p.main)
         val done = vol(2).copy(progress = 1f, completedAt = 5)
         val q = panel(next(listOf(one, done), one))!!
@@ -99,7 +100,7 @@ class NextVolumeTest {
         assertEquals("Volume 3", n.get!!.get.entry.title)
         val p = panel(n)!!
         assertNull(p.book)
-        assertEquals(listOf("Next in series", "Vol. 3", "On Komga", "Download"), listOf(p.title, p.label, p.status, p.main))
+        assertEquals(listOf("Next in series", "Vol. 3", "On Komga", "Download"), enOf(p.title, p.label, p.status, p.main))
         assertEquals(NextPanel.Act.DOWNLOAD, p.act)
         assertNull("nothing after the last one", next(books, books[1], volumes(1..2)))
     }
@@ -180,7 +181,7 @@ class NextVolumeTest {
     fun theNextIssue() {
         val books = listOf(issue(4), issue(5), issue(9), issue(10), comic("Other 006", 6f, series = "Other"))
         val p = panel(nextIssue(books, books[0]))!!
-        assertEquals(listOf("Next in series", "No. 5", "In your library", "Read"), listOf(p.title, p.label, p.status, p.main))
+        assertEquals(listOf("Next in series", "No. 5", "In your library", "Read"), enOf(p.title, p.label, p.status, p.main))
         val gap = panel(nextIssue(books, books[1]))!!
         assertEquals("Next issue is missing", gap.title)
         assertEquals("No. 6–8 are missing from your library.", gap.status)
@@ -223,7 +224,7 @@ class NextVolumeTest {
         val books = listOf(issue(4), issue(7))
         val issues = (1..9).map { entry("Issue #$it") }
         val both = panel(nextIssue(books, books[0], issues))!!
-        assertEquals(listOf("No. 5", "Download", "Read No. 7"), listOf(both.label, both.main, both.other))
+        assertEquals(listOf("No. 5", "Download", "Read No. 7"), enOf(both.label, both.main, both.other))
         assertEquals("No. 5–6 are missing from your library. On Komga", both.status)
         assertEquals("No. 8", panel(nextIssue(books, books[1], issues))!!.label)
         // Not sure which: the library alone.
@@ -269,16 +270,16 @@ class NextVolumeTest {
         val books = listOf(vol(1))
         val n = next(books, books[0], volumes(1..3))
         fun check(p: NextPanel?, status: String, main: String, act: NextPanel.Act) =
-            assertEquals(listOf(status, main, act), listOf(p!!.status, p.main, p.act))
+            assertEquals(listOf(status, main, act), enOf(p!!.status, p.main, p.act))
         check(panel(n, queued = true, seen = true), "Waiting…", "Downloading…", NextPanel.Act.NONE)
-        check(panel(n, progress = 0.42f, seen = true), "42 %", "Downloading…", NextPanel.Act.NONE)
-        check(panel(n, failed = "The download failed.", seen = true), "The download failed.", "Try again", NextPanel.Act.DOWNLOAD)
-        assertTrue(panel(n, failed = "The download failed.")!!.warning)
-        check(panel(n, failed = "k had a problem (HTTP 500). Try again later."), "k had a problem (HTTP 500).", "Try again", NextPanel.Act.DOWNLOAD)
+        check(panel(n, progress = 0.42f, seen = true), "42%", "Downloading…", NextPanel.Act.NONE)
+        check(panel(n, failed = ui(R.string.download_failed), seen = true), "The download failed.", "Try again", NextPanel.Act.DOWNLOAD)
+        assertTrue(panel(n, failed = ui(R.string.download_failed))!!.warning)
+        check(panel(n, failed = ui(R.string.http_problem_later, "k", 500)), "k had a problem (HTTP 500).", "Try again", NextPanel.Act.DOWNLOAD)
         check(panel(n, offline = true), "You're offline.", "Download", NextPanel.Act.NONE)
         // It is in, but not on the library's list yet: never "Download" again meanwhile.
-        check(panel(n, seen = true), "100 %", "Downloading…", NextPanel.Act.NONE)
-        check(panel(n, progress = dev.thorreader.app.opds.OnlineIndex.DONE, seen = true), "100 %", "Downloading…", NextPanel.Act.NONE)
+        check(panel(n, seen = true), "100%", "Downloading…", NextPanel.Act.NONE)
+        check(panel(n, progress = dev.thorreader.app.opds.OnlineIndex.DONE, seen = true), "100%", "Downloading…", NextPanel.Act.NONE)
         val two = vol(2)
         check(panel(next(books + two, books[0], volumes(1..3)), seen = true), "In your library now.", "Read", NextPanel.Act.READ)
         // Downloaded before and removed since: it can't be asked for, nothing is offered.

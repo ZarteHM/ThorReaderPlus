@@ -2,6 +2,7 @@ package dev.thorreader.app
 
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.MangaUnits.Kind
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

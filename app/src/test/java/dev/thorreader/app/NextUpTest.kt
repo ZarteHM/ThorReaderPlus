@@ -13,6 +13,7 @@ import dev.thorreader.app.ui.NextLine
 import dev.thorreader.app.ui.NextUp
 import dev.thorreader.app.ui.SeriesPage
 import dev.thorreader.app.ui.ShelfItems
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,7 +49,7 @@ class NextUpTest {
 
     private fun state(
         n: NextUp, progress: Map<String, Float> = emptyMap(), queued: Set<String> = emptySet(), failed: Map<String, String> = emptyMap(),
-    ) = GetState.of(n.gets, { progress[it] }, { it in queued }, { failed[it] })
+    ) = GetState.of(n.gets, { progress[it] }, { it in queued }, { failed[it]?.let(::plain) })
 
     private fun line(n: NextUp?, s: GetState = state(n ?: NextUp.NONE), failed: Boolean = false, offline: Boolean = false, seen: Boolean = false) =
         NextLine.of("Komga", n, s, failed, offline, seen)
@@ -280,7 +281,7 @@ class NextUpTest {
         val k = n.gets.map { it.key }
         val all = line(n, state(n, mapOf(k[0] to 0.42f), k.drop(1).toSet()))!!
         assertEquals("Next: Vol. 2–6", all.text)
-        assertEquals("42 % · 4 waiting", all.detail)
+        assertEquals("42% · 4 waiting", all.detail)
         assertEquals("Downloading…", all.button)
         assertFalse(all.enabled)
         // Its size isn't known; three were not asked for.

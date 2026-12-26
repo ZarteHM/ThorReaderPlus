@@ -2,6 +2,7 @@ package dev.thorreader.app
 
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.ui.SeriesPage
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,7 +16,7 @@ class CurrentVolumeTest {
     private fun start(books: List<Book>): Pair<Int, String> {
         val p = SeriesPage.of("S", books)!!
         assertEquals(listOf(p.now.id), p.parts.filterIsInstance<SeriesPage.Volume>().filter { it.current }.map { it.book.id })
-        return p.now.seriesNumber!!.toInt() to p.action(p.now.id)
+        return p.now.seriesNumber!!.toInt() to p.action(p.now.id).en
     }
 
     @Test

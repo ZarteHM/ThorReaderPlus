@@ -14,6 +14,7 @@ import dev.thorreader.app.update.ReadyNote
 import dev.thorreader.app.update.Release
 import dev.thorreader.app.update.UpdateFail
 import dev.thorreader.app.update.UpdateState
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -26,16 +27,16 @@ import java.time.ZonedDateTime
 
 /** Updates of the app on screen: the texts of each state, the library's row, the presses, the notes. */
 class UpdateUiTest {
-    private val zone = ZoneId.of("Europe/Paris")
+    private val zone = ZoneId.systemDefault()
     private val now = ZonedDateTime.of(2026, 12, 22, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
     private val at = ZonedDateTime.of(2026, 12, 22, 14, 5, 0, 0, zone).toInstant().toEpochMilli()
     private val four = Release("0.3.1-plus.4", "https://github.com/a", 14_696_016, "ab", "", "")
     private val available = UpdateState.Available(four)
     private val ready = UpdateState.Ready(four)
 
-    private fun panel(s: UpdateState, blocked: Boolean = false, at: Long = this.at) = UpdatePanel.of(s, "0.3.1-plus.3", at, blocked, now, zone)
+    private fun panel(s: UpdateState, blocked: Boolean = false, at: Long = this.at) = UpdatePanel.of(s, "0.3.1-plus.3", at, blocked, now)
     private fun check(p: UpdatePanel, title: String, detail: String, left: UpdateButton, right: UpdateButton?, warning: Boolean = false) =
-        assertEquals(UpdatePanel(title, detail, left, right, warning, p.progress), p)
+        assertEquals(listOf(title, detail, left, right, warning), listOf(p.title.en, p.detail.en, p.left, p.right, p.warning))
 
     private val checkNow = UpdateButton(UpdateAct.CHECK)
     private val off = UpdateButton(UpdateAct.CHECK, false)
@@ -64,7 +65,7 @@ class UpdateUiTest {
         check(panel(UpdateState.Checking(available)), "Version 0.3.1-plus.4 is available", "Checking…", off, UpdateButton(UpdateAct.DOWNLOAD, false))
         val wait = UpdateButton(UpdateAct.WAIT, false)
         val p = panel(UpdateState.Downloading(available, 42))
-        check(p, "Downloading 0.3.1-plus.4", "42 % of 14 MB. You can go on reading.", UpdateButton(UpdateAct.CANCEL), wait)
+        check(p, "Downloading 0.3.1-plus.4", "42% of 14 MB. You can go on reading.", UpdateButton(UpdateAct.CANCEL), wait)
         assertEquals(0.42f, p.progress!!, 0.001f)
         val unknown = panel(UpdateState.Downloading(UpdateState.Available(four.copy(size = -1)), -1))
         check(unknown, "Downloading 0.3.1-plus.4", "Downloading… You can go on reading.", UpdateButton(UpdateAct.CANCEL), wait)
