@@ -33,9 +33,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 
 /** How much of its screen a [DockedPane] takes, at most: the lines above show what it changes. */
@@ -87,7 +89,7 @@ fun DockedPane(title: String, glass: GlassKind, onClose: () -> Unit, onOutside: 
             PopupFocusAnchor()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, color = Ink.Primary, style = TypeScale.TitleS)
-                RoundIconButton(ThorIcons.Close, "Close", size = 40.dp, onClick = onClose)
+                RoundIconButton(ThorIcons.Close, stringResource(R.string.close), size = 40.dp, onClick = onClose)
             }
             KeepRingInView(before = 14.dp, after = 14.dp) {
                 Column(

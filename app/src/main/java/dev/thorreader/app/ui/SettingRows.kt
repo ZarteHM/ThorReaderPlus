@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -34,16 +36,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.AnimSpeed
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 
 /*
  * Setting rows shared by the main Settings screen and the reader menu, so a setting that
@@ -56,7 +63,8 @@ internal val SettingPad = 14.dp
 internal val SettingGap = 8.dp
 
 /** Help under a setting. */
-internal val HelpStyle = TypeScale.Caption.copy(fontSize = 12.5.sp, lineHeight = 17.sp)
+private val Help = WrappedStyle(TypeScale.Caption.copy(fontSize = 12.5.sp, lineHeight = 17.sp))
+internal val HelpStyle: TextStyle @Composable get() = Help.style
 
 /** The edge of the chosen segment. */
 private val ChosenEdge = Color.White.copy(alpha = 0.3f)
@@ -95,7 +103,7 @@ fun OnOffRow(label: String, on: Boolean, modifier: Modifier = Modifier, onChange
             .padding(horizontal = SettingPad, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+        Text(label, Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Sentence)
         SwitchMark(on)
     }
 }
@@ -145,7 +153,7 @@ internal class SegmentPlan private constructor(val beside: Boolean, val lines: L
  */
 @Composable
 fun <T> ChoiceRow(
-    label: String, choices: List<T>, selected: T?, name: (T) -> String,
+    label: String, choices: List<T>, selected: T?, name: @Composable (T) -> String,
     note: String? = null, icon: ImageVector? = null, enabled: Boolean = true, start: Modifier = Modifier,
     onSelect: (T) -> Unit,
 ) {
@@ -154,7 +162,7 @@ fun <T> ChoiceRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 icon?.let { ThorIcon(it, null, 20.dp, Ink.Icon) }
                 Column {
-                    Text(label, color = if (enabled) Ink.Primary else Ink.Disabled, style = TypeScale.Body)
+                    Text(label, color = if (enabled) Ink.Primary else Ink.Disabled, style = TypeScale.Sentence)
                     if (note != null) Text(note, color = if (enabled) Ink.Secondary else Ink.Disabled, style = HelpStyle.merge(TypeScale.Number))
                 }
             }
@@ -223,50 +231,52 @@ private fun Segment(label: String, chosen: Boolean, enabled: Boolean, modifier: 
 
 /** Fast / Normal / Slow, with the time it takes ([ms], for each) under the name. */
 @Composable
-private fun SpeedRow(labels: List<String>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) =
-    ChoiceRow("Speed", labels.indices.toList(), selected, { labels[it] }, note = "${ms[selected]} ms", enabled = enabled, onSelect = onSelect)
+private fun SpeedRow(@StringRes labels: List<Int>, ms: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) = ChoiceRow(
+    stringResource(R.string.setting_speed), labels.indices.toList(), selected, { stringResource(labels[it]) },
+    note = stringResource(R.string.milliseconds, ms[selected]), enabled = enabled, onSelect = onSelect,
+)
 
 // ---- the shared settings ----------------------------------------------------------------------
 
 private val settings get() = ThorApp.instance.settings
 
 @Composable
-fun BackgroundRow() = ChoiceRow("Background", dev.thorreader.app.BackgroundMotion.entries, settings.backgroundMotion, { it.label }) { settings.updateBackgroundMotion(it) }
+fun BackgroundRow() = ChoiceRow(stringResource(R.string.setting_background), dev.thorreader.app.BackgroundMotion.entries, settings.backgroundMotion, { stringResource(it.label) }) { settings.updateBackgroundMotion(it) }
 
 @Composable
-fun GridModeIconsRow() = OnOffRow("Mode icons on grid covers", settings.gridModeIcons) { settings.updateGridModeIcons(it) }
+fun GridModeIconsRow() = OnOffRow(stringResource(R.string.setting_grid_mode_icons), settings.gridModeIcons) { settings.updateGridModeIcons(it) }
 
 @Composable
-fun BookCardRow() = OnOffRow("Book details on the bottom screen", settings.bookCard) { settings.updateBookCard(it) }
+fun BookCardRow() = OnOffRow(stringResource(R.string.setting_book_card), settings.bookCard) { settings.updateBookCard(it) }
 
 @Composable
-fun HeaderRow() = OnOffRow("Header & page number", settings.showHeader) { settings.updateShowHeader(it) }
+fun HeaderRow() = OnOffRow(stringResource(R.string.setting_header), settings.showHeader) { settings.updateShowHeader(it) }
 
 @Composable
 fun HoldToMenuRow() = ChoiceRow(
-    "Hold to open the menu", Settings.HOLD_CHOICES_MS, settings.menuHoldMs,
-    { ms -> if (ms % 1000 == 0) "${ms / 1000} s" else "${ms / 1000.0} s" },
+    stringResource(R.string.setting_menu_hold), Settings.HOLD_CHOICES_MS, settings.menuHoldMs,
+    { ms -> ui(R.string.seconds, UiText.Decimal(ms / 1000.0)).read() },
 ) { settings.updateMenuHold(it) }
 
 @Composable
 fun ScreenSaverRow() = ChoiceRow(
-    "Dim, then black screens, after no input", Settings.SCREEN_SAVER_CHOICES, settings.screenSaverMin, { "$it min" },
+    stringResource(R.string.setting_screen_saver), Settings.SCREEN_SAVER_CHOICES, settings.screenSaverMin, { stringResource(R.string.minutes, it) },
 ) {
     settings.updateScreenSaverMin(it)
     dev.thorreader.app.ThorApp.instance.screenSaverChanged() // a shorter time applies now
 }
 
 @Composable
-fun SelectButtonRow() = OnOffRow("Select button changes mode", settings.selectCyclesMode) { settings.updateSelectCyclesMode(it) }
+fun SelectButtonRow() = OnOffRow(stringResource(R.string.setting_select_mode), settings.selectCyclesMode) { settings.updateSelectCyclesMode(it) }
 
 @Composable
-fun ModeBadgeRow() = OnOffRow("Mode badge when the mode changes", settings.modeBadge) { settings.updateModeBadge(it) }
+fun ModeBadgeRow() = OnOffRow(stringResource(R.string.setting_mode_badge), settings.modeBadge) { settings.updateModeBadge(it) }
 
 @Composable
-fun SwipeSwapRow() = OnOffRow("Swap screens (comics): swipe up", settings.swipeSwap) { settings.updateSwipeSwap(it) }
+fun SwipeSwapRow() = OnOffRow(stringResource(R.string.setting_swipe_swap), settings.swipeSwap) { settings.updateSwipeSwap(it) }
 
 @Composable
-fun PageTurnStyleRow() = ChoiceRow("Page turn", TurnStyle.entries, settings.turnStyle, { it.label }) { settings.updateTurnStyle(it) }
+fun PageTurnStyleRow() = ChoiceRow(stringResource(R.string.setting_page_turn), TurnStyle.entries, settings.turnStyle, { stringResource(it.label) }) { settings.updateTurnStyle(it) }
 
 @Composable
 fun PageTurnSpeedRow() = SpeedRow(
@@ -276,13 +286,14 @@ fun PageTurnSpeedRow() = SpeedRow(
 
 @Composable
 fun ButtonTurnCornerRow() = ChoiceRow(
-    "Button turn corner", listOf(true, false), settings.buttonTurnCornerBottom, { if (it) "Bottom" else "Top" },
+    stringResource(R.string.setting_turn_corner), listOf(true, false), settings.buttonTurnCornerBottom,
+    { stringResource(if (it) R.string.corner_bottom else R.string.corner_top) },
 ) { settings.updateButtonTurnCornerBottom(it) }
 
 @Composable
 fun BookAnimRows() {
-    OnOffRow("Open & close book", settings.bookAnim) { settings.updateBookAnim(it) }
-    ChoiceRow("Style", dev.thorreader.app.BookAnimStyle.entries, settings.bookAnimStyle, { it.label }, enabled = settings.bookAnim) {
+    OnOffRow(stringResource(R.string.setting_book_anim), settings.bookAnim) { settings.updateBookAnim(it) }
+    ChoiceRow(stringResource(R.string.setting_style), dev.thorreader.app.BookAnimStyle.entries, settings.bookAnimStyle, { stringResource(it.label) }, enabled = settings.bookAnim) {
         settings.updateBookAnimStyle(it)
     }
     val hinge = settings.bookAnimStyle == dev.thorreader.app.BookAnimStyle.HINGE
@@ -291,15 +302,14 @@ fun BookAnimRows() {
         enabled = settings.bookAnim,
     ) { settings.updateBookAnimSpeed(AnimSpeed.entries[it]) }
     HelpText(
-        if (hinge) "Hinge (Modes 1 and 2): the cover turns sideways, moves to the hinge and opens across both screens. " +
-            "Modes 3 and 4 open as Classic (${settings.bookAnimSpeed.bookMs} ms)."
-        else "Classic: the cover lifts out and swings open in place.",
+        if (hinge) stringResource(R.string.anim_hinge_help, settings.bookAnimSpeed.bookMs)
+        else stringResource(R.string.anim_classic_help),
     )
 }
 
 @Composable
 fun SwapAnimRows() {
-    OnOffRow("Screen swap (comics)", settings.swapAnim) { settings.updateSwapAnim(it) }
+    OnOffRow(stringResource(R.string.setting_swap_anim), settings.swapAnim) { settings.updateSwapAnim(it) }
     SpeedRow(
         AnimSpeed.entries.map { it.label }, AnimSpeed.entries.map { it.swapMs }, AnimSpeed.entries.indexOf(settings.swapAnimSpeed),
         enabled = settings.swapAnim,
@@ -307,19 +317,20 @@ fun SwapAnimRows() {
 }
 
 @Composable
-fun EdgeShadowRow() = OnOffRow("Edge shadow at first/last page", settings.edgeShadow) { settings.updateEdgeShadow(it) }
+fun EdgeShadowRow() = OnOffRow(stringResource(R.string.setting_edge_shadow), settings.edgeShadow) { settings.updateEdgeShadow(it) }
 
 @Composable
-fun LowBatteryRow() = OnOffRow("Simpler animation on low battery", settings.simplerTurnOnLowBattery) { settings.updateSimplerTurnOnLowBattery(it) }
+fun LowBatteryRow() = OnOffRow(stringResource(R.string.setting_low_battery), settings.simplerTurnOnLowBattery) { settings.updateSimplerTurnOnLowBattery(it) }
 
 /** A section's title that folds what is under it (the arrow points right when closed, down when open). */
 @Composable
 fun FoldHeader(title: String, open: Boolean, modifier: Modifier = Modifier, trailing: ImageVector? = null, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.state_open else R.string.state_closed)
     Row(
         modifier
             .fillMaxWidth()
             .focusClick(SettingShape, onToggle)
-            .semantics { stateDescription = if (open) "Open" else "Closed" }
+            .semantics { stateDescription = state }
             .heightIn(min = 44.dp)
             .padding(horizontal = SettingPad, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

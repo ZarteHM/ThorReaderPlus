@@ -35,9 +35,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 
 // The pop-ups in the centre of the library (PLAN.md "Pop-ups"). Menus next to their button: MenuPopup.
 
@@ -110,10 +112,10 @@ internal fun rememberTooSoon(vararg keys: Any?): () -> Boolean {
 
 /** A panel's title, and its round Close button. [startOnClose]: the gamepad starts there. */
 @Composable
-internal fun PanelHeader(title: String, onClose: () -> Unit, startOnClose: Boolean = false, closeLabel: String = "Close") {
+internal fun PanelHeader(title: String, onClose: () -> Unit, startOnClose: Boolean = false, closeLabel: String = stringResource(R.string.close)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         PopupFocusAnchor()
-        Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         RoundIconButton(ThorIcons.Close, closeLabel, Modifier.panelClose().then(if (startOnClose) Modifier.panelStart() else Modifier), onClick = onClose)
     }
 }

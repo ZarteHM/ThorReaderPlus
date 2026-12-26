@@ -1,28 +1,32 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.padding
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntOffset
+import dev.thorreader.app.UiText
+import dev.thorreader.app.read
+import dev.thorreader.app.uiCount
 
 /**
  * Everything drawn on one physical screen. The same composable runs on the top screen
@@ -158,9 +162,10 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                 app.tutorialShows(TutorialStep.OPEN_MENU)
             ) {
                 val ms = app.settings.menuHoldMs
-                val secs = if (ms % 1000 == 0) "${ms / 1000} second${if (ms == 1000) "" else "s"}" else "${ms / 1000.0} seconds"
+                // (Not a whole number: as many as the next one.)
                 TutorialBadge(
-                    TutorialStep.OPEN_MENU, "Hold anywhere for $secs, or press Start, to open the menu", ArrowDir.NONE,
+                    TutorialStep.OPEN_MENU,
+                    uiCount(R.plurals.tutorial_open_menu, (ms + 999) / 1000, UiText.Decimal(ms / 1000.0, most = 2)).read(), ArrowDir.NONE,
                     Modifier.align(Alignment.Center),
                 )
             }

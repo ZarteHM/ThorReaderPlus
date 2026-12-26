@@ -43,7 +43,7 @@ class PreviewPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setViewTreeViewModelStoreOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { BurnInGuard { BottomCard() } }
+            setContent { InAppLanguage { BurnInGuard { BottomCard() } } }
         }
         setContentView(view)
         window?.let { w ->

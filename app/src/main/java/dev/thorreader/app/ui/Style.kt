@@ -1,8 +1,20 @@
 package dev.thorreader.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,36 +25,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
-import dev.thorreader.app.data.Book
-import dev.thorreader.app.ThorApp
-import dev.thorreader.app.TutorialStep
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.composed
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,26 +57,22 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import dev.thorreader.app.ThorApp
+import dev.thorreader.app.TutorialStep
+import dev.thorreader.app.appLocale
+import dev.thorreader.app.data.Book
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -283,12 +286,33 @@ object TypeScale {
     val Label = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     val LabelS = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val Caption = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
+    private val Overlines = WrappedStyle(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.12.em, color = Ink.Tertiary)) { it.copy(letterSpacing = 0.em) }
+    private val Sentences = WrappedStyle(Body)
+
     /** Write the text in capitals yourself (`uppercase()`). */
-    val Overline = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.12.em, color = Ink.Tertiary)
+    val Overline: TextStyle @Composable get() = Overlines.style
+    /** [Body], for our own words on several lines (not for a book's). */
+    val Sentence: TextStyle @Composable get() = Sentences.style
     val Button = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
     /** Merge with a size: pages, %, sizes, speeds (figures of equal width). */
     val Number = TextStyle(fontFeatureSettings = "tnum")
     val Badge = TextStyle(fontSize = HouseStyle.TextSize, fontWeight = HouseStyle.TextWeight)
+}
+
+/**
+ * [base] for texts of ours that wrap: long German words are cut at a syllable, Japanese ones only between
+ * groups of words (and [japanese]: what else is different there). Made once: nothing is copied on screen.
+ */
+internal class WrappedStyle(private val base: TextStyle, japanese: (TextStyle) -> TextStyle = { it }) {
+    private val german = base.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
+    private val japanese = japanese(base.copy(lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)))
+
+    val style: TextStyle
+        @Composable get() = when (appLocale().language) {
+            "de" -> german
+            "ja" -> japanese
+            else -> base
+        }
 }
 
 /** Durations (ms) and curves. */
@@ -313,7 +337,7 @@ object Motion {
     val ContentEasing: Easing = LinearOutSlowInEasing
 }
 
-/** The house badge: one line of small white text on a translucent black pill; up to [maxLines] for a message to be read in full. */
+/** The house badge: one line of small white text on a translucent black pill (a counter); a sentence gets 4 [maxLines], to be read in full. */
 @Composable
 fun HouseBadge(
     text: String,
@@ -351,7 +375,7 @@ fun HouseBadge(
  */
 @Composable
 fun HouseProgressBadge(text: String, modifier: Modifier = Modifier) {
-    HouseBadge(text, modifier) {
+    HouseBadge(text, modifier, maxLines = 4) {
         Canvas(Modifier.size(9.dp)) {
             val sw = 1.5.dp.toPx()
             drawCircle(HouseStyle.TextColor.copy(alpha = 0.35f), size.minDimension / 2 - sw / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
@@ -598,7 +622,7 @@ fun TutorialBadge(
     }
     Column(modifier, horizontalAlignment = arrowAlign) {
         if (arrow == ArrowDir.UP) BadgeArrow(up = true)
-        HouseBadge(text)
+        HouseBadge(text, maxLines = 4)
         if (arrow == ArrowDir.DOWN) BadgeArrow(up = false)
     }
 }

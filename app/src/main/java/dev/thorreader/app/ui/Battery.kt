@@ -24,8 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
+import dev.thorreader.app.percent
+import dev.thorreader.app.read
 
 /** Battery level 0..100 and whether it's charging. */
 data class BatteryState(val percent: Int, val charging: Boolean) {
@@ -90,7 +94,7 @@ object BatteryFill {
 @Composable
 fun BatteryIcon(level: Int, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, charging: Boolean = false) {
     ThorIcon(
-        ThorIcons.Battery, if (charging) "Charging" else null, size, tint,
+        ThorIcons.Battery, if (charging) stringResource(R.string.charging) else null, size, tint,
         modifier.drawWithCache {
             val u = this.size.minDimension / 24f
             val fill = Size(BatteryFill.width(level) * u, BatteryFill.HEIGHT * u)
@@ -126,6 +130,6 @@ fun BatteryIndicator(b: BatteryState, modifier: Modifier = Modifier) {
     val color = if (b.low) HouseStyle.Warning else Ink.Tertiary
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         BatteryIcon(b.percent, color, size = 16.dp, charging = b.charging)
-        Text("${b.percent}%", color = color, style = TypeScale.Caption.merge(TypeScale.Number))
+        Text(percent(b.percent).read(), color = color, style = TypeScale.Caption.merge(TypeScale.Number))
     }
 }

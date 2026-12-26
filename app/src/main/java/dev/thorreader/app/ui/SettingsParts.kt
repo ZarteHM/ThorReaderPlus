@@ -44,8 +44,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 
 // How the Settings behave when a press changes what is on screen (PLAN.md "Settings"): B goes back one
@@ -206,7 +208,7 @@ internal fun Question(text: String, detail: String?, yes: String, cancel: Modifi
         Text(text, color = Ink.Primary, style = TypeScale.Body)
         if (detail != null) Text(detail, color = Ink.Secondary, style = HelpStyle)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PopupItem(cancel.weight(1f).panelPlace(), onClick = onCancel, quiet = true) { Text("Cancel", color = Ink.Primary, style = TypeScale.Label) }
+            PopupItem(cancel.weight(1f).panelPlace(), onClick = onCancel, quiet = true) { Text(stringResource(R.string.cancel), color = Ink.Primary, style = TypeScale.Label) }
             PopupItem(Modifier.weight(1f).panelPlace(), onClick = onYes, quiet = true) { focused ->
                 Text(yes, color = if (!warning) Ink.Primary else if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.Label)
             }
@@ -248,8 +250,8 @@ internal fun EntryRow(title: String, sub: String? = null, subColor: Color = Ink.
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, color = subColor, style = HelpStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = subColor, style = HelpStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         buttons()
     }

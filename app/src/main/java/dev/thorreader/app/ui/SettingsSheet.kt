@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -47,21 +49,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
 
 // The Settings sheet: its frame and its tabs (PLAN.md "Settings"). What is in each tab: MetaScreens.kt.
 
 /** Settings is split into these tabs (the long groups get their own). */
-enum class SettingsTab(val label: String) {
-    GENERAL("General"), ANIMATIONS("Animations"), LIBRARY("Library"), JOURNAL("Journal"),
-    CATALOGS("Catalogs"), LISTS("Reading lists"), SYNC("Sync"), BACKUP("Backup"), ABOUT("About"),
+enum class SettingsTab(@StringRes val label: Int) {
+    GENERAL(R.string.settings_general), ANIMATIONS(R.string.settings_animations), LIBRARY(R.string.library), JOURNAL(R.string.settings_journal),
+    CATALOGS(R.string.settings_catalogs), LISTS(R.string.settings_lists), SYNC(R.string.settings_sync), BACKUP(R.string.settings_backup), ABOUT(R.string.settings_about),
 }
 
 private val SettingsTab.icon: ImageVector
@@ -173,12 +177,12 @@ fun SettingsPanel() {
 @Composable
 private fun Title(modifier: Modifier) = Row(modifier) {
     PopupFocusAnchor()
-    Text("Settings", Modifier.semantics { heading() }, color = Ink.Primary, style = TypeScale.Title, maxLines = 1, softWrap = false)
+    Text(stringResource(R.string.settings), Modifier.semantics { heading() }, color = Ink.Primary, style = TypeScale.Title, maxLines = 1, softWrap = false)
 }
 
 @Composable
 private fun CloseButton(modifier: Modifier, close: () -> Unit) = Box(modifier) {
-    RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose(), onClick = close)
+    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), onClick = close)
 }
 
 /** Coming back to the tabs from anywhere, the gamepad goes to the open one. */
@@ -244,18 +248,18 @@ private fun TabRail(tab: SettingsTab, places: TabPlaces, onSelect: (SettingsTab)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .tabPlace(t, chosen, places)
                     .onFocusChanged { focused = it.isFocused }
                     // (Chosen: only the ring, no focused fill over the lighter one.)
                     .focusClick(SettingShape, FocusRing.Inside, fill = !chosen) { onSelect(t) }
                     .background(if (chosen) Surface.Selected else Color.Transparent, SettingShape)
                     .then(if (chosen) AccentBar else Modifier)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ThorIcon(t.icon, null, 20.dp, color)
-                Text(t.label, color = color, style = TypeScale.Label, maxLines = 1)
+                Text(stringResource(t.label), color = color, style = TypeScale.Label, maxLines = 2)
             }
         }
     }
@@ -293,7 +297,7 @@ private fun TabStrip(tab: SettingsTab, places: TabPlaces, onSelect: (SettingsTab
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ThorIcon(t.icon, null, 18.dp, color)
-                        Text(t.label, color = color, style = TypeScale.Label, maxLines = 1, softWrap = false)
+                        Text(stringResource(t.label), color = color, style = TypeScale.Label, maxLines = 1, softWrap = false)
                     }
                 }
             }

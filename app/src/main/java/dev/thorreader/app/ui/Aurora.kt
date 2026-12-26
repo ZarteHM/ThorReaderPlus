@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,13 +47,16 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 
 // Shared Aurora components (PLAN.md "Visual style").
@@ -84,9 +88,9 @@ fun PadGlyph(button: PadButton, modifier: Modifier = Modifier, color: Color = In
     }
 }
 
-/** One entry of [ControllerHints]: the button(s) and what they do ("LB RB Shelves"). */
-data class PadHint(val label: String, val buttons: List<PadButton>) {
-    constructor(button: PadButton, label: String) : this(label, listOf(button))
+/** One entry of [ControllerHints]: the button(s) and what they do ("LB RB Shelves"; [label]: a resource). */
+data class PadHint(@StringRes val label: Int, val buttons: List<PadButton>) {
+    constructor(button: PadButton, @StringRes label: Int) : this(label, listOf(button))
 }
 
 /**
@@ -95,16 +99,18 @@ data class PadHint(val label: String, val buttons: List<PadButton>) {
  * [always]: shown whatever is in use. [notes]: what the finger does, after the buttons.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier, always: Boolean = false, notes: List<String> = emptyList()) {
     if (!always && (!ThorApp.instance.gamepadUsed || LocalInputModeManager.current.inputMode != InputMode.Keyboard)) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    // (On two lines rather than off the screen: in some languages, in the Book modes.)
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         hints.forEach { h ->
             Row(
                 Modifier.semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 h.buttons.forEach { PadGlyph(it) }
-                Text(h.label, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
+                Text(stringResource(h.label), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
             }
         }
         notes.forEach { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1) }
@@ -145,7 +151,7 @@ fun NoticeRow(
     fun words(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ThorIcon(icon, null, 20.dp, if (warning) Ink.WarningOnRow else Ink.Tertiary)
         Column {
-            Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Body, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Sentence, maxLines = lines, overflow = TextOverflow.Ellipsis)
             detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = lines, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -216,14 +222,17 @@ private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modif
             .accentFill(primary)
             .background(if (primary) Color.Transparent else Surface.Row)
             .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, Radius.Pill)
-            .height(44.dp)
-            .padding(horizontal = 18.dp),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         // In the middle when it is given more width than it needs.
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         icon?.let { ThorIcon(it, null, 20.dp, color) }
-        Text(label, color = color, style = if (primary) TypeScale.Button else TypeScale.Label, maxLines = 1)
+        Text(
+            label, Modifier.weight(1f, fill = false), color = color, style = if (primary) TypeScale.Button else TypeScale.Label,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
         pad?.let { PadGlyph(it, color = color.copy(alpha = 0.6f), size = 14.dp) }
     }
 }
@@ -258,7 +267,7 @@ internal fun progressColors(): Pair<Color, Color> {
 
 /** A finished book's mark on its cover; or another [description] of the same check. */
 @Composable
-fun FinishedDisc(modifier: Modifier = Modifier, description: String = "Finished") {
+fun FinishedDisc(modifier: Modifier = Modifier, description: String = stringResource(R.string.finished)) {
     // (The dark edge: it also shows on a white cover.)
     Box(
         modifier.size(20.dp).background(Color(0x99000000), CircleShape).padding(1.dp).background(Ink.Primary, CircleShape),

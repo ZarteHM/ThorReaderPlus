@@ -148,6 +148,14 @@ object ThorIcons {
         }
     }
 
+    /** The language of the app. */
+    val Globe: ImageVector by lazy {
+        icon("Globe") {
+            d("M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z")
+            s("M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9c0 3.5-1.3 6.5-3.9 9M12 3c-2.6 2.5-3.9 5.5-3.9 9c0 3.5 1.3 6.5 3.9 9")
+        }
+    }
+
     /** Inspect, series info. */
     val Info: ImageVector by lazy {
         icon("Info") {
