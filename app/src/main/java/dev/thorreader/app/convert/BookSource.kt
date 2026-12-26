@@ -27,7 +27,7 @@ object BookSource {
 
     /** The converted EPUB of a book, cached in app storage (keyed by the file's uri and size). */
     fun convertedFile(context: Context, uri: String, size: Long): File {
-        val key = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
+        val key = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }.take(20)
         return File(File(context.filesDir, "converted").apply { mkdirs() }, "$key-$size.epub")
     }
 

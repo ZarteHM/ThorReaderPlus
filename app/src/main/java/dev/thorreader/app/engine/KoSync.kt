@@ -32,7 +32,7 @@ object KoSync {
             if (sample.isEmpty()) break
             md.update(sample)
         }
-        return md.digest().joinToString("") { "%02x".format(it) }
+        return md.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }
 
     /** KOReader's "file name" id: MD5 of the file name (with its extension). */
@@ -40,7 +40,7 @@ object KoSync {
 
     /** The key the server stores: MD5 (hex) of the password. */
     fun md5(s: String): String =
-        MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
     /**
      * The book's details sent with a position, as CrossPoint sends them: "filename", "title",

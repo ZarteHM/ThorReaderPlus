@@ -1,12 +1,15 @@
 package dev.thorreader.app.ui
 
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.engine.Anchor
 import dev.thorreader.app.engine.BlankUnit
@@ -18,12 +21,15 @@ import dev.thorreader.app.engine.Part
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.unitHolds
+import dev.thorreader.app.facts
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
 
 // The panel of the chapters, the marks and the pages (PLAN.md, "Marks"). The rules are pure, unit-tested in MarksPanelTest.
 
 /** The panel on the bottom screen: open or not, on which tab. One per open book; main thread. */
 internal class MarksPanel(private val app: ThorApp, private val session: ReaderSession) {
-    enum class Tab { Chapters, Marks, Pages }
+    enum class Tab(@StringRes val label: Int) { Chapters(R.string.row_chapters), Marks(R.string.tab_marks), Pages(R.string.read_pages) }
 
     /** What opened it in the reader menu, and gets the gamepad back. */
     enum class Opener { TILE, CHIP }
@@ -150,8 +156,8 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
 }
 
 /** What the tab "Marks" shows: the choice is only there when a book has both kinds. */
-internal enum class MarkFilter {
-    All, Bookmarks, Highlights;
+internal enum class MarkFilter(@StringRes val label: Int) {
+    All(R.string.marks_all), Bookmarks(R.string.marks_bookmarks), Highlights(R.string.marks_highlights);
 
     fun takes(m: BookMark): Boolean = this == All || m.ribbon == (this == Bookmarks)
 
@@ -193,12 +199,12 @@ internal class MarkPlace(val mark: BookMark, val view: Int, val unit: PageUnit?,
      * The two lines of its row: how its page begins, else its chapter, else its page; then what the first line didn't say.
      * [title]: how a chapter's name is written.
      */
-    fun lines(title: (String) -> String): Pair<String, String> {
-        val name = chapter?.let(title)
-        val page = number?.let { "p. $it" }
-        val first = mark.quote ?: name ?: page ?: "Bookmark"
-        val rest = listOfNotNull(name, page, if (mark.kind == BookMark.AUTO) "Left here" else null).filter { it != first }
-        return first to rest.joinToString(" · ")
+    fun lines(title: (String) -> String): Pair<UiText, UiText?> {
+        val name = chapter?.let { plain(title(it)) }
+        val page = number?.let { ui(R.string.page_short, it) }
+        val first = mark.quote?.let(::plain) ?: name ?: page ?: ui(R.string.one_bookmark)
+        val rest = listOfNotNull(name, page, if (mark.kind == BookMark.AUTO) ui(R.string.left_here) else null).filter { it != first }
+        return first to facts(rest)
     }
 }
 

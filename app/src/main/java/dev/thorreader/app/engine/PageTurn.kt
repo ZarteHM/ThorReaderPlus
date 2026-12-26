@@ -1,5 +1,7 @@
 package dev.thorreader.app.engine
 
+import androidx.annotation.StringRes
+import dev.thorreader.app.R
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -10,10 +12,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Page-turn animation styles (reader menu "Page turn"). */
-enum class TurnStyle(val label: String) { CURL("Curl"), FLIP("Flip"), SLIDE("Slide"), FADE("Fade"), NONE("None") }
+enum class TurnStyle(@StringRes val label: Int) { CURL(R.string.turn_curl), FLIP(R.string.turn_flip), SLIDE(R.string.turn_slide), FADE(R.string.turn_fade), NONE(R.string.turn_none) }
 
 /** Animation speed (reader menu). Normal ≈ 350 ms. */
-enum class TurnSpeed(val label: String, val ms: Int) { FAST("Fast", 220), NORMAL("Normal", 350), SLOW("Slow", 600) }
+enum class TurnSpeed(@StringRes val label: Int, val ms: Int) { FAST(R.string.speed_fast, 220), NORMAL(R.string.speed_normal, 350), SLOW(R.string.speed_slow, 600) }
 
 /** How a turn was asked for. */
 enum class TurnCause {

@@ -17,10 +17,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.FixedUnit
@@ -28,11 +31,10 @@ import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.PanelDetector
 import dev.thorreader.app.engine.PanelMode
 import dev.thorreader.app.engine.ReaderSession
-import dev.thorreader.app.Screen
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Panel by panel: the panel fills the top screen, the bottom one shows the whole page with it
@@ -79,7 +81,7 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
                 val pages = session.stream?.pages
                 val say = view.units.firstOrNull { it is FixedUnit && pages?.error(it.page) != null } as? FixedUnit ?: missing
                 if (pages != null && screen == Screen.TOP) StreamCell(pages, say.page)
-            } else if (shot == null) HouseProgressBadge("Loading…", Modifier.align(Alignment.Center))
+            } else if (shot == null) HouseProgressBadge(stringResource(R.string.loading), Modifier.align(Alignment.Center))
             else Canvas(Modifier.fillMaxSize()) {
                 val w = shot.page.width
                 val h = shot.page.height

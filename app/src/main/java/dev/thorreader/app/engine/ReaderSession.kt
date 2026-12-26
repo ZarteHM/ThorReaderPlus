@@ -8,20 +8,27 @@ import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import dev.thorreader.app.Screen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import dev.thorreader.app.ReadingMode
-import dev.thorreader.app.TAG
 import dev.thorreader.app.Background
+import dev.thorreader.app.R
+import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Screen
+import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.logged
+import dev.thorreader.app.percent
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -29,8 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -42,7 +49,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.Executors
 
 /** A physical side of the reading area (after rotation in the book modes). */
 enum class Side { LEFT, RIGHT }
@@ -67,9 +73,9 @@ class ReaderSession internal constructor(
     val reflowable: Boolean = format.reflowable
 
     /** Small progress text; only blocks the screen before the first page exists. */
-    var status by mutableStateOf<String?>("Opening…")
+    var status by mutableStateOf<UiText?>(ui(R.string.opening))
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiText?>(null)
         private set
     var pagination by mutableStateOf<Pagination?>(null)
         private set
@@ -156,14 +162,14 @@ class ReaderSession internal constructor(
     private var statusToken = 0
 
     /** Main thread only. */
-    private fun showStatus(text: String?) {
+    private fun showStatus(text: UiText?) {
         statusToken++
-        if (status != text) Log.d(TAG, "Badge: ${text ?: "(gone)"}")
+        if (status != text) Log.d(TAG, "Badge: ${text?.logged() ?: "(gone)"}")
         status = text
     }
 
     /** A progress callback for the engine thread, valid until the next [showStatus]. */
-    private fun progressReporter(): (String) -> Unit {
+    private fun progressReporter(): (UiText) -> Unit {
         val token = ++statusToken
         return { msg -> main.post { if (statusToken == token) status = msg } }
     }
@@ -223,7 +229,7 @@ class ReaderSession internal constructor(
                         throw e
                     } catch (t: Throwable) {
                         Log.e(TAG, "Pagination failed", t)
-                        if (pagination == null) error = "Could not lay out this book.\nThe file may be damaged."
+                        if (pagination == null) error = ui(R.string.not_laid_out)
                     } finally {
                         showStatus(null) // finished, failed or cancelled: never leave a status behind
                     }
@@ -232,7 +238,7 @@ class ReaderSession internal constructor(
     }
 
     /** What to tell the reader when the book can't be opened (the technical details go to the log). */
-    private fun openErrorMessage(t: Throwable): String = bookOpenErrorMessage(t, format == BookFormat.PDF)
+    private fun openErrorMessage(t: Throwable): UiText = bookOpenErrorMessage(t, format == BookFormat.PDF)
 
     /** Read-aloud books: where the elements [ids] of the file [path] are on the current pages. */
     suspend fun marksOf(path: String, ids: Set<String>): ChapterMarks? = onEngine { (engine as? ReflowEngine)?.marksOf(path, ids) }
@@ -303,8 +309,8 @@ class ReaderSession internal constructor(
             is ReflowEngine -> relayoutReflow(eng, cfg, t0)
             is FixedEngine -> {
                 val report = progressReporter()
-                if (pagination == null) status = "Preparing pages…"
-                val views = onEngine { eng.paginate(cfg) { f -> report("Preparing pages… ${(f * 100).toInt()}%") } }
+                if (pagination == null) status = ui(R.string.preparing_pages)
+                val views = onEngine { eng.paginate(cfg) { f -> report(preparing((f * 100).toInt())) } }
                 if (cfg.trim) lookAtBorders(eng)
                 val p = Pagination(cfg, views, ++generation)
                 if (pagination?.config?.trim == !cfg.trim) renderBeforeShown(p)
@@ -321,7 +327,7 @@ class ReaderSession internal constructor(
         val pages = onEngine { eng.pagesToLookAt() }
         if (pages.isEmpty()) return
         pages.forEachIndexed { i, page ->
-            showStatus("Preparing pages… ${100 * i / pages.size}%")
+            showStatus(preparing(100 * i / pages.size))
             onEngine { eng.look(page) }
         }
         onEngine { eng.saveMargins() }
@@ -355,7 +361,7 @@ class ReaderSession internal constructor(
             return
         }
         val start = currentAnchor().chapter.coerceIn(0, n - 1)
-        if (pagination == null) showStatus("Laying out pages…")
+        if (pagination == null) showStatus(ui(R.string.laying_out_pages))
         Log.d(TAG, "Layout ready to slice after ${SystemClock.uptimeMillis() - t0} ms")
         val cached = onEngine {
             eng.layoutChapter(start)
@@ -378,7 +384,7 @@ class ReaderSession internal constructor(
             Background.awaitAllowed()
             if (hi < n - 1) onEngineBackground { eng.layoutChapter(hi + 1) }.also { hi++ }
             if (lo > 0) onEngineBackground { eng.layoutChapter(lo - 1) }.also { lo-- }
-            showStatus("Laying out ${layoutPercent(hi - lo + 1, n)}%")
+            showStatus(ui(R.string.laying_out_percent, percent(layoutPercent(hi - lo + 1, n))))
             if (SystemClock.uptimeMillis() - lastPublish > 600) {
                 publishRange(false)
                 lastPublish = SystemClock.uptimeMillis()
@@ -588,13 +594,13 @@ class ReaderSession internal constructor(
      * Another device read further: go to [a] like a jump (so "↩ Back to page N" can undo it)
      * and say where it came from. False if already there.
      */
-    fun syncJump(a: Anchor, device: String): Boolean {
+    fun syncJump(a: Anchor, device: UiText): Boolean {
         val p = pagination ?: return false
         val target = p.findView(a).coerceIn(0, p.views.size - 1)
         if (target == viewIndex) return false
         syncJumpAnchor = p.anchorOf(target)
         jumpTo(target)
-        showSwapPill("Synced from $device")
+        showSwapPill(ui(R.string.synced_from, device))
         Log.i(TAG, "Progress sync: jumped to view ${target + 1} (from $device)")
         return true
     }
@@ -676,9 +682,9 @@ class ReaderSession internal constructor(
      * screen), named "Title - p12.jpg". Returns how many were saved, or an error message.
      * Must be called on the main thread.
      */
-    suspend fun savePagesShown(): Pair<Int, String?> {
-        val p = pagination ?: return 0 to "The pages aren't ready yet."
-        val view = p.views.getOrNull(viewIndex) ?: return 0 to "The pages aren't ready yet."
+    suspend fun savePagesShown(): Pair<Int, UiText?> {
+        val p = pagination ?: return 0 to ui(R.string.pages_not_ready)
+        val view = p.views.getOrNull(viewIndex) ?: return 0 to ui(R.string.pages_not_ready)
         var saved = 0
         for ((i, shown) in view.units.withIndex()) {
             if (shown is BlankUnit) continue
@@ -694,7 +700,7 @@ class ReaderSession internal constructor(
             if (ok) saved++
         }
         Log.i(TAG, "Saved $saved page(s) of '${book.title}' to Pictures/Thor Reader")
-        return saved to if (saved == 0) "Couldn't save this page." else null
+        return saved to if (saved == 0) ui(R.string.page_not_saved) else null
     }
 
     private fun writePicture(bmp: android.graphics.Bitmap, name: String): Boolean {
@@ -1587,14 +1593,14 @@ class ReaderSession internal constructor(
     fun isSwapped(mode: ReadingMode): Boolean = mode.isBook && !reflowable && swappedView == shownIndex // the view on screen
 
     /** Short house-style message on the big screen ("Page 7 ⇄"); [seq] restarts its fade. */
-    class SwapPill(val text: String, val seq: Int)
+    class SwapPill(val text: UiText, val seq: Int)
 
     var swapPill by mutableStateOf<SwapPill?>(null)
         private set
     private var swapPillSeq = 0
     private var swapPillJob: Job? = null
 
-    private fun showSwapPill(text: String) {
+    private fun showSwapPill(text: UiText) {
         swapPill = SwapPill(text, ++swapPillSeq)
         swapPillJob?.cancel()
         swapPillJob = scope.launch {
@@ -1642,11 +1648,11 @@ class ReaderSession internal constructor(
         val spread = isSplitSpread(v)
         Log.i(TAG, "Swap ($source): ${if (spread) "spread ${if (on) "shown whole on the big screen" else "split again"}" else "pages ${if (on) "swapped" else "back to normal"}"} on view ${viewIndex + 1}")
         if (on && spread) {
-            p.pageNumber(v.units[0])?.let { showSwapPill("Page $it ⇄ whole spread") }
+            p.pageNumber(v.units[0])?.let { showSwapPill(ui(R.string.swap_pill_spread, it)) }
         } else if (on) {
             // The page now on the big (top) screen.
             val bigIdx = 1 - bookUnitIndexFor(dev.thorreader.app.Screen.TOP, mode, book.rtl)
-            p.pageNumber(v.units[bigIdx])?.let { showSwapPill("Page $it ⇄") }
+            p.pageNumber(v.units[bigIdx])?.let { showSwapPill(ui(R.string.swap_pill, it)) }
         } else {
             swapPill = null
         }
@@ -1771,22 +1777,19 @@ class ReaderSession internal constructor(
  * A plain sentence for a book that failed to open ([pdf]: the book is a PDF). Exceptions that
  * were written for the reader keep their own text; anything technical becomes a general message.
  */
-fun bookOpenErrorMessage(t: Throwable, pdf: Boolean): String {
-    val msg = t.message
+fun bookOpenErrorMessage(t: Throwable, pdf: Boolean): UiText {
+    // Messages already written for the reader (file moved, cloud file, damaged or locked comic, empty folder).
+    val told = t.said
     return when {
         t is PasswordProtectedException ->
-            if (pdf) "This PDF is password-protected.\nThor Reader can't open locked PDFs." else "This book is locked (password or DRM).\nThor Reader can only open unlocked, DRM-free books."
-        t is dev.thorreader.app.convert.DrmProtectedException || t is dev.thorreader.app.io.NoAccessException || t is dev.thorreader.app.io.TooLargeException -> msg ?: GENERIC_OPEN_ERROR
-        msg != null && msg.startsWith("Password-protected") -> "This comic is password-protected.\nThor Reader can't open locked archives."
-        // Messages already written for the reader (file moved, cloud file, damaged comic, empty folder).
-        msg != null && READABLE_OPEN_ERRORS.any { msg.startsWith(it) } -> msg
-        t is OutOfMemoryError -> "This book is too big to open on this device."
-        else -> GENERIC_OPEN_ERROR
+            if (pdf) ui(R.string.pdf_locked) else ui(R.string.book_locked)
+told != null -> told
+        t is OutOfMemoryError -> ui(R.string.book_too_big)
+        else -> ui(R.string.book_not_opened)
     }
 }
 
-private const val GENERIC_OPEN_ERROR = "Could not open this book.\nThe file may be damaged, or in a form Thor Reader can't read."
-private val READABLE_OPEN_ERRORS = listOf("The file can't", "This file can't", "This comic file is damaged", "No pictures in this folder")
+private fun preparing(done: Int): UiText = ui(R.string.preparing_pages_percent, percent(done))
 
 /** Whether the GPU curl can be used (it falls back to Slide for the rest of the session, logged once). */
 object TurnSupport {

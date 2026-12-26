@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,15 +42,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.Screen
 import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.PageView
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.listen.Listener
 import dev.thorreader.app.listen.SleepChoice
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.delay
 
 /** The bar and the room it takes at the bottom of a page: 40 dp, 4 dp from the edge. */
@@ -71,11 +78,11 @@ internal fun barColor(theme: PageTheme): Color = if (theme == PageTheme.NIGHT) G
 internal fun dimmedTime(theme: PageTheme): Color = theme.ink
 
 /** "1×", "1.25×". */
-fun speedLabel(speed: Float): String = "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.') + "×"
+fun speedLabel(speed: Float): UiText = ui(R.string.times, UiText.Decimal(Math.round(speed * 100) / 100.0, most = 2))
 
 /** "Book (French)", "Device (English)". */
-fun voiceLanguageLabel(device: Boolean, language: java.util.Locale): String =
-    (if (device) "Device" else "Book") + " (${language.getDisplayLanguage(java.util.Locale.ENGLISH)})"
+fun voiceLanguageLabel(device: Boolean, language: java.util.Locale, names: java.util.Locale): UiText =
+    ui(if (device) R.string.voice_device else R.string.voice_book, language.getDisplayLanguage(names))
 
 /** Is the listening bar on [screen]? The bottom one in the book modes, else the one with the pages. */
 fun listenBarOn(screen: Screen, mode: dev.thorreader.app.ReadingMode): Boolean =
@@ -141,7 +148,7 @@ private fun ListenBar(listen: Listener) {
                 val play: @Composable () -> Unit = {
                     val ended = message?.ended == true
                     BarButton(
-                        if (listen.playing) ThorIcons.Pause else ThorIcons.Play, if (listen.playing) "Pause" else "Play", 40.dp, if (ended) Ink.Disabled else icon,
+                        if (listen.playing) ThorIcons.Pause else ThorIcons.Play, stringResource(if (listen.playing) R.string.pause else R.string.play), 40.dp, if (ended) Ink.Disabled else icon,
                     ) { listen.playPause() }
                 }
                 when {
@@ -154,8 +161,8 @@ private fun ListenBar(listen: Listener) {
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                message.text, Modifier.weight(1f, fill = false), color = color,
-                                style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                stringResource(message.text), Modifier.weight(1f, fill = false), color = color,
+                                style = TypeScale.LabelS, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                             if (message.opens) Text(" ›", color = color, style = TypeScale.LabelS, maxLines = 1)
@@ -168,27 +175,28 @@ private fun ListenBar(listen: Listener) {
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         ) {
                             ThorIcon(ThorIcons.BackToAudio, null, 18.dp, icon)
-                            Text("Back to audio", color = icon, style = TypeScale.LabelS, maxLines = 1)
+                            Text(stringResource(R.string.back_to_audio), Modifier.weight(1f, fill = false), color = icon, style = TypeScale.LabelS, maxLines = 2)
                         }
                     }
                     else -> {
-                        BarButton(ThorIcons.PrevChapter, "Previous sentence", 40.dp, icon) { listen.previous() }
+                        BarButton(ThorIcons.PrevChapter, stringResource(R.string.previous_sentence), 40.dp, icon) { listen.previous() }
                         play()
-                        BarButton(ThorIcons.NextChapter, "Next sentence", 40.dp, icon) { listen.next() }
+                        BarButton(ThorIcons.NextChapter, stringResource(R.string.next_sentence), 40.dp, icon) { listen.next() }
                         val left = listen.sleepMinutes
+                        val says = speedAndTimerSpoken(timer, left)
                         Column(
                             Modifier.width(48.dp).fillMaxHeight().tapOnly {
                                 val open = !listen.speedsOpen
                                 listen.barTouched()
                                 listen.speedsOpen = open
-                            }.semantics { contentDescription = "Speed and sleep timer" + sleepSpoken(timer, left) },
+                            }.semantics { contentDescription = says },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
                             SpeedAndTime(listen, icon, if (timeOver) Color.Transparent else icon)
                         }
                     }
                 }
-                BarButton(ThorIcons.Close, "Stop listening", 40.dp, icon) { listen.stop("bar") }
+                BarButton(ThorIcons.Close, stringResource(R.string.stop_listening), 40.dp, icon) { listen.stop("bar") }
             }
             // (At the same place: before "Stop listening". No touch, and nothing said twice.)
             if (timeOver) Column(
@@ -204,9 +212,9 @@ private fun ListenBar(listen: Listener) {
 private fun SpeedAndTime(listen: Listener, speed: Color, time: Color) {
     val style = TypeScale.Caption.merge(TypeScale.Number)
     val timer = listen.sleepChoice
-    Text(speedLabel(ThorApp.instance.settings.listenSpeed), color = speed, style = style, maxLines = 1)
+    Text(speedLabel(ThorApp.instance.settings.listenSpeed).read(), color = speed, style = style, maxLines = 1)
     if (timer != SleepChoice.OFF) {
-        Text(if (timer == SleepChoice.CHAPTER) timer.short else "${listen.sleepMinutes} min", color = time, style = style, maxLines = 1, softWrap = false)
+        Text(if (timer == SleepChoice.CHAPTER) timer.short.read() else stringResource(R.string.minutes, listen.sleepMinutes), color = time, style = style, maxLines = 1, softWrap = false)
     }
 }
 
@@ -214,17 +222,18 @@ private fun SpeedAndTime(listen: Listener, speed: Color, time: Color) {
 internal fun BarButton(icon: ImageVector, what: String, width: Dp, tint: Color, onClick: () -> Unit) =
     Box(Modifier.width(width).fillMaxHeight().tapOnly(onClick), contentAlignment = Alignment.Center) { ThorIcon(icon, what, 20.dp, tint) }
 
-private fun sleepSpoken(timer: SleepChoice, minutes: Int): String = when (timer) {
-    SleepChoice.OFF -> ""
-    SleepChoice.CHAPTER -> ", stops at the end of this chapter"
-    else -> if (minutes == 1) ", 1 minute left" else ", $minutes minutes left"
+@Composable
+private fun speedAndTimerSpoken(timer: SleepChoice, minutes: Int): String = when (timer) {
+    SleepChoice.OFF -> stringResource(R.string.speed_and_timer)
+    SleepChoice.CHAPTER -> stringResource(R.string.speed_and_timer_chapter)
+    else -> pluralStringResource(R.plurals.speed_and_timer_left, minutes, minutes)
 }
 
 /** Under the timer's choices in the reader menu: when it will stop, or null when it is off. */
-fun sleepHelp(timer: SleepChoice, minutes: Int): String? = when (timer) {
+fun sleepHelp(timer: SleepChoice, minutes: Int): UiText? = when (timer) {
     SleepChoice.OFF -> null
-    SleepChoice.CHAPTER -> "Stops at the end of this chapter"
-    else -> "Stops in $minutes min"
+    SleepChoice.CHAPTER -> ui(R.string.sleep_help_chapter)
+    else -> ui(R.string.sleep_help_minutes, minutes)
 }
 
 /** The panel over the bar: the speeds, then the sleep timer. */
@@ -232,14 +241,14 @@ fun sleepHelp(timer: SleepChoice, minutes: Int): String? = when (timer) {
 private fun SpeedAndTimer(listen: Listener, glass: GlassKind) {
     // (A touch between the pills isn't one on the page.)
     Column(Modifier.width(BarWidth).glassPanel(glass, RoundedCornerShape(Radius.Popup)).tapOnly {}.padding(Space.XS)) {
-        Pills(Settings.LISTEN_SPEEDS, ThorApp.instance.settings.listenSpeed, ::speedLabel) { listen.changeSpeed(it) }
-        Text("Sleep timer", Modifier.padding(horizontal = Space.S), color = Ink.Secondary, style = TypeScale.Caption)
-        Pills(SleepChoice.entries, listen.sleepChoice, { it.short }, { if (it == SleepChoice.CHAPTER) 1.6f else 1f }) { listen.chooseSleep(it) }
+        Pills(Settings.LISTEN_SPEEDS, ThorApp.instance.settings.listenSpeed, { speedLabel(it).read() }) { listen.changeSpeed(it) }
+        Text(stringResource(R.string.sleep_timer), Modifier.padding(horizontal = Space.S), color = Ink.Secondary, style = TypeScale.Caption)
+        Pills(SleepChoice.entries, listen.sleepChoice, { it.short.read() }, { if (it == SleepChoice.CHAPTER) 1.6f else 1f }) { listen.chooseSleep(it) }
     }
 }
 
 @Composable
-private fun <T> Pills(choices: List<T>, now: T, name: (T) -> String, weight: (T) -> Float = { 1f }, onChoose: (T) -> Unit) {
+private fun <T> Pills(choices: List<T>, now: T, name: @Composable (T) -> String, weight: (T) -> Float = { 1f }, onChoose: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         choices.forEach { s ->
             val chosen = s == now

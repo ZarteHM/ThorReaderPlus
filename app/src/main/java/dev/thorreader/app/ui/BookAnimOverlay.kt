@@ -24,9 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
@@ -63,7 +65,7 @@ fun BookAnimOverlay(screen: Screen) {
             drawIntoCanvas { painter.draw(it.nativeCanvas, screen, t, size.width, size.height) }
         }
         if (app.bookAnimWaiting && (screen == Screen.TOP) != (anim.mode == ReadingMode.BOTTOM || (anim.mode.isBook && anim.rtl))) {
-            HouseProgressBadge("Opening…", Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+            HouseProgressBadge(stringResource(R.string.opening), Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         }
     }
 }

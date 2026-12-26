@@ -8,14 +8,15 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import dev.thorreader.app.AppLanguage
 import dev.thorreader.app.TAG
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 /**
  * Android's speech engine. Main thread only; its answers come back there too, and those of an engine that was closed
@@ -100,7 +101,7 @@ class VoiceEngine(private val context: Context, private val events: Events) {
 
     /** Asks the engine, which can take a while: not on the main thread. */
     private fun choose(t: TextToSpeech, language: Locale): ListenMessage? {
-        val wanted = VoiceLanguage.withCountry(language, listOfNotNull(runCatching { t.defaultVoice }.getOrNull()?.locale, Locale.getDefault()))
+        val wanted = VoiceLanguage.withCountry(language, listOfNotNull(runCatching { t.defaultVoice }.getOrNull()?.locale) + AppLanguage.ofConsole(context))
         when (t.setLanguage(wanted)) {
             TextToSpeech.LANG_MISSING_DATA -> return ListenMessage.NOT_INSTALLED
             TextToSpeech.LANG_NOT_SUPPORTED -> return ListenMessage.LANGUAGE

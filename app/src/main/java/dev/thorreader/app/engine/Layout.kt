@@ -1,5 +1,7 @@
 package dev.thorreader.app.engine
 
+import androidx.annotation.StringRes
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.Settings
@@ -487,7 +489,7 @@ fun screenPages(p: Pagination, i: Int, mode: ReadingMode, screen: Screen, swappe
 // ---- double-page spreads ------------------------------------------------------------------
 
 /** "Split wide pages" (per book): AUTO decides per page, ALWAYS splits every wide page, NEVER none. */
-enum class SplitWide(val label: String) { AUTO("Auto"), ALWAYS("Always"), NEVER("Never") }
+enum class SplitWide(@StringRes val label: Int) { AUTO(R.string.split_auto), ALWAYS(R.string.split_always), NEVER(R.string.split_never) }
 
 /**
  * Is a page with this width/height [ratio] a double-page spread to split across the screens?

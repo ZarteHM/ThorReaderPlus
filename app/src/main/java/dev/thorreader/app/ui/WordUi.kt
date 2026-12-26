@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.AccentMath
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
@@ -77,6 +79,7 @@ import dev.thorreader.app.engine.PageColors
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.read
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -275,19 +278,19 @@ private fun WordBar(words: WordReader, modifier: Modifier) {
             val start = Modifier.focusRequester(first).height(40.dp)
             Row(Modifier.onFocusChanged { on[0] = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (m == null) {
-                    PrimaryButton("Highlight", start) {
+                    PrimaryButton(stringResource(R.string.highlight), start) {
                         pressed {
                             words.highlight()
                             words.close()
                         }
                     }
-                    GlassButton("Note", Modifier.height(40.dp)) { pressed(words::note) }
+                    GlassButton(stringResource(R.string.note), Modifier.height(40.dp)) { pressed(words::note) }
                 } else {
-                    GlassButton(if (note != null) "Edit note" else "Note", start) { pressed(words::note) }
-                    GlassButton("Remove", Modifier.height(40.dp)) { pressed(words::remove) }
+                    GlassButton(stringResource(if (note != null) R.string.edit_note else R.string.note), start) { pressed(words::note) }
+                    GlassButton(stringResource(R.string.remove), Modifier.height(40.dp)) { pressed(words::remove) }
                 }
-                GlassButton("Look up", Modifier.height(40.dp)) { pressed(words::lookUp) }
-                GlassButton("Copy", Modifier.height(40.dp)) { pressed(words::copy) }
+                GlassButton(stringResource(R.string.look_up), Modifier.height(40.dp)) { pressed(words::lookUp) }
+                GlassButton(stringResource(R.string.copy), Modifier.height(40.dp)) { pressed(words::copy) }
             }
         }
     }
@@ -317,9 +320,9 @@ private val NoteStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 15.s
 private fun AppList(words: WordReader, apps: List<LookUpApp>) {
     val tooSoon = rememberTooSoon()
     PopupPanel(words::closeApps, maxWidth = 400.dp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), spacing = 8.dp) {
-        PanelHeader("Look up", words::closeApps, startOnClose = apps.isEmpty())
+        PanelHeader(stringResource(R.string.look_up), words::closeApps, startOnClose = apps.isEmpty())
         if (apps.isEmpty()) {
-            Text("No dictionary or translator app found.", color = Ink.Secondary, style = TypeScale.Body, modifier = Modifier.padding(vertical = 8.dp))
+            Text(stringResource(R.string.look_up_none), color = Ink.Secondary, style = TypeScale.Body, modifier = Modifier.padding(vertical = 8.dp))
             return@PopupPanel
         }
         val scroll = rememberScrollState()
@@ -344,7 +347,7 @@ private fun AppList(words: WordReader, apps: List<LookUpApp>) {
                 }
             }
         }
-        Text("Only the chosen words are sent to the app you pick.", color = Ink.Secondary, style = TypeScale.Caption)
+        Text(stringResource(R.string.look_up_help), color = Ink.Secondary, style = TypeScale.Caption)
     }
 }
 
@@ -364,13 +367,13 @@ private fun BoxScope.WordPill(session: ReaderSession, screen: Screen) {
             at.background(HouseStyle.Background, HouseStyle.Shape).tapOnly {}.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(offer.text, color = HouseStyle.TextColor, style = TypeScale.Body)
-            Chip(offer.button, modifier = Modifier.focusRequester(button).onFocusChanged { on[0] = it.isFocused }) { words.takeOffer() }
+            Text(stringResource(offer.text), Modifier.weight(1f, fill = false), color = HouseStyle.TextColor, style = TypeScale.Body)
+            Chip(stringResource(offer.button), modifier = Modifier.focusRequester(button).onFocusChanged { on[0] = it.isFocused }) { words.takeOffer() }
         }
         return
     }
     val text = words.message ?: return
-    if (screen == words.barScreen) HouseBadge(text, at)
+    if (screen == words.barScreen) HouseBadge(text.read(), at, maxLines = 4)
 }
 
 // ---- writing a note --------------------------------------------------------------------------------

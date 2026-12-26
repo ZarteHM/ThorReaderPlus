@@ -41,12 +41,7 @@ class ListenService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = this
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Controls of the book being read aloud"
-                setShowBadge(false)
-            },
-        )
+        makeChannel()
         media = MediaSession(this, "Thor Reader+").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { listener?.play() }
@@ -102,6 +97,7 @@ class ListenService : Service() {
 
     private fun build(): Notification {
         val app = ThorApp.instance
+        val words = app.words
         val book = app.session?.book
         val playing = listener?.playing == true
         val chapter = chapter()
@@ -137,12 +133,12 @@ class ListenService : Service() {
             .setOngoing(playing)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(action(android.R.drawable.ic_media_previous, "Previous sentence", PREVIOUS))
+            .addAction(action(android.R.drawable.ic_media_previous, words.getString(R.string.previous_sentence), PREVIOUS))
             .addAction(
-                if (playing) action(android.R.drawable.ic_media_pause, "Pause", PLAY_PAUSE)
-                else action(android.R.drawable.ic_media_play, "Play", PLAY_PAUSE),
+                if (playing) action(android.R.drawable.ic_media_pause, words.getString(R.string.pause), PLAY_PAUSE)
+                else action(android.R.drawable.ic_media_play, words.getString(R.string.play), PLAY_PAUSE),
             )
-            .addAction(action(android.R.drawable.ic_media_next, "Next sentence", NEXT))
+            .addAction(action(android.R.drawable.ic_media_next, words.getString(R.string.next_sentence), NEXT))
             .setStyle(Notification.MediaStyle().setMediaSession(media.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
@@ -163,6 +159,14 @@ class ListenService : Service() {
 
     companion object {
         private const val CHANNEL = "listening"
+
+        /** Made again, it only takes the new name. */
+        private fun makeChannel() = ThorApp.instance.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, ThorApp.instance.words.getString(R.string.listening), NotificationManager.IMPORTANCE_LOW).apply {
+                description = ThorApp.instance.words.getString(R.string.listening_channel)
+                setShowBadge(false)
+            },
+        )
         private const val NOTIFICATION_ID = 4243
         private const val PLAY_PAUSE = "play_pause"
         private const val NEXT = "next"
@@ -177,6 +181,17 @@ class ListenService : Service() {
 
         fun changed() {
             running?.update()
+        }
+
+        /** The app has another language: its channel and its notification too. */
+        fun languageChanged() {
+            // (Its name is in Android's settings of the app, also while nobody listens.)
+            val channels = ThorApp.instance.getSystemService(NotificationManager::class.java)
+            if (running != null || channels.getNotificationChannel(CHANNEL) != null) makeChannel()
+            running?.let {
+                it.shown = null
+                it.update()
+            }
         }
 
         // (Not started yet: onStartCommand finds nobody listening and ends by itself.)

@@ -26,8 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.em
 import dev.thorreader.app.AccentMath
 import dev.thorreader.app.Dir
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
@@ -55,6 +57,8 @@ import dev.thorreader.app.engine.PageColors
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.launch
 
 /** How far beside a link a touch still means it. */
@@ -85,8 +89,8 @@ internal fun BoxScope.NoteHost(session: ReaderSession, screen: Screen, mode: Rea
     val panel = links.panel
     val place = links.place
     if (panel == null || place == null) {
-        val words = if (links.asks) "A to follow · B to cancel" else links.message ?: return
-        if (screen == links.messageOn) HouseBadge(words, Modifier.align(Alignment.BottomCenter).padding(bottom = if (session.barShown) 50.dp else 36.dp))
+        val words = (if (links.asks) ui(R.string.link_ask) else links.message ?: return).read()
+        if (screen == links.messageOn) HouseBadge(words, Modifier.align(Alignment.BottomCenter).padding(bottom = if (session.barShown) 50.dp else 36.dp), maxLines = 4)
         return
     }
     // A touch anywhere else closes it, on both screens, and turns nothing.
@@ -153,8 +157,8 @@ private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen,
         val web = panel as? LinkTarget.Web
         val many = links.spots.size > 1 && links.index >= 0
         val act: @Composable () -> Unit = {
-            if (web != null) GlassButton(if (links.copied) "Copied" else "Copy link") { pressed(links::copy) }
-            else if (links.chosen != null) GlassButton("Go to note") { pressed(links::follow) }
+            if (web != null) GlassButton(stringResource(if (links.copied) R.string.copied else R.string.copy_link)) { pressed(links::copy) }
+            else if (links.chosen != null) GlassButton(stringResource(R.string.go_to_note)) { pressed(links::follow) }
         }
         Column(
             Modifier.fillMaxWidth()
@@ -167,14 +171,14 @@ private fun NotePanel(session: ReaderSession, panel: LinkTarget, screen: Screen,
         ) {
             Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(
-                    if (panel is LinkTarget.Note) panel.title else "Web link", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.TitleS,
+                    if (panel is LinkTarget.Note) panel.title.read() else stringResource(R.string.web_link), Modifier.weight(1f), color = Ink.Primary, style = TypeScale.TitleS,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (oneRow) {
                     if (many) Around(links, session.book.rtl, ::pressed)
                     act()
                 }
-                RoundIconButton(ThorIcons.Close, "Close") { pressed(links::close) }
+                RoundIconButton(ThorIcons.Close, stringResource(R.string.close)) { pressed(links::close) }
             }
             val most = with(density) { (TypeScale.Body.lineHeight.toDp() * WEB_LINES) + 24.dp }
             Column(
@@ -217,10 +221,10 @@ private fun Around(links: BookLinkReader, rtl: Boolean, pressed: (() -> Unit) ->
         for (dir in listOf(Dir.LEFT, Dir.RIGHT)) {
             val to = LinkPick.step(i, last + 1, dir, rtl)
             RoundIconButton(
-                if (dir == Dir.LEFT) ThorIcons.PrevChapter else ThorIcons.NextChapter, if (to >= i && i < last) "Next link" else "Previous link",
+                if (dir == Dir.LEFT) ThorIcons.PrevChapter else ThorIcons.NextChapter, stringResource(if (to >= i && i < last) R.string.next_link else R.string.previous_link),
                 enabled = to != i,
             ) { pressed { links.step(dir) } }
-            if (dir == Dir.LEFT) Text("${i + 1} of ${last + 1}", color = Ink.Secondary, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
+            if (dir == Dir.LEFT) Text(stringResource(R.string.n_of_total, i + 1, last + 1), color = Ink.Secondary, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
         }
     }
 }

@@ -1,13 +1,21 @@
 package dev.thorreader.app.listen
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
+import dev.thorreader.app.ui
+import dev.thorreader.app.plain
+
 /** What the sleep timer can be set to: [short] in the bar's panel, [label] in the reader menu. */
-enum class SleepChoice(val minutes: Int, val short: String, val label: String) {
-    OFF(0, "Off", "Off"),
-    M15(15, "15", "15 min"),
-    M30(30, "30", "30 min"),
-    M45(45, "45", "45 min"),
-    M60(60, "60", "60 min"),
-    CHAPTER(0, "Chapter", "End of chapter"),
+enum class SleepChoice(val minutes: Int) {
+    OFF(0),
+    M15(15),
+    M30(30),
+    M45(45),
+    M60(60),
+    CHAPTER(0);
+
+    val short: UiText get() = if (minutes > 0) plain("$minutes") else ui(if (this == OFF) R.string.off else R.string.sleep_chapter_short)
+    val label: UiText get() = if (minutes > 0) ui(R.string.minutes, minutes) else ui(if (this == OFF) R.string.off else R.string.sleep_chapter)
 }
 
 /**

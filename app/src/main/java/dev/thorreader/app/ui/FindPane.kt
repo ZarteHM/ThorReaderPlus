@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -52,22 +53,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.PageUnit
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.facts
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
 import dev.thorreader.app.search.Finder
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlinx.coroutines.delay
 
 private val ResultRow = 72.dp
 private const val MAX_WORDS = 60
 
 /** "3 places", "500+ places", while searching "3 so far". */
-internal fun foundLabel(count: Int, searching: Boolean, full: Boolean): String = when {
-    searching -> if (count == 0) "Searching…" else "$count so far"
-    full -> "$count+ places"
-    count == 1 -> "1 place"
-    else -> "$count places"
+internal fun foundLabel(count: Int, searching: Boolean, full: Boolean): UiText = when {
+    searching -> if (count == 0) ui(R.string.searching) else uiCount(R.plurals.found_so_far, count)
+    full -> ui(R.string.found_more, count)
+    else -> uiCount(R.plurals.found, count)
 }
 
 /**
@@ -126,13 +133,13 @@ fun FindPane(session: ReaderSession, first: Modifier, onJump: () -> Unit) {
                 if (typing) words.takeLast(32).let { caretText(it, it.length) } else buildAnnotatedString { append(words) },
                 Modifier.weight(1f), color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (!typing) Text(foundLabel(find.found.size, find.searching, find.full), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number))
+            if (!typing) Text(foundLabel(find.found.size, find.searching, find.full).read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number))
         }
         if (typing) {
             Keys(first, find.query.isEmpty(), { type(it) }, { words = words.dropLast(1) }, ::search, words.trim().length >= 2)
         } else if (find.found.isEmpty()) {
             Text(
-                if (find.searching) "Searching…" else "Nothing found in this book.\nCapitals and accents don’t matter.",
+                stringResource(if (find.searching) R.string.searching else R.string.found_none),
                 Modifier.fillMaxWidth().padding(vertical = 20.dp), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center,
             )
         } else {
@@ -148,19 +155,19 @@ private fun Keys(first: Modifier, hint: Boolean, onType: (String) -> Unit, onDel
         for (row in listOf("1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-")) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { c -> FindKey(c.toString(), if (c == 'q') first else Modifier) { onType(c.toString()) } }
-                if (row.length < 10) FindKey("⌫", weight = 2.3f, says = "Delete", onClick = onDelete)
+                if (row.length < 10) FindKey("⌫", weight = 2.3f, says = stringResource(R.string.key_delete), onClick = onDelete)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FindKey("Paste", weight = 2f) {
+            FindKey(stringResource(R.string.paste), weight = 2f) {
                 app.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString()
                     ?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_WORDS)?.let(onType)
             }
-            FindKey("Space", weight = 4f) { onType(" ") }
-            FindKey("Search", weight = 3f, main = ready, onClick = onSearch)
+            FindKey(stringResource(R.string.key_space_name), weight = 4f) { onType(" ") }
+            FindKey(stringResource(R.string.search), weight = 3f, main = ready, onClick = onSearch)
         }
         Text(
-            if (hint) "Capitals and accents don’t matter  ·  X delete, Y space" else "X delete, Y space",
+            if (hint) stringResource(R.string.find_hint) else stringResource(R.string.find_hint_keys),
             Modifier.fillMaxWidth(), color = Ink.Tertiary, style = TypeScale.Caption, textAlign = TextAlign.Center,
         )
     }
@@ -216,10 +223,10 @@ private fun Results(session: ReaderSession, first: Modifier, onJump: () -> Unit)
                         color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     val view = p?.let { find.viewOf(i, it) }
-                    val where = listOfNotNull(
-                        view?.let { p.labelAt(it) }?.let { chapterTitle(session, it) }, view?.let { p.pageNumberOfView(it) }?.let { "about p. $it" },
-                    ).joinToString(" · ")
-                    if (where.isNotEmpty()) Text(where, color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val where = facts(
+                        view?.let { p.labelAt(it) }?.let { plain(chapterTitle(session, it)) }, view?.let { p.pageNumberOfView(it) }?.let { ui(R.string.about_page, it) },
+                    )
+                    if (where != null) Text(where.read(), color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -251,13 +258,13 @@ internal fun FindBar(find: Finder) {
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarButton(ThorIcons.PrevChapter, "Previous place", 40.dp, if (find.index > 0) icon else Ink.Disabled) { find.previous() }
+        BarButton(ThorIcons.PrevChapter, stringResource(R.string.previous_place), 40.dp, if (find.index > 0) icon else Ink.Disabled) { find.previous() }
         Text(
-            "${find.index + 1} of ${find.found.size}${if (find.full || find.searching) "+" else ""}", Modifier.weight(1f), color = icon,
+            stringResource(if (find.full || find.searching) R.string.n_of_more else R.string.n_of_total, find.index + 1, find.found.size), Modifier.weight(1f), color = icon,
             style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1, textAlign = TextAlign.Center,
         )
-        BarButton(ThorIcons.NextChapter, "Next place", 40.dp, if (find.index < find.found.lastIndex) icon else Ink.Disabled) { find.next() }
-        BarButton(ThorIcons.Close, "Close search", 40.dp, icon) { find.close() }
+        BarButton(ThorIcons.NextChapter, stringResource(R.string.next_place), 40.dp, if (find.index < find.found.lastIndex) icon else Ink.Disabled) { find.next() }
+        BarButton(ThorIcons.Close, stringResource(R.string.close_search), 40.dp, icon) { find.close() }
     }
 }
 

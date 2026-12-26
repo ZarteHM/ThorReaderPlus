@@ -60,12 +60,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.engine.FixedUnit
@@ -74,6 +76,7 @@ import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.Part
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.SlotSize
+import dev.thorreader.app.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,10 +116,10 @@ internal fun MarksPanelScreen(session: ReaderSession) {
                 MarksPanel.Tab.entries.forEach { t ->
                     val on = t == panel.tab
                     val at = if (on) Modifier.focusRequester(tabs).onFocusChanged { onTabs[0] = it.isFocused } else Modifier
-                    Chip(t.name, selected = on, modifier = at.height(40.dp)) { panel.choose(t, into = false) }
+                    Chip(stringResource(t.label), selected = on, modifier = at.height(40.dp)) { panel.choose(t, into = false) }
                 }
                 Spacer(Modifier.weight(1f))
-                RoundIconButton(ThorIcons.Close, "Close") { if (gate.click()) panel.back() }
+                RoundIconButton(ThorIcons.Close, stringResource(R.string.close)) { if (gate.click()) panel.back() }
             }
             Box(Modifier.fillMaxSize()) {
                 val p = session.pagination
@@ -233,7 +236,7 @@ private const val SCREEN = 0.85f
 private fun ChaptersTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) {
     val panel = session.marksPanel
     val chapters = p.chapters
-    if (chapters.isEmpty()) return Nothing(panel, toTabs, "No chapters in this book's table of contents.")
+    if (chapters.isEmpty()) return Nothing(panel, toTabs, stringResource(R.string.no_chapters))
     val current = p.chapterIndexAt(session.viewIndex)
     val state = rememberLazyListState((current - 2).coerceAtLeast(0))
     val walk = remember { Walk() }
@@ -295,7 +298,7 @@ private fun MarksTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
     val rows = remember(p, marks, gone, filter) {
         MarkPlace.of(p, (marks + listOfNotNull(gone)).filter(filter::takes).sortedWith(BookMark.ORDER))
     }
-    if (rows.isEmpty()) return Nothing(panel, toTabs, "No bookmarks yet.", "Add one with the Bookmark tile.")
+    if (rows.isEmpty()) return Nothing(panel, toTabs, stringResource(R.string.no_bookmarks), stringResource(R.string.no_bookmarks_help))
     LaunchedEffect(marks) { session.words.check() }
     val start = remember { rows.indexOfFirst { it.mark.id == panel.startOn }.takeIf { it >= 0 } ?: MarkPlace.nearest(rows, session.viewIndex) }
     val state = rememberLazyListState((start - 1).coerceAtLeast(0))
@@ -318,7 +321,7 @@ private fun MarksTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
     }
     Column(Modifier.fillMaxSize()) {
         if (filters.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            filters.forEach { f -> Chip(f.name, selected = f == filter) { panel.filter = f } }
+            filters.forEach { f -> Chip(stringResource(f.label), selected = f == filter) { panel.filter = f } }
         }
         KeepRingInView(before = Peek, after = Peek) {
             LazyColumn(
@@ -341,7 +344,7 @@ private fun MarkRowItem(session: ReaderSession, p: Pagination, place: MarkPlace,
     val m = place.mark
     val lost = m.id in session.words.lost
     val (first, where) = place.lines { chapterTitle(session, it) }
-    val second = if (lost) "Not found in this book" else where
+    val second = if (lost) stringResource(R.string.mark_lost) else where?.read().orEmpty()
     val note = m.note?.takeIf { it.isNotBlank() }
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -376,13 +379,13 @@ private fun MarkRowItem(session: ReaderSession, p: Pagination, place: MarkPlace,
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val quiet = if (focusShown(focused)) Ink.OnFocus else Ink.Secondary
-                Text(first, color = if (lost) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(first.read(), color = if (lost) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (second.isNotEmpty()) Text(second, color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (note != null) Text(note, color = quiet, style = TypeScale.Caption, fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!m.ribbon) RoundIconButton(ThorIcons.Edit, "Edit note") { panel.editNote(m) }
-        RoundIconButton(ThorIcons.Trash, "Remove") { panel.remove(m) }
+        if (!m.ribbon) RoundIconButton(ThorIcons.Edit, stringResource(R.string.edit_note)) { panel.editNote(m) }
+        RoundIconButton(ThorIcons.Trash, stringResource(R.string.remove)) { panel.remove(m) }
     }
 }
 
@@ -397,8 +400,8 @@ private fun RemovedRow(panel: MarksPanel, onUndo: BooleanArray, undo: () -> Unit
         Modifier.fillMaxWidth().height(MarkRow).padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Removed", Modifier.weight(1f), color = Ink.Secondary, style = TypeScale.Body)
-        Chip("Undo", modifier = Modifier.focusRequester(button).onFocusChanged { onUndo[0] = it.isFocused }) { undo() }
+        Text(stringResource(R.string.removed), Modifier.weight(1f), color = Ink.Secondary, style = TypeScale.Body)
+        Chip(stringResource(R.string.undo), modifier = Modifier.focusRequester(button).onFocusChanged { onUndo[0] = it.isFocused }) { undo() }
     }
 }
 
@@ -408,7 +411,7 @@ private fun RemovedRow(panel: MarksPanel, onUndo: BooleanArray, undo: () -> Unit
 @Composable
 private fun PagesTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) {
     val panel = session.marksPanel
-    if (!p.complete) return Nothing(panel, toTabs, "Laying out…")
+    if (!p.complete) return Nothing(panel, toTabs, stringResource(R.string.laying_out))
     val cells = produceState<List<PageCell>?>(null, p) { value = withContext(Dispatchers.Default) { PageCell.of(p) } }.value ?: return
     if (cells.isEmpty()) return
     val columns = if (ThorApp.instance.settings.mode.isBook) 3 else 4

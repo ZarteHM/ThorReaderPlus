@@ -1,7 +1,10 @@
 package dev.thorreader.app.engine
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.listen.Mark
 import dev.thorreader.app.listen.TextMatch
+import dev.thorreader.app.ui
 import java.net.URLDecoder
 
 /** A link of a chapter as MuPDF gives it: where it leads, and its place, one [Mark] for each line. [nth]: among those of the chapter that lead there. */
@@ -26,7 +29,7 @@ data class Landing(val from: Anchor, val note: Boolean, val visit: Boolean = tru
 sealed interface LinkTarget {
     /** Never opened: its address is only shown and copied. */
     data class Web(val address: String) : LinkTarget
-    data class Note(val title: String, val text: String) : LinkTarget
+    data class Note(val title: UiText, val text: String) : LinkTarget
 
     /** Any other place in the book. */
     data object Place : LinkTarget
@@ -318,9 +321,9 @@ object BookLinks {
         return LinkTarget.Note(titleOf(mark), text)
     }
 
-    private fun titleOf(mark: String): String {
+    private fun titleOf(mark: String): UiText {
         val plain = mark.map { c -> RAISED.indexOf(c).let { if (it < 0) c else '0' + it } }.joinToString("")
-        return if (plain.length == 1 || (plain.length in 2..4 && plain.any { it.isDigit() || it in SIGNS })) "Note $plain" else "Note"
+        return if (plain.length == 1 || (plain.length in 2..4 && plain.any { it.isDigit() || it in SIGNS })) ui(R.string.note_n, plain) else ui(R.string.note)
     }
 
     /** A number or a sign, raised or in brackets. */

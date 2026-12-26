@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -16,10 +17,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutCoordinates
 import dev.thorreader.app.Dir
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.engine.ChapterText
@@ -32,6 +35,7 @@ import dev.thorreader.app.engine.SlicePlace
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.bookUnitIndexFor
 import dev.thorreader.app.listen.Mark
+import dev.thorreader.app.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +109,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     class Lit(val mark: BookMark, val rects: List<Rect>)
 
     /** A few words with a button, at the bottom of [screen]. */
-    class Offer(val text: String, val button: String, val screen: Screen, val act: () -> Unit)
+    class Offer(@StringRes val text: Int, @StringRes val button: Int, val screen: Screen, val act: () -> Unit)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var closed = false
@@ -144,7 +148,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     /** The highlight whose note is being written. */
     var editing by mutableStateOf<BookMark?>(null)
         private set
-    var message by mutableStateOf<String?>(null)
+    var message by mutableStateOf<UiText?>(null)
         private set
     var offer by mutableStateOf<Offer?>(null)
         private set
@@ -348,7 +352,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
                 val pl = SlicePlace.of(u, p.config)
                 s.top + pl.y(b.y0) / u.slot.h * s.height >= 0f
             }
-            if (first == null) return@launch say("No text on this page", MESSAGE_MS)
+            if (first == null) return@launch say(ui(R.string.no_text_here), MESSAGE_MS)
             pause()
             put(first.chapter, first.word, first.word)
             bar = !pad
@@ -395,7 +399,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         bar = true
         if (byPad && !app.settings.wordsHintSeen) {
             app.settings.seeWordsHint()
-            say("L1 / R1: fewer or more words", HINT_MS)
+            say(ui(R.string.words_hint), HINT_MS)
         }
     }
 
@@ -530,7 +534,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         }
         val joined = MarkRules.join(here, new)
         Log.i(TAG, "Highlight: ${until - from} letters in chapter ${now.chapter + 1}, ${joined.gone.size} joined")
-        write(joined.mark, joined.gone, "highlight")
+        write(joined.mark, joined.gone, R.string.highlight_not_saved)
         return joined.mark
     }
 
@@ -543,12 +547,11 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     }
 
     /** Not written: it is said, and the text stays here to try again. */
-    private fun write(m: BookMark, gone: List<BookMark>, what: String) {
+    private fun write(m: BookMark, gone: List<BookMark>, @StringRes failure: Int) {
         session.putHighlight(m, gone) { ok ->
             if (ok) return@putHighlight
-            val text = "Couldn’t save the $what"
-            if (closed) Toast.makeText(app, text, Toast.LENGTH_LONG).show()
-            else offer(Offer(text, "Try again", home()) { write(session.marks.firstOrNull { it.id == m.id } ?: m, gone, what) }, null)
+            if (closed) Toast.makeText(app, app.words.getString(failure), Toast.LENGTH_LONG).show()
+            else offer(Offer(failure, R.string.try_again, home()) { write(session.marks.firstOrNull { it.id == m.id } ?: m, gone, failure) }, null)
         }
     }
 
@@ -557,13 +560,13 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         val on = barScreen
         close()
         session.removeMark(m, "bar")
-        offer(Offer("Removed", "Undo", on) { session.restoreMark(m) }, UNDO_MS)
+        offer(Offer(R.string.removed, R.string.undo, on) { session.restoreMark(m) }, UNDO_MS)
     }
 
     fun copy() {
         val text = words.ifEmpty { return }
         runCatching { app.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Text", text)) }
-            .onSuccess { say("Copied", MESSAGE_MS) }.onFailure { Log.w(TAG, "Could not copy", it) }
+            .onSuccess { say(ui(R.string.copied), MESSAGE_MS) }.onFailure { Log.w(TAG, "Could not copy", it) }
     }
 
     /** "Note": on a highlight, made first if there is none. */
@@ -590,7 +593,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         editing = null
         val note = text.trim().ifEmpty { null }
         val now = session.marks.firstOrNull { it.id == m.id } ?: m
-        if (note != now.note) write(now.copy(note = note), emptyList(), "note")
+        if (note != now.note) write(now.copy(note = note), emptyList(), R.string.note_not_saved)
         session.marksPanel.noteWritten()
         resume()
     }
@@ -621,7 +624,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
             app.settings.updateLookUpApp(to.component.flattenToString())
         } else {
             app.lookingUp(false)
-            say("Couldn’t open this app", MESSAGE_MS)
+            say(ui(R.string.app_not_opened), MESSAGE_MS)
         }
     }
 
@@ -630,7 +633,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     /** The screen of the menu and of the messages. */
     fun home(): Screen = if (app.settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP
 
-    private fun say(text: String, forMs: Long) {
+    private fun say(text: UiText, forMs: Long) {
         messageJob?.cancel()
         message = text
         messageJob = scope.launch {

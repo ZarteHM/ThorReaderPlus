@@ -1,5 +1,9 @@
 package dev.thorreader.app.engine
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
+import dev.thorreader.app.ui
+
 /**
  * Manga files are volumes (tankōbon) or single chapters. This tells which, from the file name
  * (the way scanlation groups, Mihon / Tachiyomi, and digital volume releases name them):
@@ -19,10 +23,10 @@ object MangaUnits {
     /** [volume] can be in-between ("1.5": a volume published between volumes 1 and 2). */
     data class Unit(val series: String?, val kind: Kind, val volume: Float?, val chapter: Float?) {
         /** Where it sits in reading order: a volume at its number, a chapter by its number. */
-        val label: String
+        val label: UiText
             get() = when (kind) {
-                Kind.VOLUME -> "Vol. ${volume?.let(::fmt) ?: "?"}"
-                Kind.CHAPTER -> "Ch. ${chapter?.let(::fmt) ?: "?"}"
+                Kind.VOLUME -> ui(R.string.number_volume, volume?.let(::fmt) ?: "?")
+                Kind.CHAPTER -> ui(R.string.number_chapter, chapter?.let(::fmt) ?: "?")
             }
     }
 

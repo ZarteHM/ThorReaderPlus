@@ -1,21 +1,25 @@
 package dev.thorreader.app.engine
 
+import androidx.annotation.StringRes
+import dev.thorreader.app.R
+
 /** "Font" (books): the book's own, or one of the two built into MuPDF. */
-enum class TextFont(val label: String, val css: String?) {
-    OWN("Book's own", null), SERIF("Serif", "serif"), SANS("Sans", "sans-serif")
+enum class TextFont(@StringRes val label: Int, val css: String?) {
+    OWN(R.string.text_own, null), SERIF(R.string.font_serif, "serif"), SANS(R.string.font_sans, "sans-serif")
 }
 
 /** "Line spacing" (books). */
-enum class LineSpacing(val label: String, val css: String?) {
-    OWN("Book's own", null), TIGHT("Tight", "1.2"), RELAXED("Relaxed", "1.5"), LOOSE("Loose", "1.8")
+enum class LineSpacing(@StringRes val label: Int, val css: String?) {
+    OWN(R.string.text_own, null), TIGHT(R.string.spacing_tight, "1.2"), RELAXED(R.string.spacing_relaxed, "1.5"), LOOSE(R.string.spacing_loose, "1.8")
 }
 
 /** "Alignment" (books). [LEFT] is the side lines start on: the right one in a right-to-left book. */
-enum class TextAlignment(val label: String) {
-    OWN("Book's own"), LEFT("Left"), JUSTIFIED("Justified");
+enum class TextAlignment(@StringRes val label: Int) {
+    OWN(R.string.text_own), LEFT(R.string.align_left), JUSTIFIED(R.string.align_justified);
 
     /** The side the text really goes to: "Left" would be wrong in a right-to-left book. */
-    fun labelIn(rtl: Boolean): String = if (this == LEFT && rtl) "Right" else label
+    @StringRes
+    fun labelIn(rtl: Boolean): Int = if (this == LEFT && rtl) R.string.align_right else label
 
     fun css(rtl: Boolean): String? = when (this) {
         OWN -> null

@@ -10,6 +10,10 @@ import com.github.junrar.Archive
 import com.github.junrar.io.SeekableReadOnlyByteChannel
 import com.github.junrar.volume.Volume
 import com.github.junrar.volume.VolumeManager
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import java.io.Closeable
 import java.io.FileInputStream
 import java.io.IOException
@@ -73,14 +77,14 @@ class SafFile private constructor(private val pfd: ParcelFileDescriptor) : Close
             } catch (e: SecurityException) {
                 throw NoAccessException()
             } catch (e: java.io.FileNotFoundException) {
-                throw IOException("The file can't be found any more (moved, renamed or deleted?).")
-            } ?: throw IOException("The file can't be opened.")
+                throw said(R.string.file_not_found)
+            } ?: throw said(R.string.file_not_opened)
             val f = SafFile(pfd)
             try {
                 f.channel.size() // fails for non-seekable pipes (some cloud providers)
             } catch (e: Exception) {
                 f.close()
-                throw IOException("This file can't be read directly (cloud file?). Copy it to the device.", e)
+                throw said(R.string.file_not_direct, cause = e)
             }
             return f
         }
@@ -221,6 +225,4 @@ object NaturalOrder : Comparator<String> {
 }
 
 /** The permission to read a book's file (or folder) is gone. */
-class NoAccessException : IOException(
-    "Thor Reader is no longer allowed to read this file.\nAdd it again with + (Add files / Add folder).",
-)
+class NoAccessException : SaidException(ui(R.string.file_no_access))

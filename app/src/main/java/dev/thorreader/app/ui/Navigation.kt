@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +62,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.ChapterTitle
 import dev.thorreader.app.engine.Pagination
 import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 
 /** Where view [view] is, as shown everywhere in the reader ("p. 45", "of 312"): see [PagePlace]. */
 fun placeOf(p: Pagination, view: Int): PagePlace = PagePlace.of(p.pageNumberOfView(view), p.pageCount, p.progressAt(view))
@@ -107,9 +112,10 @@ fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Bo
             byKey[0] = false
         }
     }
+    val says = stringResource(R.string.page_slider)
     Column(modifier) {
-        val start = @Composable { Text(place.here, color = Ink.Primary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
-        val end = @Composable { Text(place.end, color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
+        val start = @Composable { Text(place.here.read(), color = Ink.Primary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
+        val end = @Composable { Text(place.end.read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
         Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (rtl) end() else start()
             val chapter = if (inMenu) null else p.labelAt(pos)?.let { chapterTitle(session, it) }
@@ -123,7 +129,7 @@ fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Bo
             Modifier
                 .fillMaxWidth()
                 .height(if (inMenu) 40.dp else 32.dp)
-                .semantics { contentDescription = "Page slider" }
+                .semantics { contentDescription = says }
                 .then(
                     if (!inMenu) Modifier
                     else Modifier
@@ -238,7 +244,7 @@ fun ScrubberBar(session: ReaderSession) {
 }
 
 /** What the "back" button of a jump says ([page] = null: page numbers aren't known yet). */
-fun backLabel(page: Int?): String = if (page != null) "Back to page $page" else "Back to where you were"
+fun backLabel(page: Int?): UiText = if (page != null) ui(R.string.back_to_page, page) else ui(R.string.back_to_place)
 
 /** "Back to page N" for a few seconds after any jump; dimmed after that while the page a link led to is still there. */
 @Composable
@@ -246,8 +252,9 @@ fun BackPill(session: ReaderSession, modifier: Modifier = Modifier) {
     val links = session.links
     if (!(session.backPillVisible || session.landed) || session.scrubbing || links.active || links.message != null) return
     HouseBadge(
-        backLabel(session.backPage),
+        backLabel(session.backPage).read(),
         modifier.alpha(if (session.backPillVisible) 1f else DIMMED).focusClick(HouseStyle.Shape, FocusRing.Outside) { session.jumpBack() },
+        maxLines = 4,
         leading = { ThorIcon(ThorIcons.Back, null, 14.dp) },
     )
 }
@@ -303,7 +310,7 @@ private fun RowScope.ChapterButton(name: String?, forward: Boolean, left: Boolea
     // An arrow points outward: turned over in a right-to-left book.
     val icon = @Composable {
         ThorIcon(
-            if (forward) ThorIcons.NextChapter else ThorIcons.PrevChapter, if (forward) "Next chapter" else "Previous chapter", 18.dp, color,
+            if (forward) ThorIcons.NextChapter else ThorIcons.PrevChapter, stringResource(if (forward) R.string.next_chapter else R.string.previous_chapter), 18.dp, color,
             if (forward == left) Modifier.mirrored else Modifier,
         )
     }
@@ -337,8 +344,8 @@ internal fun JumpChips(session: ReaderSession, marks: Modifier, onJump: () -> Un
     if (!back && count == 0) return
     val inputModes = LocalInputModeManager.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (back) Chip(backLabel(session.backPage), icon = ThorIcons.Back) { session.jumpBack(); onJump() }
-        if (count > 0) Chip("Marks ($count)", icon = ThorIcons.Bookmark, modifier = marks) {
+        if (back) Chip(backLabel(session.backPage).read(), icon = ThorIcons.Back) { session.jumpBack(); onJump() }
+        if (count > 0) Chip(stringResource(R.string.marks_count, count), icon = ThorIcons.Bookmark, modifier = marks) {
             session.marksPanel.show(MarksPanel.Opener.CHIP, inputModes.inputMode == InputMode.Keyboard)
         }
     }
@@ -350,21 +357,21 @@ fun NumberPad(session: ReaderSession, first: Modifier, onDone: () -> Unit) {
     val p = session.pagination
     val total = p?.pageCount
     var digits by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<UiText?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Go to page", color = Ink.Secondary, style = TypeScale.Caption)
+            Text(stringResource(R.string.go_to_page), color = Ink.Secondary, style = TypeScale.Caption)
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(Radius.Field)).background(Surface.Row).padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) { Text(digits, color = Ink.Primary, style = TypeScale.TitleS.merge(TypeScale.Number), maxLines = 1) }
         }
         Text(
-            message ?: if (total != null) "1 – $total" else "Page numbers appear when the book is laid out",
+            message?.read() ?: if (total != null) "1 – $total" else stringResource(R.string.go_no_numbers),
             color = if (message != null) Ink.WarningOnRow else Ink.Secondary,
             style = TypeScale.Caption.merge(TypeScale.Number),
         )
-        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "Go"))
+        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", GO))
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { key ->
@@ -372,14 +379,14 @@ fun NumberPad(session: ReaderSession, first: Modifier, onDone: () -> Unit) {
                         message = null
                         when (key) {
                             "⌫" -> digits = digits.dropLast(1)
-                            "Go" -> {
+                            GO -> {
                                 val n = digits.toIntOrNull()
                                 when {
                                     n == null -> Unit
-                                    total == null -> message = "Not available yet"
-                                    n !in 1..total -> message = "No page $n (1 – $total)"
+                                    total == null -> message = ui(R.string.go_not_yet)
+                                    n !in 1..total -> message = ui(R.string.go_no_page, n, total)
                                     session.jumpToPage(n) -> onDone()
-                                    else -> message = "Page $n not found"
+                                    else -> message = ui(R.string.go_not_found, n)
                                 }
                             }
                             else -> if (digits.length < 5) digits += key
@@ -392,9 +399,12 @@ fun NumberPad(session: ReaderSession, first: Modifier, onDone: () -> Unit) {
 }
 
 /** A key of the number pad; "Go" is the main button: while the pad is open, the menu's only solid accent. */
+private const val GO = "Go"
+
 @Composable
 private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
-    val go = label == "Go"
+    val go = label == GO
+    val delete = stringResource(R.string.key_delete)
     val shape = RoundedCornerShape(Radius.Key)
     Box(
         modifier
@@ -407,8 +417,8 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         when {
-            go -> Text(label, color = OnAccent, style = TypeScale.Button)
-            label == "⌫" -> Text(label, Modifier.semantics { contentDescription = "Delete" }, color = Ink.Primary, fontSize = 18.sp)
+            go -> Text(stringResource(R.string.go), color = OnAccent, style = TypeScale.Button)
+            label == "⌫" -> Text(label, Modifier.semantics { contentDescription = delete }, color = Ink.Primary, fontSize = 18.sp)
             else -> Text(label, color = Ink.Primary, style = TypeScale.Title.merge(TypeScale.Number))
         }
     }
