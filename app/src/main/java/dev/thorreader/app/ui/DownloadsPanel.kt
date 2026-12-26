@@ -1,5 +1,6 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,11 +32,17 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Downloads
 import dev.thorreader.app.opds.Downloads.State
+import dev.thorreader.app.percent
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
 
 /** The Downloads screen: every download from the catalogs, with its progress, size and speed. */
 @Composable
@@ -58,15 +66,14 @@ fun DownloadsPanel() {
     val startOnClear = remember { start == null && jobs.isNotEmpty() }
     PopupPanel(::close, maxWidth = 640.dp, Modifier.settling(guard)) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-            PanelHeader("Downloads", ::close, startOnClose = jobs.isEmpty())
+            PanelHeader(stringResource(R.string.downloads), ::close, startOnClose = jobs.isEmpty())
             Text(
-                Downloads.summary(running.size, waiting, running.sumOf { it.speed }),
+                Downloads.summary(running.size, waiting, running.sumOf { it.speed }).read(),
                 color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1,
             )
         }
         if (jobs.isEmpty()) Text(
-            "Downloads from your catalogs show here: from the catalog window, the Online shelf, a collection's " +
-                "missing volumes and automatic downloads.",
+            stringResource(R.string.downloads_none),
             color = Ink.Tertiary, style = TypeScale.Caption, modifier = Modifier.padding(16.dp),
         ) else {
             val list = rememberLazyListState(jobs.indexOfFirst { it.key == start }.let { if (it > 2) it - 1 else 0 })
@@ -85,15 +92,15 @@ fun DownloadsPanel() {
         val cancelSoon = rememberTooSoon(active)
         val clearSoon = rememberTooSoon(finished)
         PanelFooter {
-            GlassButton("Cancel all", icon = ThorIcons.Close, enabled = active) { if (!cancelSoon()) jobs.filter { it.active }.forEach(d::cancel) }
+            GlassButton(stringResource(R.string.cancel_all), icon = ThorIcons.Close, enabled = active) { if (!cancelSoon()) jobs.filter { it.active }.forEach(d::cancel) }
             Spacer(Modifier.weight(1f))
-            GlassButton("Clear finished", if (startOnClear) Modifier.panelStart() else Modifier, ThorIcons.Trash, enabled = finished) { if (!clearSoon()) d.clearFinished() }
+            GlassButton(stringResource(R.string.clear_finished), if (startOnClear) Modifier.panelStart() else Modifier, ThorIcons.Trash, enabled = finished) { if (!clearSoon()) d.clearFinished() }
         }
     }
 }
 
 /** What a row's round button does. */
-private enum class RowAct(val label: String) { CANCEL("Cancel"), RETRY("Retry"), DONE("Done"), NONE("Can't be tried again") }
+private enum class RowAct(@StringRes val label: Int) { CANCEL(R.string.cancel), RETRY(R.string.retry), DONE(R.string.download_done), NONE(R.string.cant_retry) }
 
 @Composable
 private fun DownloadRow(j: Downloads.Job, here: Modifier) {
@@ -107,15 +114,15 @@ private fun DownloadRow(j: Downloads.Job, here: Modifier) {
     // The button changes under the finger: the second press of a double one was meant for what it was.
     val tooSoon = rememberTooSoon(act)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).background(Surface.Row, RoundedCornerShape(Radius.Row)).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).background(Surface.Row, RoundedCornerShape(Radius.Row)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Picture(j.picture)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(j.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                j.source + " · " + Downloads.rowLine(j), color = if (j.state == State.FAILED) Ink.WarningOnRow else Ink.Secondary,
-                style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                facts(plain(j.source), Downloads.rowLine(j))!!.read(), color = if (j.state == State.FAILED) Ink.WarningOnRow else Ink.Secondary,
+                style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             // (No bar when the size isn't known.)
             if (j.state == State.RUNNING && j.total > 0) ProgressLine(j.fraction, Modifier.padding(top = 1.dp).fillMaxWidth().height(3.dp))
@@ -126,7 +133,7 @@ private fun DownloadRow(j: Downloads.Job, here: Modifier) {
                 RowAct.DONE -> ThorIcons.Check
                 else -> ThorIcons.Refresh
             },
-            act.label, here, enabled = act == RowAct.CANCEL || act == RowAct.RETRY,
+            stringResource(act.label), here, enabled = act == RowAct.CANCEL || act == RowAct.RETRY,
         ) {
             if (!tooSoon()) when (act) {
                 RowAct.CANCEL -> d.cancel(j)
@@ -163,12 +170,12 @@ fun DownloadsBadge(modifier: Modifier = Modifier) {
     val speed = running.sumOf { it.speed }
     val text = listOfNotNull(
         "${running.size + waiting}",
-        pct?.let { "$it %" },
-        speed.takeIf { it > 0 }?.let { "${Downloads.size(it)}/s" },
+        pct?.let { percent(it).read() },
+        speed.takeIf { it > 0 }?.let { Downloads.speed(it).read() },
     ).joinToString(" · ")
     TapTarget({ d.screenOpen = true }, modifier) { focused, pressed ->
         HouseBadge(text, Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true)) {
-            ThorIcon(ThorIcons.Downloads, "Downloads", 12.dp)
+            ThorIcon(ThorIcons.Downloads, stringResource(R.string.downloads), 12.dp)
         }
     }
 }

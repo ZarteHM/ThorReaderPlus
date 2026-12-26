@@ -5,11 +5,20 @@ import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
+import dev.thorreader.app.Told
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.PageQueue
 import dev.thorreader.app.io.ImageArchive
 import dev.thorreader.app.io.SafeImages
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import java.io.File
+import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,9 +27,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
-import java.util.UUID
 
 /**
  * The pages of a chapter read from its catalog, got one at a time as they are needed ([PageQueue]) and kept in the cache
@@ -48,7 +54,7 @@ internal class StreamPages(
     @Volatile private var size = 0L
 
     fun has(page: Int): Boolean = queue.has(page)
-    fun error(page: Int): String? = queue.error(page)
+    fun error(page: Int): UiText? = queue.error(page)
     val canRetry: Boolean get() = queue.canRetry
 
     /** [pages] are on screen: they come first. */
@@ -100,14 +106,14 @@ internal class StreamPages(
     }
 
     /** Null once [page] is in the cache, else why it isn't. */
-    private fun fetch(page: Int, call: Catalogs.PageCall): String? = try {
+    private fun fetch(page: Int, call: Catalogs.PageCall): UiText? = try {
         val bytes = catalogs.streamedPage(catalog, Opds.pageUrl(link.href, page), call)
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         // (Size-checked: no image bombs from a catalog.)
-        SafeImages.sampleFor(o.outWidth, o.outHeight, Int.MAX_VALUE) ?: throw IOException(NOT_A_PICTURE)
+        SafeImages.sampleFor(o.outWidth, o.outHeight, Int.MAX_VALUE) ?: throw SaidException(NOT_A_PICTURE)
         size += bytes.size
-        if (size > Catalogs.MAX_BOOK) throw IOException("That chapter is too large.")
+        if (size > Catalogs.MAX_BOOK) throw said(R.string.chapter_too_large)
         try {
             dir.mkdirs()
             val part = File.createTempFile("page", null, dir)
@@ -115,17 +121,17 @@ internal class StreamPages(
             if (!part.renameTo(file(page))) throw IOException("rename failed")
         } catch (e: IOException) {
             Log.w(TAG, "Online reading: page ${page + 1} couldn't be kept", e)
-            throw IOException("There is no room to keep this page.")
+            throw said(R.string.page_no_room)
         }
         null
     } catch (e: IOException) {
         if (!call.cancelled) Log.w(TAG, "Online reading: page ${page + 1} from '${catalog.host}': ${e.message}")
-        e.message ?: "It can't be reached."
+        e.said ?: ui(R.string.cant_be_reached)
     } catch (e: Exception) {
         Log.e(TAG, "Online reading: page ${page + 1} failed unexpectedly", e)
-        "It failed (${e.javaClass.simpleName})."
+        ui(R.string.failed_code, e.javaClass.simpleName)
     } catch (e: OutOfMemoryError) {
-        "This page is too big to open on this device."
+        ui(R.string.page_too_big)
     }
 
     private fun file(page: Int) = File(dir, "$page")
@@ -157,7 +163,7 @@ internal class StreamPages(
 
     companion object {
         private const val FAST_MS = 250L
-        private const val NOT_A_PICTURE = "The server didn't send a page picture."
+        private val NOT_A_PICTURE = ui(R.string.not_a_page_picture)
 
         private fun root(context: Context) = File(context.cacheDir, "stream")
 

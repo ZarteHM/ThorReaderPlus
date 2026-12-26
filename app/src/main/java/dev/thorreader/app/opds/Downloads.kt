@@ -13,8 +13,17 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.facts
+import dev.thorreader.app.fileSize
+import dev.thorreader.app.percent
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,7 +52,7 @@ class Downloads(private val app: ThorApp) {
         var estimated by mutableStateOf(false)
         /** Bytes per second, over the last second or so. */
         var speed by mutableLongStateOf(0L)
-        var error by mutableStateOf<String?>(null)
+        var error by mutableStateOf<UiText?>(null)
         var endedAt = 0L
 
         @Volatile var cancelled = false
@@ -146,7 +155,7 @@ class Downloads(private val app: ThorApp) {
         }
     }
 
-    suspend fun finish(j: Job, error: String?) = withContext(Dispatchers.Main) {
+    suspend fun finish(j: Job, error: UiText?) = withContext(Dispatchers.Main) {
         j.state = when {
             j.cancelled -> State.CANCELLED
             error == null -> State.DONE
@@ -180,7 +189,7 @@ class Downloads(private val app: ThorApp) {
     }
 
     /** A retry of [key] has ended with [error] (null: well). If it never started (it was in the library already), its row says so. */
-    suspend fun retried(key: String, error: String?) {
+    suspend fun retried(key: String, error: UiText?) {
         if (error != null) withContext(Dispatchers.Main) { app.online.downloadFailed(key, error) }
         withContext(Dispatchers.Main) { find(key)?.takeIf { it.state == State.QUEUED } }?.let { finish(it, error) }
     }
@@ -208,13 +217,27 @@ class Downloads(private val app: ThorApp) {
         ask()
     }
 
+    /** The app has another language: the channel's name in it, and the notification if it is showing. */
+    fun languageChanged() {
+        if (channelMade || nm.getNotificationChannel(CHANNEL) != null) runCatching { makeChannel() }
+        if (jobs.any { it.active }) notifyNow()
+        else if (finishedShown && nm.activeNotifications.any { it.id == NOTIFICATION_ID }) {
+            finishedShown = false
+            notifyNow()
+        }
+    }
+
+    private fun makeChannel() = nm.createNotificationChannel(
+        NotificationChannel(CHANNEL, app.words.getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW).apply {
+            description = app.words.getString(R.string.downloads_channel)
+        },
+    )
+
     private fun notifyNow() {
         if (!allowed()) return
         runCatching {
             if (!channelMade) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Books and chapters downloading from your catalogs"
-                })
+                makeChannel()
                 channelMade = true
             }
             val open = PendingIntent.getActivity(
@@ -229,10 +252,10 @@ class Downloads(private val app: ThorApp) {
             if (running.isNotEmpty() || waiting > 0) {
                 finishedShown = false
                 val j = running.firstOrNull()
-                val title = "Downloading ${running.size + waiting}" + if (waiting > 0) " ($waiting waiting)" else ""
+                val title = (if (waiting > 0) ui(R.string.downloading_waiting, running.size + waiting, waiting) else ui(R.string.downloading_count, running.size)).read(app.words)
                 b.setSmallIcon(android.R.drawable.stat_sys_download).setOngoing(true).setContentTitle(title)
                 if (j != null) {
-                    b.setContentText(j.title + " · " + statusLine(j))
+                    b.setContentText(facts(plain(j.title), statusLine(j))!!.read(app.words))
                     val f = j.fraction
                     if (f >= 0f) b.setProgress(1000, (f * 1000).toInt(), false) else b.setProgress(0, 0, true)
                 }
@@ -246,8 +269,8 @@ class Downloads(private val app: ThorApp) {
                 }
                 finishedShown = true
                 b.setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true)
-                    .setContentTitle("Downloads finished")
-                    .setContentText("$done in your library" + if (failed > 0) " · $failed failed" else "")
+                    .setContentTitle(app.words.getString(R.string.downloads_finished))
+                    .setContentText(facts(ui(R.string.n_in_your_library, done), failed.takeIf { it > 0 }?.let { uiCount(R.plurals.downloads_failed, it) })!!.read(app.words))
                 nm.notify(NOTIFICATION_ID, b.build())
             }
         }
@@ -259,40 +282,38 @@ class Downloads(private val app: ThorApp) {
         private const val MAX_JOBS = 100
         const val EXTRA_OPEN = "open_downloads"
 
-        /** "1.2 MB", "340 KB". */
-        fun size(b: Long): String = when {
-            b >= 1L shl 30 -> "%.1f GB".format(b / (1024.0 * 1024 * 1024))
-            b >= 1L shl 20 -> "%.1f MB".format(b / (1024.0 * 1024))
-            b >= 1L shl 10 -> "${b shr 10} KB"
-            else -> "$b B"
-        }
+        /** "3.1 MB/s". */
+        fun speed(bytes: Long): UiText = ui(R.string.per_second, fileSize(bytes))
 
         /** The Downloads screen's line under a title: "12.4 MB of 30.0 MB · 1.2 MB/s". Only what is known. */
-        fun rowLine(j: Job): String = if (j.state != State.RUNNING) statusLine(j) else listOfNotNull(
+        fun rowLine(j: Job): UiText = if (j.state != State.RUNNING) statusLine(j) else facts(
             when {
-                j.total > 0 -> "${size(j.bytes)} of ${if (j.estimated) "about " else ""}${size(j.total)}"
-                j.bytes > 0 -> size(j.bytes)
+                j.total > 0 -> ui(if (j.estimated) R.string.size_of_about else R.string.size_of, fileSize(j.bytes), fileSize(j.total))
+                j.bytes > 0 -> fileSize(j.bytes)
                 else -> null
             },
-            j.speed.takeIf { it > 0 }?.let { "${size(it)}/s" },
-        ).joinToString(" · ").ifEmpty { "Starting…" }
+            j.speed.takeIf { it > 0 }?.let(::speed),
+        ) ?: ui(R.string.starting)
 
         /** "2 running · 3 waiting · 3.1 MB/s". */
-        fun summary(running: Int, waiting: Int, speed: Long): String = listOfNotNull(
-            "$running running".takeIf { running > 0 }, "$waiting waiting".takeIf { waiting > 0 }, "${size(speed)}/s".takeIf { speed > 0 },
-        ).joinToString(" · ").ifEmpty { "Nothing downloading." }
+        fun summary(running: Int, waiting: Int, speed: Long): UiText = facts(
+            uiCount(R.plurals.n_running, running).takeIf { running > 0 }, waiting(waiting).takeIf { waiting > 0 }, speed(speed).takeIf { speed > 0 },
+        ) ?: ui(R.string.nothing_downloading)
 
-        /** "45 % · 12.3 / 27.0 MB · 3.1 MB/s", "Waiting…", "Done · 27.0 MB"… */
-        fun statusLine(j: Job): String = when (j.state) {
-            State.QUEUED -> "Waiting…"
-            State.RUNNING -> listOfNotNull(
-                j.fraction.takeIf { it >= 0f }?.let { "${(it * 100).toInt()} %" },
-                if (j.total > 0) "${size(j.bytes)} / ${size(j.total)}" else size(j.bytes),
-                j.speed.takeIf { it > 0 }?.let { "${size(it)}/s" },
-            ).joinToString(" · ")
-            State.DONE -> "Done · ${size(j.total.coerceAtLeast(j.bytes))}"
-            State.FAILED -> "Failed: ${j.error?.let { if (j.canRetry) Catalogs.besideRetry(it) else it } ?: "unknown error"}"
-            State.CANCELLED -> "Cancelled"
+        /** "4 waiting". */
+        fun waiting(n: Int): UiText = uiCount(R.plurals.n_waiting, n)
+
+        /** "45% · 12.3 / 27.0 MB · 3.1 MB/s", "Waiting…", "Done · 27.0 MB"… */
+        fun statusLine(j: Job): UiText = when (j.state) {
+            State.QUEUED -> ui(R.string.waiting)
+            State.RUNNING -> facts(
+                j.fraction.takeIf { it >= 0f }?.let { percent((it * 100).toInt()) },
+                if (j.total > 0) facts(fileSize(j.bytes), fileSize(j.total), between = " / ") else fileSize(j.bytes),
+                j.speed.takeIf { it > 0 }?.let(::speed),
+            )!!
+            State.DONE -> facts(ui(R.string.download_done), fileSize(j.total.coerceAtLeast(j.bytes)))!!
+            State.FAILED -> j.error?.let { ui(R.string.download_failed_why, if (j.canRetry) Catalogs.besideRetry(it) else it) } ?: ui(R.string.download_failed)
+            State.CANCELLED -> ui(R.string.download_cancelled)
         }
     }
 }

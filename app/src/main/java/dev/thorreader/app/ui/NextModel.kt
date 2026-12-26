@@ -1,11 +1,19 @@
 package dev.thorreader.app.ui
 
 import androidx.compose.runtime.Immutable
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
+import dev.thorreader.app.facts
+import dev.thorreader.app.opds.Downloads
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.percent
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
 import dev.thorreader.app.ui.SeriesPage.Sort
+import dev.thorreader.app.uiCount
 import kotlin.math.floor
 
 // The last row of a library book's card, "Next: Vol. 3–4, 7–9", as plain values. Drawn by [NextRow].
@@ -27,12 +35,12 @@ internal class NextUp(
     private val have: Set<Float>,
 ) {
     /** "Vol. 3–4, 7–9", "Ch. 48", "Books 4–6": the numbers of [of] themselves, three runs at most. */
-    fun range(of: List<SeriesPage.Get> = gets): String {
-        val sort = of.firstNotNullOfOrNull { it.spot }?.sort ?: return ""
+    fun range(of: List<SeriesPage.Get> = gets): UiText {
+        val sort = of.firstNotNullOfOrNull { it.spot }?.sort ?: return plain("")
         val numbers = of.mapNotNullTo(HashSet()) { it.spot?.number }
         val runs = SeriesRuns.of(have, numbers - have).filterIsInstance<SeriesRuns.Gap>().map { it.numbers }
         val text = runs.take(RUNS).joinToString(", ") { n -> MangaUnits.fmt(n.first()) + if (n.size > 1) "–${MangaUnits.fmt(n.last())}" else "" }
-        return (if (numbers.size == 1) sort.one else sort.many) + " " + text + if (runs.size > RUNS) " and more" else ""
+        return ui(if (numbers.size == 1) sort.one else sort.many, if (runs.size > RUNS) ui(R.string.and_more, text) else text)
     }
 
     companion object {
@@ -87,14 +95,14 @@ internal class NextUp(
 
 /** What the row says, and its button. */
 internal data class NextLine(
-    val text: String,
-    val detail: String? = null,
+    val text: UiText,
+    val detail: UiText? = null,
     val act: Act = Act.NONE,
     /** Null: no button. */
-    val button: String? = null,
+    val button: UiText? = null,
     val enabled: Boolean = true,
     /** The button for a screen reader, when it says more. */
-    val spoken: String? = null,
+    val spoken: UiText? = null,
     /** [detail] is why a download failed. */
     val warning: Boolean = false,
     /** All that was asked for is in. */
@@ -123,47 +131,47 @@ internal data class NextLine(
             return when {
                 next == null -> when {
                     offline -> null
-                    failed -> NextLine("$catalog can't be reached.", act = Act.RETRY, button = "Try again")
-                    trying -> NextLine("Trying…", act = Act.RETRY, button = "Try again", enabled = false)
+                    failed -> NextLine(ui(R.string.catalog_unreached, catalog), act = Act.RETRY, button = ui(R.string.try_again))
+                    trying -> NextLine(ui(R.string.trying), act = Act.RETRY, button = ui(R.string.try_again), enabled = false)
                     else -> null
                 }
                 next.unsure -> NextLine(
-                    if (looked) "Chapters on $catalog" else "More may be on $catalog.",
-                    if (offline) OFFLINE else if (looked) "Can't match them with your volumes." else "Open the series to check.",
-                    Act.OPEN, "Open series", enabled = !offline && !open,
+                    if (looked) ui(R.string.next_chapters_on, catalog) else ui(R.string.next_maybe_on, catalog),
+                    if (offline) OFFLINE else if (looked) ui(R.string.next_no_match) else ui(R.string.next_check),
+                    Act.OPEN, ui(R.string.open_series), enabled = !offline && !open,
                 )
-                n == 0 && !state.active -> if (seen) NextLine("In your library now.", done = true) else null
+                n == 0 && !state.active -> if (seen) NextLine(ui(R.string.in_your_library_now), done = true) else null
                 else -> {
                     // While they come in: all that isn't in the library yet.
-                    val text = "Next: " + next.range(if (state.active) next.gets else state.ready)
+                    val text = ui(R.string.next_which, next.range(if (state.active) next.gets else state.ready))
                     val failure = state.failed.takeIf { !offline && !state.active }
                     val detail = when {
                         offline -> OFFLINE
                         state.active -> coming(state)
-                        else -> failure ?: if (n == 1) "On $catalog" else "$n files on $catalog"
+                        else -> failure ?: if (n == 1) ui(R.string.on_catalog, catalog) else uiCount(R.plurals.files_on_catalog, n, catalog)
                     }
-                    if (n == 0) NextLine(text, detail, button = "Downloading…", enabled = false)
+                    if (n == 0) NextLine(text, detail, button = ui(R.string.downloading), enabled = false)
                     else NextLine(
                         text, detail, Act.DOWNLOAD, label(n), enabled = !offline,
-                        spoken = "Download ${SeriesPage.many(n, "file")}, ${next.range(state.ready)}", warning = failure != null,
+                        spoken = uiCount(R.plurals.download_files_which, n, next.range(state.ready)), warning = failure != null,
                     )
                 }
             }
         }
 
-        private const val OFFLINE = "You're offline."
+        private val OFFLINE = ui(R.string.offline)
 
-        fun label(n: Int): String = if (n > 1) "Download $n" else "Download"
+        fun label(n: Int): UiText = if (n > 1) ui(R.string.download_count, n) else ui(R.string.download)
 
-        /** "42 % · 4 waiting". */
-        private fun coming(s: GetState): String? =
-            listOfNotNull(s.percent?.let { "$it %" }, "${s.waiting} waiting".takeIf { s.waiting > 0 }).joinToString(" · ").ifEmpty { null }
-                ?: "Downloading…".takeIf { s.ready.isNotEmpty() } // (else the button says it)
+        /** "42% · 4 waiting". */
+        private fun coming(s: GetState): UiText? =
+            facts(s.percent?.let(::percent), if (s.waiting > 0) Downloads.waiting(s.waiting) else null)
+                ?: ui(R.string.downloading).takeIf { s.ready.isNotEmpty() } // (else the button says it)
     }
 }
 
 /** The question before several files, in the row's place. [gets]: the files as they were when it was asked. */
-internal class NextAsk(val gets: List<SeriesPage.Get>, val range: String) {
-    val question = "Download ${gets.size} files?"
-    val yes = NextLine.label(gets.size)
+internal class NextAsk(val gets: List<SeriesPage.Get>, val range: UiText) {
+    val question: UiText = uiCount(R.plurals.download_files_ask, gets.size)
+    val yes: UiText = NextLine.label(gets.size)
 }

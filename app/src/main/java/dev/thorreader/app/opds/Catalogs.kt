@@ -11,9 +11,28 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.megabytes
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.security.KeyStore
+import java.util.Locale
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,21 +43,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
-import java.net.URL
-import java.net.UnknownHostException
-import java.security.KeyStore
-import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /** The server is there, but not with what was asked for. */
-internal class Refused(message: String) : IOException(message)
+internal class Refused(said: UiText) : SaidException(said)
 
 /** One saved OPDS catalog. The password is kept encrypted (Android Keystore), never in the clear. */
 data class Catalog(val id: String, val name: String, val url: String, val user: String?, val password: String?) {
@@ -84,13 +91,13 @@ class Catalogs(private val app: ThorApp) {
      * Check [url] is an OPDS catalog (with the sign-in, if any) and save it. Returns an error
      * message, or null when added.
      */
-    suspend fun add(name: String, url: String, user: String?, password: String?, id: String? = null): String? {
+    suspend fun add(name: String, url: String, user: String?, password: String?, id: String? = null): UiText? {
         // Plain http:// only for a catalog on the home network (Suwayomi, Kavita, Komga…).
         val trimmed = url.trim()
         if (trimmed.startsWith("http://", ignoreCase = true) &&
             !Opds.isLocalHost(runCatching { URL(trimmed).host }.getOrNull())
         ) return HTTPS_ONLY
-        val typed = normalize(url) ?: return "Enter the catalog's address (https://…)."
+        val typed = normalize(url) ?: return ui(R.string.catalog_enter_address)
         // "https://name:password@server/opds": the sign-in is kept like the fields' (the password
         // encrypted), and the saved address is without it.
         val (u, urlUser, urlPassword) = Opds.splitSignIn(typed)
@@ -112,7 +119,7 @@ class Catalogs(private val app: ThorApp) {
                 found = runCatching { a to feed(c.copy(url = a), a) }.getOrNull()
                 if (found != null) break
             }
-            val (alt, f) = found ?: return e.message ?: "Couldn't open that catalog."
+            val (alt, f) = found ?: return e.said ?: ui(R.string.catalog_not_opened)
             c = c.copy(url = alt)
             f
         }
@@ -149,7 +156,7 @@ class Catalogs(private val app: ThorApp) {
             Opds.parse(body, finalUrl)
         } catch (e: Exception) {
             Log.w(TAG, "Catalogs: '${c.host}' answered something that isn't a catalog", e)
-            throw Refused("That address didn't answer with a catalog (OPDS).")
+            throw Refused(ui(R.string.not_a_catalog))
         }
     }
 
@@ -235,12 +242,12 @@ class Catalogs(private val app: ThorApp) {
     suspend fun download(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
         after: (suspend () -> Unit)? = null, source: String? = null, waiting: Downloads.Job? = null, progress: (Float) -> Unit,
-    ): String? = withContext(Dispatchers.IO) {
+    ): UiText? = withContext(Dispatchers.IO) {
         // Never twice: still in the library from an earlier download, or being downloaded right
         // now (the catalog window and auto-download can ask for the same chapter at once). The
         // check and the start are one step under [startLock].
         val key = c.id + "|" + entry.baseId
-        val mine = CompletableDeferred<String?>()
+        val mine = CompletableDeferred<UiText?>()
         val running = startLock.withLock {
             inFlight[key] ?: run {
                 if (inLibrary(c, entry)) return@withContext ALREADY
@@ -253,7 +260,7 @@ class Catalogs(private val app: ThorApp) {
             val r = running.await()
             return@withContext if (r == null) ALREADY else r
         }
-        var result: String? = "The download failed."
+        var result: UiText? = ui(R.string.download_failed)
         try {
             val name = Opds.fileName(entry, link, series)
             // On the Downloads screen, the badge and the notification, from start to end.
@@ -281,13 +288,13 @@ class Catalogs(private val app: ThorApp) {
     }
 
     /** Downloads under way, by catalog | entry: see [download]. */
-    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String?>>()
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<UiText?>>()
     private val startLock = Mutex()
 
     private suspend fun fetch(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, name: String,
         after: (suspend () -> Unit)?, source: String?, job: Downloads.Job, bytes: (Long, Long) -> Unit,
-    ): String? = withContext(Dispatchers.IO) {
+    ): UiText? = withContext(Dispatchers.IO) {
         val resolver = app.contentResolver
         var target: Uri? = null
         try {
@@ -308,26 +315,26 @@ class Catalogs(private val app: ThorApp) {
                 val wrapped = opened.use { (_, stream) ->
                     val j = runCatching { JSONObject(String(dev.thorreader.app.io.Limits.readCapped(stream, 64L shl 10, "a catalog answer"), Charsets.UTF_8)) }.getOrNull()
                     val loc = j?.takeIf { it.optInt("status_code") in 300..399 }?.optJSONObject("_headers")?.optString("location")
-                    loc?.takeIf { it.startsWith("http") } ?: throw IOException(NOT_A_BOOK)
+                    loc?.takeIf { it.startsWith("http") } ?: throw SaidException(NOT_A_BOOK)
                 }
-                if (++hops > 3) throw IOException(NOT_A_BOOK)
+                if (++hops > 3) throw SaidException(NOT_A_BOOK)
                 Log.d(TAG, "Catalogs: a JSON-wrapped redirect; following it")
                 opened = open(c, wrapped, "*/*")
             }
             opened.use { (conn, stream) ->
                 val total = conn.contentLengthLong
-                if (total > MAX_BOOK) throw IOException("That file is too large (${total shr 20} MB).")
+                if (total > MAX_BOOK) throw said(R.string.file_too_large_size, megabytes(total))
                 // A page or an error message instead of the file (some catalogs list items they can't serve).
                 val got = (conn.contentType ?: "").lowercase()
                 if (listOf("json", "html", "xml").any { it in got } && Opds.extensionFor(link) !in setOf("html", "htm", "fb2")) {
-                    throw IOException(NOT_A_BOOK)
+                    throw SaidException(NOT_A_BOOK)
                 }
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
                     put(MediaStore.Downloads.RELATIVE_PATH, "Download/Thor Reader")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Can't save to Downloads.")
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw said(R.string.cant_save_downloads)
                 target = uri
                 resolver.openOutputStream(uri)?.use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -337,15 +344,15 @@ class Catalogs(private val app: ThorApp) {
                         val n = stream.read(buf)
                         if (n < 0) break
                         done += n
-                        if (done > MAX_BOOK) throw IOException("That file is too large.")
-                        if (job.cancelled) throw IOException(CANCELLED)
+                        if (done > MAX_BOOK) throw said(R.string.file_too_large)
+                        if (job.cancelled) throw SaidException(CANCELLED)
                         out.write(buf, 0, n)
                         if (head.size() < Opds.HEAD) head.write(buf, 0, minOf(n, Opds.HEAD - head.size()))
                         bytes(done, total)
                     }
                     // (Some servers send their error or sign-in page as if it were the file.)
-                    if (done < 1024 || !Opds.canBe(name.substringAfterLast('.'), head.toByteArray())) throw IOException(NOT_A_BOOK)
-                } ?: throw IOException("Can't save to Downloads.")
+                    if (done < 1024 || !Opds.canBe(name.substringAfterLast('.'), head.toByteArray())) throw SaidException(NOT_A_BOOK)
+                } ?: throw said(R.string.cant_save_downloads)
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
@@ -356,7 +363,7 @@ class Catalogs(private val app: ThorApp) {
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
             Log.w(TAG, "Catalogs: download of '$name' failed: ${e.message}")
-            e.message ?: "The download failed."
+            e.said ?: ui(R.string.download_failed)
         } catch (e: kotlinx.coroutines.CancellationException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
             throw e
@@ -364,7 +371,7 @@ class Catalogs(private val app: ThorApp) {
             // A bug or an odd answer: an error on the row, never a crash of the app.
             target?.let { runCatching { resolver.delete(it, null, null) } }
             Log.e(TAG, "Catalogs: download of '$name' failed unexpectedly", e)
-            "The download failed (${e.javaClass.simpleName})."
+            ui(R.string.download_failed_code, e.javaClass.simpleName)
         }
     }
 
@@ -374,14 +381,14 @@ class Catalogs(private val app: ThorApp) {
      */
     private fun streamToCbz(c: Catalog, link: Opds.Link, name: String, job: Downloads.Job, bytes: (Long, Long) -> Unit): Uri {
         val count = (link.pseCount ?: 0).coerceAtMost(MAX_PAGES)
-        if (count <= 0) throw IOException(NOT_A_BOOK)
+        if (count <= 0) throw SaidException(NOT_A_BOOK)
         val resolver = app.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.RELATIVE_PATH, "Download/Thor Reader")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Can't save to Downloads.")
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw said(R.string.cant_save_downloads)
         try {
             resolver.openOutputStream(uri)?.use { out ->
                 java.util.zip.ZipOutputStream(out).use { zip ->
@@ -391,11 +398,11 @@ class Catalogs(private val app: ThorApp) {
                         val (page, type) = try {
                             page(c, Opds.pageUrl(link.href, i))
                         } catch (e: IOException) {
-                            throw IOException("Page ${i + 1} of $count: ${e.message ?: "couldn't be fetched"}")
+                            throw said(R.string.download_page_failed, i + 1, count, e.said ?: ui(R.string.cant_be_reached), cause = e)
                         }
-                        if (job.cancelled) throw IOException(CANCELLED)
+                        if (job.cancelled) throw SaidException(CANCELLED)
                         total += page.size
-                        if (total > MAX_BOOK) throw IOException("That chapter is too large.")
+                        if (total > MAX_BOOK) throw said(R.string.chapter_too_large)
                         val ext = when {
                             "png" in type -> "png"
                             "webp" in type -> "webp"
@@ -403,7 +410,7 @@ class Catalogs(private val app: ThorApp) {
                             "avif" in type -> "avif"
                             else -> "jpg"
                         }
-                        zip.putNextEntry(java.util.zip.ZipEntry("%04d.%s".format(i + 1, ext)))
+                        zip.putNextEntry(java.util.zip.ZipEntry("%04d.%s".format(Locale.ROOT, i + 1, ext)))
                         zip.write(page)
                         zip.closeEntry()
                         // The size: an estimate from the pages so far.
@@ -411,7 +418,7 @@ class Catalogs(private val app: ThorApp) {
                         bytes(total, total * count / (i + 1))
                     }
                 }
-            } ?: throw IOException("Can't save to Downloads.")
+            } ?: throw said(R.string.cant_save_downloads)
             resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             return uri
         } catch (e: Throwable) {
@@ -450,12 +457,12 @@ class Catalogs(private val app: ThorApp) {
             try {
                 return open(c, url, "image/*", call).use { (conn, stream) ->
                     val type = (conn.contentType ?: "").lowercase()
-                    if (!type.startsWith("image/")) throw IOException("The server didn't send a page picture.")
+                    if (!type.startsWith("image/")) throw said(R.string.not_a_page_picture)
                     try {
                         dev.thorreader.app.io.Limits.readCapped(stream, MAX_PAGE, "a page") to type
                     } catch (e: IOException) {
                         // (Shown on the page: no technical words.)
-                        throw if (call == null || e is dev.thorreader.app.io.TooLargeException) e else IOException("The connection to ${c.host} was lost.", e)
+                        throw if (call == null || e is dev.thorreader.app.io.TooLargeException) e else said(R.string.http_connection_lost, c.host, cause = e)
                     }
                 }
             } catch (e: IOException) {
@@ -463,9 +470,9 @@ class Catalogs(private val app: ThorApp) {
                 if (call?.cancelled == true) throw e
                 if (attempt == 0) Thread.sleep(1500)
             }
-            if (call?.cancelled == true) throw IOException(CANCELLED)
+            if (call?.cancelled == true) throw SaidException(CANCELLED)
         }
-        throw last ?: IOException(NOT_A_BOOK)
+        throw last ?: SaidException(NOT_A_BOOK)
     }
 
     /** The file [entry] was downloaded to from [c], if it was (whether still in the library or not). */
@@ -538,33 +545,33 @@ class Catalogs(private val app: ThorApp) {
                     }
                 }
             } catch (e: IOException) {
-                throw IOException("Can't connect to ${c.host}.")
+                throw said(R.string.http_no_connection, c.host)
             }
             val code = try {
                 conn.responseCode
             } catch (e: UnknownHostException) {
                 conn.disconnect()
-                throw IOException("No network (or ${c.host} can't be found).")
+                throw said(R.string.http_no_network, c.host)
             } catch (e: SocketTimeoutException) {
                 conn.disconnect()
-                throw IOException("${c.host} didn't answer in time.")
+                throw said(R.string.http_timeout, c.host)
             } catch (e: javax.net.ssl.SSLException) {
                 conn.disconnect()
-                throw IOException("${c.host} has no valid secure (https) connection.")
+                throw said(R.string.http_not_secure, c.host)
             } catch (e: IOException) {
                 conn.disconnect()
-                throw IOException("Can't connect to ${c.host}.")
+                throw said(R.string.http_no_connection, c.host)
             }
             when {
                 code in 300..399 -> {
                     val loc = conn.getHeaderField("Location")
                     conn.disconnect()
-                    val to = Opds.resolve(u, loc ?: throw IOException("${c.host} sent a broken redirect."))
+                    val to = Opds.resolve(u, loc ?: throw said(R.string.http_broken_redirect, c.host))
                     Log.d(TAG, "Catalogs: $code redirect to ${runCatching { URL(to).host }.getOrDefault("?")}")
                     u = try {
                         secure(to, c)
                     } catch (e: IOException) {
-                        throw IOException("${c.host} sent the download to an address that isn't https.")
+                        throw said(R.string.http_redirect_not_https, c.host)
                     }
                 }
                 code == 401 || code == 403 -> {
@@ -581,28 +588,28 @@ class Catalogs(private val app: ThorApp) {
                         answered = true
                         return@repeat
                     }
-                    throw IOException(
+                    throw SaidException(
                         when {
                             withheld -> HTTP_SIGN_IN
-                            c.user == null -> "This catalog needs a username and password."
-                            else -> "Wrong username or password for this catalog."
+                            c.user == null -> ui(R.string.catalog_needs_sign_in)
+                            else -> ui(R.string.catalog_wrong_sign_in)
                         },
                     )
                 }
                 code >= 400 -> {
                     conn.disconnect()
                     val said = when {
-                        code == 404 || code == 410 -> "${c.host} doesn't have it any more (HTTP $code)."
-                        code >= 500 -> "${c.host} had a problem (HTTP $code).$TRY_LATER"
-                        else -> "${c.host} answered HTTP $code."
+                        code == 404 || code == 410 -> ui(R.string.http_gone, c.host, code)
+                        code >= 500 -> ui(HAD_A_PROBLEM_LATER, c.host, code)
+                        else -> ui(R.string.http_answered, c.host, code)
                     }
                     // 502 to 504: a gateway, the server behind it doesn't answer.
-                    throw if (code in 502..504) IOException(said) else Refused(said)
+                    throw if (code in 502..504) SaidException(said) else Refused(said)
                 }
                 else -> return Open(conn, conn.inputStream)
             }
         }
-        throw IOException("${c.host} redirected too often.")
+        throw said(R.string.http_too_many_redirects, c.host)
     }
 
     /**
@@ -657,18 +664,23 @@ class Catalogs(private val app: ThorApp) {
         )
 
         private const val CALIBRE_PATH = "/opds"
-        const val HTTPS_ONLY = "Only https:// servers are supported (plain http:// only on your home network)."
-        const val HTTP_SIGN_IN = "To sign in over http, use the server's IP address (for a Tailscale address, turn Tailscale on), or use https."
-        const val ALREADY = "Already in your library."
-        const val CANCELLED = "Cancelled."
+        val HTTPS_ONLY = ui(R.string.https_only)
+        val HTTP_SIGN_IN = ui(R.string.http_sign_in)
+        val ALREADY = ui(R.string.already_in_library)
+        val CANCELLED = ui(R.string.was_cancelled)
 
-        /** The advice an error ends with. Not beside a button that tries again: [besideRetry]. */
-        private const val TRY_LATER = " Try again later."
+        /** Ends with an advice, which is not said beside a button that tries again: [besideRetry]. */
+        private val HAD_A_PROBLEM_LATER = R.string.http_problem_later
 
         /** [error] as it is said next to "Try again" or "Retry". */
-        internal fun besideRetry(error: String): String = error.removeSuffix(TRY_LATER)
+        internal fun besideRetry(error: UiText): UiText = when {
+            error !is UiText.Res -> error
+            error.id == HAD_A_PROBLEM_LATER -> error.copy(id = R.string.http_problem)
+            // (The reason inside "Page 3 of 24: …".)
+            else -> error.copy(args = error.args.map { if (it is UiText) besideRetry(it) else it })
+        }
 
-        private const val NOT_A_BOOK = "The catalog didn't send a book file for this item (it may not have one)."
+        private val NOT_A_BOOK = ui(R.string.not_a_book)
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20
         internal const val MAX_BOOK = 500L shl 20

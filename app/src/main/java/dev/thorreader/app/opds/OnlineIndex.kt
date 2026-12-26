@@ -6,22 +6,26 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
-import dev.thorreader.app.data.Book
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
 
 /**
  * Everything the saved catalogs hold (Suwayomi's series, Calibre's books…), for the library's
@@ -40,14 +44,14 @@ class OnlineIndex(private val app: ThorApp) {
      * and when the network is back. A state map. Main thread only.
      */
     internal class Unreached {
-        private val said = mutableStateMapOf<String, String>()
+        private val said = mutableStateMapOf<String, UiText>()
 
         /** [item]: an [Item.key]; null: the catalog's own list. */
         fun failed(catalog: String, item: String?, e: IOException) {
-            said[if (item != null && e is Refused) item else catalog] = e.message ?: "It can't be reached."
+            said[if (item != null && e is Refused) item else catalog] = e.said ?: ui(R.string.cant_be_reached)
         }
 
-        fun of(catalog: String, item: String): String? = said[catalog] ?: said[item]
+        fun of(catalog: String, item: String): UiText? = said[catalog] ?: said[item]
 
         /** [item]'s list came: the catalog is there. */
         fun worked(catalog: String, item: String) {
@@ -330,7 +334,7 @@ class OnlineIndex(private val app: ThorApp) {
      * Download chapters of an online series, one after the other, under its series name (linked
      * or its own); the ones already in the library are skipped.
      */
-    fun downloadChapters(item: Item, chapters: List<Opds.Entry>, onResult: ((Opds.Entry, String?) -> Unit)? = null) {
+    fun downloadChapters(item: Item, chapters: List<Opds.Entry>, onResult: ((Opds.Entry, UiText?) -> Unit)? = null) {
         val c = item.catalog
         val todo = chapters.filter { e -> val k = chapterKey(c, e); progress[k] == null && queued[k] != true }
         todo.forEach { queued[chapterKey(c, it)] = true }
@@ -348,7 +352,7 @@ class OnlineIndex(private val app: ThorApp) {
                 failed.remove(k)
                 progress[k] = 0f
                 val err = try {
-                    val (book, link) = resolve(c, e) ?: throw IOException("Not available yet: download it in Suwayomi first.")
+                    val (book, link) = resolve(c, e) ?: throw said(R.string.not_available_yet)
                     app.catalogs.download(
                         c, book, link, targetSeries(c, item.entry.title),
                         after = {
@@ -359,7 +363,7 @@ class OnlineIndex(private val app: ThorApp) {
                     ) { p -> progress[k] = p }
                 } catch (ex: IOException) {
                     if (job?.cancelled == true) Catalogs.CANCELLED
-                    else (ex.message ?: "The download failed.").also { m -> job?.let { if (it.active) app.downloads.finish(it, m) } }
+                    else (ex.said ?: ui(R.string.download_failed)).also { m -> job?.let { if (it.active) app.downloads.finish(it, m) } }
                 }
                 if (err == Catalogs.ALREADY) job?.let { if (it.active) app.downloads.finish(it, null) }
                 onResult?.invoke(e, err)
@@ -401,11 +405,11 @@ class OnlineIndex(private val app: ThorApp) {
     val loading = mutableStateMapOf<String, Boolean>()
 
     /** What went wrong the last time, until a try works. */
-    val errors = mutableStateMapOf<String, String>()
+    val errors = mutableStateMapOf<String, UiText>()
 
     /** Downloads started from the shelf: 0..1 (-1 size unknown); an error message in [failed]. */
     val progress = mutableStateMapOf<String, Float>()
-    val failed = mutableStateMapOf<String, String>()
+    val failed = mutableStateMapOf<String, UiText>()
 
     var loadedFromDisk by mutableStateOf(false)
         private set
@@ -498,7 +502,7 @@ class OnlineIndex(private val app: ThorApp) {
             withContext(Dispatchers.IO) { writeCache(c, got) }
             Log.i(TAG, "Online: '${c.host}': ${got.size} items in $pages page(s), ${categories[c.id]?.size ?: 0} categories")
         } catch (e: IOException) {
-            errors[c.id] = e.message ?: "Couldn't reach it"
+            errors[c.id] = e.said ?: ui(R.string.cant_be_reached)
             unreached.failed(c.id, null, e)
             Log.w(TAG, "Online: '${c.host}' failed: ${e.message}")
         } finally {
@@ -585,7 +589,7 @@ class OnlineIndex(private val app: ThorApp) {
     }
 
     /** One retried from the Downloads screen has failed again, or was cancelled. */
-    fun downloadFailed(jobKey: String, error: String) {
+    fun downloadFailed(jobKey: String, error: UiText) {
         progress.remove(jobKey)
         failure(error)?.let { failed[jobKey] = it }
     }
@@ -799,7 +803,7 @@ class OnlineIndex(private val app: ThorApp) {
 
     companion object {
         /** What to say on the shelf after a download ended with [error]: cancelled, or there already, is no failure. */
-        internal fun failure(error: String?): String? = error?.takeIf { it != Catalogs.ALREADY && it != Catalogs.CANCELLED }
+        internal fun failure(error: UiText?): UiText? = error?.takeIf { it != Catalogs.ALREADY && it != Catalogs.CANCELLED }
 
         /** A list got at [at] (null: never) must be asked for again. */
         internal fun stale(at: Long?, now: Long): Boolean = now - (at ?: 0L) >= STALE_MS
@@ -807,7 +811,7 @@ class OnlineIndex(private val app: ThorApp) {
         const val DONE = 2f
 
         /** In [errors]: it answers, but only has shelves. */
-        const val NO_LIST = "No list of all its books"
+        val NO_LIST = ui(R.string.no_list)
         private const val MAX_LISTED = 24
         /** The id of a series made of a catalog's books ([bookSeries]). */
         private const val BOOK_SERIES = "book-series:"

@@ -1,11 +1,17 @@
 package dev.thorreader.app.ui
 
 import androidx.compose.runtime.Immutable
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 
 // The Online shelf and its card as plain values: what they list, what they say, what their button does.
 
@@ -15,7 +21,7 @@ internal data class OnlineItem(
     val item: OnlineIndex.Item,
     val title: String,
     /** "Kaoru Mori · Series · Suwayomi". */
-    val byline: String,
+    val byline: UiText?,
     /** A series: how many of its books the library has. */
     val count: Int,
     /** A book: the library has it. */
@@ -30,10 +36,10 @@ internal data class OnlineItem(
     val inLibrary: Boolean get() = owned || count > 0
 
     /** On a series' cover: "3 in library". */
-    val badge: String? get() = "$count in library".takeIf { count > 0 }
+    val badge: UiText? get() = if (count > 0) uiCount(R.plurals.n_in_library, count) else null
 
     /** The list's second line. */
-    val line: String get() = listOfNotNull(byline, badge, alias?.takeIf { count > 0 }?.let { "as \"$it\"" }).joinToString(" · ")
+    val line: UiText? get() = facts(byline, badge, alias?.takeIf { count > 0 }?.let { ui(R.string.online_as, it) })
 }
 
 /** What the library has of the catalogs' items, by [OnlineIndex.Item.key]: series' book counts, books owned. */
@@ -79,53 +85,57 @@ internal data class OnlineContent(
 
         private fun item(i: OnlineIndex.Item, q: OnlineQuery) = OnlineItem(
             i, Opds.cleanTitle(i.entry.title),
-            (listOf(i.entry.authors.joinToString(", ")) + (if (i.kind == Kind.SERIES) "Series" else "Book") + i.catalog.name).filter { it.isNotBlank() }.joinToString(" · "),
+            facts(
+                i.entry.authors.joinToString(", ").takeIf { it.isNotBlank() }?.let(::plain), ui(if (i.kind == Kind.SERIES) R.string.one_series else R.string.one_book),
+                i.catalog.name.takeIf { it.isNotBlank() }?.let(::plain),
+            ),
             q.have?.counts?.get(i.key) ?: 0, q.have?.owned?.contains(i.key) == true, if (i.kind == Kind.SERIES) q.alias(i) else null,
         )
 
         /** "84 titles". */
-        fun titles(n: Int) = "$n title" + if (n == 1) "" else "s"
+        fun titles(n: Int): UiText = uiCount(R.plurals.titles, n)
     }
 }
 
 /** What the shelf and its windows say when something isn't there. */
 internal object OnlineTexts {
-    const val OFFLINE = "You're offline. Showing what was found last time."
+    val OFFLINE = ui(R.string.online_offline_shelf)
 
     /** "Loading Komga…"; null: nothing is. */
-    fun loading(names: List<String>): String? = when (names.size) {
+    fun loading(names: List<String>): UiText? = when (names.size) {
         0 -> null
-        1 -> "Loading ${names[0]}…"
-        else -> "Loading ${names.size} catalogs…"
+        1 -> ui(R.string.loading_catalog, names[0])
+        else -> uiCount(R.plurals.loading_catalogs, names.size)
     }
 
     /** While a list is read part by part: how many rows are here. 0: still the first part. */
-    fun loading(soFar: Int): String = if (soFar > 0) "Loading… $soFar so far" else "Loading…"
+    fun loading(soFar: Int): UiText = if (soFar > 0) uiCount(R.plurals.loading_so_far, soFar) else ui(R.string.loading)
 
     /** A catalog whose list didn't come: what to say, and the [error] itself if it says more ("Try again" is beside it). */
-    fun trouble(name: String, error: String): Pair<String, String?> =
-        if (error == OnlineIndex.NO_LIST) "$name has no list of all its books." to null else "$name can't be reached." to Catalogs.besideRetry(error)
+    fun trouble(name: String, error: UiText): Pair<UiText, UiText?> =
+        if (error == OnlineIndex.NO_LIST) ui(R.string.catalog_no_list, name) to null
+        else ui(R.string.catalog_unreached, name) to Catalogs.besideRetry(error)
 
     /** Under the shelf's bar when it is empty. */
-    fun nothing(c: OnlineContent): String = when {
-        c.total == 0 -> "Nothing found in your catalogs."
-        c.text.isNotEmpty() -> "Nothing matches \"${c.text}\"."
-        c.filters > 0 -> "Nothing matches the filters.\nY changes them."
-        else -> "Nothing here."
+    fun nothing(c: OnlineContent): UiText = when {
+        c.total == 0 -> ui(R.string.online_nothing)
+        c.text.isNotEmpty() -> ui(R.string.empty_search, c.text)
+        c.filters > 0 -> ui(R.string.empty_filters)
+        else -> ui(R.string.nothing_here)
     }
 
     /**
      * On the bottom screen while the shelf has nothing to show there: [loading] (the names), or why it is empty.
      * Null: it has something, or will in a moment. [trouble]: what a catalog said.
      */
-    fun card(c: OnlineContent?, loading: List<String>, offline: Boolean, trouble: String?): String? = when {
+    fun card(c: OnlineContent?, loading: List<String>, offline: Boolean, trouble: UiText?): UiText? = when {
         c == null || c.items.isNotEmpty() -> null
         c.total > 0 -> nothing(c)
-        else -> loading(loading) ?: if (offline) "You're offline." else trouble ?: nothing(c)
+        else -> loading(loading) ?: if (offline) ui(R.string.offline) else trouble ?: nothing(c)
     }
 
     /** "Download EPUB". */
-    fun download(e: Opds.Entry): String = "Download ${format(e) ?: ""}".trim()
+    fun download(e: Opds.Entry): UiText = format(e)?.let { ui(R.string.download_format, it) } ?: ui(R.string.download)
 
     /** What [e] is saved as; page by page: a CBZ. */
     fun format(e: Opds.Entry): String? = e.best?.let { Opds.extensionFor(it)?.uppercase() } ?: "CBZ".takeIf { e.stream != null }
@@ -145,7 +155,7 @@ internal data class Coming(
     /** 0..100; null: its size isn't known. */
     val percent: Int?,
 ) {
-    val label: String get() = percent?.let { "$it %" } ?: "Downloading…"
+    val label: UiText get() = percent?.let { dev.thorreader.app.percent(it) } ?: ui(R.string.downloading)
 
     companion object {
         /** [progress]: [OnlineIndex.progress]'s; null when nothing is on its way (any more). */
@@ -166,7 +176,7 @@ internal class OnlinePick(
     /** The book it is at, for a series with no collection. */
     val at: Book?,
     /** "In your library: 3 of 9 volumes". */
-    val library: String,
+    val library: UiText,
     val gets: List<SeriesPage.Get>,
     /**
      * [gets] is what is missing, no more. False when the library has some of it and the series' list isn't known: the
@@ -194,14 +204,14 @@ internal class OnlinePick(
                 offer.missing.all { it.isBook || it.isSuwayomiChapter } -> SeriesPage.fresh(offer)
                 else -> emptyList()
             }
-            val library = page?.library ?: if (owned.isEmpty()) "Not in your library" else "In your library: " + ShelfItems.booksLabel(owned.size)
+            val library = page?.library ?: if (owned.isEmpty()) ui(R.string.not_in_your_library) else ui(R.string.in_your_library_count, ShelfItems.booksLabel(owned.size))
             return OnlinePick(name, page, at, library, gets, sure = owned.isEmpty() || known?.listed == true)
         }
     }
 }
 
 /** The online card's main button. */
-internal data class OnlineMain(val act: Act, val label: String, val enabled: Boolean = true) {
+internal data class OnlineMain(val act: Act, val label: UiText, val enabled: Boolean = true) {
     enum class Act {
         DOWNLOAD,
         /** "Open in library": its collection, or Inspect. */
@@ -218,19 +228,19 @@ internal data class OnlineMain(val act: Act, val label: String, val enabled: Boo
          * looks the list up, is the place to download from.
          */
         fun series(catalog: String, state: GetState?, failed: Boolean, offline: Boolean, owned: Boolean, sure: Boolean): OnlineMain = when {
-            owned && !sure -> OnlineMain(Act.OPEN, "Open in library")
+            owned && !sure -> OnlineMain(Act.OPEN, ui(R.string.open_in_library))
             state != null && state.ready.isNotEmpty() ->
-                OnlineMain(Act.DOWNLOAD, if (state.ready.size > 1) "Download all (${state.ready.size})" else "Download", enabled = !offline)
-            state != null && state.active -> OnlineMain(Act.NONE, "Downloading…", enabled = false)
-            state == null && !failed && !offline -> OnlineMain(Act.NONE, "Looking on $catalog…", enabled = false)
-            owned -> OnlineMain(Act.OPEN, "Open in library")
-            else -> OnlineMain(Act.BROWSE, "Browse", enabled = !offline)
+                OnlineMain(Act.DOWNLOAD, if (state.ready.size > 1) ui(R.string.download_all, state.ready.size) else ui(R.string.download), enabled = !offline)
+            state != null && state.active -> OnlineMain(Act.NONE, ui(R.string.downloading), enabled = false)
+            state == null && !failed && !offline -> OnlineMain(Act.NONE, ui(R.string.looking_on, catalog), enabled = false)
+            owned -> OnlineMain(Act.OPEN, ui(R.string.open_in_library))
+            else -> OnlineMain(Act.BROWSE, ui(R.string.browse), enabled = !offline)
         }
 
         /** For a book: [owned], or [coming] in, or its [download] label. */
-        fun book(download: String, owned: Boolean, coming: Coming?, offline: Boolean): OnlineMain = when {
-            coming != null -> OnlineMain(Act.NONE, "Downloading…", enabled = false)
-            owned -> OnlineMain(Act.OPEN, "Open in library")
+        fun book(download: UiText, owned: Boolean, coming: Coming?, offline: Boolean): OnlineMain = when {
+            coming != null -> OnlineMain(Act.NONE, ui(R.string.downloading), enabled = false)
+            owned -> OnlineMain(Act.OPEN, ui(R.string.open_in_library))
             else -> OnlineMain(Act.DOWNLOAD, download, enabled = !offline)
         }
     }
@@ -238,8 +248,8 @@ internal data class OnlineMain(val act: Act, val label: String, val enabled: Boo
 
 /** The question before the card's "Download all (N)". [gets]: the files as they were when it was asked, whatever comes after. */
 internal class OnlineAsk(val gets: List<SeriesPage.Get>, series: String) {
-    val question = "Download ${gets.size} files of \"$series\"?"
-    val yes = "Download ${gets.size}"
+    val question: UiText = uiCount(R.plurals.download_files_of_ask, gets.size, series)
+    val yes: UiText = ui(R.string.download_count, gets.size)
 
     companion object {
         /** Null: nothing to ask, one file starts at once, like a book. */

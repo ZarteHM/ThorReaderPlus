@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,11 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.thorreader.app.LibraryLayout
+import dev.thorreader.app.R
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.opds.coverLater
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -147,7 +151,7 @@ internal fun OnlineShelf(shelf: OnlineShelfState, frame: LibraryFrame, books: Li
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ThorIcon(if (c.text.isNotEmpty()) ThorIcons.Search else if (c.filters > 0) ThorIcons.Filter else ThorIcons.Online, null, 32.dp, Ink.Tertiary)
-                    Text(OnlineTexts.nothing(c), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(OnlineTexts.nothing(c).read(), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -164,11 +168,11 @@ private fun NoCatalogs() {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         ThorIcon(ThorIcons.Online, null, 48.dp, Ink.Icon)
         Spacer(Modifier.height(16.dp))
-        Text("No catalogs yet.", color = Ink.Primary, style = TypeScale.TitleS)
+        Text(stringResource(R.string.no_catalogs), color = Ink.Primary, style = TypeScale.TitleS)
         Spacer(Modifier.height(6.dp))
-        Text("Add your Suwayomi, Calibre or Komga server.", color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.no_catalogs_help), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Add a catalog", Modifier.libraryPlace(place), ThorIcons.Add) {
+        PrimaryButton(stringResource(R.string.catalogs_add), Modifier.libraryPlace(place), ThorIcons.Add) {
             app.settingsTab = SettingsTab.CATALOGS
             app.settingsOpen = true
         }
@@ -193,14 +197,14 @@ private fun ColumnScope.Troubles(frame: LibraryFrame) {
     Column(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (offline) {
             val busy = index.loading.values.any { it }
-            NoticeRow(ThorIcons.Online, OnlineTexts.OFFLINE, frame.wide) {
-                GlassButton("Try again", Modifier.libraryPlace(RETRY), ThorIcons.Refresh, enabled = !busy) { index.refresh(force = true) }
+            NoticeRow(ThorIcons.Online, OnlineTexts.OFFLINE.read(), frame.wide) {
+                GlassButton(stringResource(R.string.try_again), Modifier.libraryPlace(RETRY), ThorIcons.Refresh, enabled = !busy) { index.refresh(force = true) }
             }
         }
         failed.forEach { c ->
-            val (text, detail) = OnlineTexts.trouble(c.name, index.errors[c.id].orEmpty())
-            NoticeRow(ThorIcons.Info, text, frame.wide, detail, warning = true) {
-                GlassButton("Try again", Modifier.libraryPlace(RETRY + c.id), ThorIcons.Refresh, enabled = index.loading[c.id] != true) { index.retry(c) }
+            val (text, detail) = OnlineTexts.trouble(c.name, index.errors[c.id] ?: ui(R.string.cant_be_reached))
+            NoticeRow(ThorIcons.Info, text.read(), frame.wide, detail?.read(), warning = true) {
+                GlassButton(stringResource(R.string.try_again), Modifier.libraryPlace(RETRY + c.id), ThorIcons.Refresh, enabled = index.loading[c.id] != true) { index.retry(c) }
             }
         }
     }
@@ -410,15 +414,15 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
         Column(Modifier.weight(1f)) {
             Text(i.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                failed ?: i.line, color = if (failed == null) quiet else if (focusShown(focused)) Ink.WarningOnFocus else Ink.WarningOnRow,
-                style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                (failed ?: i.line)?.read().orEmpty(), color = if (failed == null) quiet else if (focusShown(focused)) Ink.WarningOnFocus else Ink.WarningOnRow,
+                style = TypeScale.Caption, maxLines = if (failed != null) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
         }
         when {
             coming != null -> ComingPart(coming, quiet)
             i.owned || complete -> InLibrary(quiet)
             !i.series -> GlassButton(
-                "Download", Modifier.focusProperties { canFocus = false }.settling(guard), ThorIcons.Download, enabled = !index.offline,
+                stringResource(R.string.download), Modifier.focusProperties { canFocus = false }.settling(guard), ThorIcons.Download, enabled = !index.offline,
             ) { if (!guard.settling) index.download(i.item) }
         }
         if (i.series) ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
@@ -433,7 +437,7 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
                 },
             contentAlignment = Alignment.Center,
         ) {
-            ThorIcon(ThorIcons.More, "Options", 18.dp, Ink.Icon)
+            ThorIcon(ThorIcons.More, stringResource(R.string.options), 18.dp, Ink.Icon)
             OnlineMenu(i, coming, menu, books) { menu = false }
         }
     }
@@ -444,14 +448,14 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
 internal fun ComingPart(coming: Coming, color: androidx.compose.ui.graphics.Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         coming.percent?.let { ProgressRing(it) }
-        Text(coming.label, color = color, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        Text(coming.label.read(), color = color, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
 @Composable
 internal fun InLibrary(color: androidx.compose.ui.graphics.Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("In library", color = color, style = TypeScale.Caption, maxLines = 1)
+        Text(stringResource(R.string.in_library), color = color, style = TypeScale.Caption, maxLines = 1)
         ThorIcon(ThorIcons.Check, null, 18.dp)
     }
 }
@@ -496,10 +500,10 @@ private fun OnlineCell(i: OnlineItem, complete: Boolean, coverPx: Int, books: Li
                 coming != null -> Box(
                     corner.size(28.dp).background(HouseStyle.Background, CircleShape).border(1.dp, Glass.Hairline, CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { coming.percent?.let { ProgressRing(it, Modifier.padding(2.dp)) } ?: ThorIcon(ThorIcons.Downloads, "Downloading", 16.dp) }
-                i.owned || complete -> FinishedDisc(corner, "In library")
+                ) { coming.percent?.let { ProgressRing(it, Modifier.padding(2.dp)) } ?: ThorIcon(ThorIcons.Downloads, stringResource(R.string.downloading_label), 16.dp) }
+                i.owned || complete -> FinishedDisc(corner, stringResource(R.string.in_library))
             }
-            i.badge?.let { HouseBadge(it, Modifier.align(Alignment.BottomStart).padding(4.dp)) }
+            i.badge?.let { HouseBadge(it.read(), Modifier.align(Alignment.BottomStart).padding(4.dp)) }
             MoreDisc(Modifier.align(Alignment.TopStart)) { options() }
             OnlineMenu(i, coming, menu, books) { menu = false }
         }
@@ -507,7 +511,7 @@ private fun OnlineCell(i: OnlineItem, complete: Boolean, coverPx: Int, books: Li
             i.title, color = if (focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
         )
-        index.failed[i.key]?.let { Text(it, color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        index.failed[i.key]?.let { Text(it.read(), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -531,19 +535,19 @@ private fun OnlineMenu(i: OnlineItem, coming: Coming?, open: Boolean, books: Lis
             )
             when {
                 i.series -> {
-                    MenuRow(ThorIcons.Contents, "Open series", focusRequester = first) { act { browseSeries(i) } }
-                    if (i.inLibrary) MenuRow(ThorIcons.Library, "Open in library") { act { openInLibrary(i, books) } }
-                    MenuRow(ThorIcons.Info, "Series info") { act { app.seriesInfo = i.item.catalog to i.item.entry.title } }
+                    MenuRow(ThorIcons.Contents, stringResource(R.string.open_series), focusRequester = first) { act { browseSeries(i) } }
+                    if (i.inLibrary) MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library)) { act { openInLibrary(i, books) } }
+                    MenuRow(ThorIcons.Info, stringResource(R.string.series_info)) { act { app.seriesInfo = i.item.catalog to i.item.entry.title } }
                 }
-                coming != null -> MenuRow(ThorIcons.Downloads, "Downloads", focusRequester = first) { act { app.downloads.screenOpen = true } }
-                i.owned -> MenuRow(ThorIcons.Library, "Open in library", focusRequester = first) { act { openInLibrary(i, books) } }
+                coming != null -> MenuRow(ThorIcons.Downloads, stringResource(R.string.downloads), focusRequester = first) { act { app.downloads.screenOpen = true } }
+                i.owned -> MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library), focusRequester = first) { act { openInLibrary(i, books) } }
                 else -> {
                     val offline = app.online.offline
                     PopupItem(onClick = { if (!offline && !tooSoon()) act { app.online.download(i.item) } }) {
                         ThorIcon(ThorIcons.Download, null, 20.dp, if (offline) Ink.Disabled else Ink.Icon)
-                        Text(OnlineTexts.download(i.item.entry), color = if (offline) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1)
+                        Text(OnlineTexts.download(i.item.entry).read(), color = if (offline) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1)
                     }
-                    MenuRow(ThorIcons.Close, "Cancel", focusRequester = first) { close() }
+                    MenuRow(ThorIcons.Close, stringResource(R.string.cancel), focusRequester = first) { close() }
                 }
             }
         }

@@ -20,13 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -103,13 +107,13 @@ internal fun NextRow(book: Book, place: NextPlace) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.done) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
                 Text(
-                    ask?.question ?: line.text, color = if (line.act == NextLine.Act.RETRY) Ink.Secondary else Ink.Primary,
+                    (ask?.question ?: line.text).read(), color = if (line.act == NextLine.Act.RETRY) Ink.Secondary else Ink.Primary,
                     style = TypeScale.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             (if (ask != null) ask.range else line.detail)?.let {
                 Text(
-                    it, color = if (ask == null && line.warning) Ink.WarningOnRow else Ink.Secondary,
+                    it.read(), color = if (ask == null && line.warning) Ink.WarningOnRow else Ink.Secondary,
                     style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -117,18 +121,18 @@ internal fun NextRow(book: Book, place: NextPlace) {
         if (ask != null) {
             val answer = rememberAnswer(ask)
             Row(Modifier.offWhen { app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassButton(ask.yes, still, ThorIcons.Downloads) {
+                GlassButton(ask.yes.read(), still, ThorIcons.Downloads) {
                     answer {
                         asking.value = null
                         catalog.download(ask.gets)
                     }
                 }
                 // On the right: under the finger that has just pressed "Download 6".
-                GlassButton("Cancel", still.widthIn(min = 120.dp)) { answer { asking.value = null } }
+                GlassButton(stringResource(R.string.cancel), still.widthIn(min = 120.dp)) { answer { asking.value = null } }
             }
         } else if (line.button != null) GlassButton(
-            line.button,
-            still.offWhen { app.card.locked }.then(line.spoken?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier),
+            line.button.read(),
+            still.offWhen { app.card.locked }.then(line.spoken?.read()?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier),
             when (line.act) {
                 NextLine.Act.RETRY -> ThorIcons.Refresh
                 NextLine.Act.OPEN -> ThorIcons.Contents
@@ -138,7 +142,7 @@ internal fun NextRow(book: Book, place: NextPlace) {
         ) {
             if (app.card.locked || tooSoon()) return@GlassButton
             when (line.act) {
-                NextLine.Act.DOWNLOAD -> state.ready.let { if (it.size > 1) asking.value = NextAsk(it.toList(), next?.range(it).orEmpty()) else catalog.download(it) }
+                NextLine.Act.DOWNLOAD -> state.ready.let { if (it.size > 1) asking.value = NextAsk(it.toList(), next?.range(it) ?: plain("")) else catalog.download(it) }
                 NextLine.Act.RETRY -> {
                     trying = true
                     catalog.retry()

@@ -19,14 +19,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.facts
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /** A series' list is asked for once the card has stayed on it this long: running through the shelf asks for nothing. */
 internal const val REST_MS = 800L
@@ -79,7 +86,7 @@ private fun SeriesCard(i: OnlineItem, art: CardArt.Art) {
     val asking = remember(i.key, main, current, app.card.locked, app.cardDark) { mutableStateOf<OnlineAsk?>(null) }
     CardOf(
         i, art, main, coming(i),
-        library = pick?.library ?: (if (i.count > 0) "In your library: " + ShelfItems.booksLabel(i.count) else "Not in your library"),
+        library = pick?.library ?: (if (i.count > 0) ui(R.string.in_your_library_count, ShelfItems.booksLabel(i.count)) else ui(R.string.not_in_your_library)),
         failed = state?.failed,
         trouble = when {
             index.offline -> null
@@ -102,7 +109,7 @@ private fun CatalogBookCard(i: OnlineItem, art: CardArt.Art) {
     val app = ThorApp.instance
     val coming = coming(i)
     val main = OnlineMain.book(OnlineTexts.download(i.item.entry), i.owned, coming, app.online.offline)
-    CardOf(i, art, main, coming, if (i.owned) "In your library" else "Not in your library", app.online.failed[i.key], null, {}) {
+    CardOf(i, art, main, coming, ui(if (i.owned) R.string.in_your_library else R.string.not_in_your_library), app.online.failed[i.key], null, {}) {
         when (main.act) {
             OnlineMain.Act.DOWNLOAD -> app.online.download(i.item)
             OnlineMain.Act.OPEN -> openInLibrary(i, app.card.books)
@@ -117,7 +124,7 @@ private fun CatalogBookCard(i: OnlineItem, art: CardArt.Art) {
  */
 @Composable
 private fun CardOf(
-    i: OnlineItem, art: CardArt.Art, main: OnlineMain, coming: Coming?, library: String, failed: String?, trouble: String?, retry: () -> Unit,
+    i: OnlineItem, art: CardArt.Art, main: OnlineMain, coming: Coming?, library: UiText, failed: UiText?, trouble: UiText?, retry: () -> Unit,
     asking: MutableState<OnlineAsk?>? = null, download: (List<SeriesPage.Get>) -> Unit = {}, act: () -> Unit,
 ) {
     val app = ThorApp.instance
@@ -132,24 +139,24 @@ private fun CardOf(
         },
         heading = { tall ->
             Heading(
-                "Online · ${i.item.catalog.name}".uppercase(Locale.ROOT), i.title, i.alias?.takeIf { i.count > 0 }?.let { "\"$it\" in your library" },
-                e.authors.joinToString(", ").ifBlank { null }, if (i.series) emptyList() else listOfNotNull(OnlineTexts.format(e)), tall,
+                facts(ui(R.string.online), plain(i.item.catalog.name))!!, i.title, i.alias?.takeIf { i.count > 0 }?.let { stringResource(R.string.online_alias, it) },
+                e.authors.joinToString(", ").ifBlank { null }, if (i.series) emptyList() else listOfNotNull(OnlineTexts.format(e)?.let(::plain)), tall,
             )
         },
         progress = {
-            if (ask != null) Text(ask.question, color = Ink.Primary, style = TypeScale.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (ask != null) Text(ask.question.read(), color = Ink.Primary, style = TypeScale.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
             else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(library, color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(library.read(), Modifier.weight(1f, fill = false), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     coming?.let { ComingPart(it, Ink.Secondary) }
                 }
                 val (text, warning) = when {
-                    app.online.offline -> "You're offline." to false
+                    app.online.offline -> ui(R.string.offline) to false
                     trouble != null -> trouble to true
                     failed != null -> failed to true
                     else -> null to false
                 }
-                text?.let { Text(it, color = if (warning) Ink.WarningOnRow else Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                text?.let { Text(it.read(), color = if (warning) Ink.WarningOnRow else Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         },
         actions = { stretch ->
@@ -163,7 +170,7 @@ private fun CardOf(
                 },
             ) else Row(Modifier.offWhen { app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(
-                    main.label, (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
+                    main.label.read(), (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
                     when (main.act) {
                         OnlineMain.Act.DOWNLOAD -> ThorIcons.Downloads
                         OnlineMain.Act.OPEN -> ThorIcons.Library
@@ -172,8 +179,8 @@ private fun CardOf(
                     },
                     enabled = main.enabled,
                 ) { if (!app.card.locked && !tooSoon()) act() }
-                if (trouble != null) RoundAction(ThorIcons.Refresh, "Try again", null) { if (!app.card.locked && !tooSoon()) retry() }
-                if (i.series) RoundAction(ThorIcons.Info, "Series info", null) {
+                if (trouble != null) RoundAction(ThorIcons.Refresh, stringResource(R.string.try_again), null) { if (!app.card.locked && !tooSoon()) retry() }
+                if (i.series) RoundAction(ThorIcons.Info, stringResource(R.string.series_info), null) {
                     if (!app.card.locked) app.seriesInfo = i.item.catalog to e.title
                 }
             }
@@ -188,8 +195,8 @@ private fun Question(ask: OnlineAsk, stretch: Boolean, cancel: () -> Unit, yes: 
     val answer = rememberAnswer(ask)
     val button = Modifier.focusProperties { canFocus = false }
     Row(Modifier.offWhen { app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GlassButton("Cancel", if (stretch) button.weight(1f) else button) { answer(cancel) }
-        PrimaryButton(ask.yes, if (stretch) button.weight(1f) else button, ThorIcons.Downloads) { answer(yes) }
+        GlassButton(stringResource(R.string.cancel), if (stretch) button.weight(1f) else button) { answer(cancel) }
+        PrimaryButton(ask.yes.read(), if (stretch) button.weight(1f) else button, ThorIcons.Downloads) { answer(yes) }
     }
 }
 
