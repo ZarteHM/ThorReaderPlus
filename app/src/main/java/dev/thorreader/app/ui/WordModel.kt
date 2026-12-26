@@ -583,7 +583,7 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
         val before = m.note.orEmpty()
         lateinit var typed: TypingSession
         typed = TypingSession(
-            before, TypingSession.Kind.MULTILINE, "Write a note", onChange = {}, onDone = { written(m, typed.text) }, label = "Note",
+            before, TypingSession.Kind.MULTILINE, app.words.getString(R.string.write_note), onChange = {}, onDone = { written(m, typed.text) }, label = app.words.getString(R.string.note),
             byPad = pad, tooSoon = { opened.at(SystemClock.uptimeMillis()) }, max = maxOf(MAX_NOTE, before.length),
         )
         app.startTyping(typed, reading = true)

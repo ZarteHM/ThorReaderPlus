@@ -313,7 +313,7 @@ private fun OnlineChips(found: OnlineContent?) {
             count?.let { Text("$it", color = if (on) color else Ink.Secondary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
         }
     chip(stringResource(R.string.online_all), "All", f.count == 0, count = found?.total) { set(OnlineFilter()) }
-    chip(stringResource(R.string.series), "Series", Kind.SERIES in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.SERIES))) }
+    chip(stringResource(R.string.series_chip), "Series", Kind.SERIES in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.SERIES))) }
     chip(stringResource(R.string.type_books), "Books", Kind.BOOK in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.BOOK))) }
     chip(stringResource(R.string.not_in_library), "Not in library", f.inLibrary == false) { set(f.copy(inLibrary = if (f.inLibrary == false) null else false)) }
     if (app.catalogs.list.size > 1) app.catalogs.list.forEach { c ->

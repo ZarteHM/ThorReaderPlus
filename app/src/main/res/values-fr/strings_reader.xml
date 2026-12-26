@@ -184,7 +184,7 @@
     <!-- On the number pad: goes to that page -->
     <string name="go">Aller</string>
     <!-- Splits a double page over the two screens; right is on the d-pad -->
-    <string name="split_swipe_or_right">⇄ Balayez vers le haut ou droite pour couper</string>
+    <string name="split_swipe_or_right">⇄ Balayez vers le haut ou appuyez à droite pour couper</string>
     <!-- Splits a double page over the two screens; right is on the d-pad -->
     <string name="split_right">⇄ Appuyez à droite pour couper</string>
     <!-- Splits a double page over the two screens -->
@@ -237,6 +237,7 @@
     <!-- A note of the book: Note 12 -->
     <string name="note_n">Note %1$s</string>
     <string name="note">Note</string>
+    <string name="write_note">Écrire une note</string>
     <!-- A link of the page; A and B are buttons -->
     <string name="link_ask">A pour suivre · B pour annuler</string>
     <string name="copied">Copié</string>

@@ -164,6 +164,7 @@
     <string name="laying_out">組版中…</string>
     <string name="note_n">注%1$s</string>
     <string name="note">メモ</string>
+    <string name="write_note">メモを書く</string>
     <string name="link_ask">Aで開く・Bでキャンセル</string>
     <string name="copied">コピーしました</string>
     <string name="copy_link">リンクをコピー</string>

@@ -96,13 +96,16 @@ object Opds {
 
     // ---- parsing ---------------------------------------------------------------------------------
 
+    /** The names shown for what a catalog leaves unnamed. */
+    class Fallback(val untitled: String = "Untitled", val more: String = "More", val catalog: String = "Catalog")
+
     /** An OPDS 1 (Atom XML) or OPDS 2 (JSON) feed. */
-    fun parse(body: ByteArray, base: String): Feed {
+    fun parse(body: ByteArray, base: String, names: Fallback = Fallback()): Feed {
         val first = body.firstOrNull { !it.toInt().toChar().isWhitespace() && it.toInt() != 0xEF && it.toInt() != 0xBB && it.toInt() != 0xBF }
-        return if (first?.toInt()?.toChar() == '{') parseJson(String(body, Charsets.UTF_8), base) else parseAtom(body, base)
+        return if (first?.toInt()?.toChar() == '{') parseJson(String(body, Charsets.UTF_8), base, names) else parseAtom(body, base, names)
     }
 
-    private fun parseAtom(xml: ByteArray, base: String): Feed {
+    private fun parseAtom(xml: ByteArray, base: String, names: Fallback): Feed {
         val root = document(xml).documentElement
         if (root.localName() != "feed") throw IllegalArgumentException("Not an OPDS catalog (no Atom feed)")
         var next: String? = null
@@ -119,7 +122,7 @@ object Opds {
             val series = calibreSeries(children(e, "content").firstOrNull())
             Entry(
                 id = text(e, "id")?.trim() ?: "",
-                title = text(e, "title")?.trim()?.ifEmpty { null } ?: "Untitled",
+                title = text(e, "title")?.trim()?.ifEmpty { null } ?: names.untitled,
                 authors = children(e, "author").mapNotNull { a -> text(a, "name")?.trim()?.ifEmpty { null } },
                 summary = (text(e, "summary") ?: text(e, "content"))?.let(::plain)?.ifEmpty { null },
                 links = children(e, "link").map { link(it, base) },
@@ -127,12 +130,12 @@ object Opds {
                 seriesNumber = series?.second,
             )
         }
-        return Feed(text(root, "title")?.trim() ?: "Catalog", withIds(entries), next, searchDesc, searchTemplate)
+        return Feed(text(root, "title")?.trim() ?: names.catalog, withIds(entries), next, searchDesc, searchTemplate)
     }
 
     // ---- OPDS 2 (JSON: Internet Archive, Komga, Thorium…) ------------------------------------------
 
-    private fun parseJson(text: String, base: String): Feed {
+    private fun parseJson(text: String, base: String, names: Fallback): Feed {
         val root = org.json.JSONObject(text)
         fun links(arr: org.json.JSONArray?): List<Link> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
@@ -142,7 +145,7 @@ object Opds {
         fun navRow(o: org.json.JSONObject, i: Int): Entry? {
             val l = links(org.json.JSONArray().put(o)).firstOrNull() ?: return null
             // Mark it as a feed so it reads as a folder.
-            return Entry("nav$i:${l.href}", l.title ?: "Untitled", emptyList(), null, listOf(l.copy(rel = "subsection", type = l.type ?: "application/opds+json")))
+            return Entry("nav$i:${l.href}", l.title ?: names.untitled, emptyList(), null, listOf(l.copy(rel = "subsection", type = l.type ?: "application/opds+json")))
         }
         fun publication(o: org.json.JSONObject, i: Int): Entry? {
             val meta = o.optJSONObject("metadata") ?: return null
@@ -161,7 +164,7 @@ object Opds {
             val images = links(o.optJSONArray("images")).mapIndexed { k, l -> l.copy(rel = if (k == 0) "http://opds-spec.org/image" else "http://opds-spec.org/image/thumbnail") }
             return Entry(
                 meta.optString("identifier").trim(), // none: see withIds
-                meta.optString("title").ifEmpty { "Untitled" },
+                meta.optString("title").ifEmpty { names.untitled },
                 authors,
                 meta.optString("description").ifEmpty { null }?.let(::plain),
                 links(o.optJSONArray("links")) + images.reversed(), // thumbnail (smaller) first
@@ -174,7 +177,7 @@ object Opds {
         root.optJSONArray("groups")?.let { a ->
             for (i in 0 until a.length()) {
                 val g = a.optJSONObject(i) ?: continue
-                val title = g.optJSONObject("metadata")?.optString("title")?.ifEmpty { null } ?: "More"
+                val title = g.optJSONObject("metadata")?.optString("title")?.ifEmpty { null } ?: names.more
                 val self = links(g.optJSONArray("links")).firstOrNull { it.rel == "self" }
                 if (self != null) {
                     entries += Entry("group$i:${self.href}", title, emptyList(), null, listOf(self.copy(rel = "subsection", type = self.type ?: "application/opds+json")))
@@ -186,7 +189,7 @@ object Opds {
         }
         val top = links(root.optJSONArray("links"))
         return Feed(
-            root.optJSONObject("metadata")?.optString("title")?.ifEmpty { null } ?: "Catalog",
+            root.optJSONObject("metadata")?.optString("title")?.ifEmpty { null } ?: names.catalog,
             withIds(entries),
             top.firstOrNull { it.rel == "next" }?.href,
             null,

@@ -153,7 +153,8 @@ class Catalogs(private val app: ThorApp) {
     suspend fun feed(c: Catalog, url: String): Opds.Feed = withContext(Dispatchers.IO) {
         val (body, finalUrl) = get(c, url, MAX_FEED, "application/atom+xml, application/opds+json, application/json;q=0.9, */*;q=0.5")
         try {
-            Opds.parse(body, finalUrl)
+            val words = ThorApp.instance.words
+            Opds.parse(body, finalUrl, Opds.Fallback(words.getString(R.string.untitled), words.getString(R.string.more), words.getString(R.string.filters_catalog)))
         } catch (e: Exception) {
             Log.w(TAG, "Catalogs: '${c.host}' answered something that isn't a catalog", e)
             throw Refused(ui(R.string.not_a_catalog))

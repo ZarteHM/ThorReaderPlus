@@ -233,6 +233,7 @@
     <!-- A note of the book: Note 12 -->
     <string name="note_n">Note %1$s</string>
     <string name="note">Note</string>
+    <string name="write_note">Write a note</string>
     <!-- A link of the page; A and B are buttons -->
     <string name="link_ask">A to follow · B to cancel</string>
     <string name="copied">Copied</string>
