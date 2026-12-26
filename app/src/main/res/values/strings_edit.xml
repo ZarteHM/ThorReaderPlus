@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="part_front">Front cover</string>
+    <string name="part_spine">Spine</string>
+    <string name="part_back">Back cover</string>
+    <string name="search_failed_why">Search failed: %1$s</string>
+    <string name="search_failed">Search failed. Check the Wi-Fi, then try again.</string>
+    <string name="match_title">Choose the right match</string>
+    <string name="match_progress">Book %1$d of %2$d</string>
+    <plurals name="match_chosen">
+        <item quantity="one">%1$d chosen</item>
+        <item quantity="other">%1$d chosen</item>
+    </plurals>
+    <string name="match_none">None of these</string>
+    <string name="match_skip">Skip</string>
+    <string name="loading">Loading…</string>
+    <string name="match_not_sure">Not sure which one this is: pick it below.</string>
+    <string name="match_search_for">Search for</string>
+    <string name="match_search_hint">Series or title</string>
+    <string name="match_search_again">Search again</string>
+    <string name="searching">Searching…</string>
+    <string name="match_nothing">Nothing found. Try another name above.</string>
+    <string name="match_not_saved">Couldn\'t save that match. Try again.</string>
+    <string name="saving">Saving…</string>
+    <string name="match_help">Skip keeps it in \"Needs review\" for later. None of these keeps the book\'s own info and stops asking.</string>
+    <string name="edit_info">Edit info</string>
+    <string name="save">Save</string>
+    <string name="edit_from_online">Info found online</string>
+    <string name="edit_needs_review">Needs review: no confident match online</string>
+    <string name="edit_needs_key">Comic: add a Metron token or ComicVine key in Settings for online info</string>
+    <string name="edit_bad_key">The ComicVine key or Metron token was rejected</string>
+    <string name="edit_retry">Online lookup will be retried</string>
+    <string name="edit_pending">Waiting for online lookup</string>
+    <string name="edit_lookup_off">Online lookup is off</string>
+    <string name="edit_from_file">From the file</string>
+    <!-- The story arc of a comic -->
+    <string name="edit_arc">Arc: %1$s</string>
+    <string name="edit_authors">Authors (comma between names)</string>
+    <string name="edit_number">Number</string>
+    <string name="edit_published">Published</string>
+    <string name="edit_year">Year</string>
+    <string name="edit_type_auto">Automatic (%1$s)</string>
+    <string name="edit_genres">Genres (comma between genres)</string>
+    <!-- Genres are always in English -->
+    <string name="edit_genres_hint">e.g. Fantasy, Adventure</string>
+    <string name="edit_description">Description</string>
+    <string name="edit_search_off">Turn on Look up book info online in Settings → Library to search.</string>
+    <string name="edit_search">Search online</string>
+    <string name="edit_nothing">Nothing found. Try changing the title or series above.</string>
+    <string name="no_connection">No connection. Check the Wi-Fi.</string>
+    <string name="edit_key_rejected">The ComicVine key or Metron token was rejected (Settings).</string>
+    <string name="edit_pick_help">Pick a result to fill in the fields, then Save.</string>
+    <string name="edit_pictures">Pictures:</string>
+    <!-- The book's own cover again -->
+    <string name="edit_original">Original</string>
+    <string name="edit_default">Default</string>
+    <string name="edit_series_back">Back for whole series</string>
+    <!-- Takes the back cover of the whole series away -->
+    <string name="edit_series_back_reset">Series back</string>
+    <string name="edit_picture_failed">That file couldn\'t be opened as a picture.</string>
+    <string name="edit_chosen">Chosen</string>
+    <string name="match_score">match %1$s</string>
+</resources>

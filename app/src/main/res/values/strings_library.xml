@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="type_manga">Manga</string>
+    <string name="type_comics">Comics</string>
+    <string name="type_books">Books</string>
+    <string name="unknown_author">Unknown author</string>
+    <string name="finished">Finished</string>
+    <string name="not_started">Not started</string>
+    <!-- The third book of a series -->
+    <string name="book_number">Book %1$s</string>
+    <!-- On a cover: 88 dp wide at most -->
+    <plurals name="volumes_short">
+        <item quantity="one">%1$d vol</item>
+        <item quantity="other">%1$d vols</item>
+    </plurals>
+    <plurals name="chapters_short">
+        <item quantity="one">%1$d ch.</item>
+        <item quantity="other">%1$d ch.</item>
+    </plurals>
+    <plurals name="books">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
+    <!-- Read aloud by TalkBack -->
+    <string name="opens_in_mode">Opens in Mode %1$d, %2$s</string>
+    <string name="book_options">Book options</string>
+    <!-- A book being read -->
+    <string name="state_reading">Reading</string>
+    <!-- A finished book -->
+    <string name="state_completed">Completed</string>
+    <string name="filters">Filters</string>
+    <string name="filters_clear">Clear all</string>
+    <string name="done">Done</string>
+    <string name="filters_none">Nothing filtered</string>
+    <plurals name="filters_on">
+        <item quantity="one">%1$d filter on</item>
+        <item quantity="other">%1$d filters on</item>
+    </plurals>
+    <string name="filters_info">Info</string>
+    <string name="needs_review">Needs review</string>
+    <string name="filters_catalog">Catalog</string>
+    <string name="filters_category">Category</string>
+    <!-- Of what a catalog holds: series or books -->
+    <string name="filters_kind">Kind</string>
+    <string name="in_library">In library</string>
+    <string name="not_in_library">Not in library</string>
+    <string name="empty_completed">No completed books yet.\nA book moves here when you reach its last page,\nor with \"Mark as completed\" in its popup.</string>
+    <string name="empty_no_books">No books yet.</string>
+    <string name="empty_filters">Nothing matches the filters.\nY changes them.</string>
+    <string name="empty_search">Nothing matches \"%1$s\".</string>
+    <string name="empty_group_search">Nothing here matches.</string>
+    <string name="empty_shelf">Nothing on this shelf.\nPress X on a book, then \"Add to shelf\".</string>
+    <string name="empty_group">No books here any more.\nB or the back button goes back.</string>
+    <string name="empty_shelves">No shelves yet. A shelf is your own list of books and series.</string>
+    <string name="empty_shelves_completed">No completed books on your shelves.</string>
+    <string name="empty_all_hidden">All entries are hidden.\nSettings → Library → Hidden items</string>
+    <!-- After hiding a name; beside it: Undo -->
+    <string name="hidden_notice">Hidden</string>
+    <string name="tutorial_open_book">Tap a book to start reading</string>
+    <string name="new_shelf">New shelf</string>
+    <string name="add_series">Add series</string>
+    <string name="add_author">Add author</string>
+    <string name="inspect_book">Inspect book</string>
+    <string name="open_series">Open series</string>
+    <string name="add_to_shelf">Add to shelf</string>
+    <string name="opens_in">Opens in</string>
+    <string name="refresh_info">Refresh info</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="mark_completed">Mark as completed</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="remove_file_stays">The file itself stays on your device.</string>
+    <string name="remove_marks_too">Its bookmarks and notes are removed too.</string>
+    <string name="remove_shelves_too">It leaves your shelves too.</string>
+    <string name="empty_library">Add your books to get started</string>
+    <string name="tutorial_add_books">Add your books here</string>
+    <string name="add_files">Add files</string>
+    <string name="from_catalog">Get books from a catalog</string>
+    <!-- Button: looks for the words typed -->
+    <string name="search">Search</string>
+    <string name="show_book_details">Show book details</string>
+    <!-- Read aloud by TalkBack -->
+    <plurals name="filters_button_on">
+        <item quantity="one">Filters, %1$d on</item>
+        <item quantity="other">Filters, %1$d on</item>
+    </plurals>
+    <!-- Read aloud by TalkBack: the views are List, Grid and Cover flow -->
+    <string name="view_button">View: %1$s. Switch to %2$s</string>
+    <string name="online_all">All</string>
+    <string name="refresh">Refresh</string>
+    <string name="downloads">Downloads</string>
+    <string name="needs_review_count">Needs review %1$d</string>
+    <string name="choose_matches">Choose matches</string>
+    <string name="ascending">Ascending</string>
+    <string name="descending">Descending</string>
+    <string name="group_by">Group by</string>
+    <string name="sort_by">Sort by</string>
+    <string name="search_library_hint">Title, author or series</string>
+    <string name="close_search">Close search</string>
+    <string name="back">Back</string>
+    <!-- Beside a drawn button of the console: one word for each action -->
+    <string name="hint_select">Select</string>
+    <string name="hint_close">Close</string>
+    <string name="hint_hide">Hide</string>
+    <string name="hint_cancel">Cancel</string>
+    <string name="hint_open">Open</string>
+    <string name="hint_options">Options</string>
+    <string name="hint_read">Read</string>
+    <string name="hint_inspect">Inspect</string>
+    <string name="hint_back">Back</string>
+    <string name="hint_filters">Filters</string>
+    <string name="hint_tabs">Tabs</string>
+    <string name="hide_ask">Hide?</string>
+    <string name="undo">Undo</string>
+    <string name="hidden_items">Hidden items (%1$d)</string>
+    <string name="hidden_none">Nothing is hidden. Swipe left on a name in the Author, Series or Genre list (or hold it) to hide it.</string>
+    <string name="hidden_authors">Authors</string>
+    <!-- Several series -->
+    <string name="hidden_series">Series</string>
+    <string name="hidden_genres">Genres</string>
+    <string name="unhide">Unhide</string>
+    <plurals name="unhide_all_ask">
+        <item quantity="one">Show all %1$d hidden items again?</item>
+        <item quantity="other">Show all %1$d hidden items again?</item>
+    </plurals>
+    <string name="unhide_all">Unhide all</string>
+    <string name="add_step_pick">Pick books</string>
+    <!-- An author, or a series -->
+    <string name="add_step_conflict">Books that already have one</string>
+    <string name="add_step_name">Name</string>
+    <string name="add_search_hint">Search title, author or series</string>
+    <plurals name="picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <!-- The next step -->
+    <string name="next">Next</string>
+    <string name="add_move_series">Move \'%1$s\' from series \'%2$s\' to the new series?</string>
+    <string name="add_move_author">\'%1$s\' is by \'%2$s\'. Move it to the new author, or add the new author alongside?</string>
+    <string name="n_of_total">%1$d of %2$d</string>
+    <string name="add_cancel_help">Cancel leaves this book out.</string>
+    <string name="move">Move</string>
+    <string name="add_nothing_left">No books left to add.</string>
+    <string name="series_name">Series name</string>
+    <string name="author_name">Author name</string>
+    <string name="add_exists">\'%1$s\' already exists: the books will be added to it.</string>
+    <string name="add_number_help">Number in the series (volume or issue)</string>
+    <plurals name="added_to_series">
+        <item quantity="one">Added %1$d book to the existing series \'%2$s\'</item>
+        <item quantity="other">Added %1$d books to the existing series \'%2$s\'</item>
+    </plurals>
+    <plurals name="added_to_author">
+        <item quantity="one">Added %1$d book to the existing author \'%2$s\'</item>
+        <item quantity="other">Added %1$d books to the existing author \'%2$s\'</item>
+    </plurals>
+    <plurals name="added_new_series">
+        <item quantity="one">New series \'%2$s\' with %1$d book</item>
+        <item quantity="other">New series \'%2$s\' with %1$d books</item>
+    </plurals>
+    <plurals name="added_new_author">
+        <item quantity="one">New author \'%2$s\' with %1$d book</item>
+        <item quantity="other">New author \'%2$s\' with %1$d books</item>
+    </plurals>
+    <string name="picked_one">Picked</string>
+    <string name="shelf_options">Shelf options</string>
+    <string name="rename">Rename</string>
+    <string name="delete_shelf">Delete shelf</string>
+    <string name="delete_named_ask">Delete \"%1$s\"?</string>
+    <string name="delete">Delete</string>
+    <string name="delete_shelf_help">Your books stay in the library.</string>
+    <string name="shelves">Shelves</string>
+    <string name="shelf_this_book">This book</string>
+    <string name="shelf_whole_series">Whole series</string>
+    <string name="shelves_none">No shelves yet.</string>
+    <string name="shelf_with_series">With its series</string>
+    <string name="rename_shelf">Rename shelf</string>
+    <string name="shelf_name">Shelf name</string>
+    <string name="shelf_taken">You already have a shelf with this name.</string>
+    <string name="create">Create</string>
+</resources>

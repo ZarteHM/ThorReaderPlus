@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The four ways to read. Book: held sideways like a book. -->
+    <string name="mode_book">Book</string>
+    <string name="mode_book_reversed">Book reversed</string>
+    <string name="mode_top">Top screen</string>
+    <string name="mode_bottom">Bottom screen</string>
+    <string name="theme_paper">Paper</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="theme_night">Night</string>
+    <string name="library">Library</string>
+    <string name="tab_completed">Completed</string>
+    <string name="online">Online</string>
+    <string name="sort_recently_read">Recently read</string>
+    <string name="sort_recently_added">Recently added</string>
+    <string name="sort_progress">Progress</string>
+    <string name="title">Title</string>
+    <!-- The reader's own named shelves -->
+    <string name="sort_shelf">Shelf</string>
+    <string name="sort_author">Author</string>
+    <string name="series">Series</string>
+    <string name="sort_genre">Genre</string>
+    <!-- Books, Manga or Comics -->
+    <string name="type">Type</string>
+    <string name="best_match">Best match</string>
+    <!-- The margins of the page -->
+    <string name="margins_narrow">Narrow</string>
+    <string name="margins_normal">Normal</string>
+    <string name="margins_wide">Wide</string>
+    <string name="margins_extra_wide">Extra wide</string>
+    <string name="colour_red">Red</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_gold">Gold</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_teal">Teal</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_purple">Purple</string>
+    <string name="colour_pink">Pink</string>
+    <string name="speed_fast">Fast</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_slow">Slow</string>
+    <!-- The background of the library: moves a little, or never -->
+    <string name="motion_gentle">Gentle</string>
+    <string name="motion_still">Still</string>
+    <!-- How a book opens: around the hinge between the two screens, or in place -->
+    <string name="anim_hinge">Hinge</string>
+    <string name="anim_classic">Classic</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
+    <string name="view_flow">Cover flow</string>
+    <!-- The five ways a page turns -->
+    <string name="turn_curl">Curl</string>
+    <string name="turn_flip">Flip</string>
+    <string name="turn_slide">Slide</string>
+    <string name="turn_fade">Fade</string>
+    <string name="turn_none">None</string>
+    <string name="off">Off</string>
+    <!-- How strong: contrast, warm filter -->
+    <string name="strength_low">Low</string>
+    <string name="strength_medium">Medium</string>
+    <string name="strength_high">High</string>
+    <string name="mode_numbered">%1$d. %2$s</string>
+    <string name="mode_badge">Mode %1$d · %2$s</string>
+    <!-- One word, 10 letters at most: four side by side -->
+    <string name="mode_short_book">Book</string>
+    <string name="mode_short_reversed">Reversed</string>
+    <string name="mode_short_top">Top</string>
+    <string name="mode_short_bottom">Bottom</string>
+    <string name="colour_custom">Custom</string>
+    <string name="colour_from_cover">From cover</string>
+    <string name="colour_from_cover_help">From cover: each book brings its own colour. Covers with no clear colour use Orange.</string>
+    <string name="cancel">Cancel</string>
+    <!-- The language of this file, for its dates and numbers: fr, es, de, it, pt-BR, ja -->
+    <string name="language_tag">en</string>
+    <string name="percent">%1$d%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_b">%1$s B</string>
+    <!-- The battery -->
+    <string name="charging">Charging</string>
+</resources>

@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The same in every language. All other texts: strings_*.xml, one file per part of the app. -->
 <resources>
-    <string name="app_name">Thor Reader+</string>
+    <string name="app_name" translatable="false">Thor Reader+</string>
+
+    <!-- The languages of the app, each in its own words (AppLanguage, xml/locales_config.xml). -->
+    <string name="language_name_en" translatable="false">English</string>
+    <string name="language_name_fr" translatable="false">Français</string>
+    <string name="language_name_es" translatable="false">Español</string>
+    <string name="language_name_de" translatable="false">Deutsch</string>
+    <string name="language_name_it" translatable="false">Italiano</string>
+    <string name="language_name_pt" translatable="false">Português (Brasil)</string>
+    <string name="language_name_ja" translatable="false">日本語</string>
 </resources>

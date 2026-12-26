@@ -29,6 +29,9 @@ android {
         versionCode = 28
         versionName = "0.3.1-plus.23"
 
+        // The languages of the app only (res/xml/locales_config.xml), not those of the libraries.
+        resourceConfigurations += listOf("en", "fr", "es", "de", "it", "pt-rBR", "ja")
+
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
