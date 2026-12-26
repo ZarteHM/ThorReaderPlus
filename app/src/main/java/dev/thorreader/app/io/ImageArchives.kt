@@ -2,6 +2,8 @@ package dev.thorreader.app.io
 
 import android.content.Context
 import android.util.Log
+import com.github.junrar.Archive
+import com.github.junrar.exception.WrongPasswordException
 import dev.thorreader.app.TAG
 import dev.thorreader.app.importer.BookFormat
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
@@ -83,6 +85,23 @@ class DirImageArchive(private val dir: File) : ImageArchive {
     override fun close() = Unit
 }
 
+/** A comic archive that needs a password: not imported, and a plain message when opened. */
+class LockedArchiveException : IOException("Password-protected RAR")
+
+/**
+ * Runs [block] on the RAR that [open] gives, or throws [LockedArchiveException]. junrar says "locked"
+ * in two ways: RAR4 flags it (on the archive, or only on its files), a protected RAR5 may instead
+ * throw [WrongPasswordException] while its headers or a file are read.
+ */
+internal fun <T> readRar(open: () -> Archive, block: (Archive) -> T): T = try {
+    open().use { rar ->
+        if (rar.isPasswordProtected) throw LockedArchiveException()
+        block(rar)
+    }
+} catch (e: WrongPasswordException) {
+    throw LockedArchiveException()
+}
+
 /** What import needs from a comic archive without unpacking all of it to disk. */
 class ComicScan(val pageCount: Int, val firstPage: ByteArray?, val comicInfo: ByteArray?)
 
@@ -95,8 +114,7 @@ object ComicArchives {
         else -> throw IllegalArgumentException(format.name)
     }
 
-    private fun scanRar(file: SafFile): ComicScan = openRar(file).use { rar ->
-        if (rar.isEncrypted) throw IOException("Password-protected RAR")
+    private fun scanRar(file: SafFile): ComicScan = readRar({ openRar(file) }) { rar ->
         val headers = rar.fileHeaders.filter { !it.isDirectory }
         val images = headers.map { it.fileName }.filter(::isImageName)
         val first = images.minWithOrNull(NaturalOrder)
@@ -189,8 +207,7 @@ object ComicArchives {
         val budget = Limits.Budget(Limits.MAX_UNPACKED_TOTAL)
         try {
             when (format) {
-                BookFormat.CBR -> openRar(file).use { rar ->
-                    if (rar.isEncrypted) throw IOException("Password-protected RAR")
+                BookFormat.CBR -> readRar({ openRar(file) }) { rar ->
                     val headers = rar.fileHeaders.filter { !it.isDirectory }
                     if (headers.size > Limits.MAX_ENTRIES) throw TooLargeException("the number of files")
                     val order = headers.map { it.fileName }.filter(::isImageName).sortedWith(NaturalOrder)

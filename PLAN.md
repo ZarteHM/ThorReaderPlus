@@ -38,7 +38,7 @@ must do is explained in plain words.
   this app, if distributed, must also be released under the AGPL with full source code
   available to its users. Fine for personal use; revisit before any public/commercial release.
 - **junrar** (CBR/RAR): UnRAR licence (free use; may not be used to re-create the RAR
-  compression algorithm). Only RAR4 archives are supported, not RAR5.
+  compression algorithm). RAR4 and RAR5; password-protected archives are refused.
 - **Apache Commons Compress** + **XZ for Java** (CBZ/CB7): Apache 2.0 / public domain.
 - AndroidX / Room / Compose: Apache 2.0.
 
@@ -864,7 +864,7 @@ Causes confirmed in code before fixing:
 - Mode 4 relies on Android allowing our activity on display 4. If refused, logcat says
   "using fallback" and the top screen stays black instead of being released.
 - Night theme is a colour transform, so pictures inside EPUBs appear inverted in Night.
-- CBR: RAR4 only (junrar has no RAR5). Encrypted/DRM books show an error.
+- CBR: RAR4 and RAR5 (junrar 8.1.2). A password-protected archive is not imported and says why; encrypted/DRM books show an error.
 - First open of a reflowable book still lays out the whole book once in the background (page
   count shows "still laying out" until done); afterwards it comes from the disk cache. Whether
   MuPDF really lays out EPUB chapters lazily is to be confirmed from the "Layout ... ms" and
@@ -883,7 +883,7 @@ Causes confirmed in code before fixing:
   `Rtf.kt` (`RtfConverter`), `BookSource.kt` (native-vs-converter decision, converted EPUB cache
   `filesDir/converted/<sha1(uri)>-<size>.epub`, `siblingFiles` -> MuPDF `TreeArchive`,
   `MarkdownToHtml` via commonmark-java).
-- `io/ImageArchives.kt`: `TarImageArchive` (CBT), `SingleImageArchive`, `SafFolderImageArchive`.
+- `io/ImageArchives.kt`: `TarImageArchive` (CBT), `SingleImageArchive`, `SafFolderImageArchive`; `readRar` + `LockedArchiveException` (locked CBR, `LockedRarTest`).
 - `importer/Importer.kt`: folder scan groups pictures per folder (`BookFormat.IMAGES`), DRM books
   are not added (status "This book is DRM-protected, so it can't be added").
 - `engine/Layout.kt`: `LayoutConfig.slotFontPt`, `slotScale`, `textWidthPt`, `textHeightPt`;

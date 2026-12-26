@@ -122,7 +122,7 @@ dependencies {
     // MuPDF from Artifex (AGPL v3 - see PLAN.md "Licensing")
     implementation("com.artifex.mupdf:fitz:1.28.5")
 
-    // Comic archives: CBR (RAR4), CBZ/CB7 (zip/7z)
+    // Comic archives: CBR (RAR4/RAR5), CBZ/CB7 (zip/7z)
     implementation("com.github.junrar:junrar:8.1.2")
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("org.tukaani:xz:1.12")
