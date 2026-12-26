@@ -126,7 +126,9 @@ internal fun LibraryBar(s: LibraryBarState) {
             } else {
                 Chips(s)
                 // The bottom screen has no third line: here if there is room.
-                if (!s.frame.portrait) Box(Modifier.padding(end = 10.dp).widthIn(max = 130.dp)) {
+                // (An import's result gets more width for the few seconds it shows: the chips scroll.)
+                val result = ThorApp.instance.importer.run { status != null && statusFinal }
+                if (!s.frame.portrait) Box(Modifier.padding(end = 10.dp).widthIn(max = if (result) 220.dp else 130.dp)) {
                     // (Online: "All 312" says it, and the chips need the room.)
                     LibraryStatus(s.shelf, count.takeIf { s.shelf != Shelf.ONLINE && s.content.review.isEmpty() })
                 }
@@ -160,6 +162,8 @@ private fun LibraryStatus(shelf: Shelf, count: String?) {
     val loading = if (shelf != Shelf.ONLINE) null
     else OnlineTexts.loading(app.catalogs.list.filter { app.online.loading[it.id] == true }.map { it.name })
     when {
+        // A result wraps, past the line's height if it must; what is going on stays on one line.
+        importing != null && app.importer.statusFinal -> HouseBadge(importing, Modifier.wrapContentHeight(unbounded = true), maxLines = 4)
         importing != null -> HouseBadge(importing)
         app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
         loading != null -> HouseProgressBadge(loading)

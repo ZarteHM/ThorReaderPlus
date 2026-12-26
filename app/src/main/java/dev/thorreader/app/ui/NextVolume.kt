@@ -237,8 +237,10 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
     var onMain by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     val inputModes = LocalInputModeManager.current
-    LaunchedEffect(p.other == null, p.said) {
-        if (started && inside && !p.said) return@LaunchedEffect
+    // No main button, or a greyed one: the gamepad is on "Library".
+    val library = p.said || p.offline
+    LaunchedEffect(p.other == null, library) {
+        if (started && inside && !library) return@LaunchedEffect
         grabFocus(main, inputModes) { onMain }
         started = true
     }
@@ -281,10 +283,10 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
             }
             PanelFooter {
                 val focus = Modifier.focusRequester(main).onFocusChanged { onMain = it.hasFocus }
-                GlassButton("Library", Modifier.height(48.dp).then(if (p.said) focus else Modifier), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
+                GlassButton("Library", Modifier.height(48.dp).then(if (library) focus else Modifier), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
                 Spacer(Modifier.weight(1f))
                 if (!p.said) PrimaryButton(
-                    p.main, Modifier.height(48.dp).then(focus), enabled = p.act != NextPanel.Act.NONE,
+                    p.main, Modifier.height(48.dp).then(if (library) Modifier else focus), enabled = p.act != NextPanel.Act.NONE,
                 ) { pressed(next::act) }
             }
         }

@@ -45,6 +45,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     var status by mutableStateOf<String?>(null)
         private set
 
+    /** [status] says how it ended (to be read in full), not what is going on. */
+    var statusFinal by mutableStateOf(false)
+        private set
+
     /** Books are being added, or the watched folders looked at (even silently). */
     var importing by mutableStateOf(false)
         private set
@@ -475,6 +479,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     private fun finalStatus(s: String) {
         scope.launch(Dispatchers.Main) {
             status = s
+            statusFinal = true
             clearJob?.cancel()
             clearJob = launch {
                 delay(5000)
@@ -628,6 +633,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         scope.launch(Dispatchers.Main) {
             clearJob?.cancel()
             status = s
+            statusFinal = false
         }
     }
 }

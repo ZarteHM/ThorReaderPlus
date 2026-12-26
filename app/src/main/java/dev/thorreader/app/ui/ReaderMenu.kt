@@ -694,22 +694,25 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
     }
     if (session.reflowable) HelpText("Gamepad: A opens notes and links · Y selects words")
-    val picker = panes.open == ReaderPane.BookmarkColour
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .focusRequester(colourOpener)
-            .focusClick(SettingShape) { panes.toggle(ReaderPane.BookmarkColour) }
-            .background(Surface.Row, SettingShape)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = SettingPad),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Bookmark and highlight colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
-        Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
-        ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
+    // (No bookmarks or highlights in a chapter read from its catalog: they aren't kept.)
+    if (session.stream == null) {
+        val picker = panes.open == ReaderPane.BookmarkColour
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .focusRequester(colourOpener)
+                .focusClick(SettingShape) { panes.toggle(ReaderPane.BookmarkColour) }
+                .background(Surface.Row, SettingShape)
+                .heightIn(min = 52.dp)
+                .padding(horizontal = SettingPad),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Bookmark and highlight colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+            Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
+            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
+        }
+        if (picker) BookmarkColorPicker()
     }
-    if (picker) BookmarkColorPicker()
 }
 
 /** "More" (folded): what is changed less often. */

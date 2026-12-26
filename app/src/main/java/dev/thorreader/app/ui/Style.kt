@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.ThorApp
@@ -312,17 +313,19 @@ object Motion {
     val ContentEasing: Easing = LinearOutSlowInEasing
 }
 
-/** The house badge: one line of small white text on a translucent black pill. */
+/** The house badge: one line of small white text on a translucent black pill; up to [maxLines] for a message to be read in full. */
 @Composable
 fun HouseBadge(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = HouseStyle.TextColor,
+    maxLines: Int = 1,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier
-            .clip(HouseStyle.Shape)
+            // (Rounder than half of several lines would cut their ends; on one line it is a pill too.)
+            .clip(if (maxLines > 1) HouseStyle.PanelShape else HouseStyle.Shape)
             .background(HouseStyle.Background)
             .padding(horizontal = HouseStyle.PaddingH, vertical = HouseStyle.PaddingV),
         verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +337,8 @@ fun HouseBadge(
             color = color,
             fontSize = HouseStyle.TextSize,
             fontWeight = HouseStyle.TextWeight,
-            maxLines = 1,
+            lineHeight = if (maxLines > 1) TypeScale.Caption.lineHeight else TextUnit.Unspecified,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }
