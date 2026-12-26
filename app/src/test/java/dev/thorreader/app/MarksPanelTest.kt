@@ -19,6 +19,7 @@ import dev.thorreader.app.engine.thumbSize
 import dev.thorreader.app.ui.MarkFilter
 import dev.thorreader.app.ui.MarkPlace
 import dev.thorreader.app.ui.PageCell
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,17 +64,17 @@ class MarksPanelTest {
         assertEquals(listOf(null, null), places.map { it.number })
         assertEquals("Chapter 1", places[0].chapter)
         assertNull("not laid out yet: not on another page", places[1].unit)
-        assertEquals("Bookmark" to "", places[1].lines { it })
+        assertEquals("Bookmark" to "", places[1].lines { it }.let { it.first.en to it.second?.en.orEmpty() })
     }
 
     @Test
     fun theTwoLinesOfARow() {
         val p = text(chapters = 2, pages = 4)
-        fun lines(m: BookMark) = MarkPlace.of(p, listOf(m)).single().lines { it.uppercase() }
+        fun lines(m: BookMark) = MarkPlace.of(p, listOf(m)).single().lines { it.uppercase() }.let { it.first.en to it.second?.en.orEmpty() }
         assertEquals("It was a dark night" to "CHAPTER 2 · p. 5", lines(mark(Anchor(1, 0.1f), quote = "It was a dark night")))
         assertEquals("CHAPTER 2" to "p. 5 · Left here", lines(mark(Anchor(1, 0.1f), BookMark.AUTO)))
         val comic = Pagination(cfg(ReadingMode.TOP), paginateFixed(6, { false }, { null }, cfg(ReadingMode.TOP)), 1)
-        assertEquals("p. 4" to "", MarkPlace.of(comic, listOf(mark(Anchor(3, 0f)))).single().lines { it })
+        assertEquals("p. 4" to "", MarkPlace.of(comic, listOf(mark(Anchor(3, 0f)))).single().lines { it }.let { it.first.en to it.second?.en.orEmpty() })
     }
 
     @Test

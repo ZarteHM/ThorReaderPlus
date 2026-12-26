@@ -16,6 +16,7 @@ import dev.thorreader.app.listen.Mark
 import dev.thorreader.app.ui.LinkPick
 import dev.thorreader.app.ui.NotePlace
 import dev.thorreader.app.ui.OnScreen
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,7 +63,7 @@ class BookLinksTest {
     @Test
     fun aDeclaredCallOpensItsNote() {
         for (how in listOf("epub:type=\"noteref\"", "role='doc-noteref'", "epub:type=\"x noteref\"")) {
-            assertEquals(LinkTarget.Note("Note 12", "The note."), target("<p>A<a $how href=\"#n\">12</a></p><p id=\"n\">The note.</p>"))
+            assertEquals(LinkTarget.Note(ui(R.string.note_n, "12"), "The note."), target("<p>A<a $how href=\"#n\">12</a></p><p id=\"n\">The note.</p>"))
         }
         assertEquals("Note", note("<a epub:type=\"noteref\" href=\"#n\">see the note</a><p id=\"n\">x</p>").title)
         assertEquals("Note", note("<a epub:type=\"noteref\" href=\"#n\"></a><p id=\"n\">x</p>").title)
@@ -85,7 +86,7 @@ class BookLinksTest {
             "<a href=\"$there#n\">(1234)</a>" to "Note 1234", "[<a href=\"$there#n\">3</a>]" to "Note 3", "<a href=\"$there#n\">*</a>" to "Note *",
             "<a href=\"$there#n\">†‡</a>" to "Note †‡", "<a href=\"$there#n\">¹²</a>" to "Note 12",
         )
-        for ((call, title) in calls) assertEquals(call, LinkTarget.Note(title, "Hello."), target("<p>Word$call</p>", end))
+        for ((call, title) in calls) (target("<p>Word$call</p>", end) as LinkTarget.Note).let { assertEquals(call, title to "Hello.", it.title.en to it.text) }
         val long = "<p id=\"n\">${"word ".repeat(400)}</p>"
         assertEquals("too long for a note", LinkTarget.Place, target("<sup><a href=\"$there#n\">3</a></sup>", long))
         assertTrue("unless the book says so", target("<a epub:type=\"noteref\" href=\"$there#n\">3</a>", long) is LinkTarget.Note)

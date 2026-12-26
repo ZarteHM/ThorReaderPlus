@@ -25,6 +25,7 @@ import dev.thorreader.app.ui.placeOf
 import dev.thorreader.app.ui.readerGlass
 import dev.thorreader.app.ui.readerVeil
 import org.junit.Assert.assertArrayEquals
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,7 +68,7 @@ class ReaderMenuTest {
     @Test
     fun somePanesTakeThePlaceOfTheMenu() {
         assertEquals(listOf(ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text), ReaderPane.entries.filter { it.docked })
-        assertEquals(listOf("Picture", "Page theme", "Text"), ReaderPane.entries.filter { it.docked }.map { it.title })
+        assertEquals(listOf("Picture", "Page theme", "Text"), ReaderPane.entries.filter { it.docked }.map { en(it.title) })
         for (pane in ReaderPane.entries.filter { it.docked }) {
             val panes = ReaderPanes()
             panes.toggle(ReaderPane.Mode)
@@ -167,10 +168,11 @@ class ReaderMenuTest {
         // The case seen on the Thor: two pages at a time, the second view was "Page 2 of 90".
         val p = comic(176)
         assertEquals(88, p.views.size)
-        assertEquals(PagePlace("p. 1", "of 176"), placeOf(p, 0))
-        assertEquals(PagePlace("p. 3", "of 176"), placeOf(p, 1))
+        fun said(q: Pagination, view: Int) = placeOf(q, view).let { it.here.en to it.end.en }
+        assertEquals("p. 1" to "of 176", said(p, 0))
+        assertEquals("p. 3" to "of 176", said(p, 1))
         // The number shown, typed in "Go to page", comes back to the same place.
-        for (i in p.views.indices) assertEquals(i, p.viewOfPage(placeOf(p, i).here.removePrefix("p. ").toInt()))
+        for (i in p.views.indices) assertEquals(i, p.viewOfPage(placeOf(p, i).here.en.removePrefix("p. ").toInt()))
         // Double pages on their own don't shift the numbers.
         val q = comic(10, rtl = true) { it == 3 }
         assertEquals("p. 4", placeOf(q, q.viewOfPage(4)!!).here)
@@ -182,9 +184,9 @@ class ReaderMenuTest {
         fun page(n: Int) = SliceUnit(5, n, 0f, 1f, SlotSize(1, 1), n / 4f, (n + 1) / 4f, "Five", overflow = false)
         val views = listOf(PageView(listOf(page(0), page(1))), PageView(listOf(page(2), page(3))))
         val part = Pagination(cfg, views, 1, complete = false, chapterCount = 10)
-        assertEquals("chapter 6 of 10, not page 1", PagePlace("50%", "(still laying out)"), placeOf(part, 0))
+        assertEquals("chapter 6 of 10, not page 1", "50%" to "(still laying out)", placeOf(part, 0).let { it.here.en to it.end.en })
         val whole = Pagination(cfg, views, 1, complete = true, chapterCount = 10)
-        assertEquals(PagePlace("p. 3", "of 4"), placeOf(whole, 1))
+        assertEquals("p. 3" to "of 4", placeOf(whole, 1).let { it.here.en to it.end.en })
         assertEquals("Back to page 81", backLabel(81))
         assertEquals("Back to where you were", backLabel(null))
     }

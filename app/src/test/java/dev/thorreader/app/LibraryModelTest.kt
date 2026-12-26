@@ -21,6 +21,7 @@ import dev.thorreader.app.ui.ShelfContent
 import dev.thorreader.app.ui.ShelfItems
 import dev.thorreader.app.ui.libraryHints
 import kotlinx.coroutines.runBlocking
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,11 +49,11 @@ class LibraryModelTest {
         val dune = ShelfItems.one(book(1, "Children of Dune", author = "Frank Herbert", series = "Dune", number = 3f, progress = 0.38f, opened = 5))
         assertEquals("Frank Herbert · Dune #3", dune.byline)
         assertEquals("Book 3 · Frank Herbert", dune.nowLine)
-        assertEquals("38 %", dune.progressText)
+        assertEquals("38%", dune.progressText)
         assertEquals("Vol. 2 · Tsubasa Yamaguchi", ShelfItems.one(vol(2, 2)).nowLine)
         val plain = ShelfItems.one(book(3, "Emma"))
-        assertEquals("", plain.nowLine)
-        assertEquals("", plain.byline)
+        assertNull(plain.nowLine)
+        assertNull(plain.byline)
         assertNull(plain.progress)
         assertEquals("Not started", plain.progressText)
         assertEquals("Finished", ShelfItems.one(book(4, "Emma", done = true)).progressText)
@@ -62,8 +63,8 @@ class LibraryModelTest {
 
     @Test
     fun begunIsNeverZeroNorAHundredPercent() {
-        assertEquals("1 %", ShelfItems.percent(0.001f))
-        assertEquals("99 %", ShelfItems.percent(0.999f))
+        assertEquals("1%", ShelfItems.percent(0.001f))
+        assertEquals("99%", ShelfItems.percent(0.999f))
     }
 
     @Test
@@ -74,7 +75,7 @@ class LibraryModelTest {
         assertEquals("3 vols", s.count)
         assertEquals("Tsubasa Yamaguchi · 3 vols", s.byline)
         assertEquals("Vol. 2 · Tsubasa Yamaguchi", s.nowLine)
-        assertEquals("38 %", s.progressText)
+        assertEquals("38%", s.progressText)
         assertFalse(s.finished)
         assertEquals(1L, s.cover.id)
         // Shown one by one inside its group.
@@ -169,7 +170,8 @@ class LibraryModelTest {
         }
         assertTrue(top.wide && !turned.wide && !bottom.wide)
         assertTrue(turned.portrait && !bottom.portrait)
-        assertTrue(bottom.allTabNames && !turned.allTabNames)
+        // The names of the tabs: as long as they fit, whatever the language.
+assertTrue(bottom.tabNamesFit(listOf(45f, 65f, 40f), 1) && !bottom.tabNamesFit(listOf(95f, 130f, 125f), 1))
     }
 
     @Test
@@ -249,7 +251,7 @@ class LibraryModelTest {
 
     @Test
     fun theHelpLineFollowsTheView() {
-        fun text(h: List<dev.thorreader.app.ui.PadHint>) = h.joinToString { it.label }
+        fun text(h: List<dev.thorreader.app.ui.PadHint>) = h.joinToString { en(it.label) }
         fun hints(
             on: String, layout: LibraryLayout = LibraryLayout.GRID, shelf: Shelf = Shelf.LIBRARY,
             groups: Boolean = false, inGroup: Boolean = false, canHide: Boolean = true, searching: Boolean = false, shelves: Boolean = false,
@@ -271,7 +273,7 @@ class LibraryModelTest {
     @Test
     fun theHelpLineFollowsWhatIsOpen() {
         fun text(on: String, over: HintsOver, groups: Boolean = true) =
-            libraryHints(FocusOn.of(on), Shelf.LIBRARY, LibraryLayout.GRID, groups, false, true, false, over).joinToString { it.buttons.joinToString("") + " " + it.label }
+            libraryHints(FocusOn.of(on), Shelf.LIBRARY, LibraryLayout.GRID, groups, false, true, false, over).joinToString { it.buttons.joinToString("") + " " + en(it.label) }
         // A book's menu, "+", the sort: Y and LB / RB do nothing.
         assertEquals("A Select, B Close", text("book:1", HintsOver.MENU, groups = false))
         assertEquals("A Select, B Close", text(LibraryFocus.BAR + "sort", HintsOver.MENU))

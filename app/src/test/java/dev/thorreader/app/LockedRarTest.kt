@@ -7,6 +7,7 @@ import dev.thorreader.app.io.readRar
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.CRC32
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,7 @@ class LockedRarTest {
     private fun assertLocked(rar: ByteArray) {
         val t = runCatching { readRar({ Archive(rar.inputStream()) }) { a -> a.fileHeaders.size } }.exceptionOrNull()
         assertTrue("$t", t is LockedArchiveException)
-        assertTrue(bookOpenErrorMessage(t!!, pdf = false).startsWith("This comic is password-protected"))
+        assertTrue(bookOpenErrorMessage(t!!, pdf = false).en.startsWith("This comic is password-protected"))
     }
 
     @Test

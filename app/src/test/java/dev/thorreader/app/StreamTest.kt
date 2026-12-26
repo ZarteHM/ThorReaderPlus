@@ -11,6 +11,7 @@ import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.StreamNext
 import dev.thorreader.app.ui.NextPanel
 import dev.thorreader.app.ui.ReaderTile
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,12 +56,12 @@ class StreamTest {
     fun aPageThatFailedIsAskedForAgainOnlyByTheReader() {
         val q = PageQueue(10)
         q.show(listOf(0, 1))
-        q.failed(0, "No network")
-        q.failed(1, "No network")
+        q.failed(0, plain("No network"))
+        q.failed(1, plain("No network"))
         assertEquals("No network", q.error(0))
         assertEquals("the others are still asked for", 2, q.next())
-        q.failed(2, "No network")
-        q.failed(3, "No network")
+        q.failed(2, plain("No network"))
+        q.failed(3, plain("No network"))
         assertNull("not by itself", q.next())
         assertFalse("still the same pages on screen", q.show(listOf(0, 1)))
         assertNull(q.next())
@@ -76,13 +77,13 @@ class StreamTest {
         val q = PageQueue(10)
         q.show(listOf(0))
         q.came(0)
-        q.failed(1, "No network")
+        q.failed(1, plain("No network"))
         q.show(listOf(1))
         assertNull(q.error(1))
         assertEquals(1, q.next())
-        q.failed(1, "No network")
+        q.failed(1, plain("No network"))
         q.show(listOf(0))
-        assertEquals("not while it is only near", "No network", q.error(1))
+        assertEquals("not while it is only near", "No network", q.error(1)?.en)
         q.show(listOf(1))
         assertEquals(1, q.next())
     }
@@ -210,7 +211,7 @@ class StreamTest {
 
     @Test
     fun aNextChapterThatDidntAnswerCanBeAskedForAgain() {
-        val p = panel(state = StreamNext.Failed("nas.local had a problem (HTTP 500). Try again later."))
+        val p = panel(state = StreamNext.Failed(ui(R.string.http_problem_later, "nas.local", 500)))
         assertEquals("nas.local had a problem (HTTP 500).", p.status)
         assertTrue(p.warning)
         assertEquals("Try again", p.main)

@@ -1,5 +1,17 @@
 # Changelog
 
+## Next
+
+### The language of the app
+- **Settings → General → Language**, at the very top: the app can have another language than the console. It changes at once, on both
+  screens; the page, the listening and the downloads go on. The choice is Android's own, so it is also in Android's settings of the app.
+- **System default** follows the console, and says which language that is. A console in a language the app doesn't have gets English.
+- Dates, hours (12 / 24), decimals and the names of days follow the language. The calendar still starts on the day your region does,
+  and the voice still reads in the language of the book, else in the one of the console.
+- Texts that were cut can now take a second line: buttons, menu rows, gamepad help, why a download failed.
+- Clearer messages when a catalog, a file or a reading list has a problem. Percentages are written "38%", and counts say
+  "1 book" or "3 books".
+
 ## 0.3.1-plus.23
 
 - A password-protected CBR (RAR4 or RAR5) says so, when you add it and when you open it. It is no longer added without a cover.

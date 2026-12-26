@@ -9,6 +9,7 @@ import dev.thorreader.app.engine.ScreenMetrics
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.bookOpenErrorMessage
 import dev.thorreader.app.engine.paginateFixed
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,16 +65,16 @@ class EngineFixesTest {
             "This PDF is password-protected.\nThor Reader can't open locked PDFs.",
             bookOpenErrorMessage(PasswordProtectedException(), pdf = true),
         )
-        assertTrue(bookOpenErrorMessage(PasswordProtectedException(), pdf = false).startsWith("This book is locked"))
+        assertTrue(bookOpenErrorMessage(PasswordProtectedException(), pdf = false).en.startsWith("This book is locked"))
         // Technical text never reaches the reader.
-        val technical = bookOpenErrorMessage(IOException("Broken record 17"), pdf = false)
+        val technical = bookOpenErrorMessage(IOException("Broken record 17"), pdf = false).en
         assertFalse(technical.contains("record"))
         assertTrue(technical.startsWith("Could not open this book."))
-        assertFalse(bookOpenErrorMessage(RuntimeException(), pdf = false).contains("RuntimeException"))
+        assertFalse(bookOpenErrorMessage(RuntimeException(), pdf = false).en.contains("RuntimeException"))
         // Messages written for the reader are kept.
         val moved = "The file can't be found any more (moved, renamed or deleted?)."
-        assertEquals(moved, bookOpenErrorMessage(IOException(moved), pdf = false))
-        assertEquals(dev.thorreader.app.io.NoAccessException().message, bookOpenErrorMessage(dev.thorreader.app.io.NoAccessException(), pdf = true))
-        assertTrue(bookOpenErrorMessage(IOException("Password-protected RAR"), pdf = false).startsWith("This comic is password-protected"))
+        assertEquals(moved, bookOpenErrorMessage(said(R.string.file_not_found), pdf = false))
+        assertEquals(en(R.string.file_no_access), bookOpenErrorMessage(dev.thorreader.app.io.NoAccessException(), pdf = true))
+        assertTrue(bookOpenErrorMessage(dev.thorreader.app.io.LockedArchiveException(), pdf = false).en.startsWith("This comic is password-protected"))
     }
 }

@@ -16,6 +16,7 @@ import dev.thorreader.app.ui.TooSoon
 import dev.thorreader.app.ui.TurnedPosition
 import dev.thorreader.app.ui.filtersOn
 import kotlinx.coroutines.runBlocking
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -27,6 +27,7 @@ import dev.thorreader.app.ui.ShelfHave
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,10 +97,11 @@ class OnlineModelTest {
         assertEquals("Loading… 300 so far", OnlineTexts.loading(300))
         assertEquals("Loading Komga…", OnlineTexts.loading(listOf("Komga")))
         assertEquals("Loading 2 catalogs…", OnlineTexts.loading(listOf("Komga", "Calibre")))
-        assertEquals("Komga can't be reached." to "timed out", OnlineTexts.trouble("Komga", "timed out"))
-        assertEquals("k had a problem (HTTP 500).", OnlineTexts.trouble("Komga", "k had a problem (HTTP 500). Try again later.").second)
+        fun trouble(why: UiText) = OnlineTexts.trouble("Komga", why).let { it.first.en to it.second?.en }
+        assertEquals("Komga can't be reached." to "timed out", trouble(plain("timed out")))
+        assertEquals("k had a problem (HTTP 500).", trouble(ui(R.string.http_problem_later, "k", 500)).second)
         // It answers: "can't be reached" would be wrong.
-        assertEquals("Komga has no list of all its books." to null, OnlineTexts.trouble("Komga", OnlineIndex.NO_LIST))
+        assertEquals("Komga has no list of all its books." to null, trouble(OnlineIndex.NO_LIST))
     }
 
     @Test
@@ -116,7 +118,7 @@ class OnlineModelTest {
     fun howFarAFileIs() {
         assertNull(Coming.of(null))
         assertNull(Coming.of(OnlineIndex.DONE))
-        assertEquals("42 %", Coming.of(0.42f)!!.label)
+        assertEquals("42%", Coming.of(0.42f)!!.label)
         // An unknown size is not a number.
         assertEquals("Downloading…", Coming.of(-1f)!!.label)
         assertNull(Coming.of(-1f)!!.percent)
@@ -146,7 +148,7 @@ class OnlineModelTest {
         assertEquals(collection.map { it.key }, pick.gets.map { it.key })
         assertEquals(listOf("Volume 5", "Volume 7", "Volume 8", "Volume 9"), pick.gets.map { it.entry.title })
         assertEquals("Blue Period", pick.name)
-        assertTrue(pick.library, pick.library.startsWith("In your library: 3"))
+        assertTrue(pick.library.en.startsWith("In your library: 3"))
         // Not answered yet: nothing to download, but what is there is known.
         assertTrue(OnlinePick.of(books, books, null, null).gets.isEmpty())
     }
@@ -167,9 +169,9 @@ class OnlineModelTest {
         val gets = SeriesPage.fresh(offer(emptyList(), volumes(1, 3)))
         fun state(ready: Int, waiting: Int = 0) = GetState(gets.take(ready), null, false, waiting, null)
         fun main(s: GetState?, failed: Boolean = false, offline: Boolean = false, owned: Boolean = true) = OnlineMain.series("Komga", s, failed, offline, owned, sure = true)
-        assertEquals(OnlineMain(OnlineMain.Act.DOWNLOAD, "Download all (3)"), main(state(3)))
+        assertEquals(OnlineMain(OnlineMain.Act.DOWNLOAD, ui(R.string.download_all, 3)), main(state(3)))
         assertEquals("Download", main(state(1)).label)
-        assertEquals(OnlineMain(OnlineMain.Act.OPEN, "Open in library"), main(state(0)))
+        assertEquals(OnlineMain(OnlineMain.Act.OPEN, ui(R.string.open_in_library)), main(state(0)))
         assertFalse(main(state(0, waiting = 2)).enabled)
         assertEquals("Looking on Komga…", main(null).label)
         assertFalse(main(null).enabled)
@@ -192,9 +194,9 @@ class OnlineModelTest {
         val books = listOf(vol(3), vol(4))
         val unknown = KnownSeries(null, null, looking = false, waiting = false)
         val map = MangaSeriesMap((1..9).associateWith { emptyList() }, emptyList(), null, null, "test")
-        assertEquals(OnlineMain(OnlineMain.Act.OPEN, "Open in library"), button(books, unknown))
+        assertEquals(OnlineMain(OnlineMain.Act.OPEN, ui(R.string.open_in_library)), button(books, unknown))
         // At once: it doesn't wait for the catalog.
-        assertEquals(OnlineMain(OnlineMain.Act.OPEN, "Open in library"), button(books, unknown, asked = false))
+        assertEquals(OnlineMain(OnlineMain.Act.OPEN, ui(R.string.open_in_library)), button(books, unknown, asked = false))
         assertEquals("Download all (5)", button(books, KnownSeries(map, null, looking = false, waiting = false, listed = true)).label)
         assertEquals("Download all (9)", button(emptyList(), null).label)
         assertEquals("Looking on Komga…", button(emptyList(), null, asked = false).label)
@@ -217,14 +219,14 @@ class OnlineModelTest {
     fun aCatalogThatDoesNotAnswerIsLeftAlone() {
         val u = OnlineIndex.Unreached()
         assertNull(u.of("k", "k|a"))
-        u.failed("k", "k|a", IOException("Can't connect"))
+        u.failed("k", "k|a", SaidException(plain("Can't connect")))
         assertEquals("Can't connect", u.of("k", "k|a"))
         assertEquals("Can't connect", u.of("k", "k|b"))
         assertNull(u.of("c", "c|a"))
         u.clear("k") // "Try again"
         assertNull(u.of("k", "k|b"))
         // It is there, but not that series' list: the others can be asked for.
-        u.failed("k", "k|a", Refused("HTTP 404"))
+        u.failed("k", "k|a", Refused(plain("HTTP 404")))
         assertEquals("HTTP 404", u.of("k", "k|a"))
         assertNull(u.of("k", "k|b"))
         u.failed("c", null, IOException("off"))
@@ -236,8 +238,8 @@ class OnlineModelTest {
 
     @Test
     fun theMainButtonOfABook() {
-        fun main(owned: Boolean = false, coming: Coming? = null, offline: Boolean = false) = OnlineMain.book("Download EPUB", owned, coming, offline)
-        assertEquals(OnlineMain(OnlineMain.Act.DOWNLOAD, "Download EPUB"), main())
+        fun main(owned: Boolean = false, coming: Coming? = null, offline: Boolean = false) = OnlineMain.book(ui(R.string.download_format, "EPUB"), owned, coming, offline)
+        assertEquals(OnlineMain(OnlineMain.Act.DOWNLOAD, ui(R.string.download_format, "EPUB")), main())
         assertFalse(main(offline = true).enabled)
         assertEquals(OnlineMain.Act.OPEN, main(owned = true, offline = true).act)
         assertEquals(OnlineMain.Act.NONE, main(coming = Coming(3)).act)
@@ -247,7 +249,7 @@ class OnlineModelTest {
     @Test
     fun theCardOnTheOnlineShelf() = runBlocking {
         val card = LiveCard(this) { false }
-        fun on(title: String) = OnlineOnCard(OnlineItem(item(title), title, "", 0, false, null), null)
+        fun on(title: String) = OnlineOnCard(OnlineItem(item(title), title, null, 0, false, null), null)
         assertFalse(card.ready)
         card.away = true
         for (t in listOf("a", "b", "c")) card.followOnline(on(t))
@@ -288,7 +290,7 @@ class OnlineModelTest {
     @Test
     fun whatTheCardSaysWithNothingToShow() {
         val none = content(items = emptyList())
-        fun note(c: OnlineContent?, loading: List<String> = emptyList(), offline: Boolean = false, trouble: String? = null) = OnlineTexts.card(c, loading, offline, trouble)
+        fun note(c: OnlineContent?, loading: List<String> = emptyList(), offline: Boolean = false, trouble: String? = null) = OnlineTexts.card(c, loading, offline, trouble?.let(::plain))
         assertNull(note(null))
         assertNull(note(content(), listOf("Komga")))
         assertEquals("Loading Komga…", note(none, listOf("Komga")))

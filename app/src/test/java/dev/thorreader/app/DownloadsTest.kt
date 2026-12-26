@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,10 +26,10 @@ import org.junit.Test
 class DownloadsTest {
     @Test
     fun sizes() {
-        assertEquals("512 B", Downloads.size(512))
-        assertEquals("340 KB", Downloads.size(340L * 1024))
-        assertEquals("1.5 MB", Downloads.size(3L * 512 * 1024).replace(',', '.'))
-        assertEquals("2.0 GB", Downloads.size(2L shl 30).replace(',', '.'))
+        assertEquals("512 B", fileSize(512))
+        assertEquals("340 KB", fileSize(340L * 1024))
+        assertEquals("1.5 MB", fileSize(3L * 512 * 1024))
+        assertEquals("2.0 GB", fileSize(2L shl 30))
     }
 
     @Test
@@ -39,27 +40,27 @@ class DownloadsTest {
         j.bytes = 12L shl 20
         j.total = 48L shl 20
         j.speed = 3L shl 20
-        assertEquals("25 % · 12.0 MB / 48.0 MB · 3.0 MB/s", Downloads.statusLine(j).replace(',', '.'))
+        assertEquals("25% · 12.0 MB / 48.0 MB · 3.0 MB/s", Downloads.statusLine(j))
         j.total = -1
         j.speed = 0
-        assertEquals("12.0 MB", Downloads.statusLine(j).replace(',', '.'))
+        assertEquals("12.0 MB", Downloads.statusLine(j))
         j.state = State.DONE
-        assertEquals("Done · 12.0 MB", Downloads.statusLine(j).replace(',', '.'))
+        assertEquals("Done · 12.0 MB", Downloads.statusLine(j))
         j.state = State.FAILED
-        j.error = "Page 3 of 200: timed out"
+        j.error = plain("Page 3 of 200: timed out")
         assertEquals("Failed: Page 3 of 200: timed out", Downloads.statusLine(j))
     }
 
     /** "Try again later" isn't said beside a button that tries again. */
     @Test
     fun theAdviceGoesWhereTheButtonIs() {
-        val error = "10.0.2.2 had a problem (HTTP 500). Try again later."
+        val error = ui(R.string.http_problem_later, "10.0.2.2", 500)
         assertEquals("10.0.2.2 had a problem (HTTP 500).", Catalogs.besideRetry(error))
-        assertEquals("timed out", Catalogs.besideRetry("timed out"))
+        assertEquals("timed out", Catalogs.besideRetry(plain("timed out")))
         val j = Downloads.Job("k", "Some Manga - Volume 6", "Suwayomi")
         j.state = State.FAILED
         j.error = error
-        assertEquals("Failed: $error", Downloads.rowLine(j)) // can't be tried again here
+        assertEquals("Failed: 10.0.2.2 had a problem (HTTP 500). Try again later.", Downloads.rowLine(j)) // can't be tried again here
         j.retry = {}
         assertEquals("Failed: 10.0.2.2 had a problem (HTTP 500).", Downloads.rowLine(j))
     }
@@ -77,7 +78,7 @@ class DownloadsTest {
     @Test
     fun rowLines() {
         val j = Downloads.Job("k", "Some Manga - Volume 6", "Suwayomi")
-        fun line() = Downloads.rowLine(j).replace(',', '.')
+        fun line() = Downloads.rowLine(j)
         assertEquals("Waiting…", line())
         j.state = State.RUNNING
         assertEquals("Starting…", line())
@@ -90,7 +91,7 @@ class DownloadsTest {
         j.estimated = true // page by page
         assertEquals("12.0 MB of about 30.0 MB · 1.5 MB/s", line())
         j.state = State.FAILED
-        j.error = "timed out"
+        j.error = plain("timed out")
         assertEquals("Failed: timed out", line())
     }
 
@@ -160,7 +161,7 @@ class DownloadsTest {
         assertNull(OnlineIndex.failure(null))
         assertNull(OnlineIndex.failure(Catalogs.CANCELLED))
         assertNull(OnlineIndex.failure(Catalogs.ALREADY))
-        assertEquals("timed out", OnlineIndex.failure("timed out"))
+        assertEquals("timed out", OnlineIndex.failure(plain("timed out")))
     }
 
     // ---- covers ----
@@ -255,6 +256,6 @@ class DownloadsTest {
     fun summaries() {
         assertEquals("Nothing downloading.", Downloads.summary(0, 0, 0))
         assertEquals("2 running · 3 waiting", Downloads.summary(2, 3, 0))
-        assertEquals("1 running · 1.0 MB/s", Downloads.summary(1, 0, 1L shl 20).replace(',', '.'))
+        assertEquals("1 running · 1.0 MB/s", Downloads.summary(1, 0, 1L shl 20))
     }
 }

@@ -15,6 +15,7 @@ import dev.thorreader.app.ui.SeriesButtons
 import dev.thorreader.app.ui.SeriesPage
 import dev.thorreader.app.ui.SeriesPlace
 import dev.thorreader.app.ui.ShelfItems
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,10 +48,10 @@ class SeriesPageTest {
         SeriesPage.of("Blue Period", books, map, null, online?.let { offer(books, it, files) })!!
 
     private fun text(p: SeriesPage.Part) = when (p) {
-        is SeriesPage.Volume -> p.label
-        is SeriesPage.Gap -> "-" + p.range
-        is SeriesPage.Earlier -> "+" + p.label
-        is SeriesPage.Line -> "." + p.title
+        is SeriesPage.Volume -> p.label.en
+        is SeriesPage.Gap -> "-" + p.range.en
+        is SeriesPage.Earlier -> "+" + p.label.en
+        is SeriesPage.Line -> "." + p.title.en
     }
     private fun SeriesPage.shown(earlier: Boolean = false, open: Set<String> = emptySet()) = cells(earlier, open).map(::text)
     private fun SeriesPage.titles(earlier: Boolean = false) = downloads(earlier).map { it.entry.title }
@@ -66,7 +67,7 @@ class SeriesPageTest {
         assertEquals("12 chapters · more to come", (p.parts[4] as SeriesPage.Gap).detail)
         assertEquals("Chapters 1–92 · Ongoing", p.span)
         assertEquals("In your library: 3 of 20 volumes", p.library)
-        assertEquals("MANGA SERIES", p.overline)
+        assertEquals("Manga series", p.overline)
     }
 
     @Test
@@ -134,7 +135,7 @@ class SeriesPageTest {
         assertEquals(listOf("Volume 4"), p.titles()) // not volume 2 again
         val held = p.parts.last() as SeriesPage.Gap
         assertEquals("Already in what you have", held.why)
-        assertEquals(listOf("Volume 2"), held.lines.map { it.title }) // still there, one by one
+        assertEquals(listOf("Volume 2"), held.lines.map { it.title.en }) // still there, one by one
     }
 
     @Test
@@ -187,7 +188,7 @@ class SeriesPageTest {
         // Volume 2, and volume 3's chapters as the catalog has no volume 3. Volume 1's chapters are there already.
         assertEquals(listOf("Volume 2") + (9..12).map { "Chapter $it" }, p.titles())
         val gap = p.parts[1] as SeriesPage.Gap
-        assertEquals(listOf("Volume 2") + (5..12).map { "Chapter $it" }, gap.lines.map { it.title }) // all of them can still be picked
+        assertEquals(listOf("Volume 2") + (5..12).map { "Chapter $it" }, gap.lines.map { it.title.en }) // all of them can still be picked
     }
 
     @Test
@@ -264,14 +265,14 @@ class SeriesPageTest {
         val before = (1..89).map { ch(it) }
         val parts = listOf(entry("Chapter 90 Part 1"), entry("Chapter 90 Part 2"))
         val row = page(before, null, parts).parts.last() as SeriesPage.Gap
-        assertEquals(listOf("Chapter 90 Part 1", "Chapter 90 Part 2"), row.lines.map { it.title })
+        assertEquals(listOf("Chapter 90 Part 1", "Chapter 90 Part 2"), row.lines.map { it.title.en })
         val one = ch(90)
         val after = page(before + one, null, parts, mapOf("Chapter 90 Part 1" to one))
         val left = after.parts.last() as SeriesPage.Gap
         assertEquals(row.key, left.key) // still unfolded, and the gamepad still on it
         assertEquals("Ch. 90", left.range)
         assertEquals("Same number, another title", left.why)
-        assertEquals(listOf("Chapter 90 Part 2"), left.lines.map { it.title })
+        assertEquals(listOf("Chapter 90 Part 2"), left.lines.map { it.title.en })
         assertEquals(1, left.gets.size)
         assertTrue(after.downloads(false).isEmpty()) // its row's button only
         // A chapter from elsewhere could be either: nothing is offered, as before.
@@ -287,9 +288,9 @@ class SeriesPageTest {
         for (n in 1..3) {
             val got = (1..n).associate { "[Season 1] Ep. $it" to ch(it) }
             val p = page(start + got.values, null, seasons, got)
-            val gap = p.parts.filterIsInstance<SeriesPage.Gap>().single { it.range.startsWith("Ch.") }
+            val gap = p.parts.filterIsInstance<SeriesPage.Gap>().single { it.range.en.startsWith("Ch.") }
             assertEquals(key, gap.key)
-            assertEquals(seasons.map { it.title }.toSet() - got.keys, gap.lines.map { it.title }.toSet())
+            assertEquals(seasons.map { it.title }.toSet() - got.keys, gap.lines.map { it.title.en }.toSet())
         }
     }
 
@@ -331,17 +332,17 @@ class SeriesPageTest {
         val online = listOf(entry("Volume 2 Extra"), entry("Volume 2"))
         val p = page(listOf(vol(1), extra), list, online, mapOf("Volume 2 Extra" to extra))
         val row = p.parts.filterIsInstance<SeriesPage.Gap>().first { it.lines.isNotEmpty() }
-        assertEquals(listOf("Volume 2"), row.lines.map { it.title })
+        assertEquals(listOf("Volume 2"), row.lines.map { it.title.en })
         assertEquals(1, row.gets.size)
     }
 
     @Test
     fun whatFailedCanBeTriedAgain() {
         val gets = page(listOf(vol(1)), null, volumes(1, 3)).downloads(false)
-        val one = GetState.of(gets, { null }, { false }, { if (it.endsWith("2")) "No network." else null })
+        val one = GetState.of(gets, { null }, { false }, { if (it.endsWith("2")) plain("No network.") else null })
         assertEquals("No network.", one.failed)
         assertEquals(2, one.ready.size)
-        assertEquals("2 couldn't be downloaded", GetState.of(gets, { null }, { false }, { "x" }).failed)
+        assertEquals("2 couldn't be downloaded", GetState.of(gets, { null }, { false }, { plain("x") }).failed)
     }
 
     // ---- the card on the bottom screen ----
@@ -360,10 +361,10 @@ class SeriesPageTest {
             val card = Frieze.of(p.now, "Blue Period", books, map, null)!!
             assertEquals(p.now.id, card.items.filterIsInstance<Frieze.Owned>().single { it.current }.book.id)
             // The same volumes (or chapters, when it only has those) are missing.
-            val kind = if (card.title == "Volumes") "Vol. " else "Ch. "
+            val kind = if (card.title.en == "Volumes") "Vol. " else "Ch. "
             assertEquals(
-                card.items.filterIsInstance<Frieze.Missing>().map { kind + it.label },
-                p.parts.filterIsInstance<SeriesPage.Gap>().map { it.range }.filter { it.startsWith(kind) },
+                card.items.filterIsInstance<Frieze.Missing>().map { kind + it.label.en },
+                p.parts.filterIsInstance<SeriesPage.Gap>().map { it.range.en }.filter { it.startsWith(kind) },
             )
             val shown = p.parts.filterIsInstance<SeriesPage.Volume>().associateBy { it.book.id }
             card.items.filterIsInstance<Frieze.Owned>().forEach {
@@ -371,7 +372,7 @@ class SeriesPageTest {
                 assertEquals(it.finished, v.item.finished)
                 if (!it.finished) assertEquals(it.progress, v.item.progress)
             }
-            assertTrue(p.library.startsWith("In your library: " + card.count.removeSuffix(" in library")))
+            assertTrue(p.library.en.startsWith("In your library: " + card.count.en.removeSuffix(" in library")))
         }
         val dune = listOf("Dune", "Dune Messiah").mapIndexed { i, t ->
             Book(id = 900L + i, uri = t, fileName = "$t.epub", format = "EPUB", sizeBytes = 1, title = t, series = "Dune", seriesNumber = i + 1f)

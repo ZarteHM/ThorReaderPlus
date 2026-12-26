@@ -12,6 +12,7 @@ import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.TextAlignment
 import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.engine.textLayoutId
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,11 +78,19 @@ class BookTextStyleTest {
         for (mode in ReadingMode.entries) for (rtl in listOf(false, true)) {
             val cfg = LayoutConfig.build(mode, rtl, ScreenMetrics.DEFAULT, 10f, 1, false, showHeader = true, bottomFontPt = 8f)
             // As written before there were text styles.
-            val before = "v4-w%.2f-f%.2f-i%.0f-s%s".format(
+            val before = "v4-w%.2f-f%.2f-i%.0f-s%s".format(java.util.Locale.ROOT,
                 cfg.textWidthPt(), cfg.fontPt, cfg.slots.indices.minOf { cfg.textHeightPt(it) } * 0.98f,
-                cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(it) },
+                cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(java.util.Locale.ROOT, it) },
             )
             assertEquals(before, textLayoutId(cfg))
+            // Another language of the app isn't another layout.
+            val mine = java.util.Locale.getDefault()
+            try {
+                java.util.Locale.setDefault(java.util.Locale.FRANCE)
+                assertEquals(before, textLayoutId(cfg))
+            } finally {
+                java.util.Locale.setDefault(mine)
+            }
             assertEquals("$before-tsans-serif,,", textLayoutId(cfg.copy(textStyle = BookTextStyle(font = TextFont.SANS))))
         }
         assertEquals("", BookTextStyle.OWN.layoutSuffix(false))

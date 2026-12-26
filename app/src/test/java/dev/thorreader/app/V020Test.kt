@@ -11,6 +11,7 @@ import dev.thorreader.app.engine.ScreenMetrics
 import dev.thorreader.app.engine.bookUnitIndexFor
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.ui.LibraryLogic
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -383,7 +384,7 @@ class SortTest {
         // Order and kinds of the one library row.
         assertEquals(
             listOf("Recently read", "Recently added", "Progress", "Title", "Shelf", "Author", "Series", "Genre", "Type"),
-            LibraryChip.entries.map { it.label },
+            LibraryChip.entries.map { en(it.label) },
         )
         assertEquals(5, LibraryChip.entries.count { it.grouped })
         assertEquals(LibraryView.TYPE, LibraryChip.TYPE.view)

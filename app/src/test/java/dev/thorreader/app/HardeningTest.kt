@@ -14,6 +14,7 @@ import dev.thorreader.app.io.ZipImageArchive
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -151,7 +152,7 @@ class HardeningTest {
             ZipImageArchive(SeekableInMemoryByteChannel(cut))
             fail("a truncated zip should be reported")
         } catch (e: IOException) {
-            assertTrue(e.message!!.contains("damaged"))
+            assertEquals(R.string.comic_damaged_zip, (e.said as UiText.Res).id)
         }
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.vector.VectorPath
 import dev.thorreader.app.ui.BatteryFill
 import dev.thorreader.app.ui.PadButton
 import dev.thorreader.app.ui.ThorIcons
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,8 +20,8 @@ class ThorIconsTest {
 
     @Test
     fun allIconsAreThere() {
-        assertEquals(42, icons.size)
-        assertEquals("one name each", 42, icons.map { it.name }.toSet().size)
+        assertEquals(43, icons.size)
+        assertEquals("one name each", 43, icons.map { it.name }.toSet().size)
     }
 
     @Test

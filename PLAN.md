@@ -2485,3 +2485,29 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   series stay apart. An importer's final status (`Importer.statusFinal`) wraps in the library bar; progress stays on one line.
 - Not checked on real servers: whether Kavita or Komga note the pages asked for as read. The app sends no such request itself, and
   puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.
+
+## Languages
+- **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,
+  online, series, import, sync, journal, backup). `strings.xml` has what is never translated (the app's name, the names of the
+  languages). A comment above a text says what its arguments are, or how short it must stay. Never translated either: names of
+  services, formats, genres, buttons of the gamepad, file names, the log.
+- A new language: `values-xx/` with the same keys, `res/xml/locales_config.xml`, `AppLanguage.Choice`, `resourceConfigurations`
+  (`app/build.gradle.kts`), and its own `language_tag`. `LanguagesTest` compares all of them with English (keys, arguments, length of the tiles,
+  mode buttons and listening messages) and passes with English alone.
+- **Off screen, a text is a `UiText`** (`UiText.kt`): the id and the arguments, read when shown (`read()`, or `read(app.words)` for the
+  notifications). So a status, an error or a list that waits changes language too, and two equal ones are equal states. `ui`, `uiCount`,
+  `plain` (a title, a name), `facts` ("a · b"), `percent`, `fileSize`. No text glued from two; a whole sentence per resource.
+- **Errors**: `SaidException` (`said(R.string.x)`) has a sentence of ours; `Throwable.said` is null for the others, whose `message` is only
+  shown after a sentence of ours (`why()`).
+- "Recent updates" of the reading lists are kept as `TrackNote` (what happened, not how it is said); lines of older versions stay as they were.
+- **The choice is Android's** (`LocaleManager.applicationLocales`, `AppLanguage`): no preference of ours, not in backups. Nothing restarts:
+  `ThorApp.onConfigurationChanged` sets `locales`, and every window goes through `InAppLanguage`. The Presentations of the bottom
+  screen need it: opened in an app with a language of its own, their context keeps the console's, although Compose's configuration
+  already says the new one. **A new window needs `InAppLanguage` too.**
+- `appLocale()` for dates and numbers; `AppLanguage.ofConsole` for what isn't the interface (voice, first day of the week);
+  `Locale.ROOT` for keys, addresses and file names (`textLayoutId`: another language must not lay out the books again).
+- Layout: interface texts wrap, only contents (titles, names) end in "…". A `HouseBadge` with a sentence has `maxLines = 4`. The names
+  of the tabs show when they fit, measured (`LibraryFrame.tabNamesFit`). `WrappedStyle`: hyphens in German, phrases in Japanese.
+- To look for a text left in English, or cut: make a `values-fr` of every text with odd letters and a third longer, in `src/debug`,
+  and `adb shell cmd locale set-app-locales <app id> --locales fr`. Done for this step on the emulator, not kept.
+- Tests read the English resources: `UiText.en`, `en(R.string.x)` (`EnglishWords.kt`).

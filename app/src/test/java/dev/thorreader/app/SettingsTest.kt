@@ -5,6 +5,7 @@ import dev.thorreader.app.ui.FocusHolder
 import dev.thorreader.app.ui.SegmentPlan
 import dev.thorreader.app.ui.SettingsFrame
 import dev.thorreader.app.ui.SettleGuard
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -193,7 +194,7 @@ class SettingsTest {
         val code = ui("MetaScreens.kt")
         val section = code.substringAfter("fun BookInfoSection()").substringBefore("fun BookInfoRows(")
         assertTrue("val key = remember {" in section && "val token = remember {" in section)
-        for ((write, button) in listOf("secrets.comicVineKey = " to "\"Save key\"", "secrets.metronToken = " to "\"Save token\"")) {
+        for ((write, button) in listOf("secrets.comicVineKey = " to "stringResource(R.string.key_save", "secrets.metronToken = " to "stringResource(R.string.token_save")) {
             assertEquals(write, 2, code.split(write).size)
             assertEquals(button, code.substringBefore(write).substringAfterLast("GlassButton(").substringBefore(")"))
         }

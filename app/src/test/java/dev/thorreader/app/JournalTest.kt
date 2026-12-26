@@ -5,6 +5,7 @@ import dev.thorreader.app.backup.BackupJson
 import dev.thorreader.app.journal.JournalData
 import dev.thorreader.app.journal.ReadingClock
 import dev.thorreader.app.journal.readingTime
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

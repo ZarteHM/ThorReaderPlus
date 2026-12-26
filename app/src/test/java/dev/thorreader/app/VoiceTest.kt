@@ -10,6 +10,7 @@ import dev.thorreader.app.listen.VoiceInfo
 import dev.thorreader.app.listen.VoiceLanguage
 import dev.thorreader.app.listen.VoicePlace
 import dev.thorreader.app.ui.voiceLanguageLabel
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -152,8 +153,8 @@ class VoiceTest {
         assertEquals("en-US", of("EN-us"))
         assertEquals("old codes of three letters", listOf("fr", "fr", "de", "en"), listOf("fre", "fra", "ger", "eng").map(::of))
         for (bad in listOf(null, "", " ", "und", "mul", "zxx", "French", "xx", "?")) assertNull("$bad", of(bad))
-        assertEquals("Book (French)", voiceLanguageLabel(false, VoiceLanguage.of("fr-CA")!!))
-        assertEquals("Device (English)", voiceLanguageLabel(true, Locale.UK))
+        assertEquals("Book (French)", voiceLanguageLabel(false, VoiceLanguage.of("fr-CA")!!, Locale.UK))
+        assertEquals("Device (English)", voiceLanguageLabel(true, Locale.UK, Locale.UK))
     }
 
     @Test
@@ -186,8 +187,8 @@ class VoiceTest {
     @Test
     fun whatTheBarSays() {
         val opens = listOf("No speech engine", "Voice not installed", "Language not supported", "Voice needs internet")
-        assertEquals(opens, ListenMessage.entries.filter { it.opens }.map { it.text })
+        assertEquals(opens, ListenMessage.entries.filter { it.opens }.map { en(it.text) })
         assertTrue(ListenMessage.entries.filter { it.opens }.all { it.warning })
-        assertEquals(listOf("End of audio", "End of book"), ListenMessage.entries.filter { it.ended }.map { it.text })
+        assertEquals(listOf("End of audio", "End of book"), ListenMessage.entries.filter { it.ended }.map { en(it.text) })
     }
 }

@@ -9,6 +9,7 @@ import dev.thorreader.app.ui.barColor
 import dev.thorreader.app.ui.dimmedTime
 import dev.thorreader.app.ui.sleepHelp
 import androidx.compose.ui.graphics.toArgb
+import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
