@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_minutes">%1$d h %2$02d min</string>
+    <string name="journal_on">Lesetagebuch führen</string>
+    <string name="journal_help">Zeit, Seiten und beendete Bücher. Alles bleibt auf dieser Konsole und in deinen gespeicherten Backups.</string>
+    <string name="journal_empty">Noch nichts da. Deine Lesetage erscheinen beim Lesen.</string>
+    <string name="journal_off">Das Lesetagebuch ist aus. Nichts Neues wird gezählt.</string>
+    <string name="journal_totals">Gesamt</string>
+    <string name="journal_today">Heute</string>
+    <string name="journal_last_7">Letzte 7 Tage</string>
+    <string name="journal_this_month">Diesen Monat</string>
+    <string name="journal_all_time">Insgesamt</string>
+    <string name="journal_clear_ask">Lesetagebuch leeren?</string>
+    <string name="journal_clear_detail">Zeiten, Seiten und die Liste der beendeten Bücher werden gelöscht. Deine Bücher bleiben unverändert.</string>
+    <string name="journal_clear_yes">Leeren</string>
+    <string name="journal_clear">Tagebuch leeren</string>
+    <string name="journal_no_streak">Gerade keine Serie</string>
+    <plurals name="journal_streak">
+        <item quantity="one">%1$d Tag in Folge</item>
+        <item quantity="other">%1$d Tage in Folge</item>
+    </plurals>
+    <string name="journal_keep">Lies heute, um sie zu halten</string>
+    <string name="journal_longest">Längste Serie: %1$s</string>
+    <string name="journal_month_before">Vorheriger Monat</string>
+    <string name="journal_month_after">Nächster Monat</string>
+    <string name="journal_finished">beendet</string>
+    <string name="journal_year_so_far">%1$s bisher</string>
+    <string name="journal_year_before">Vorheriges Jahr</string>
+    <string name="journal_year_after">Nächstes Jahr</string>
+    <string name="journal_year_empty">%1$s nichts gelesen.</string>
+    <string name="journal_best_month">Bester Monat</string>
+    <string name="journal_longest_streak">Längste Serie</string>
+    <string name="journal_most_read">Meistgelesen</string>
+    <string name="journal_none_finished">Noch kein Buch beendet.</string>
+    <plurals name="journal_more">
+        <item quantity="one">+ %1$d weiteres</item>
+        <item quantity="other">+ %1$d weitere</item>
+    </plurals>
+    <string name="journal_time">Zeit</string>
+    <string name="journal_days_read">Lesetage</string>
+    <string name="journal_by_month">Zeit pro Monat: %1$s</string>
+    <plurals name="journal_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="journal_n_finished">
+        <item quantity="one">%1$d beendet</item>
+        <item quantity="other">%1$d beendet</item>
+    </plurals>
+    <string name="journal_nothing_day">An diesem Tag nichts gelesen</string>
+</resources>

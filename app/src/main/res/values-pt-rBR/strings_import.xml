@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_scanning">Lendo a pasta…</string>
+    <string name="import_no_folders">Ainda não há pastas monitoradas: use Adicionar pasta</string>
+    <string name="import_refreshing">Atualizando pastas…</string>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_new">
+        <item quantity="one">%1$d novo</item>
+        <item quantity="many">%1$d novos</item>
+        <item quantity="other">%1$d novos</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_updated">
+        <item quantity="one">%1$d atualizado</item>
+        <item quantity="many">%1$d atualizados</item>
+        <item quantity="other">%1$d atualizados</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_moved">
+        <item quantity="one">%1$d renomeado ou movido</item>
+        <item quantity="many">%1$d renomeados ou movidos</item>
+        <item quantity="other">%1$d renomeados ou movidos</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_removed">
+        <item quantity="one">%1$d removido</item>
+        <item quantity="many">%1$d removidos</item>
+        <item quantity="other">%1$d removidos</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_drm">
+        <item quantity="one">%1$d protegido por DRM</item>
+        <item quantity="many">%1$d protegidos por DRM</item>
+        <item quantity="other">%1$d protegidos por DRM</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_locked">
+        <item quantity="one">%1$d protegido por senha</item>
+        <item quantity="many">%1$d protegidos por senha</item>
+        <item quantity="other">%1$d protegidos por senha</item>
+    </plurals>
+    <!-- After "Folders refreshed:" -->
+    <plurals name="import_unreachable">
+        <item quantity="one">%1$d pasta inacessível</item>
+        <item quantity="many">%1$d pastas inacessíveis</item>
+        <item quantity="other">%1$d pastas inacessíveis</item>
+    </plurals>
+    <!-- %1$s: 3 new, 1 removed -->
+    <string name="import_refreshed">Pastas atualizadas: %1$s</string>
+    <string name="import_refreshed_nothing">Pastas atualizadas: nada novo</string>
+    <plurals name="import_scanning_found">
+        <item quantity="one">Lendo a pasta… %1$d livro encontrado</item>
+        <item quantity="many">Lendo a pasta… %1$d livros encontrados</item>
+        <item quantity="other">Lendo a pasta… %1$d livros encontrados</item>
+    </plurals>
+    <!-- %3$s: the name of the file -->
+    <string name="import_importing">Importando %1$d de %2$d: %3$s</string>
+    <plurals name="import_all_locked">
+        <item quantity="one">Este quadrinho é protegido por senha e não pode ser adicionado</item>
+        <item quantity="many">Estes %1$d quadrinhos são protegidos por senha e não podem ser adicionados</item>
+        <item quantity="other">Estes %1$d quadrinhos são protegidos por senha e não podem ser adicionados</item>
+    </plurals>
+    <plurals name="import_all_drm">
+        <item quantity="one">Este livro é protegido por DRM e não pode ser adicionado</item>
+        <item quantity="many">Estes %1$d livros são protegidos por DRM e não podem ser adicionados</item>
+        <item quantity="other">Estes %1$d livros são protegidos por DRM e não podem ser adicionados</item>
+    </plurals>
+    <plurals name="import_added">
+        <item quantity="one">%1$d livro adicionado</item>
+        <item quantity="many">%1$d livros adicionados</item>
+        <item quantity="other">%1$d livros adicionados</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_drm">
+        <item quantity="one">%1$d não adicionado: protegido por DRM</item>
+        <item quantity="many">%1$d não adicionados: protegidos por DRM</item>
+        <item quantity="other">%1$d não adicionados: protegidos por DRM</item>
+    </plurals>
+    <!-- Comics; after "Added 3 books, " -->
+    <plurals name="import_added_locked">
+        <item quantity="one">%1$d não adicionado: protegido por senha</item>
+        <item quantity="many">%1$d não adicionados: protegidos por senha</item>
+        <item quantity="other">%1$d não adicionados: protegidos por senha</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_failed">
+        <item quantity="one">%1$d não pôde ser adicionado</item>
+        <item quantity="many">%1$d não puderam ser adicionados</item>
+        <item quantity="other">%1$d não puderam ser adicionados</item>
+    </plurals>
+    <!-- Files; after "Added 3 books, " -->
+    <plurals name="import_added_skipped">
+        <item quantity="one">%1$d ignorado: já na biblioteca ou sem suporte</item>
+        <item quantity="many">%1$d ignorados: já na biblioteca ou sem suporte</item>
+        <item quantity="other">%1$d ignorados: já na biblioteca ou sem suporte</item>
+    </plurals>
+    <string name="import_failed">A importação falhou: %1$s</string>
+    <!-- Books -->
+    <plurals name="lookup_left">
+        <item quantity="one">Buscando informações… falta %1$d</item>
+        <item quantity="many">Buscando informações… faltam %1$d</item>
+        <item quantity="other">Buscando informações… faltam %1$d</item>
+    </plurals>
+    <string name="lookup_updating">Atualizando informações… %1$d de %2$d</string>
+    <string name="key_rejected">O ComicVine recusou esta chave. Verifique se foi copiada por inteiro.</string>
+    <string name="site_no_connection">Sem conexão com %1$s. Verifique o Wi-Fi.</string>
+    <!-- The name of a site, and what it answered -->
+    <string name="site_error">Erro do %1$s: %2$s</string>
+    <string name="token_rejected">O Metron recusou este token. Verifique se foi copiado por inteiro.</string>
+    <string name="site_busy">%1$s está ocupado (muitas solicitações). Tente novamente em um minuto.</string>
+</resources>

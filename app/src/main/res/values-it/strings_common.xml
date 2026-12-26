@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The four ways to read. Book: held sideways like a book. -->
+    <string name="mode_book">Libro</string>
+    <string name="mode_book_reversed">Libro capovolto</string>
+    <string name="mode_top">Schermo superiore</string>
+    <string name="mode_bottom">Schermo inferiore</string>
+    <string name="theme_paper">Carta</string>
+    <string name="theme_sepia">Seppia</string>
+    <string name="theme_night">Notte</string>
+    <string name="library">Libreria</string>
+    <string name="tab_completed">Finiti</string>
+    <string name="online">Online</string>
+    <string name="sort_recently_read">Letti di recente</string>
+    <string name="sort_recently_added">Aggiunti di recente</string>
+    <string name="sort_progress">Avanzamento</string>
+    <string name="title">Titolo</string>
+    <!-- The reader's own named shelves -->
+    <string name="sort_shelf">Scaffale</string>
+    <string name="sort_author">Autore</string>
+    <string name="series">Serie</string>
+    <string name="sort_genre">Genere</string>
+    <!-- Books, Manga or Comics -->
+    <string name="type">Tipo</string>
+    <string name="best_match">Più pertinente</string>
+    <!-- The margins of the page -->
+    <string name="margins_narrow">Stretti</string>
+    <string name="margins_normal">Normali</string>
+    <string name="margins_wide">Ampi</string>
+    <string name="margins_extra_wide">Molto ampi</string>
+    <string name="colour_red">Rosso</string>
+    <string name="colour_orange">Arancione</string>
+    <string name="colour_gold">Oro</string>
+    <string name="colour_green">Verde</string>
+    <string name="colour_teal">Verde acqua</string>
+    <string name="colour_blue">Blu</string>
+    <string name="colour_purple">Viola</string>
+    <string name="colour_pink">Rosa</string>
+    <string name="speed_fast">Veloce</string>
+    <string name="speed_normal">Normale</string>
+    <string name="speed_slow">Lenta</string>
+    <!-- The background of the library: moves a little, or never -->
+    <string name="motion_gentle">Leggero</string>
+    <string name="motion_still">Fermo</string>
+    <!-- How a book opens: around the hinge between the two screens, or in place -->
+    <string name="anim_hinge">Cerniera</string>
+    <string name="anim_classic">Classica</string>
+    <string name="view_list">Elenco</string>
+    <string name="view_grid">Griglia</string>
+    <string name="view_flow">Cover flow</string>
+    <!-- The five ways a page turns -->
+    <string name="turn_curl">Ricciolo</string>
+    <string name="turn_flip">Ribalta</string>
+    <string name="turn_slide">Scorrimento</string>
+    <string name="turn_fade">Dissolvenza</string>
+    <string name="turn_none">Nessuna</string>
+    <string name="off">Off</string>
+    <!-- How strong: contrast, warm filter -->
+    <string name="strength_low">Basso</string>
+    <string name="strength_medium">Medio</string>
+    <string name="strength_high">Alto</string>
+    <string name="mode_numbered">%1$d. %2$s</string>
+    <string name="mode_badge">Modalità %1$d · %2$s</string>
+    <!-- One word, 10 letters at most: four side by side -->
+    <string name="mode_short_book">Libro</string>
+    <string name="mode_short_reversed">Capovolto</string>
+    <string name="mode_short_top">Sopra</string>
+    <string name="mode_short_bottom">Sotto</string>
+    <string name="colour_custom">Personale</string>
+    <string name="colour_from_cover">Dalla copertina</string>
+    <string name="colour_from_cover_help">Dalla copertina: ogni libro porta il proprio colore. Le copertine senza un colore netto usano l’arancione.</string>
+    <string name="cancel">Annulla</string>
+    <!-- The language of this file, for its dates and numbers: fr, es, de, it, pt-BR, ja -->
+    <string name="language_tag">it</string>
+    <string name="percent">%1$d%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_b">%1$s B</string>
+    <!-- The battery -->
+    <string name="charging">In carica</string>
+</resources>

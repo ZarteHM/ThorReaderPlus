@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Split wide pages in two -->
+    <string name="split_auto">Auto</string>
+    <string name="split_always">Toujours</string>
+    <string name="split_never">Jamais</string>
+    <!-- The font, spacing or alignment that the book asks for -->
+    <string name="text_own">Du livre</string>
+    <string name="font_serif">Serif</string>
+    <string name="font_sans">Sans</string>
+    <!-- Space between the lines -->
+    <string name="spacing_tight">Serré</string>
+    <string name="spacing_relaxed">Aéré</string>
+    <string name="spacing_loose">Large</string>
+    <string name="align_left">Gauche</string>
+    <string name="align_justified">Justifié</string>
+    <string name="align_right">Droite</string>
+    <string name="file_unsafe_large">Ce fichier est endommagé ou dangereux (une partie est trop grande).</string>
+    <string name="file_unsafe_entities">Ce fichier est endommagé ou dangereux (il déclare des entités XML).</string>
+    <string name="file_unsafe_doctypes">Ce fichier est endommagé ou dangereux (trop de DOCTYPE).</string>
+    <!-- Tile of the reader menu, 13 letters at most: contrast, trimmed borders… -->
+    <string name="tile_picture">Image</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_theme">Thème</string>
+    <!-- Tile of the reader menu, 13 letters at most: size, font… -->
+    <string name="tile_text">Texte</string>
+    <!-- Beside a page number: the pages of the book aren't all counted yet -->
+    <string name="still_laying_out">(mise en page en cours)</string>
+    <!-- At the right end of the page slider: of 312 pages -->
+    <string name="of_total">sur %1$d</string>
+    <!-- On a tile, 13 letters at most: trimmed borders, and other colours -->
+    <string name="picture_trimmed_more">Rognée +</string>
+    <!-- On a tile, 13 letters at most: trimmed borders -->
+    <string name="picture_trimmed">Rognée</string>
+    <!-- On a tile, 13 letters at most: other colours -->
+    <string name="picture_adjusted">Ajustée</string>
+    <string name="return_to_reading">Reprendre</string>
+    <string name="close_book">Fermer le livre</string>
+    <string name="more">Plus</string>
+    <string name="tutorial_choose_mode">Choisissez comment tenir votre Thor</string>
+    <string name="scroll_where">Le défilement s’affiche dans les modes Écran du haut / du bas</string>
+    <string name="on">Oui</string>
+    <!-- Tile of the reader menu, 13 letters at most; X is a button -->
+    <string name="tile_listen">Écouter (X)</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_bookmark">Marque-page</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_go_to_page">Aller à</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_contents">Sommaire</string>
+    <!-- On the Contents tile, 13 letters at most: a book without chapters -->
+    <string name="tile_contents_marks">Repères, p.</string>
+    <!-- On a tile, 13 letters at most -->
+    <plurals name="tile_chapters">
+        <item quantity="one">%1$d chapitre</item>
+        <item quantity="many">%1$d chapitres</item>
+        <item quantity="other">%1$d chapitres</item>
+    </plurals>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_search">Chercher</string>
+    <!-- On the Search tile, 13 letters at most -->
+    <string name="tile_search_help">Dans ce livre</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_select_text">Sélection</string>
+    <string name="saved">Enregistré</string>
+    <!-- On the Save page tile, 13 letters at most: the Pictures folder of Android -->
+    <string name="tile_save_where">Images</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_save_pages">Capturer</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_save_page">Capturer</string>
+    <!-- Tile of the reader menu, 13 letters at most -->
+    <string name="tile_swap">Inverser</string>
+    <!-- Tile of the reader menu, 13 letters at most: a comic panel by panel; X is a button -->
+    <string name="tile_panels">Cases (X)</string>
+    <!-- A text size -->
+    <string name="points">%1$s pt</string>
+    <!-- Tile of the reader menu, 13 letters at most: the reading mode -->
+    <string name="tile_mode">Mode</string>
+    <!-- On the Pages tile, 13 letters at most -->
+    <string name="tile_scroll_off">Sans défil.</string>
+    <string name="page_left">Page de gauche</string>
+    <string name="page_right">Page de droite</string>
+    <string name="trim_borders_series">Rogner les bords, toute la série</string>
+    <string name="trim_borders">Rogner les bords</string>
+    <string name="contrast">Contraste</string>
+    <string name="warm_filter">Filtre chaud</string>
+    <string name="same_text_size">Même taille de texte sur les deux écrans</string>
+    <string name="font">Police</string>
+    <string name="line_spacing">Interligne</string>
+    <string name="alignment">Alignement</string>
+    <string name="margins">Marges</string>
+    <string name="use_book_style">Utiliser le style du livre</string>
+    <string name="text_size">Taille du texte</string>
+    <string name="bottom_pages">Écran du bas :</string>
+    <string name="one_page">Une page</string>
+    <string name="two_pages">Deux pages</string>
+    <string name="listening_speed">Vitesse d’écoute</string>
+    <string name="sleep_timer">Minuterie</string>
+    <string name="voice_language">Langue de la voix</string>
+    <string name="voice_settings">Réglages de la voix</string>
+    <string name="listen_pad_help">Manette : A lecture / pause · Y / X phrase précédente / suivante · B arrêter l’écoute</string>
+    <string name="links_pad_help">Manette : A ouvre les notes et les liens · Y sélectionne des mots</string>
+    <string name="rtl_series">De droite à gauche (manga), toute la série</string>
+    <string name="rtl_book">De droite à gauche (manga)</string>
+    <string name="swap_shoulders_series">Inverser L1/R1 pour les mangas (toute la série)</string>
+    <string name="swap_shoulders">Inverser L1/R1 pour les mangas</string>
+    <string name="split_wide">Couper les pages larges (ce livre)</string>
+    <string name="first_page_alone_series">Première page seule, toute la série</string>
+    <string name="first_page_alone">Première page seule</string>
+    <string name="first_page_alone_help">Activez si les doubles pages sont réparties sur deux vues.</string>
+    <string name="swap_help">Inverser les écrans : croix à droite ou Y en mode 1, Y en mode 2 (toujours actif). Touchez deux fois ou pincez pour zoomer.</string>
+    <string name="page_turn_book">Tourne de page (ce livre)</string>
+    <!-- The page turn of this book: the one of all books -->
+    <string name="same_as_all">Comme les autres</string>
+    <string name="tutorial_again">Revoir le tutoriel</string>
+    <!-- A listening speed: 1.25× -->
+    <string name="times">%1$s×</string>
+    <!-- The voice speaks the language of the console: Device (English) -->
+    <string name="voice_device">Appareil (%1$s)</string>
+    <!-- The voice speaks the language of the book: Book (French) -->
+    <string name="voice_book">Livre (%1$s)</string>
+    <string name="pause">Pause</string>
+    <string name="play">Lecture</string>
+    <!-- On the listening bar, two lines at most: goes back to the page being read aloud -->
+    <string name="back_to_audio">Revenir</string>
+    <string name="previous_sentence">Phrase précédente</string>
+    <string name="next_sentence">Phrase suivante</string>
+    <string name="stop_listening">Arrêter l’écoute</string>
+    <string name="speed_and_timer">Vitesse et minuterie</string>
+    <!-- Read aloud by TalkBack -->
+    <string name="speed_and_timer_chapter">Vitesse et minuterie, s’arrête à la fin de ce chapitre</string>
+    <!-- Read aloud by TalkBack -->
+    <plurals name="speed_and_timer_left">
+        <item quantity="one">Vitesse et minuterie, %1$d minute restante</item>
+        <item quantity="many">Vitesse et minuterie, %1$d minutes restantes</item>
+        <item quantity="other">Vitesse et minuterie, %1$d minutes restantes</item>
+    </plurals>
+    <string name="sleep_help_chapter">S’arrête à la fin de ce chapitre</string>
+    <string name="sleep_help_minutes">S’arrête dans %1$d min</string>
+    <!-- In a very narrow place: the sleep timer stops at the end of the chapter -->
+    <string name="sleep_chapter_short">Chap.</string>
+    <!-- The sleep timer stops there -->
+    <string name="sleep_chapter">Fin du chapitre</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_preparing">Préparation de l’audio…</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_missing">Fichier audio introuvable</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_broken">Lecture audio impossible</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_end">Fin de l’audio</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_timer">Minuterie terminée</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_no_engine">Aucun moteur vocal</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_not_installed">Voix non installée</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_language">Langue non prise en charge</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_internet">La voix demande internet</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_cant">Lecture vocale impossible</string>
+    <!-- On the listening bar, 30 letters at most -->
+    <string name="listen_book_end">Fin du livre</string>
+    <string name="listening">Écoute</string>
+    <string name="listening_channel">Commandes du livre lu à voix haute</string>
+    <string name="page_slider">Curseur de page</string>
+    <string name="back_to_page">Retour à la page %1$d</string>
+    <string name="back_to_place">Revenir où vous étiez</string>
+    <string name="next_chapter">Chapitre suivant</string>
+    <string name="previous_chapter">Chapitre précédent</string>
+    <!-- Bookmarks and highlights -->
+    <string name="marks_count">Repères (%1$d)</string>
+    <string name="go_to_page">Aller à la page</string>
+    <string name="go_no_numbers">Les numéros de page apparaissent après la mise en page</string>
+    <!-- The page numbers -->
+    <string name="go_not_yet">Pas encore disponible</string>
+    <string name="go_no_page">Pas de page %1$d (1 – %2$d)</string>
+    <string name="go_not_found">Page %1$d introuvable</string>
+    <!-- The key that erases a letter -->
+    <string name="key_delete">Effacer</string>
+    <!-- On the number pad: goes to that page -->
+    <string name="go">Aller</string>
+    <!-- Splits a double page over the two screens; right is on the d-pad -->
+    <string name="split_swipe_or_right">⇄ Balayez vers le haut ou droite pour couper</string>
+    <!-- Splits a double page over the two screens; right is on the d-pad -->
+    <string name="split_right">⇄ Appuyez à droite pour couper</string>
+    <!-- Splits a double page over the two screens -->
+    <string name="split_swipe_or_y">⇄ Balayez vers le haut ou Y pour couper</string>
+    <!-- Splits a double page over the two screens -->
+    <string name="split_y">⇄ Appuyez sur Y pour couper</string>
+    <string name="back_to_library_button">Retour à la bibliothèque</string>
+    <string name="more_drag_up">plus – glisser vers le haut</string>
+    <!-- Places found in the book, on a tile: 13 letters at most -->
+    <plurals name="found_so_far">
+        <item quantity="one">déjà %1$d</item>
+        <item quantity="many">déjà %1$d</item>
+        <item quantity="other">déjà %1$d</item>
+    </plurals>
+    <!-- Places found in the book, on a tile: 13 letters at most -->
+    <string name="found_more">%1$d+ trouvés</string>
+    <!-- Places found in the book, on a tile: 13 letters at most -->
+    <plurals name="found">
+        <item quantity="one">%1$d résultat</item>
+        <item quantity="many">%1$d résultats</item>
+        <item quantity="other">%1$d résultats</item>
+    </plurals>
+    <string name="found_none">Aucun résultat dans ce livre.\nMajuscules et accents sont ignorés.</string>
+    <string name="paste">Coller</string>
+    <string name="key_space_name">Espace</string>
+    <!-- X and Y are buttons -->
+    <string name="find_hint">"Majuscules et accents ignorés  ·  X effacer, Y espace"</string>
+    <!-- X and Y are buttons -->
+    <string name="find_hint_keys">X effacer, Y espace</string>
+    <string name="about_page">vers p. %1$d</string>
+    <string name="previous_place">Résultat précédent</string>
+    <string name="n_of_more">%1$d sur %2$d+</string>
+    <string name="next_place">Résultat suivant</string>
+    <!-- Bookmarks and highlights -->
+    <string name="tab_marks">Repères</string>
+    <!-- All bookmarks and highlights -->
+    <string name="marks_all">Tout</string>
+    <string name="marks_bookmarks">Marque-pages</string>
+    <string name="marks_highlights">Surlignages</string>
+    <string name="one_bookmark">Marque-page</string>
+    <!-- A bookmark the app has put where the reading stopped -->
+    <string name="left_here">Arrêté ici</string>
+    <string name="no_chapters">Aucun chapitre dans le sommaire de ce livre.</string>
+    <string name="no_bookmarks">Aucun marque-page.</string>
+    <string name="no_bookmarks_help">Ajoutez-en un avec la tuile Marque-page.</string>
+    <string name="mark_lost">Introuvable dans ce livre</string>
+    <string name="edit_note">Modifier la note</string>
+    <string name="removed">Supprimé</string>
+    <string name="laying_out">Mise en page…</string>
+    <!-- A note of the book: Note 12 -->
+    <string name="note_n">Note %1$s</string>
+    <string name="note">Note</string>
+    <!-- A link of the page; A and B are buttons -->
+    <string name="link_ask">A pour suivre · B pour annuler</string>
+    <string name="copied">Copié</string>
+    <string name="copy_link">Copier le lien</string>
+    <string name="go_to_note">Voir la note</string>
+    <string name="web_link">Lien web</string>
+    <string name="next_link">Lien suivant</string>
+    <string name="previous_link">Lien précédent</string>
+    <string name="link_broken">Ce lien ne fonctionne pas</string>
+    <string name="no_text_here">Aucun texte sur cette page</string>
+    <!-- L1 and R1 are buttons -->
+    <string name="words_hint">L1 / R1 : moins ou plus de mots</string>
+    <string name="highlight_not_saved">Impossible d’enregistrer le surlignage</string>
+    <string name="note_not_saved">Impossible d’enregistrer la note</string>
+    <string name="app_not_opened">Impossible d’ouvrir cette application</string>
+    <string name="highlight">Surligner</string>
+    <string name="look_up">Consulter</string>
+    <string name="copy">Copier</string>
+    <string name="look_up_none">Aucune application de dictionnaire ou de traduction.</string>
+    <string name="look_up_help">Seuls les mots choisis sont envoyés à l’application choisie.</string>
+    <!-- On the space bar of the keyboard -->
+    <string name="key_space">espace</string>
+    <string name="key_left">Curseur à gauche</string>
+    <string name="key_right">Curseur à droite</string>
+    <!-- On a key of the keyboard, 6 letters at most -->
+    <string name="key_done">OK</string>
+    <plurals name="tutorial_open_menu">
+        <item quantity="one">Maintenez le doigt %2$s seconde, ou appuyez sur Start, pour ouvrir le menu</item>
+        <item quantity="many">Maintenez le doigt %2$s secondes, ou appuyez sur Start, pour ouvrir le menu</item>
+        <item quantity="other">Maintenez le doigt %2$s secondes, ou appuyez sur Start, pour ouvrir le menu</item>
+    </plurals>
+    <string name="preparing_book">Préparation du livre…</string>
+    <string name="unpacking_comic">Décompression de la BD…</string>
+    <!-- %1$s: 42% -->
+    <string name="unpacking_comic_percent">Décompression de la BD… %1$s</string>
+    <string name="comic_damaged_zip">Ce fichier de BD est endommagé (ZIP illisible).</string>
+    <string name="comic_damaged_tar">Ce fichier de BD est endommagé (TAR illisible).</string>
+    <string name="comic_locked">Cette BD est protégée par mot de passe.\nThor Reader ne peut pas ouvrir les archives verrouillées.</string>
+    <string name="folder_no_pictures">Il n’y a plus d’images dans ce dossier</string>
+    <string name="file_not_found">Le fichier est introuvable (déplacé, renommé ou supprimé ?).</string>
+    <string name="file_not_opened">Impossible d’ouvrir le fichier.</string>
+    <string name="file_not_direct">Impossible de lire ce fichier directement (fichier dans le cloud ?). Copiez-le sur l’appareil.</string>
+    <string name="file_no_access">Thor Reader n’a plus le droit de lire ce fichier.\nAjoutez-le à nouveau avec + (Ajouter des fichiers / un dossier).</string>
+    <string name="book_drm">Ce livre est protégé par DRM.\nThor Reader ouvre seulement les livres sans DRM.</string>
+    <string name="not_laid_out">Impossible de mettre ce livre en page.\nLe fichier est peut-être endommagé.</string>
+    <string name="preparing_pages">Préparation des pages…</string>
+    <string name="laying_out_pages">Mise en page…</string>
+    <!-- %1$s: 42% -->
+    <string name="laying_out_percent">Mise en page %1$s</string>
+    <!-- The name of another device -->
+    <string name="synced_from">Synchronisé depuis %1$s</string>
+    <string name="pages_not_ready">Les pages ne sont pas encore prêtes.</string>
+    <string name="page_not_saved">Impossible d’enregistrer cette page.</string>
+    <!-- The two pages are shown together on the big screen -->
+    <string name="swap_pill_spread">Page %1$d ⇄ double page</string>
+    <!-- The page now on the big screen -->
+    <string name="swap_pill">Page %1$d ⇄</string>
+    <string name="pdf_locked">Ce PDF est protégé par mot de passe.\nThor Reader ne peut pas ouvrir les PDF verrouillés.</string>
+    <string name="book_locked">Ce livre est verrouillé (mot de passe ou DRM).\nThor Reader ouvre seulement les livres déverrouillés et sans DRM.</string>
+    <string name="book_too_big">Ce livre est trop volumineux pour cet appareil.</string>
+    <string name="book_not_opened">Impossible d’ouvrir ce livre.\nLe fichier est peut-être endommagé, ou dans un format que Thor Reader ne lit pas.</string>
+    <!-- %1$s: 42% -->
+    <string name="preparing_pages_percent">Préparation des pages… %1$s</string>
+    <!-- Paper page theme; read aloud by TalkBack -->
+    <string name="theme_named">Thème de page %1$s</string>
+</resources>

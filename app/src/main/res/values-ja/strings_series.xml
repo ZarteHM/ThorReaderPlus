@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="number_volume">%1$s巻</string>
+    <string name="number_chapter">%1$s話</string>
+    <string name="numbers_books">%1$s巻</string>
+    <string name="number_issue">%1$s号</string>
+    <string name="earlier_chapters">前の話（%1$d）</string>
+    <string name="earlier_books">前の本（%1$d）</string>
+    <string name="earlier_volumes">前の巻（%1$d）</string>
+    <string name="continue_reading">続き</string>
+    <string name="read_which">%1$sを読む</string>
+    <string name="read_again">もう一度読む</string>
+    <plurals name="gap_twins">
+        <item quantity="other">同じ番号のファイルがほかに%1$d件</item>
+    </plurals>
+    <plurals name="chapters_of">
+        <item quantity="other">%2$d/%1$d話</item>
+    </plurals>
+    <plurals name="books_of">
+        <item quantity="other">%2$d/%1$d冊</item>
+    </plurals>
+    <plurals name="volumes_of">
+        <item quantity="other">%2$d/%1$d巻</item>
+    </plurals>
+    <plurals name="chapters">
+        <item quantity="other">%1$d話</item>
+    </plurals>
+    <plurals name="volumes">
+        <item quantity="other">%1$d巻</item>
+    </plurals>
+    <string name="gap_twin">同じ番号、別のタイトル</string>
+    <string name="gap_held">手元の本に含まれています</string>
+    <plurals name="gap_more">
+        <item quantity="other">カタログにほか%1$d件</item>
+    </plurals>
+    <string name="book_series">小説シリーズ</string>
+    <string name="manga_series">マンガシリーズ</string>
+    <string name="gap_going">続刊あり</string>
+    <string name="status_ongoing">連載中</string>
+    <string name="status_completed">完結</string>
+    <string name="status_hiatus">休載中</string>
+    <string name="status_cancelled">打ち切り</string>
+    <string name="numbers_chapters">%1$s話</string>
+    <plurals name="not_downloaded">
+        <item quantity="other">%1$d件はダウンロードできませんでした</item>
+    </plurals>
+    <string name="looking_it_up">調べています…</string>
+    <string name="hide_them">隠す</string>
+    <string name="show_them">表示</string>
+    <string name="downloaded">ダウンロード済み</string>
+    <string name="offline_short">オフラインです</string>
+    <string name="catalog_unreached_short">カタログに接続不可</string>
+    <string name="reset_view">表示を戻す</string>
+    <string name="inspect_tap_another">別の巻をタップすると3Dで表示します</string>
+    <string name="and_more">%1$sほか</string>
+    <string name="trying">試行中…</string>
+    <string name="next_chapters_on">%1$sの話</string>
+    <string name="next_maybe_on">%1$sに続きがあるかもしれません。</string>
+    <string name="next_no_match">手元の巻と対応づけられません。</string>
+    <string name="next_check">シリーズを開いて確認してください。</string>
+    <string name="in_your_library_now">ライブラリに入りました。</string>
+    <string name="next_which">次：%1$s</string>
+    <string name="on_catalog">%1$sにあります</string>
+    <plurals name="files_on_catalog">
+        <item quantity="other">%2$sに%1$d件のファイル</item>
+    </plurals>
+    <plurals name="download_files_which">
+        <item quantity="other">%1$d件のファイル（%2$s）をダウンロード</item>
+    </plurals>
+    <plurals name="download_files_ask">
+        <item quantity="other">%1$d件のファイルをダウンロードしますか？</item>
+    </plurals>
+    <string name="missing_chapter">次の話がありません</string>
+    <string name="missing_issue">次の号がありません</string>
+    <string name="missing_volume">次の巻がありません</string>
+    <plurals name="missing_from_library">
+        <item quantity="other">%2$sはライブラリにありません。</item>
+    </plurals>
+    <string name="next_in_series">シリーズの次の作品</string>
+    <string name="percent_read">%1$d%%読了</string>
+    <string name="chapter_not_yet">%1$sはまだ利用できません。</string>
+    <string name="opening">開いています…</string>
+    <string name="continue_which">%1$sの続き</string>
+    <string name="read_which_again">%1$sをもう一度読む</string>
+    <string name="stay_on_page">このページにとどまる</string>
+    <string name="n_of_in_library">ライブラリに%1$d/%2$d</string>
+    <string name="row_chapters">話</string>
+    <string name="row_volumes">巻</string>
+    <string name="page_short">%1$dページ</string>
+    <string name="page_of_short">%1$d/%2$dページ</string>
+    <string name="volume_of">全%2$d巻中%1$s巻</string>
+    <string name="volume_n">%1$s巻</string>
+    <string name="chapter_n">%1$s話</string>
+    <string name="one_comic">コミック</string>
+    <string name="book_of">全%2$d冊中%1$s冊目</string>
+    <plurals name="pages_about">
+        <item quantity="other">約%1$dページ</item>
+    </plurals>
+    <plurals name="pages">
+        <item quantity="other">%1$dページ</item>
+    </plurals>
+    <string name="right_to_left">右から左</string>
+    <string name="inspect_drag">ドラッグで回転</string>
+    <string name="inspect_pinch">ピンチで拡大</string>
+    <string name="inspect">眺める</string>
+    <string name="no_description">説明はありません。</string>
+    <string name="not_in_your_library_which">ライブラリにないもの：%1$s</string>
+</resources>

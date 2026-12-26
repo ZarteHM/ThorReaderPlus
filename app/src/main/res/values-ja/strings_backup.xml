@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_check">今すぐ確認</string>
+    <string name="update_install">インストール</string>
+    <string name="update_downloading">%1$sをダウンロード中</string>
+    <string name="update_downloading_help">ダウンロード中です…そのまま読み続けられます。</string>
+    <string name="update_downloading_percent">%2$s中%1$s。そのまま読み続けられます。</string>
+    <string name="update_installing">%1$sをインストール中</string>
+    <string name="update_checking_file">ファイルを確認中…</string>
+    <string name="update_downloaded">%1$sをダウンロードしました</string>
+    <string name="update_android_installing">Androidがインストールしています。アプリは自動的に閉じます。</string>
+    <string name="update_answer">続けるには、Androidの質問に答えてください。</string>
+    <string name="version">バージョン%1$s</string>
+    <string name="update_not_checked">まだ確認していません。</string>
+    <string name="update_version_available">バージョン%1$sがあります</string>
+    <string name="update_you_have_size">現在は%1$sです。ダウンロードサイズは%2$sです。</string>
+    <string name="update_you_have">現在は%1$sです。</string>
+    <string name="update_ready">%1$sをインストールできます</string>
+    <string name="update_books_arriving">本を追加中です。終わってからインストールしてください。</string>
+    <string name="update_ready_help">インストールのためにThor Reader+は閉じます。終わったらもう一度開いてください。本と読んだ位置は保たれます。</string>
+    <string name="update_allowed">許可されました。更新のためにThor Reader+は閉じます。終わったらもう一度開いてください。</string>
+    <string name="update_declined">インストールしませんでした。何も変わっていません。</string>
+    <string name="update_offline">オフラインのため確認できません。</string>
+    <string name="update_server">GitHubから応答がないため確認できません。後でもう一度お試しください。</string>
+    <string name="update_limit">GitHubが混み合っています。1時間後にもう一度お試しください。</string>
+    <string name="update_stopped">ダウンロードが止まりました。</string>
+    <string name="update_no_space_install">インストールするための空き容量が足りません。</string>
+    <string name="update_no_space">ダウンロードするための空き容量が足りません。</string>
+    <string name="update_bad_file">ファイルが検査に合格しなかったため、削除しました。</string>
+    <string name="update_missing">ダウンロードしたファイルがありません。もう一度ダウンロードしてください。</string>
+    <string name="update_not_installed">Androidがインストールできませんでした。何も変わっていません。</string>
+    <string name="update_checked_today">最新です。今日の%1$sに確認しました。</string>
+    <string name="update_checked_on">最新です。%1$sに確認しました。</string>
+    <string name="update_ready_title">更新をインストールできます</string>
+    <string name="update_available">更新があります</string>
+    <string name="update_later">後で</string>
+    <string name="update">更新</string>
+    <string name="updates">アップデート</string>
+    <string name="update_auto">アプリを開いたときに確認</string>
+    <string name="update_auto_help">多くても1時間に1回で、バックグラウンドでは確認しません。アプリはGitHubに最新バージョンを問い合わせるだけです。あなたや本の情報は送りません。ほかのウェブサイトと同じく、GitHubにはインターネットのアドレスが伝わります。</string>
+    <string name="about_help">AYN Thor向けに作られています。MuPDF（AGPL）、junrar、Apache Commons Compress、XZ for Java、commonmarkを使用しています。</string>
+    <string name="update_permission_ask">先にAndroidの許可が必要です</string>
+    <string name="update_permission_help">次の画面で「この提供元のアプリを許可」をオンにしてから、戻ってください。アプリが閉じた場合は、もう一度開いてください。ダウンロードしたファイルは残っています。</string>
+    <string name="update_permission_open">Androidの設定を開く</string>
+    <string name="update_whats_new">%1$sの新機能</string>
+    <string name="update_on_github">GitHubで見る</string>
+    <string name="update_no_notes">このバージョンの説明はありません。</string>
+    <string name="backup_saving">バックアップを保存中…</string>
+    <string name="backup_moment">少し時間がかかります。</string>
+    <string name="backup_saved">バックアップを保存しました</string>
+    <string name="backup_saved_detail">%1$s、%2$s。この本体とは別の場所にもコピーを保管してください。</string>
+    <string name="backup_no_space">空き容量が足りません。空きを作るか、別の保存先を選んでください。</string>
+    <string name="backup_not_written">ファイルを書き込めませんでした。別の保存先をお試しください。</string>
+    <string name="backup_not_saved">バックアップは保存されていません</string>
+    <string name="backup_reading">バックアップを読み込み中…</string>
+    <string name="backup_unchanged_yet">まだ何も変わっていません。</string>
+    <string name="restore_no_space">空き容量が足りません。ここの内容は何も変わっていません。</string>
+    <string name="restore_not_a_backup">このファイルはThor Reader+のバックアップではありません。</string>
+    <string name="restore_damaged">このバックアップは壊れています。ここの内容は何も変わっていません。</string>
+    <string name="restore_newer">このバックアップには新しいThor Reader+が必要です。先にアプリを更新してください。</string>
+    <string name="restore_not_read">ファイルを読み込めませんでした。もう一度お試しください。</string>
+    <string name="restore_nothing">何も復元されませんでした</string>
+    <string name="restoring">復元中…</string>
+    <string name="restore_reopens">アプリはいったん閉じて、もう一度開きます。</string>
+    <string name="restore_unfinished">復元が完了しませんでした</string>
+    <string name="restore_unfinished_help">一部が欠けている可能性があります。もう一度バックアップを復元してください。</string>
+    <string name="backup_unfinished">前回のバックアップは完了しませんでした</string>
+    <string name="backup_unfinished_help">そのファイルは使わず、新しく保存してください。</string>
+    <plurals name="restored_all">
+        <item quantity="other">%1$d冊すべての本が戻りました。</item>
+    </plurals>
+    <string name="restored_some">%1$s、%2$s。</string>
+    <plurals name="restored_back">
+        <item quantity="other">%1$d冊の本が戻りました</item>
+    </plurals>
+    <plurals name="restored_waiting">
+        <item quantity="other">%1$d冊はファイル待ちです</item>
+    </plurals>
+    <string name="restored">%1$sのバックアップを復元しました</string>
+    <string name="restored_help">パスワードはバックアップに含まれません。必要なところで、もう一度サインインしてください。</string>
+    <string name="backup_last">前回のバックアップ：%1$s</string>
+    <string name="backup_last_detail">%1$s。「%2$s」として保存しました。</string>
+    <string name="backup_none">バックアップはまだありません</string>
+    <string name="backup_none_help">アプリを削除する前や本体を替える前に、保存してください。</string>
+    <string name="backup_arriving">本を追加中です。終わってから復元してください。</string>
+    <string name="restore">復元</string>
+    <string name="backup_save">バックアップを保存</string>
+    <string name="backup_help">ファイルに含まれるもの：各本の読んだ位置、しおり、本棚、シリーズ、本の情報、自分で設定した表紙、設定。含まれないもの：本のファイル、パスワード、サインイン情報。アプリがこのファイルをどこかに送ることはありません。</string>
+    <string name="restore_ask">%1$sのバックアップを復元しますか？</string>
+    <string name="restore_ask_empty">%1$s。ここの設定は置き換えられます。アプリはいったん閉じて、もう一度開きます。</string>
+    <string name="restore_ask_none">%1$s。ここには%2$sあり、重複はありません。ライブラリから何も消えません。設定はどちらを優先しますか？アプリはいったん閉じて、もう一度開きます。</string>
+    <plurals name="restore_ask_common">
+        <item quantity="other">%1$s。ここには%2$sあり、%3$d冊が両方にあります。ライブラリから何も消えません。この%3$d冊と設定は、どちらを優先しますか？アプリはいったん閉じて、もう一度開きます。</item>
+    </plurals>
+    <string name="restore_keep">ここの内容を残し、残りを追加</string>
+    <string name="restore_use">バックアップを使う</string>
+    <string name="waiting_books">ファイルがない本</string>
+    <string name="restore_to_finish">復元を完了するには</string>
+    <string name="folder">フォルダ</string>
+    <string name="restore_give_access">アクセスを許可</string>
+    <plurals name="waiting_for_file">
+        <item quantity="other">%1$d冊の本がファイル待ちです</item>
+    </plurals>
+    <string name="waiting_help">フォルダかファイルを追加してください。</string>
+    <plurals name="waiting_more">
+        <item quantity="other">ほか%1$d冊</item>
+    </plurals>
+    <plurals name="forget_ask">
+        <item quantity="other">この%1$d冊の本を忘れますか？</item>
+    </plurals>
+    <string name="forget_detail">保存した読書位置と情報がアプリから削除されます。バックアップファイルは変わりません。</string>
+    <string name="forget">忘れる</string>
+    <string name="forget_them">忘れる</string>
+    <string name="restore_set_up">設定する</string>
+</resources>

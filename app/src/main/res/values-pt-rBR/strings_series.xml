@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The short form of Volume; %1$s: 4, or 4–24 -->
+    <string name="number_volume">Vol. %1$s</string>
+    <!-- The short form of Chapter; %1$s: 48, or 48–60 -->
+    <string name="number_chapter">Cap. %1$s</string>
+    <!-- Books 4–6 of a series -->
+    <string name="numbers_books">Livros %1$s</string>
+    <!-- The number of an issue of a comic -->
+    <string name="number_issue">N.º %1$s</string>
+    <string name="earlier_chapters">Capítulos anteriores (%1$d)</string>
+    <string name="earlier_books">Livros anteriores (%1$d)</string>
+    <!-- The volumes before the first one the library has -->
+    <string name="earlier_volumes">Volumes anteriores (%1$d)</string>
+    <!-- Button: goes on reading -->
+    <string name="continue_reading">Continuar</string>
+    <!-- Read Vol. 4 -->
+    <string name="read_which">Ler %1$s</string>
+    <string name="read_again">Ler novamente</string>
+    <!-- Other files, with the number of a volume that is in the library -->
+    <plurals name="gap_twins">
+        <item quantity="one">Mais %1$d com um número que você tem</item>
+        <item quantity="many">Mais %1$d com números que você tem</item>
+        <item quantity="other">Mais %1$d com números que você tem</item>
+    </plurals>
+    <!-- %1$d: how many the series has; %2$d: how many are in the library -->
+    <plurals name="chapters_of">
+        <item quantity="one">%2$d de %1$d capítulo</item>
+        <item quantity="many">%2$d de %1$d capítulos</item>
+        <item quantity="other">%2$d de %1$d capítulos</item>
+    </plurals>
+    <!-- %1$d: how many the series has; %2$d: how many are in the library -->
+    <plurals name="books_of">
+        <item quantity="one">%2$d de %1$d livro</item>
+        <item quantity="many">%2$d de %1$d livros</item>
+        <item quantity="other">%2$d de %1$d livros</item>
+    </plurals>
+    <!-- %1$d: how many the series has; %2$d: how many are in the library -->
+    <plurals name="volumes_of">
+        <item quantity="one">%2$d de %1$d volume</item>
+        <item quantity="many">%2$d de %1$d volumes</item>
+        <item quantity="other">%2$d de %1$d volumes</item>
+    </plurals>
+    <plurals name="chapters">
+        <item quantity="one">%1$d capítulo</item>
+        <item quantity="many">%1$d capítulos</item>
+        <item quantity="other">%1$d capítulos</item>
+    </plurals>
+    <plurals name="volumes">
+        <item quantity="one">%1$d volume</item>
+        <item quantity="many">%1$d volumes</item>
+        <item quantity="other">%1$d volumes</item>
+    </plurals>
+    <string name="gap_twin">Mesmo número, outro título</string>
+    <string name="gap_held">Já está no que você tem</string>
+    <plurals name="gap_more">
+        <item quantity="one">Mais %1$d no catálogo</item>
+        <item quantity="many">Mais %1$d no catálogo</item>
+        <item quantity="other">Mais %1$d no catálogo</item>
+    </plurals>
+    <string name="book_series">Série de livros</string>
+    <string name="manga_series">Série de mangá</string>
+    <!-- The series is still running -->
+    <string name="gap_going">vem mais por aí</string>
+    <!-- The state of a manga series -->
+    <string name="status_ongoing">Em andamento</string>
+    <!-- The state of a manga series: it has ended -->
+    <string name="status_completed">Concluída</string>
+    <!-- The state of a manga series -->
+    <string name="status_hiatus">Em hiato</string>
+    <!-- The state of a manga series -->
+    <string name="status_cancelled">Cancelada</string>
+    <!-- Chapters 1–232 -->
+    <string name="numbers_chapters">Capítulos %1$s</string>
+    <!-- %1$d files -->
+    <plurals name="not_downloaded">
+        <item quantity="one">%1$d não pôde ser baixado</item>
+        <item quantity="many">%1$d não puderam ser baixados</item>
+        <item quantity="other">%1$d não puderam ser baixados</item>
+    </plurals>
+    <string name="looking_it_up">Procurando…</string>
+    <!-- Unfolded rows -->
+    <string name="hide_them">Ocultar</string>
+    <!-- Folded rows -->
+    <string name="show_them">Mostrar</string>
+    <string name="downloaded">Baixado</string>
+    <string name="offline_short">Você está offline</string>
+    <string name="catalog_unreached_short">Catálogo inacessível</string>
+    <string name="reset_view">Redefinir vista</string>
+    <!-- Another volume of the series -->
+    <string name="inspect_tap_another">Toque em outro para vê-lo em 3D</string>
+    <!-- 3–4, 7–9 and more: numbers of volumes -->
+    <string name="and_more">%1$s e mais</string>
+    <string name="trying">Tentando…</string>
+    <string name="next_chapters_on">Capítulos em %1$s</string>
+    <string name="next_maybe_on">Pode haver mais em %1$s.</string>
+    <!-- Chapters of a catalog -->
+    <string name="next_no_match">Não dá para relacioná-los com seus volumes.</string>
+    <string name="next_check">Abra a série para conferir.</string>
+    <string name="in_your_library_now">Agora está na sua biblioteca.</string>
+    <!-- What follows in the series: Next: Vol. 4–6 -->
+    <string name="next_which">A seguir: %1$s</string>
+    <!-- The name of a catalog -->
+    <string name="on_catalog">Em %1$s</string>
+    <plurals name="files_on_catalog">
+        <item quantity="one">%1$d arquivo em %2$s</item>
+        <item quantity="many">%1$d arquivos em %2$s</item>
+        <item quantity="other">%1$d arquivos em %2$s</item>
+    </plurals>
+    <!-- Read aloud by TalkBack: Download 3 files, Vol. 4–6 -->
+    <plurals name="download_files_which">
+        <item quantity="one">Baixar %1$d arquivo, %2$s</item>
+        <item quantity="many">Baixar %1$d arquivos, %2$s</item>
+        <item quantity="other">Baixar %1$d arquivos, %2$s</item>
+    </plurals>
+    <plurals name="download_files_ask">
+        <item quantity="one">Baixar %1$d arquivo?</item>
+        <item quantity="many">Baixar %1$d arquivos?</item>
+        <item quantity="other">Baixar %1$d arquivos?</item>
+    </plurals>
+    <string name="missing_chapter">Falta o próximo capítulo</string>
+    <!-- The next issue of a comic -->
+    <string name="missing_issue">Falta a próxima edição</string>
+    <string name="missing_volume">Falta o próximo volume</string>
+    <!-- %2$s: Vol. 4, or Vol. 4–6; %1$d: how many -->
+    <plurals name="missing_from_library">
+        <item quantity="one">%2$s não está na sua biblioteca.</item>
+        <item quantity="many">%2$s não estão na sua biblioteca.</item>
+        <item quantity="other">%2$s não estão na sua biblioteca.</item>
+    </plurals>
+    <string name="next_in_series">Próximo da série</string>
+    <!-- How much of a book has been read -->
+    <string name="percent_read">%1$d%% lido</string>
+    <!-- %1$s: the title of a chapter -->
+    <string name="chapter_not_yet">%1$s ainda não está disponível.</string>
+    <string name="opening">Abrindo…</string>
+    <!-- Continue Vol. 4 -->
+    <string name="continue_which">Continuar %1$s</string>
+    <!-- Read Vol. 4 again -->
+    <string name="read_which_again">Ler %1$s novamente</string>
+    <string name="stay_on_page">Ficar nesta página</string>
+    <!-- Volumes of a series -->
+    <string name="n_of_in_library">%1$d de %2$d na biblioteca</string>
+    <!-- Of a series, above their covers -->
+    <string name="row_chapters">Capítulos</string>
+    <!-- Of a series, above their covers -->
+    <string name="row_volumes">Volumes</string>
+    <!-- The short form of page -->
+    <string name="page_short">p. %1$d</string>
+    <string name="page_of_short">p. %1$d de %2$d</string>
+    <string name="volume_of">Volume %1$s de %2$d</string>
+    <string name="volume_n">Volume %1$s</string>
+    <string name="chapter_n">Capítulo %1$s</string>
+    <!-- What a book is: one comic -->
+    <string name="one_comic">HQ</string>
+    <!-- Book 3 of 6 of a series -->
+    <string name="book_of">Livro %1$s de %2$d</string>
+    <!-- About as many as in print -->
+    <plurals name="pages_about">
+        <item quantity="one">≈ %1$d página</item>
+        <item quantity="many">≈ %1$d páginas</item>
+        <item quantity="other">≈ %1$d páginas</item>
+    </plurals>
+    <plurals name="pages">
+        <item quantity="one">%1$d página</item>
+        <item quantity="many">%1$d páginas</item>
+        <item quantity="other">%1$d páginas</item>
+    </plurals>
+    <!-- The reading direction of a manga -->
+    <string name="right_to_left">Direita para esquerda</string>
+    <!-- The 3D book, with a finger -->
+    <string name="inspect_drag">Arraste para girar</string>
+    <!-- The 3D book, with two fingers -->
+    <string name="inspect_pinch">Pinça para ampliar</string>
+    <string name="inspect">Examinar</string>
+    <string name="no_description">Sem descrição.</string>
+    <!-- Read aloud by TalkBack; %1$s: 4–9 -->
+    <string name="not_in_your_library_which">Fora da sua biblioteca: %1$s</string>
+</resources>

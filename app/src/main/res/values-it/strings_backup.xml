@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_check">Controlla ora</string>
+    <string name="update_install">Installa</string>
+    <!-- A version of the app -->
+    <string name="update_downloading">Download di %1$s</string>
+    <string name="update_downloading_help">Download in corso… Puoi continuare a leggere.</string>
+    <!-- 42% of 14 MB -->
+    <string name="update_downloading_percent">%1$s di %2$s. Puoi continuare a leggere.</string>
+    <!-- A version of the app -->
+    <string name="update_installing">Installazione di %1$s</string>
+    <string name="update_checking_file">Verifica del file…</string>
+    <!-- A version of the app -->
+    <string name="update_downloaded">Scaricata %1$s</string>
+    <string name="update_android_installing">Android la sta installando. L’app si chiude da sola.</string>
+    <string name="update_answer">Rispondi alla domanda di Android per continuare.</string>
+    <string name="version">Versione %1$s</string>
+    <string name="update_not_checked">Non ancora controllato.</string>
+    <string name="update_version_available">È disponibile la versione %1$s</string>
+    <!-- A version, and 14 MB -->
+    <string name="update_you_have_size">Hai la %1$s. Il download è di %2$s.</string>
+    <!-- A version -->
+    <string name="update_you_have">Hai la %1$s.</string>
+    <!-- A version of the app -->
+    <string name="update_ready">Pronta da installare: %1$s</string>
+    <string name="update_books_arriving">Si stanno ancora aggiungendo libri. Installa quando hanno finito.</string>
+    <string name="update_ready_help">Thor Reader+ si chiude per installarla: riaprila dopo. I libri e il segno restano.</string>
+    <string name="update_allowed">Consentito. Thor Reader+ si chiude per installare l’aggiornamento: riaprila dopo.</string>
+    <string name="update_declined">Non installata. Nulla è cambiato.</string>
+    <string name="update_offline">Impossibile controllare: sei offline.</string>
+    <string name="update_server">Impossibile controllare: GitHub non ha risposto. Riprova più tardi.</string>
+    <string name="update_limit">GitHub è occupato. Riprova tra un’ora.</string>
+    <string name="update_stopped">Il download si è interrotto.</string>
+    <string name="update_no_space_install">Spazio libero insufficiente per installarla.</string>
+    <string name="update_no_space">Spazio libero insufficiente per il download.</string>
+    <string name="update_bad_file">Il file non ha superato la verifica ed è stato eliminato.</string>
+    <string name="update_missing">Il file scaricato non c’è più. Scaricalo di nuovo.</string>
+    <string name="update_not_installed">Android non è riuscito a installarla. Nulla è cambiato.</string>
+    <!-- A time -->
+    <string name="update_checked_today">Tutto aggiornato. Controllato oggi alle %1$s.</string>
+    <!-- A day: Dec 12 -->
+    <string name="update_checked_on">Tutto aggiornato. Controllato il %1$s.</string>
+    <string name="update_ready_title">Aggiornamento pronto da installare</string>
+    <string name="update_available">Aggiornamento disponibile</string>
+    <string name="update_later">Più tardi</string>
+    <!-- Opens where the app is updated -->
+    <string name="update">Aggiorna</string>
+    <string name="updates">Aggiornamenti</string>
+    <string name="update_auto">Controlla all’apertura dell’app</string>
+    <string name="update_auto_help">Al massimo una volta all’ora, mai in background. L’app chiede a GitHub solo la versione più recente. Non viene inviato nulla su di te o sui tuoi libri; come ogni sito, GitHub vede il tuo indirizzo internet.</string>
+    <string name="about_help">Fatta per AYN Thor. Usa MuPDF (AGPL), junrar, Apache Commons Compress, XZ for Java e commonmark.</string>
+    <string name="update_permission_ask">Prima Android chiede il tuo permesso</string>
+    <!-- The words in quotes are Android's -->
+    <string name="update_permission_help">Nella prossima schermata attiva \"Consenti da questa fonte\", poi torna indietro. Se l’app si chiude, riaprila: il download viene conservato.</string>
+    <string name="update_permission_open">Apri impostazioni Android</string>
+    <!-- A version of the app -->
+    <string name="update_whats_new">Novità della %1$s</string>
+    <string name="update_on_github">Vedi su GitHub</string>
+    <string name="update_no_notes">Nessuna nota per questa versione.</string>
+    <string name="backup_saving">Salvataggio del backup…</string>
+    <string name="backup_moment">Ci vuole un momento.</string>
+    <string name="backup_saved">Backup salvato</string>
+    <!-- 12 books, 3 MB -->
+    <string name="backup_saved_detail">%1$s, %2$s. Conserva una copia fuori da questa console.</string>
+    <string name="backup_no_space">Spazio libero insufficiente. Liberane, o scegli un altro posto.</string>
+    <string name="backup_not_written">Impossibile scrivere il file. Prova un altro posto.</string>
+    <string name="backup_not_saved">Backup non salvato</string>
+    <string name="backup_reading">Lettura del backup…</string>
+    <string name="backup_unchanged_yet">Ancora nulla è cambiato.</string>
+    <string name="restore_no_space">Spazio libero insufficiente. Qui nulla è cambiato.</string>
+    <string name="restore_not_a_backup">Questo file non è un backup di Thor Reader+.</string>
+    <string name="restore_damaged">Questo backup è danneggiato. Qui nulla è cambiato.</string>
+    <string name="restore_newer">Questo backup richiede un Thor Reader+ più recente. Aggiorna prima l’app.</string>
+    <string name="restore_not_read">Impossibile leggere il file. Riprova.</string>
+    <string name="restore_nothing">Nulla è stato ripristinato</string>
+    <string name="restoring">Ripristino…</string>
+    <string name="restore_reopens">L’app si chiude e si riapre.</string>
+    <string name="restore_unfinished">Il ripristino non è terminato</string>
+    <string name="restore_unfinished_help">Potrebbe mancare qualcosa. Ripristina di nuovo il backup.</string>
+    <string name="backup_unfinished">L’ultimo backup non è terminato</string>
+    <string name="backup_unfinished_help">Non tenere quel file. Salvane uno nuovo.</string>
+    <plurals name="restored_all">
+        <item quantity="one">%1$d libro è tornato.</item>
+        <item quantity="many">Tutti i %1$d libri sono tornati.</item>
+        <item quantity="other">Tutti i %1$d libri sono tornati.</item>
+    </plurals>
+    <!-- 3 books are back, 2 wait for their file. -->
+    <string name="restored_some">%1$s, %2$s.</string>
+    <plurals name="restored_back">
+        <item quantity="one">%1$d libro è tornato</item>
+        <item quantity="many">%1$d libri sono tornati</item>
+        <item quantity="other">%1$d libri sono tornati</item>
+    </plurals>
+    <!-- Books; after "3 books are back, " -->
+    <plurals name="restored_waiting">
+        <item quantity="one">%1$d attende il suo file</item>
+        <item quantity="many">%1$d attendono il loro file</item>
+        <item quantity="other">%1$d attendono il loro file</item>
+    </plurals>
+    <!-- A date and a time -->
+    <string name="restored">Ripristinato il backup del %1$s</string>
+    <string name="restored_help">Le password non sono nel backup: accedi di nuovo dove serve.</string>
+    <!-- A date and a time -->
+    <string name="backup_last">Ultimo backup: %1$s</string>
+    <!-- 12 books, and the name of the file -->
+    <string name="backup_last_detail">%1$s. Salvato come \"%2$s\".</string>
+    <string name="backup_none">Ancora nessun backup</string>
+    <string name="backup_none_help">Salvane uno prima di rimuovere l’app o cambiare console.</string>
+    <string name="backup_arriving">Si stanno ancora aggiungendo libri. Ripristina quando hanno finito.</string>
+    <string name="restore">Ripristina</string>
+    <string name="backup_save">Salva un backup</string>
+    <string name="backup_help">Nel file: il segno di ogni libro, segnalibri, scaffali, serie, info sui libri, le tue copertine e le impostazioni. Non inclusi: i file dei libri, password e accessi. L’app non lo invia da nessuna parte.</string>
+    <!-- A date and a time -->
+    <string name="restore_ask">Ripristinare il backup del %1$s?</string>
+    <!-- 12 books -->
+    <string name="restore_ask_empty">%1$s. Le impostazioni qui vengono sostituite. L’app si chiude e si riapre.</string>
+    <!-- 12 books, 30 books -->
+    <string name="restore_ask_none">%1$s. Qui hai %2$s, e nessuno è in entrambi. Nulla esce dalla libreria. Per le impostazioni, quali devono prevalere? L’app si chiude e si riapre.</string>
+    <!-- 12 books, 30 books, and how many of them are the same -->
+    <plurals name="restore_ask_common">
+        <item quantity="one">%1$s. Qui hai %2$s, e %3$d è in entrambi. Nulla esce dalla libreria. Per quello e per le impostazioni, cosa deve prevalere? L’app si chiude e si riapre.</item>
+        <item quantity="many">%1$s. Qui hai %2$s, e %3$d sono in entrambi. Nulla esce dalla libreria. Per quei %3$d e per le impostazioni, cosa deve prevalere? L’app si chiude e si riapre.</item>
+        <item quantity="other">%1$s. Qui hai %2$s, e %3$d sono in entrambi. Nulla esce dalla libreria. Per quei %3$d e per le impostazioni, cosa deve prevalere? L’app si chiude e si riapre.</item>
+    </plurals>
+    <string name="restore_keep">Tieni ciò che c’è, aggiungi il resto</string>
+    <string name="restore_use">Usa il backup</string>
+    <string name="waiting_books">Libri senza il loro file</string>
+    <string name="restore_to_finish">Per completare il ripristino</string>
+    <string name="folder">Cartella</string>
+    <string name="restore_give_access">Consenti accesso</string>
+    <plurals name="waiting_for_file">
+        <item quantity="one">%1$d libro attende il suo file</item>
+        <item quantity="many">%1$d libri attendono il loro file</item>
+        <item quantity="other">%1$d libri attendono il loro file</item>
+    </plurals>
+    <string name="waiting_help">Aggiungi la loro cartella, o i file.</string>
+    <!-- Books not in the list -->
+    <plurals name="waiting_more">
+        <item quantity="one">e %1$d altro</item>
+        <item quantity="many">e altri %1$d</item>
+        <item quantity="other">e altri %1$d</item>
+    </plurals>
+    <plurals name="forget_ask">
+        <item quantity="one">Dimenticare questo %1$d libro?</item>
+        <item quantity="many">Dimenticare questi %1$d libri?</item>
+        <item quantity="other">Dimenticare questi %1$d libri?</item>
+    </plurals>
+    <string name="forget_detail">Posizioni e info salvate vengono rimosse dall’app. Il file di backup non viene toccato.</string>
+    <string name="forget">Dimentica</string>
+    <string name="forget_them">Dimenticali</string>
+    <string name="restore_set_up">Configura</string>
+</resources>

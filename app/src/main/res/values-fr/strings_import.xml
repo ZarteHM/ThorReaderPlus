@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_scanning">Analyse du dossier…</string>
+    <string name="import_no_folders">Aucun dossier suivi : utilisez Ajouter un dossier</string>
+    <string name="import_refreshing">Actualisation des dossiers…</string>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_new">
+        <item quantity="one">%1$d nouveau</item>
+        <item quantity="many">%1$d nouveaux</item>
+        <item quantity="other">%1$d nouveaux</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_updated">
+        <item quantity="one">%1$d mis à jour</item>
+        <item quantity="many">%1$d mis à jour</item>
+        <item quantity="other">%1$d mis à jour</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_moved">
+        <item quantity="one">%1$d renommé ou déplacé</item>
+        <item quantity="many">%1$d renommés ou déplacés</item>
+        <item quantity="other">%1$d renommés ou déplacés</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_removed">
+        <item quantity="one">%1$d retiré</item>
+        <item quantity="many">%1$d retirés</item>
+        <item quantity="other">%1$d retirés</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_drm">
+        <item quantity="one">%1$d protégé par DRM</item>
+        <item quantity="many">%1$d protégés par DRM</item>
+        <item quantity="other">%1$d protégés par DRM</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_locked">
+        <item quantity="one">%1$d protégé par mot de passe</item>
+        <item quantity="many">%1$d protégés par mot de passe</item>
+        <item quantity="other">%1$d protégés par mot de passe</item>
+    </plurals>
+    <!-- After "Folders refreshed:" -->
+    <plurals name="import_unreachable">
+        <item quantity="one">%1$d dossier inaccessible</item>
+        <item quantity="many">%1$d dossiers inaccessibles</item>
+        <item quantity="other">%1$d dossiers inaccessibles</item>
+    </plurals>
+    <!-- %1$s: 3 new, 1 removed -->
+    <string name="import_refreshed">Dossiers actualisés : %1$s</string>
+    <string name="import_refreshed_nothing">Dossiers actualisés : rien de nouveau</string>
+    <plurals name="import_scanning_found">
+        <item quantity="one">Analyse du dossier… %1$d livre trouvé</item>
+        <item quantity="many">Analyse du dossier… %1$d livres trouvés</item>
+        <item quantity="other">Analyse du dossier… %1$d livres trouvés</item>
+    </plurals>
+    <!-- %3$s: the name of the file -->
+    <string name="import_importing">Import %1$d sur %2$d : %3$s</string>
+    <plurals name="import_all_locked">
+        <item quantity="one">Cette BD est protégée par mot de passe et ne peut pas être ajoutée</item>
+        <item quantity="many">Ces %1$d BD sont protégées par mot de passe et ne peuvent pas être ajoutées</item>
+        <item quantity="other">Ces %1$d BD sont protégées par mot de passe et ne peuvent pas être ajoutées</item>
+    </plurals>
+    <plurals name="import_all_drm">
+        <item quantity="one">Ce livre est protégé par DRM et ne peut pas être ajouté</item>
+        <item quantity="many">Ces %1$d livres sont protégés par DRM et ne peuvent pas être ajoutés</item>
+        <item quantity="other">Ces %1$d livres sont protégés par DRM et ne peuvent pas être ajoutés</item>
+    </plurals>
+    <plurals name="import_added">
+        <item quantity="one">%1$d livre ajouté</item>
+        <item quantity="many">%1$d livres ajoutés</item>
+        <item quantity="other">%1$d livres ajoutés</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_drm">
+        <item quantity="one">%1$d non ajouté : protégé par DRM</item>
+        <item quantity="many">%1$d non ajoutés : protégés par DRM</item>
+        <item quantity="other">%1$d non ajoutés : protégés par DRM</item>
+    </plurals>
+    <!-- Comics; after "Added 3 books, " -->
+    <plurals name="import_added_locked">
+        <item quantity="one">%1$d non ajouté : protégé par mot de passe</item>
+        <item quantity="many">%1$d non ajoutés : protégés par mot de passe</item>
+        <item quantity="other">%1$d non ajoutés : protégés par mot de passe</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_failed">
+        <item quantity="one">%1$d n’a pas pu être ajouté</item>
+        <item quantity="many">%1$d n’ont pas pu être ajoutés</item>
+        <item quantity="other">%1$d n’ont pas pu être ajoutés</item>
+    </plurals>
+    <!-- Files; after "Added 3 books, " -->
+    <plurals name="import_added_skipped">
+        <item quantity="one">%1$d ignoré (déjà présent ou non pris en charge)</item>
+        <item quantity="many">%1$d ignorés (déjà présents ou non pris en charge)</item>
+        <item quantity="other">%1$d ignorés (déjà présents ou non pris en charge)</item>
+    </plurals>
+    <string name="import_failed">Échec de l’import : %1$s</string>
+    <!-- Books -->
+    <plurals name="lookup_left">
+        <item quantity="one">Recherche des infos… %1$d restant</item>
+        <item quantity="many">Recherche des infos… %1$d restants</item>
+        <item quantity="other">Recherche des infos… %1$d restants</item>
+    </plurals>
+    <string name="lookup_updating">Mise à jour des infos… %1$d sur %2$d</string>
+    <string name="key_rejected">ComicVine a refusé cette clé. Vérifiez qu’elle a été copiée en entier.</string>
+    <string name="site_no_connection">Pas de connexion à %1$s. Vérifiez le Wi-Fi.</string>
+    <!-- The name of a site, and what it answered -->
+    <string name="site_error">Erreur de %1$s : %2$s</string>
+    <string name="token_rejected">Metron a refusé ce jeton. Vérifiez qu’il a été copié en entier.</string>
+    <string name="site_busy">%1$s est occupé (trop de demandes). Réessayez dans une minute.</string>
+</resources>

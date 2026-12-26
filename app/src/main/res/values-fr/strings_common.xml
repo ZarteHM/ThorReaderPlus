@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The four ways to read. Book: held sideways like a book. -->
+    <string name="mode_book">Livre</string>
+    <string name="mode_book_reversed">Livre inversé</string>
+    <string name="mode_top">Écran du haut</string>
+    <string name="mode_bottom">Écran du bas</string>
+    <string name="theme_paper">Papier</string>
+    <string name="theme_sepia">Sépia</string>
+    <string name="theme_night">Nuit</string>
+    <string name="library">Bibliothèque</string>
+    <string name="tab_completed">Terminés</string>
+    <string name="online">En ligne</string>
+    <string name="sort_recently_read">Lus récemment</string>
+    <string name="sort_recently_added">Ajoutés récemment</string>
+    <string name="sort_progress">Progression</string>
+    <string name="title">Titre</string>
+    <!-- The reader's own named shelves -->
+    <string name="sort_shelf">Étagère</string>
+    <string name="sort_author">Auteur</string>
+    <string name="series">Série</string>
+    <string name="sort_genre">Genre</string>
+    <!-- Books, Manga or Comics -->
+    <string name="type">Type</string>
+    <string name="best_match">Meilleur résultat</string>
+    <!-- The margins of the page -->
+    <string name="margins_narrow">Étroites</string>
+    <string name="margins_normal">Normales</string>
+    <string name="margins_wide">Larges</string>
+    <string name="margins_extra_wide">Très larges</string>
+    <string name="colour_red">Rouge</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_gold">Or</string>
+    <string name="colour_green">Vert</string>
+    <string name="colour_teal">Turquoise</string>
+    <string name="colour_blue">Bleu</string>
+    <string name="colour_purple">Violet</string>
+    <string name="colour_pink">Rose</string>
+    <string name="speed_fast">Rapide</string>
+    <string name="speed_normal">Normale</string>
+    <string name="speed_slow">Lente</string>
+    <!-- The background of the library: moves a little, or never -->
+    <string name="motion_gentle">Doux</string>
+    <string name="motion_still">Fixe</string>
+    <!-- How a book opens: around the hinge between the two screens, or in place -->
+    <string name="anim_hinge">Charnière</string>
+    <string name="anim_classic">Classique</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Grille</string>
+    <string name="view_flow">Cover flow</string>
+    <!-- The five ways a page turns -->
+    <string name="turn_curl">Courbe</string>
+    <string name="turn_flip">Bascule</string>
+    <string name="turn_slide">Glissement</string>
+    <string name="turn_fade">Fondu</string>
+    <string name="turn_none">Aucune</string>
+    <string name="off">Non</string>
+    <!-- How strong: contrast, warm filter -->
+    <string name="strength_low">Faible</string>
+    <string name="strength_medium">Moyen</string>
+    <string name="strength_high">Fort</string>
+    <string name="mode_numbered">%1$d. %2$s</string>
+    <string name="mode_badge">Mode %1$d · %2$s</string>
+    <!-- One word, 10 letters at most: four side by side -->
+    <string name="mode_short_book">Livre</string>
+    <string name="mode_short_reversed">Inversé</string>
+    <string name="mode_short_top">Haut</string>
+    <string name="mode_short_bottom">Bas</string>
+    <string name="colour_custom">Perso.</string>
+    <string name="colour_from_cover">Couverture</string>
+    <string name="colour_from_cover_help">Couverture : chaque livre apporte sa couleur. Les couvertures sans couleur nette prennent l’orange.</string>
+    <string name="cancel">Annuler</string>
+    <!-- The language of this file, for its dates and numbers: fr, es, de, it, pt-BR, ja -->
+    <string name="language_tag">fr</string>
+    <string name="percent">%1$d %%</string>
+    <string name="size_gb">%1$s Go</string>
+    <string name="size_mb">%1$s Mo</string>
+    <string name="size_kb">%1$s Ko</string>
+    <string name="size_b">%1$s o</string>
+    <!-- The battery -->
+    <string name="charging">En charge</string>
+</resources>

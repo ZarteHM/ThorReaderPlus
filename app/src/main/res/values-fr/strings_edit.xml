@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="part_front">Couverture</string>
+    <string name="part_spine">Dos</string>
+    <string name="part_back">4e de couverture</string>
+    <string name="search_failed_why">Échec de la recherche : %1$s</string>
+    <string name="search_failed">Échec de la recherche. Vérifiez le Wi-Fi, puis réessayez.</string>
+    <string name="match_title">Choisissez le bon résultat</string>
+    <string name="match_progress">Livre %1$d sur %2$d</string>
+    <plurals name="match_chosen">
+        <item quantity="one">%1$d choisi</item>
+        <item quantity="many">%1$d choisis</item>
+        <item quantity="other">%1$d choisis</item>
+    </plurals>
+    <string name="match_none">Aucun de ceux-là</string>
+    <string name="match_skip">Passer</string>
+    <string name="loading">Chargement…</string>
+    <string name="match_not_sure">Pas sûr duquel il s’agit : choisissez ci-dessous.</string>
+    <string name="match_search_for">Chercher</string>
+    <string name="match_search_hint">Série ou titre</string>
+    <string name="match_search_again">Relancer la recherche</string>
+    <string name="searching">Recherche…</string>
+    <string name="match_nothing">Aucun résultat. Essayez un autre nom ci-dessus.</string>
+    <string name="match_not_saved">Impossible d’enregistrer ce choix. Réessayez.</string>
+    <string name="saving">Enregistrement…</string>
+    <string name="match_help">Passer le garde dans « À vérifier » pour plus tard. Aucun de ceux-là garde les infos du livre et ne demande plus.</string>
+    <string name="edit_info">Modifier les infos</string>
+    <string name="save">Enregistrer</string>
+    <string name="edit_from_online">Infos trouvées en ligne</string>
+    <string name="edit_needs_review">À vérifier : aucun résultat sûr en ligne</string>
+    <string name="edit_needs_key">BD : ajoutez un jeton Metron ou une clé ComicVine dans les Réglages pour les infos en ligne</string>
+    <string name="edit_bad_key">La clé ComicVine ou le jeton Metron a été refusé</string>
+    <string name="edit_retry">La recherche en ligne sera relancée</string>
+    <string name="edit_pending">En attente de la recherche en ligne</string>
+    <string name="edit_lookup_off">La recherche en ligne est désactivée</string>
+    <string name="edit_from_file">Infos du fichier</string>
+    <!-- The story arc of a comic -->
+    <string name="edit_arc">Arc : %1$s</string>
+    <string name="edit_authors">Auteurs (virgule entre les noms)</string>
+    <string name="edit_number">Numéro</string>
+    <string name="edit_published">Publication</string>
+    <string name="edit_year">Année</string>
+    <string name="edit_type_auto">Automatique (%1$s)</string>
+    <string name="edit_genres">Genres (virgule entre les genres)</string>
+    <!-- Genres are always in English -->
+    <string name="edit_genres_hint">ex. Fantasy, Adventure</string>
+    <string name="edit_description">Description</string>
+    <string name="edit_search_off">Activez « Chercher les infos des livres en ligne » dans Réglages → Bibliothèque pour chercher.</string>
+    <string name="edit_search">Chercher en ligne</string>
+    <string name="edit_nothing">Aucun résultat. Essayez de modifier le titre ou la série ci-dessus.</string>
+    <string name="no_connection">Pas de connexion. Vérifiez le Wi-Fi.</string>
+    <string name="edit_key_rejected">La clé ComicVine ou le jeton Metron a été refusé (Réglages).</string>
+    <string name="edit_pick_help">Choisissez un résultat pour remplir les champs, puis Enregistrer.</string>
+    <string name="edit_pictures">Images :</string>
+    <!-- The book's own cover again -->
+    <string name="edit_original">Originale</string>
+    <string name="edit_default">Par défaut</string>
+    <string name="edit_series_back">Dos pour toute la série</string>
+    <!-- Takes the back cover of the whole series away -->
+    <string name="edit_series_back_reset">Dos de série</string>
+    <string name="edit_picture_failed">Impossible d’ouvrir ce fichier comme image.</string>
+    <string name="edit_chosen">Choisie</string>
+    <string name="match_score">correspond à %1$s</string>
+</resources>

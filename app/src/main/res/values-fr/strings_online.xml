@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On a cover: books the library has -->
+    <plurals name="n_in_library">
+        <item quantity="one">%1$d en bibliothèque</item>
+        <item quantity="many">%1$d en bibliothèque</item>
+        <item quantity="other">%1$d en bibliothèque</item>
+    </plurals>
+    <!-- The other name the series has in the library -->
+    <string name="online_as">sous « %1$s »</string>
+    <!-- What an item of a catalog is: one series -->
+    <string name="one_series">Série</string>
+    <!-- What an item is: one book -->
+    <string name="one_book">Livre</string>
+    <!-- Series and books of a catalog -->
+    <plurals name="titles">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="many">%1$d titres</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <string name="online_offline_shelf">Vous êtes hors ligne. Voici les derniers résultats.</string>
+    <string name="loading_catalog">Chargement de %1$s…</string>
+    <plurals name="loading_catalogs">
+        <item quantity="one">Chargement de %1$d catalogue…</item>
+        <item quantity="many">Chargement de %1$d catalogues…</item>
+        <item quantity="other">Chargement de %1$d catalogues…</item>
+    </plurals>
+    <plurals name="loading_so_far">
+        <item quantity="one">Chargement… %1$d pour l’instant</item>
+        <item quantity="many">Chargement… %1$d pour l’instant</item>
+        <item quantity="other">Chargement… %1$d pour l’instant</item>
+    </plurals>
+    <string name="catalog_no_list">%1$s n’a pas de liste de tous ses livres.</string>
+    <string name="catalog_unreached">%1$s est injoignable.</string>
+    <string name="online_nothing">Aucun résultat dans vos catalogues.</string>
+    <string name="nothing_here">Rien ici.</string>
+    <string name="offline">Vous êtes hors ligne.</string>
+    <!-- Button: Download EPUB -->
+    <string name="download_format">Télécharger %1$s</string>
+    <string name="download">Télécharger</string>
+    <string name="downloading">Téléchargement…</string>
+    <string name="not_in_your_library">Pas dans votre bibliothèque</string>
+    <!-- In your library: 3 of 24 volumes -->
+    <string name="in_your_library_count">Dans votre bibliothèque : %1$s</string>
+    <string name="open_in_library">Ouvrir dans la bibliothèque</string>
+    <string name="download_all">Tout télécharger (%1$d)</string>
+    <string name="looking_on">Recherche sur %1$s…</string>
+    <!-- Button: opens the series in the catalog's window -->
+    <string name="browse">Parcourir</string>
+    <plurals name="download_files_of_ask">
+        <item quantity="one">Télécharger %1$d fichier de « %2$s » ?</item>
+        <item quantity="many">Télécharger %1$d fichiers de « %2$s » ?</item>
+        <item quantity="other">Télécharger %1$d fichiers de « %2$s » ?</item>
+    </plurals>
+    <!-- Button; %1$d is a number of files -->
+    <string name="download_count">Télécharger %1$d</string>
+    <string name="in_your_library">Dans votre bibliothèque</string>
+    <!-- The name of this series in the library -->
+    <string name="online_alias">« %1$s » dans votre bibliothèque</string>
+    <string name="try_again">Réessayer</string>
+    <string name="series_info">Infos de la série</string>
+    <string name="no_catalogs">Aucun catalogue.</string>
+    <string name="no_catalogs_help">Ajoutez votre serveur Suwayomi, Calibre ou Komga.</string>
+    <!-- A catalog, a server -->
+    <string name="cant_be_reached">Il est injoignable.</string>
+    <string name="options">Options</string>
+    <string name="downloading_label">En cours</string>
+    <!-- On Suwayomi: One Piece -->
+    <string name="on_catalog_named">Sur %1$s : %2$s</string>
+    <string name="n_in_your_library">%1$d dans votre bibliothèque</string>
+    <string name="series_name_library">Nom de la série dans votre bibliothèque</string>
+    <string name="series_join">Ou rejoindre une série que vous avez déjà :</string>
+    <string name="author_optional">Auteur (facultatif)</string>
+    <string name="author_kept_hint">Laissé tel quel si vide</string>
+    <string name="series_link_help">Chaque chapitre de cette série, déjà téléchargé ou à venir, reçoit ce nom de série (et cet auteur) : tous arrivent dans la même collection.</string>
+    <string name="use_catalog_name">Reprendre le nom du catalogue</string>
+    <string name="loading_page">Chargement de la page %1$d…</string>
+    <string name="page_not_loaded">La page %1$d ne s’est pas chargée.</string>
+    <string name="chapter_too_large">Ce chapitre est trop volumineux.</string>
+    <string name="page_no_room">Il n’y a pas la place de garder cette page.</string>
+    <!-- %1$s is a technical name -->
+    <string name="failed_code">Échec (%1$s).</string>
+    <string name="page_too_big">Cette page est trop grande pour cet appareil.</string>
+    <string name="not_a_page_picture">Le serveur n’a pas envoyé d’image de page.</string>
+    <string name="not_available_yet">Pas encore disponible : téléchargez-le d’abord dans Suwayomi.</string>
+    <string name="download_failed">Le téléchargement a échoué.</string>
+    <string name="no_list">Pas de liste de tous ses livres</string>
+    <string name="catalog_enter_address">Saisissez l’adresse du catalogue (https://…).</string>
+    <string name="catalog_not_opened">Impossible d’ouvrir ce catalogue.</string>
+    <string name="not_a_catalog">Cette adresse n’a pas répondu avec un catalogue (OPDS).</string>
+    <string name="file_too_large_size">Ce fichier est trop volumineux (%1$s).</string>
+    <!-- The Downloads folder of Android -->
+    <string name="cant_save_downloads">Impossible d’enregistrer dans Téléchargements.</string>
+    <string name="file_too_large">Ce fichier est trop volumineux.</string>
+    <!-- %1$s is a technical name -->
+    <string name="download_failed_code">Le téléchargement a échoué (%1$s).</string>
+    <!-- %3$s is a full sentence: why it failed -->
+    <string name="download_page_failed">Page %1$d sur %2$d : %3$s</string>
+    <!-- %1$s: the address of a server -->
+    <string name="http_connection_lost">La connexion à %1$s a été perdue.</string>
+    <string name="http_no_connection">Impossible de se connecter à %1$s.</string>
+    <string name="http_no_network">Pas de réseau (ou %1$s est introuvable).</string>
+    <string name="http_timeout">%1$s n’a pas répondu à temps.</string>
+    <string name="http_not_secure">%1$s n’a pas de connexion sécurisée (https) valide.</string>
+    <string name="http_broken_redirect">%1$s a envoyé une redirection invalide.</string>
+    <string name="http_redirect_not_https">%1$s a envoyé le téléchargement vers une adresse qui n’est pas en https.</string>
+    <string name="catalog_needs_sign_in">Ce catalogue demande un identifiant et un mot de passe.</string>
+    <string name="catalog_wrong_sign_in">Identifiant ou mot de passe incorrect pour ce catalogue.</string>
+    <string name="http_gone">%1$s ne l’a plus (HTTP %2$d).</string>
+    <string name="http_answered">%1$s a répondu HTTP %2$d.</string>
+    <string name="http_too_many_redirects">%1$s a redirigé trop de fois.</string>
+    <string name="https_only">Seuls les serveurs https:// sont acceptés (http:// uniquement sur votre réseau domestique).</string>
+    <string name="http_sign_in">Pour vous connecter en http, utilisez l’adresse IP du serveur (pour une adresse Tailscale, activez Tailscale), ou utilisez https.</string>
+    <string name="already_in_library">Déjà dans votre bibliothèque.</string>
+    <string name="was_cancelled">Annulé.</string>
+    <string name="http_problem_later">%1$s a eu un problème (HTTP %2$d). Réessayez plus tard.</string>
+    <string name="http_problem">%1$s a eu un problème (HTTP %2$d).</string>
+    <string name="not_a_book">Le catalogue n’a pas envoyé de fichier de livre pour cet élément (il n’en a peut-être pas).</string>
+    <string name="downloads_channel">Livres et chapitres téléchargés depuis vos catalogues</string>
+    <!-- %1$d files, of which %2$d wait -->
+    <string name="downloading_waiting">Téléchargement de %1$d (%2$d en attente)</string>
+    <!-- %1$d files -->
+    <string name="downloading_count">Téléchargement de %1$d</string>
+    <string name="downloads_finished">Téléchargements terminés</string>
+    <plurals name="downloads_failed">
+        <item quantity="one">%1$d échec</item>
+        <item quantity="many">%1$d échecs</item>
+        <item quantity="other">%1$d échecs</item>
+    </plurals>
+    <!-- %1$s is a size: 3.1 MB/s -->
+    <string name="per_second">%1$s/s</string>
+    <!-- 12.4 MB of about 30.0 MB -->
+    <string name="size_of_about">%1$s sur environ %2$s</string>
+    <!-- 12.4 MB of 30.0 MB -->
+    <string name="size_of">%1$s sur %2$s</string>
+    <string name="starting">Démarrage…</string>
+    <!-- Downloads -->
+    <plurals name="n_running">
+        <item quantity="one">%1$d en cours</item>
+        <item quantity="many">%1$d en cours</item>
+        <item quantity="other">%1$d en cours</item>
+    </plurals>
+    <string name="nothing_downloading">Aucun téléchargement en cours.</string>
+    <!-- Downloads -->
+    <plurals name="n_waiting">
+        <item quantity="one">%1$d en attente</item>
+        <item quantity="many">%1$d en attente</item>
+        <item quantity="other">%1$d en attente</item>
+    </plurals>
+    <string name="waiting">En attente…</string>
+    <!-- A download that has ended well -->
+    <string name="download_done">Terminé</string>
+    <!-- %1$s is a full sentence -->
+    <string name="download_failed_why">Échec : %1$s</string>
+    <!-- A download -->
+    <string name="download_cancelled">Annulé</string>
+    <string name="downloads_none">Les téléchargements de vos catalogues s’affichent ici : depuis la fenêtre du catalogue, l’étagère En ligne, les tomes manquants d’une collection et les téléchargements automatiques.</string>
+    <string name="cancel_all">Tout annuler</string>
+    <string name="clear_finished">Effacer les terminés</string>
+    <string name="retry">Réessayer</string>
+    <string name="cant_retry">Nouvel essai impossible</string>
+    <string name="back_to_library">Retour à la bibliothèque</string>
+    <!-- Above the results; %1$s: the words -->
+    <string name="search_title">Recherche : %1$s</string>
+    <string name="search_catalog_hint">Chercher dans ce catalogue</string>
+    <string name="series_cut">Seule une partie de cette série est ici.</string>
+    <string name="load_more">Charger plus</string>
+    <string name="row_not_available">Pas encore disponible : téléchargez-le dans Suwayomi, ou ouvrez-le là une fois pour que ses pages soient comptées.</string>
+    <plurals name="pages_one_by_one">
+        <item quantity="one">%1$d page, chargée une à une</item>
+        <item quantity="many">%1$d pages, chargées une à une</item>
+        <item quantity="other">%1$d pages, chargées une à une</item>
+    </plurals>
+    <string name="hide_description">Masquer sa description</string>
+    <string name="show_description">Afficher sa description</string>
+</resources>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_minutes">%1$d h %2$02d min</string>
+    <string name="journal_on">Tenir un journal de lecture</string>
+    <string name="journal_help">Temps, pages et livres terminés. Il reste sur cette console et dans vos sauvegardes.</string>
+    <string name="journal_empty">Rien pour l’instant. Vos jours de lecture apparaissent au fil de vos lectures.</string>
+    <string name="journal_off">Le journal est désactivé. Rien de nouveau n’est compté.</string>
+    <string name="journal_totals">Totaux</string>
+    <string name="journal_today">Aujourd’hui</string>
+    <string name="journal_last_7">7 derniers jours</string>
+    <string name="journal_this_month">Ce mois-ci</string>
+    <string name="journal_all_time">Depuis le début</string>
+    <string name="journal_clear_ask">Effacer le journal ?</string>
+    <string name="journal_clear_detail">Les temps, les pages et la liste des livres terminés sont effacés. Vos livres ne changent pas.</string>
+    <!-- Erases the journal -->
+    <string name="journal_clear_yes">Effacer</string>
+    <string name="journal_clear">Effacer le journal</string>
+    <!-- No days read in a row -->
+    <string name="journal_no_streak">Pas de série en cours</string>
+    <plurals name="journal_streak">
+        <item quantity="one">%1$d jour d’affilée</item>
+        <item quantity="many">%1$d jours d’affilée</item>
+        <item quantity="other">%1$d jours d’affilée</item>
+    </plurals>
+    <!-- The days read in a row -->
+    <string name="journal_keep">Lisez aujourd’hui pour la garder</string>
+    <!-- Most days read in a row: Longest: 12 days -->
+    <string name="journal_longest">Record : %1$s</string>
+    <string name="journal_month_before">Mois précédent</string>
+    <string name="journal_month_after">Mois suivant</string>
+    <!-- This book, that day: 45 min · 20 pages · finished -->
+    <string name="journal_finished">terminé</string>
+    <!-- A year not over yet: 2026 so far -->
+    <string name="journal_year_so_far">%1$s à ce jour</string>
+    <string name="journal_year_before">Année précédente</string>
+    <string name="journal_year_after">Année suivante</string>
+    <string name="journal_year_empty">Rien lu en %1$s.</string>
+    <string name="journal_best_month">Meilleur mois</string>
+    <!-- Most days read in a row -->
+    <string name="journal_longest_streak">Plus longue série</string>
+    <string name="journal_most_read">Les plus lus</string>
+    <string name="journal_none_finished">Aucun livre terminé pour l’instant.</string>
+    <!-- Finished books not in the list -->
+    <plurals name="journal_more">
+        <item quantity="one">+ %1$d autre</item>
+        <item quantity="many">+ %1$d autres</item>
+        <item quantity="other">+ %1$d autres</item>
+    </plurals>
+    <!-- The time read in the year -->
+    <string name="journal_time">Temps</string>
+    <string name="journal_days_read">Jours de lecture</string>
+    <!-- Read aloud by TalkBack: March 3 h 05 min, April 20 min -->
+    <string name="journal_by_month">Temps par mois : %1$s</string>
+    <plurals name="journal_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <!-- Books -->
+    <plurals name="journal_n_finished">
+        <item quantity="one">%1$d terminé</item>
+        <item quantity="many">%1$d terminés</item>
+        <item quantity="other">%1$d terminés</item>
+    </plurals>
+    <string name="journal_nothing_day">Rien lu ce jour-là</string>
+</resources>

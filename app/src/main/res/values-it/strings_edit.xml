@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="part_front">Copertina</string>
+    <string name="part_spine">Dorso</string>
+    <string name="part_back">Retro</string>
+    <string name="search_failed_why">Ricerca non riuscita: %1$s</string>
+    <string name="search_failed">Ricerca non riuscita. Controlla il Wi-Fi e riprova.</string>
+    <string name="match_title">Scegli la corrispondenza giusta</string>
+    <string name="match_progress">Libro %1$d di %2$d</string>
+    <plurals name="match_chosen">
+        <item quantity="one">%1$d scelto</item>
+        <item quantity="many">%1$d scelti</item>
+        <item quantity="other">%1$d scelti</item>
+    </plurals>
+    <string name="match_none">Nessuno di questi</string>
+    <string name="match_skip">Salta</string>
+    <string name="loading">Caricamento…</string>
+    <string name="match_not_sure">Non è chiaro quale sia: sceglilo qui sotto.</string>
+    <string name="match_search_for">Cerca</string>
+    <string name="match_search_hint">Serie o titolo</string>
+    <string name="match_search_again">Cerca di nuovo</string>
+    <string name="searching">Ricerca…</string>
+    <string name="match_nothing">Nessun risultato. Prova un altro nome qui sopra.</string>
+    <string name="match_not_saved">Impossibile salvare la corrispondenza. Riprova.</string>
+    <string name="saving">Salvataggio…</string>
+    <string name="match_help">Salta lo lascia in \"Da controllare\" per dopo. Nessuno di questi mantiene le info del libro e non chiede più.</string>
+    <string name="edit_info">Modifica info</string>
+    <string name="save">Salva</string>
+    <string name="edit_from_online">Info trovate online</string>
+    <string name="edit_needs_review">Da controllare: nessuna corrispondenza sicura online</string>
+    <string name="edit_needs_key">Fumetto: aggiungi un token Metron o una chiave ComicVine nelle Impostazioni per le info online</string>
+    <string name="edit_bad_key">La chiave ComicVine o il token Metron è stato rifiutato</string>
+    <string name="edit_retry">La ricerca online verrà ritentata</string>
+    <string name="edit_pending">In attesa della ricerca online</string>
+    <string name="edit_lookup_off">La ricerca online è disattivata</string>
+    <string name="edit_from_file">Dal file</string>
+    <!-- The story arc of a comic -->
+    <string name="edit_arc">Arco: %1$s</string>
+    <string name="edit_authors">Autori (nomi separati da virgole)</string>
+    <string name="edit_number">Numero</string>
+    <string name="edit_published">Pubblicato</string>
+    <string name="edit_year">Anno</string>
+    <string name="edit_type_auto">Automatico (%1$s)</string>
+    <string name="edit_genres">Generi (separati da virgole)</string>
+    <!-- Genres are always in English -->
+    <string name="edit_genres_hint">es. Fantasy, Adventure</string>
+    <string name="edit_description">Descrizione</string>
+    <string name="edit_search_off">Per cercare, attiva Cerca info sui libri online in Impostazioni → Libreria.</string>
+    <string name="edit_search">Cerca online</string>
+    <string name="edit_nothing">Nessun risultato. Prova a cambiare titolo o serie qui sopra.</string>
+    <string name="no_connection">Nessuna connessione. Controlla il Wi-Fi.</string>
+    <string name="edit_key_rejected">La chiave ComicVine o il token Metron è stato rifiutato (Impostazioni).</string>
+    <string name="edit_pick_help">Scegli un risultato per compilare i campi, poi Salva.</string>
+    <string name="edit_pictures">Immagini:</string>
+    <!-- The book's own cover again -->
+    <string name="edit_original">Originale</string>
+    <string name="edit_default">Predefinita</string>
+    <string name="edit_series_back">Retro per la serie</string>
+    <!-- Takes the back cover of the whole series away -->
+    <string name="edit_series_back_reset">Retro serie</string>
+    <string name="edit_picture_failed">Impossibile aprire quel file come immagine.</string>
+    <string name="edit_chosen">Scelta</string>
+    <string name="match_score">affinità %1$s</string>
+</resources>

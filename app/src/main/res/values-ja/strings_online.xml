@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="n_in_library">
+        <item quantity="other">ライブラリに%1$d冊</item>
+    </plurals>
+    <string name="online_as">「%1$s」として</string>
+    <string name="one_series">シリーズ</string>
+    <string name="one_book">本</string>
+    <plurals name="titles">
+        <item quantity="other">%1$d作品</item>
+    </plurals>
+    <string name="online_offline_shelf">オフラインです。前回見つかった内容を表示しています。</string>
+    <string name="loading_catalog">%1$sを読み込み中…</string>
+    <plurals name="loading_catalogs">
+        <item quantity="other">%1$d件のカタログを読み込み中…</item>
+    </plurals>
+    <plurals name="loading_so_far">
+        <item quantity="other">読み込み中…これまで%1$d件</item>
+    </plurals>
+    <string name="catalog_no_list">%1$sには全書籍の一覧がありません。</string>
+    <string name="catalog_unreached">%1$sに接続できません。</string>
+    <string name="online_nothing">カタログに見つかりませんでした。</string>
+    <string name="nothing_here">何もありません。</string>
+    <string name="offline">オフラインです。</string>
+    <string name="download_format">%1$sをダウンロード</string>
+    <string name="download">ダウンロード</string>
+    <string name="downloading">ダウンロード中…</string>
+    <string name="not_in_your_library">ライブラリにありません</string>
+    <string name="in_your_library_count">ライブラリ内：%1$s</string>
+    <string name="open_in_library">ライブラリで開く</string>
+    <string name="download_all">すべてダウンロード（%1$d）</string>
+    <string name="looking_on">%1$sを調べています…</string>
+    <string name="browse">一覧を見る</string>
+    <plurals name="download_files_of_ask">
+        <item quantity="other">「%2$s」の%1$d件のファイルをダウンロードしますか？</item>
+    </plurals>
+    <string name="download_count">%1$d件をダウンロード</string>
+    <string name="in_your_library">ライブラリにあります</string>
+    <string name="online_alias">ライブラリでは「%1$s」</string>
+    <string name="try_again">再試行</string>
+    <string name="series_info">シリーズ情報</string>
+    <string name="no_catalogs">カタログはまだありません。</string>
+    <string name="no_catalogs_help">Suwayomi、Calibre、Komgaのサーバーを追加してください。</string>
+    <string name="cant_be_reached">接続できません。</string>
+    <string name="options">オプション</string>
+    <string name="downloading_label">ダウンロード中</string>
+    <string name="on_catalog_named">%1$sでは：%2$s</string>
+    <string name="n_in_your_library">ライブラリに%1$d冊</string>
+    <string name="series_name_library">ライブラリでのシリーズ名</string>
+    <string name="series_join">または、既存のシリーズにまとめる：</string>
+    <string name="author_optional">著者（任意）</string>
+    <string name="author_kept_hint">空欄なら変更しません</string>
+    <string name="series_link_help">このシリーズのすべての話は、ダウンロード済みのものも今後のものも、このシリーズ名（と著者）になり、同じまとまりに入ります。</string>
+    <string name="use_catalog_name">カタログの名前を使う</string>
+    <string name="loading_page">%1$dページを読み込み中…</string>
+    <string name="page_not_loaded">%1$dページを読み込めませんでした。</string>
+    <string name="chapter_too_large">この話は大きすぎます。</string>
+    <string name="page_no_room">このページを保存する空き容量がありません。</string>
+    <string name="failed_code">失敗しました（%1$s）。</string>
+    <string name="page_too_big">このページは大きすぎて、この端末では開けません。</string>
+    <string name="not_a_page_picture">サーバーからページ画像が届きませんでした。</string>
+    <string name="not_available_yet">まだ利用できません。先にSuwayomiでダウンロードしてください。</string>
+    <string name="download_failed">ダウンロードに失敗しました。</string>
+    <string name="no_list">全書籍の一覧はありません</string>
+    <string name="catalog_enter_address">カタログのアドレス（https://…）を入力してください。</string>
+    <string name="catalog_not_opened">このカタログを開けませんでした。</string>
+    <string name="not_a_catalog">このアドレスはカタログ（OPDS）を返しませんでした。</string>
+    <string name="file_too_large_size">このファイルは大きすぎます（%1$s）。</string>
+    <string name="cant_save_downloads">Downloadsに保存できません。</string>
+    <string name="file_too_large">このファイルは大きすぎます。</string>
+    <string name="download_failed_code">ダウンロードに失敗しました（%1$s）。</string>
+    <string name="download_page_failed">%2$d中%1$dページ：%3$s</string>
+    <string name="http_connection_lost">%1$sとの接続が切れました。</string>
+    <string name="http_no_connection">%1$sに接続できません。</string>
+    <string name="http_no_network">ネットワークがありません（または%1$sが見つかりません）。</string>
+    <string name="http_timeout">%1$sから時間内に応答がありませんでした。</string>
+    <string name="http_not_secure">%1$sには有効な安全な接続（https）がありません。</string>
+    <string name="http_broken_redirect">%1$sから不正なリダイレクトが返されました。</string>
+    <string name="http_redirect_not_https">%1$sはhttpsではないアドレスにダウンロードを転送しました。</string>
+    <string name="catalog_needs_sign_in">このカタログにはユーザー名とパスワードが必要です。</string>
+    <string name="catalog_wrong_sign_in">このカタログのユーザー名かパスワードが違います。</string>
+    <string name="http_gone">%1$sにはもうありません（HTTP %2$d）。</string>
+    <string name="http_answered">%1$sはHTTP %2$dを返しました。</string>
+    <string name="http_too_many_redirects">%1$sのリダイレクトが多すぎます。</string>
+    <string name="https_only">対応しているのはhttps://のサーバーだけです（http://は自宅のネットワーク内のみ）。</string>
+    <string name="http_sign_in">httpでサインインするには、サーバーのIPアドレスを使う（Tailscaleのアドレスの場合はTailscaleをオンにする）か、httpsを使ってください。</string>
+    <string name="already_in_library">すでにライブラリにあります。</string>
+    <string name="was_cancelled">キャンセルしました。</string>
+    <string name="http_problem_later">%1$sで問題が起きました（HTTP %2$d）。後でもう一度お試しください。</string>
+    <string name="http_problem">%1$sで問題が起きました（HTTP %2$d）。</string>
+    <string name="not_a_book">カタログからこの項目の本のファイルが届きませんでした（ファイルがない可能性があります）。</string>
+    <string name="downloads_channel">カタログからダウンロード中の本と話</string>
+    <string name="downloading_waiting">%1$d件をダウンロード中（%2$d件待機）</string>
+    <string name="downloading_count">%1$d件をダウンロード中</string>
+    <string name="downloads_finished">ダウンロードが完了しました</string>
+    <plurals name="downloads_failed">
+        <item quantity="other">%1$d件失敗</item>
+    </plurals>
+    <string name="per_second">%1$s/秒</string>
+    <string name="size_of_about">約%2$s中%1$s</string>
+    <string name="size_of">%2$s中%1$s</string>
+    <string name="starting">開始しています…</string>
+    <plurals name="n_running">
+        <item quantity="other">%1$d件実行中</item>
+    </plurals>
+    <string name="nothing_downloading">ダウンロード中のものはありません。</string>
+    <plurals name="n_waiting">
+        <item quantity="other">%1$d件待機中</item>
+    </plurals>
+    <string name="waiting">待機中…</string>
+    <string name="download_done">完了</string>
+    <string name="download_failed_why">失敗：%1$s</string>
+    <string name="download_cancelled">キャンセル済み</string>
+    <string name="downloads_none">カタログからのダウンロードがここに表示されます。カタログ画面、オンライン本棚、まとまりの欠けている巻、自動ダウンロードが対象です。</string>
+    <string name="cancel_all">すべてキャンセル</string>
+    <string name="clear_finished">完了分を消去</string>
+    <string name="retry">再試行</string>
+    <string name="cant_retry">再試行できません</string>
+    <string name="back_to_library">ライブラリに戻る</string>
+    <string name="search_title">検索：%1$s</string>
+    <string name="search_catalog_hint">このカタログを検索</string>
+    <string name="series_cut">このシリーズは一部だけ表示しています。</string>
+    <string name="load_more">さらに読み込む</string>
+    <string name="row_not_available">まだ利用できません。Suwayomiでダウンロードするか、一度開いてページ数を数えさせてください。</string>
+    <plurals name="pages_one_by_one">
+        <item quantity="other">%1$dページ、1ページずつ取得</item>
+    </plurals>
+    <string name="hide_description">説明を隠す</string>
+    <string name="show_description">説明を表示</string>
+</resources>
