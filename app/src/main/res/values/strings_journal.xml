@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_minutes">%1$d h %2$02d min</string>
+    <string name="journal_on">Keep a reading journal</string>
+    <string name="journal_help">Time, pages and finished books. It stays on this console, and in the backups you save.</string>
+    <string name="journal_empty">Nothing here yet. Your reading days show up as you read.</string>
+    <string name="journal_off">The journal is off. Nothing new is counted.</string>
+    <string name="journal_totals">Totals</string>
+    <string name="journal_today">Today</string>
+    <string name="journal_last_7">Last 7 days</string>
+    <string name="journal_this_month">This month</string>
+    <string name="journal_all_time">All time</string>
+    <string name="journal_clear_ask">Clear the journal?</string>
+    <string name="journal_clear_detail">Times, pages and the finished list are erased. Your books don\'t change.</string>
+    <!-- Erases the journal -->
+    <string name="journal_clear_yes">Clear</string>
+    <string name="journal_clear">Clear journal</string>
+    <!-- No days read in a row -->
+    <string name="journal_no_streak">No streak right now</string>
+    <plurals name="journal_streak">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <!-- The days read in a row -->
+    <string name="journal_keep">Read today to keep it</string>
+    <!-- Most days read in a row: Longest: 12 days -->
+    <string name="journal_longest">Longest: %1$s</string>
+    <string name="journal_month_before">Previous month</string>
+    <string name="journal_month_after">Next month</string>
+    <!-- This book, that day: 45 min · 20 pages · finished -->
+    <string name="journal_finished">finished</string>
+    <!-- A year not over yet: 2026 so far -->
+    <string name="journal_year_so_far">%1$s so far</string>
+    <string name="journal_year_before">Previous year</string>
+    <string name="journal_year_after">Next year</string>
+    <string name="journal_year_empty">Nothing read in %1$s.</string>
+    <string name="journal_best_month">Best month</string>
+    <!-- Most days read in a row -->
+    <string name="journal_longest_streak">Longest streak</string>
+    <string name="journal_most_read">Most read</string>
+    <string name="journal_none_finished">No book finished yet.</string>
+    <!-- Finished books not in the list -->
+    <plurals name="journal_more">
+        <item quantity="one">+ %1$d more</item>
+        <item quantity="other">+ %1$d more</item>
+    </plurals>
+    <!-- The time read in the year -->
+    <string name="journal_time">Time</string>
+    <string name="journal_days_read">Days read</string>
+    <!-- Read aloud by TalkBack: March 3 h 05 min, April 20 min -->
+    <string name="journal_by_month">Time by month: %1$s</string>
+    <plurals name="journal_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- Books -->
+    <plurals name="journal_n_finished">
+        <item quantity="one">%1$d finished</item>
+        <item quantity="other">%1$d finished</item>
+    </plurals>
+    <string name="journal_nothing_day">Nothing read this day</string>
+</resources>

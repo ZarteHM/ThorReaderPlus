@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_scanning">Scanning folder…</string>
+    <string name="import_no_folders">No watched folders yet: use Add folder</string>
+    <string name="import_refreshing">Refreshing folders…</string>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_updated">
+        <item quantity="one">%1$d updated</item>
+        <item quantity="other">%1$d updated</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_moved">
+        <item quantity="one">%1$d renamed or moved</item>
+        <item quantity="other">%1$d renamed or moved</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_removed">
+        <item quantity="one">%1$d removed</item>
+        <item quantity="other">%1$d removed</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_drm">
+        <item quantity="one">%1$d DRM-protected</item>
+        <item quantity="other">%1$d DRM-protected</item>
+    </plurals>
+    <!-- Books; after "Folders refreshed:" -->
+    <plurals name="import_locked">
+        <item quantity="one">%1$d password-protected</item>
+        <item quantity="other">%1$d password-protected</item>
+    </plurals>
+    <!-- After "Folders refreshed:" -->
+    <plurals name="import_unreachable">
+        <item quantity="one">%1$d folder unreachable</item>
+        <item quantity="other">%1$d folders unreachable</item>
+    </plurals>
+    <!-- %1$s: 3 new, 1 removed -->
+    <string name="import_refreshed">Folders refreshed: %1$s</string>
+    <string name="import_refreshed_nothing">Folders refreshed: nothing new</string>
+    <plurals name="import_scanning_found">
+        <item quantity="one">Scanning folder… %1$d book found</item>
+        <item quantity="other">Scanning folder… %1$d books found</item>
+    </plurals>
+    <!-- %3$s: the name of the file -->
+    <string name="import_importing">Importing %1$d of %2$d: %3$s</string>
+    <plurals name="import_all_locked">
+        <item quantity="one">This comic is password-protected, so it can\'t be added</item>
+        <item quantity="other">These %1$d comics are password-protected, so they can\'t be added</item>
+    </plurals>
+    <plurals name="import_all_drm">
+        <item quantity="one">This book is DRM-protected, so it can\'t be added</item>
+        <item quantity="other">These %1$d books are DRM-protected, so they can\'t be added</item>
+    </plurals>
+    <plurals name="import_added">
+        <item quantity="one">Added %1$d book</item>
+        <item quantity="other">Added %1$d books</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_drm">
+        <item quantity="one">%1$d not added: DRM-protected</item>
+        <item quantity="other">%1$d not added: DRM-protected</item>
+    </plurals>
+    <!-- Comics; after "Added 3 books, " -->
+    <plurals name="import_added_locked">
+        <item quantity="one">%1$d not added: password-protected</item>
+        <item quantity="other">%1$d not added: password-protected</item>
+    </plurals>
+    <!-- Books; after "Added 3 books, " -->
+    <plurals name="import_added_failed">
+        <item quantity="one">%1$d couldn\'t be added</item>
+        <item quantity="other">%1$d couldn\'t be added</item>
+    </plurals>
+    <!-- Files; after "Added 3 books, " -->
+    <plurals name="import_added_skipped">
+        <item quantity="one">skipped %1$d already in library or unsupported</item>
+        <item quantity="other">skipped %1$d already in library or unsupported</item>
+    </plurals>
+    <string name="import_failed">Import failed: %1$s</string>
+    <!-- Books -->
+    <plurals name="lookup_left">
+        <item quantity="one">Looking up book info… %1$d left</item>
+        <item quantity="other">Looking up book info… %1$d left</item>
+    </plurals>
+    <string name="lookup_updating">Updating book info… %1$d of %2$d</string>
+    <string name="key_rejected">ComicVine rejected this key. Check it was copied completely.</string>
+    <string name="site_no_connection">No connection to %1$s. Check the Wi-Fi.</string>
+    <!-- The name of a site, and what it answered -->
+    <string name="site_error">%1$s error: %2$s</string>
+    <string name="token_rejected">Metron rejected this token. Check it was copied completely.</string>
+    <string name="site_busy">%1$s is busy (too many requests). Try again in a minute.</string>
+</resources>
