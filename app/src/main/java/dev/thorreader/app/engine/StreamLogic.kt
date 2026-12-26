@@ -1,5 +1,9 @@
 package dev.thorreader.app.engine
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
+import dev.thorreader.app.ui
+
 // Reading a chapter of a catalog page by page, without downloading it: the rules (pure, unit-tested in StreamTest).
 
 /**
@@ -7,7 +11,7 @@ package dev.thorreader.app.engine
  * [failed] (why) can be Compose state: the pages watch them. A page that failed is asked for again only by [retry], or when
  * the reader comes back to it.
  */
-class PageQueue(val count: Int, private val here: MutableMap<Int, Boolean> = HashMap(), private val failed: MutableMap<Int, String> = HashMap()) {
+class PageQueue(val count: Int, private val here: MutableMap<Int, Boolean> = HashMap(), private val failed: MutableMap<Int, UiText> = HashMap()) {
     var shown: List<Int> = emptyList()
         private set
 
@@ -21,7 +25,7 @@ class PageQueue(val count: Int, private val here: MutableMap<Int, Boolean> = Has
     fun has(page: Int): Boolean = here[page] == true
 
     /** Why [page] didn't come, or null. */
-    fun error(page: Int): String? = failed[page]
+    fun error(page: Int): UiText? = failed[page]
 
     /** [pages] are on screen now. False if they were already. */
     fun show(pages: List<Int>): Boolean {
@@ -44,7 +48,7 @@ class PageQueue(val count: Int, private val here: MutableMap<Int, Boolean> = Has
         here[page] = true
     }
 
-    fun failed(page: Int, why: String) {
+    fun failed(page: Int, why: UiText) {
         here.remove(page)
         failed[page] = why
     }
@@ -95,6 +99,6 @@ object StreamLogic {
     /** An id no book of the library has, always the same for [key]. */
     fun idOf(key: String): Long = -1L - (key.hashCode().toLong() and 0xFFFFFFFFL)
 
-    fun loading(page: Int): String = "Loading page ${page + 1}…"
-    fun failed(page: Int): String = "Page ${page + 1} didn't load."
+    fun loading(page: Int): UiText = ui(R.string.loading_page, page + 1)
+    fun failed(page: Int): UiText = ui(R.string.page_not_loaded, page + 1)
 }

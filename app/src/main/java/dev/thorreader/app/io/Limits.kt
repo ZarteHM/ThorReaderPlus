@@ -1,5 +1,9 @@
 package dev.thorreader.app.io
 
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterOutputStream
@@ -8,7 +12,10 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /** A book file tried to make us read or write far too much (a "decompression bomb"), or is broken. */
-class TooLargeException(what: String) : IOException("This file is damaged or unsafe ($what is too large).")
+class TooLargeException(what: String) : SaidException(ui(R.string.file_unsafe_large)) {
+    /** For the log: what was too large. */
+    override val message = "This file is damaged or unsafe ($what is too large)."
+}
 
 /**
  * Safety limits for everything read from book files. Real books stay far below them; a
@@ -127,10 +134,10 @@ object SafeXml {
         while (true) {
             val start = text.indexOf("<!DOCTYPE", ignoreCase = true)
             if (start < 0) {
-                if (text.contains("<!ENTITY", ignoreCase = true)) throw IOException("This file is damaged or unsafe (it declares XML entities).")
+                if (text.contains("<!ENTITY", ignoreCase = true)) throw said(R.string.file_unsafe_entities)
                 return text
             }
-            if (++removed > 4) throw IOException("This file is damaged or unsafe (too many DOCTYPEs).")
+            if (++removed > 4) throw said(R.string.file_unsafe_doctypes)
             var i = start + 9
             var depth = 0
             var quote = '\u0000'

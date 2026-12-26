@@ -131,7 +131,7 @@ object EpubRepair {
      */
     fun repairedCopy(context: Context, uri: String, size: Long, file: SafFile): File? = runCatching {
         val dir = File(context.filesDir, "converted").apply { mkdirs() }
-        val key = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
+        val key = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }.take(20)
         val fixed = File(dir, "$key-$size.fixed.epub")
         val clean = File(dir, "$key-$size.clean")
         if (fixed.exists() && fixed.length() > 0) {

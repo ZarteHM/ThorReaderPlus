@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -46,19 +46,21 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.DPad
 import dev.thorreader.app.Dir
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Side
@@ -210,15 +212,15 @@ fun BookmarkColorPicker() {
         mutableFloatStateOf(hsv[0])
     }
     ColourBox(
-        if (custom) "Custom" else Settings.BOOKMARK_PRESET_NAMES.getOrNull(presets.indexOf(current)) ?: "Custom",
+        stringResource(if (custom) R.string.colour_custom else Settings.BOOKMARK_PRESET_NAMES.getOrNull(presets.indexOf(current)) ?: R.string.colour_custom),
         swatches = {
             presets.forEachIndexed { i, c ->
-                Swatch(SolidColor(Color(c)), Settings.BOOKMARK_PRESET_NAMES[i], chosen = !custom && c == current) {
+                Swatch(SolidColor(Color(c)), stringResource(Settings.BOOKMARK_PRESET_NAMES[i]), chosen = !custom && c == current) {
                     custom = false
                     settings.updateBookmarkColor(c)
                 }
             }
-            Swatch(Brush.sweepGradient(hueStops()), "Custom", chosen = custom) {
+            Swatch(Brush.sweepGradient(hueStops()), stringResource(R.string.colour_custom), chosen = custom) {
                 custom = true
                 settings.updateBookmarkColor(Settings.customBookmarkColor(hue))
             }
@@ -244,7 +246,7 @@ fun BookmarkColorPicker() {
                         }
                     }
                     Canvas(Modifier.offset(x = 10.dp).size(12.dp, 30.dp)) { ribbon(Color(current)) }
-                    Text(t.label, color = t.ink, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp))
+                    Text(stringResource(t.label), color = t.ink, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp))
                 }
             }
         }
@@ -320,24 +322,26 @@ fun ThemeColorPicker() {
         mutableFloatStateOf(hsv[0])
     }
     ColourBox(
-        when {
-            fromCover -> "From cover"
-            custom -> "Custom"
-            else -> names.getOrNull(presets.indexOf(current)) ?: "Custom"
-        },
+        stringResource(
+            when {
+                fromCover -> R.string.colour_from_cover
+                custom -> R.string.colour_custom
+                else -> names.getOrNull(presets.indexOf(current)) ?: R.string.colour_custom
+            },
+        ),
         swatches = {
             // "From cover": the three background colours of the current palette.
             val p = ThorApp.instance.ambient.palette
             Swatch(
-                Brush.sweepGradient(listOf(Color(p.bg1), Color(p.bg2), Color(p.bg3), Color(p.bg1))), "From cover", chosen = fromCover,
+                Brush.sweepGradient(listOf(Color(p.bg1), Color(p.bg2), Color(p.bg3), Color(p.bg1))), stringResource(R.string.colour_from_cover), chosen = fromCover,
             ) { settings.useCoverAccent() }
             presets.forEachIndexed { i, c ->
-                Swatch(SolidColor(Color(c)), names[i], chosen = !fromCover && !custom && c == current) {
+                Swatch(SolidColor(Color(c)), stringResource(names[i]), chosen = !fromCover && !custom && c == current) {
                     custom = false
                     settings.updateAccentColor(c)
                 }
             }
-            Swatch(Brush.sweepGradient(hueStops()), "Custom", chosen = !fromCover && custom) {
+            Swatch(Brush.sweepGradient(hueStops()), stringResource(R.string.colour_custom), chosen = !fromCover && custom) {
                 custom = true
                 settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(hue))
             }
@@ -348,5 +352,5 @@ fun ThemeColorPicker() {
             settings.updateAccentColor(dev.thorreader.app.AccentMath.fromHue(it))
         }
     }
-    HelpText("From cover: each book brings its own colour. Covers with no clear colour use Orange.")
+    HelpText(stringResource(R.string.colour_from_cover_help))
 }

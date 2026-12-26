@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,11 +64,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.Settings
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
 import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.BookTextStyle
 import dev.thorreader.app.engine.LineSpacing
@@ -81,11 +86,12 @@ import dev.thorreader.app.importer.formatNumber
 import dev.thorreader.app.listen.SleepChoice
 import dev.thorreader.app.listen.VoiceLanguage
 import dev.thorreader.app.listen.VoiceListener
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import dev.thorreader.app.read
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Free around what gets the gamepad's focus when the menu scrolls to it: its ring is not cut. */
 private val RingRoom = 14.dp
@@ -142,7 +148,7 @@ fun ReaderMenu(session: ReaderSession) {
 
     val scroll = rememberScrollState()
     panes.docked?.let { pane ->
-        DockedPane(pane.title, glass, onClose = { closePane() }, onOutside = leave) { start ->
+        DockedPane(stringResource(pane.title), glass, onClose = { closePane() }, onOutside = leave) { start ->
             when (pane) {
                 ReaderPane.Picture -> PicturePane(session, start)
                 ReaderPane.Theme -> ThemePane(start)
@@ -177,9 +183,9 @@ fun ReaderMenu(session: ReaderSession) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val back = Modifier.weight(1f).height(48.dp).overNeighbours().then(if (from == null) start else Modifier)
                             // One solid accent at a time: the number pad's "Go" or "Search" while it is open.
-                            if (panes.open == ReaderPane.GoToPage || panes.open == ReaderPane.Search) GlassButton("Return to reading", back, onClick = leave)
-                            else PrimaryButton("Return to reading", back, onClick = leave)
-                            GlassButton("Close book", Modifier.weight(1f).height(48.dp).overNeighbours(), ThorIcons.Library) {
+                            if (panes.open == ReaderPane.GoToPage || panes.open == ReaderPane.Search) GlassButton(stringResource(R.string.return_to_reading), back, onClick = leave)
+                            else PrimaryButton(stringResource(R.string.return_to_reading), back, onClick = leave)
+                            GlassButton(stringResource(R.string.close_book), Modifier.weight(1f).height(48.dp).overNeighbours(), ThorIcons.Library) {
                                 app.closeBookAnimated("Close book button")
                             }
                         }
@@ -195,7 +201,7 @@ fun ReaderMenu(session: ReaderSession) {
                         }
                         QuickTiles(session, panes, openers, if (from == MarksPanel.Opener.TILE) start else Modifier, closePane, leave)
                         ReadingRows(session, panes, openers.getValue(ReaderPane.BookmarkColour))
-                        FoldHeader("More", app.menuMoreOpen) { app.menuMoreOpen = !app.menuMoreOpen }
+                        FoldHeader(stringResource(R.string.more), app.menuMoreOpen) { app.menuMoreOpen = !app.menuMoreOpen }
                         if (app.menuMoreOpen) MoreRows(session)
                     }
                 }
@@ -248,7 +254,7 @@ private fun ChapterLine(session: ReaderSession) {
 
 @Composable
 private fun Percent(session: ReaderSession) =
-    Text(PagePlace.percent(session.progress), color = Ink.Primary, style = TypeScale.Title.merge(TypeScale.Number), maxLines = 1)
+    Text(PagePlace.percent(session.progress).read(), color = Ink.Primary, style = TypeScale.Title.merge(TypeScale.Number), maxLines = 1)
 
 @Composable
 private fun Clock() {
@@ -261,7 +267,8 @@ private fun Clock() {
         }
     }
     val context = LocalContext.current
-    val fmt = remember { SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", Locale.getDefault()) }
+    val locale = appLocale()
+    val fmt = remember(locale) { SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", locale) }
     // The battery is only read while the menu is open.
     val battery = rememberBattery()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,7 +283,7 @@ private fun Clock() {
 private class SaveState {
     var busy by mutableStateOf(false)
     var savedView by mutableStateOf<Int?>(null)
-    var failed by mutableStateOf<Pair<Int, String>?>(null)
+    var failed by mutableStateOf<Pair<Int, UiText>?>(null)
 }
 
 @Composable
@@ -300,7 +307,7 @@ private fun QuickTiles(
                     val over = Alignment.Horizontal { size, space, _ ->
                         (space * (2 * at + 1) / (2 * ReaderTile.COLUMNS) - size / 2).coerceIn(0, (space - size).coerceAtLeast(0))
                     }
-                    TutorialBadge(TutorialStep.CHOOSE_MODE, "Choose how you hold your Thor", ArrowDir.DOWN, Modifier.align(over))
+                    TutorialBadge(TutorialStep.CHOOSE_MODE, stringResource(R.string.tutorial_choose_mode), ArrowDir.DOWN, Modifier.align(over))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { tile -> key(tile) { QuickTile(tile, session, panes, openers, contents, save) } }
@@ -311,7 +318,7 @@ private fun QuickTiles(
         SaveFailed(session, save)
         if (session.scroll && mode.isBook) {
             Text(
-                "Scroll shows in the Top / Bottom screen modes", Modifier.padding(top = 8.dp), color = Ink.Secondary, style = TypeScale.Caption,
+                stringResource(R.string.scroll_where), Modifier.padding(top = 8.dp), color = Ink.Secondary, style = TypeScale.Caption,
             )
         }
         PaneBox(session, panes, closePane, leave)
@@ -321,7 +328,7 @@ private fun QuickTiles(
 @Composable
 private fun SaveFailed(session: ReaderSession, save: SaveState) {
     val (view, message) = save.failed ?: return
-    if (view == session.viewIndex) Text(message, Modifier.padding(top = 8.dp), color = Ink.Warning, style = TypeScale.Caption)
+    if (view == session.viewIndex) Text(message.read(), Modifier.padding(top = 8.dp), color = Ink.Warning, style = TypeScale.Caption)
 }
 
 /** One quick tile: what it shows now and what A or a tap does. */
@@ -335,6 +342,7 @@ private fun RowScope.QuickTile(
     val p = session.pagination
     val view = p?.views?.getOrNull(session.viewIndex)
     val pages = view?.units?.count { it !is BlankUnit } ?: 0
+    val onOff = @Composable { on: Boolean -> stringResource(if (on) R.string.on else R.string.off) }
 
     @Composable
     fun opens(pane: ReaderPane, icon: ImageVector, label: String, value: String, enabled: Boolean = true) =
@@ -349,7 +357,7 @@ private fun RowScope.QuickTile(
     when (tile) {
         ReaderTile.Listen -> {
             val on = session.listen.on
-            Tile(ThorIcons.Listen, "Listen (X)", if (on) "On" else "Off") {
+            Tile(ThorIcons.Listen, stringResource(R.string.tile_listen), onOff(on)) {
                 app.menuScreen = null
                 if (on) session.listen.stop("menu") else session.listen.start()
             }
@@ -357,7 +365,7 @@ private fun RowScope.QuickTile(
         ReaderTile.Bookmark -> {
             val here = session.bookmarkHere
             Tile(
-                ThorIcons.Bookmark, "Bookmark", if (here) "On" else "Off", panes.open == ReaderPane.BookmarkPage,
+                ThorIcons.Bookmark, stringResource(R.string.tile_bookmark), onOff(here), panes.open == ReaderPane.BookmarkPage,
                 Modifier.focusRequester(openers.getValue(ReaderPane.BookmarkPage)), enabled = view != null,
             ) {
                 when {
@@ -368,26 +376,27 @@ private fun RowScope.QuickTile(
             }
         }
         ReaderTile.GoToPage ->
-            opens(ReaderPane.GoToPage, ThorIcons.GoToPage, "Go to page", p?.let { placeOf(it, session.viewIndex).here } ?: "", p != null)
+            opens(ReaderPane.GoToPage, ThorIcons.GoToPage, stringResource(R.string.tile_go_to_page), p?.let { placeOf(it, session.viewIndex).here.read() } ?: "", p != null)
         ReaderTile.Contents -> {
             val n = p?.chapters?.size ?: 0
             // (Its panel has the marks and the pages too: also for a book without chapters.)
             Tile(
-                ThorIcons.Contents, "Contents", if (n == 0) "Marks, pages" else if (n == 1) "1 chapter" else "$n chapters", modifier = contents, enabled = p != null,
+                ThorIcons.Contents, stringResource(R.string.tile_contents),
+                if (n == 0) stringResource(R.string.tile_contents_marks) else pluralStringResource(R.plurals.tile_chapters, n, n), modifier = contents, enabled = p != null,
             ) { session.marksPanel.show(MarksPanel.Opener.TILE, inputModes.inputMode == InputMode.Keyboard) }
         }
         ReaderTile.Search -> {
             val n = session.find.found.size
-            opens(ReaderPane.Search, ThorIcons.Search, "Search", if (n == 0) "In this book" else foundLabel(n, session.find.searching, session.find.full))
+            opens(ReaderPane.Search, ThorIcons.Search, stringResource(R.string.tile_search), if (n == 0) stringResource(R.string.tile_search_help) else foundLabel(n, session.find.searching, session.find.full).read())
         }
-        ReaderTile.Words -> Tile(ThorIcons.Edit, "Select text", "Y", enabled = view != null) {
+        ReaderTile.Words -> Tile(ThorIcons.Edit, stringResource(R.string.tile_select_text), "Y", enabled = view != null) {
             app.menuScreen = null
             session.words.start(pad = inputModes.inputMode == InputMode.Keyboard)
         }
         ReaderTile.SavePage -> {
             val scope = rememberCoroutineScope()
-            val value = if (save.busy) "Saving…" else if (save.savedView == session.viewIndex) "Saved" else "Pictures"
-            Tile(ThorIcons.SavePage, if (pages > 1) "Save pages" else "Save page", value, enabled = view != null) {
+            val value = stringResource(if (save.busy) R.string.saving else if (save.savedView == session.viewIndex) R.string.saved else R.string.tile_save_where)
+            Tile(ThorIcons.SavePage, stringResource(if (pages > 1) R.string.tile_save_pages else R.string.tile_save_page), value, enabled = view != null) {
                 if (save.busy) return@Tile
                 save.busy = true
                 save.failed = null
@@ -401,17 +410,17 @@ private fun RowScope.QuickTile(
         }
         ReaderTile.Picture -> {
             val trimmed = session.stream == null && settings.trimBorders(session.book.id, session.book.series)
-            opens(ReaderPane.Picture, ThorIcons.Picture, "Picture", pictureValue(trimmed, adjusted = session.colors.matrix != null))
+            opens(ReaderPane.Picture, ThorIcons.Picture, stringResource(R.string.tile_picture), stringResource(pictureValue(trimmed, adjusted = session.colors.matrix != null)))
         }
-        ReaderTile.Theme -> opens(ReaderPane.Theme, ThorIcons.PageTheme, "Page theme", settings.theme.label)
+        ReaderTile.Theme -> opens(ReaderPane.Theme, ThorIcons.PageTheme, stringResource(R.string.tile_theme), stringResource(settings.theme.label))
         ReaderTile.SwapScreens -> {
             val can = canSwap(view)
             val on = session.isSwapped(settings.mode)
-            Tile(ThorIcons.SwapScreens, "Swap screens", if (can && on) "On" else "Off", enabled = can) { session.toggleSwap(settings.mode, "menu") }
+            Tile(ThorIcons.SwapScreens, stringResource(R.string.tile_swap), onOff(can && on), enabled = can) { session.toggleSwap(settings.mode, "menu") }
         }
         ReaderTile.Panels -> {
             val on = session.panels.on
-            Tile(ThorIcons.Read, "Panels (X)", if (on) "On" else "Off", enabled = !session.scrolling) {
+            Tile(ThorIcons.Read, stringResource(R.string.tile_panels), onOff(on), enabled = !session.scrolling) {
                 app.menuScreen = null
                 app.togglePanels()
             }
@@ -420,17 +429,17 @@ private fun RowScope.QuickTile(
             val top = settings.fontFor(Screen.TOP).toInt()
             val bottom = settings.fontFor(Screen.BOTTOM).toInt()
             val size = when {
-                settings.mode == ReadingMode.BOTTOM -> "$bottom pt"
-                settings.mode.isBook && !settings.sameFont && top != bottom -> "$top / $bottom pt"
-                else -> "$top pt"
+                settings.mode == ReadingMode.BOTTOM -> stringResource(R.string.points, "$bottom")
+                settings.mode.isBook && !settings.sameFont && top != bottom -> stringResource(R.string.points, "$top / $bottom")
+                else -> stringResource(R.string.points, "$top")
             }
-            opens(ReaderPane.Text, ThorIcons.TextSize, "Text", size)
+            opens(ReaderPane.Text, ThorIcons.TextSize, stringResource(R.string.tile_text), size)
         }
-        ReaderTile.Mode -> opens(ReaderPane.Mode, ThorIcons.Mode, "Mode", settings.mode.shortLabel)
+        ReaderTile.Mode -> opens(ReaderPane.Mode, ThorIcons.Mode, stringResource(R.string.tile_mode), stringResource(settings.mode.shortLabel))
         ReaderTile.Pages -> {
             // Pages or endless scroll, for this book (it shows in the Top / Bottom screen modes).
             val scroll = session.scroll
-            Tile(if (scroll) ThorIcons.ViewList else ThorIcons.Read, if (scroll) "Scroll" else "Pages", if (scroll) "On" else "Scroll off") {
+            Tile(if (scroll) ThorIcons.ViewList else ThorIcons.Read, stringResource(if (scroll) R.string.read_scroll else R.string.read_pages), stringResource(if (scroll) R.string.on else R.string.tile_scroll_off)) {
                 session.scroll = !scroll
                 settings.setBookScroll(session.book.id, !scroll)
             }
@@ -519,7 +528,7 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
 private fun BookmarkPagePane(session: ReaderSession, first: Modifier, closePane: () -> Boolean) {
     val left = leftUnitIndex(session.pagination?.config?.rtl == true)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((label, unit) in listOf("Left page" to left, "Right page" to 1 - left)) {
+        for ((label, unit) in listOf(R.string.page_left to left, R.string.page_right to 1 - left)) {
             Box(
                 (if (unit == left) first else Modifier)
                     .weight(1f)
@@ -528,11 +537,11 @@ private fun BookmarkPagePane(session: ReaderSession, first: Modifier, closePane:
                     .background(Surface.Row)
                     .border(1.dp, Glass.Hairline, Radius.Pill)
                     .focusClick(Radius.Pill) {
-                        session.setBookmark(unit, "menu, ${label.lowercase()}")
+                        session.setBookmark(unit, if (unit == left) "menu, left page" else "menu, right page")
                         closePane()
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = Ink.Primary, style = TypeScale.Label) }
+            ) { Text(stringResource(label), color = Ink.Primary, style = TypeScale.Label) }
         }
     }
 }
@@ -545,17 +554,17 @@ private fun PicturePane(session: ReaderSession, first: Modifier) {
     // (To find the borders, several pages have to be looked at first: not for a chapter read from its catalog.)
     val trims = session.stream == null
     if (trims) OnOffRow(
-        "Trim borders" + if (book.series != null) ", whole series" else "",
+        stringResource(if (book.series != null) R.string.trim_borders_series else R.string.trim_borders),
         settings.trimBorders(book.id, book.series), first,
     ) { settings.updateTrimBorders(book.id, book.series, it) }
-    ChoiceRow("Contrast", Strength.entries, settings.contrastFor(book.id, book.series), { it.label }, start = if (trims) Modifier else first) { settings.updateContrast(book.id, book.series, it) }
+    ChoiceRow(stringResource(R.string.contrast), Strength.entries, settings.contrastFor(book.id, book.series), { stringResource(it.label) }, start = if (trims) Modifier else first) { settings.updateContrast(book.id, book.series, it) }
     WarmFilterRow()
 }
 
 @Composable
 private fun WarmFilterRow() {
     val settings = ThorApp.instance.settings
-    ChoiceRow("Warm filter", Strength.entries, settings.warmFilter, { it.label }) { settings.updateWarmFilter(it) }
+    ChoiceRow(stringResource(R.string.warm_filter), Strength.entries, settings.warmFilter, { stringResource(it.label) }) { settings.updateWarmFilter(it) }
 }
 
 /**
@@ -568,6 +577,7 @@ private fun ThemePane(first: Modifier) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
         PageTheme.entries.forEach { t ->
             val selected = settings.theme == t
+            val says = stringResource(R.string.theme_named, stringResource(t.label))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(
                     (if (selected) first else Modifier)
@@ -580,10 +590,10 @@ private fun ThemePane(first: Modifier) {
                         // Night's paper is pure black: a faint edge so it doesn't vanish into the panel.
                         .border(1.dp, if (t == PageTheme.NIGHT) HouseStyle.Hairline else Color.Transparent, CircleShape)
                         .focusClick(CircleShape, FocusBands.ringOn(t.paper.toArgb())) { settings.updateTheme(t) }
-                        .semantics { contentDescription = "${t.label} page theme" },
+                        .semantics { contentDescription = says },
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa", color = t.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                Text(t.label, color = if (selected) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS)
+                Text(stringResource(t.label), color = if (selected) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS)
             }
         }
     }
@@ -600,15 +610,15 @@ private fun TextPane(session: ReaderSession, first: Modifier) {
     val margins = remember { FocusRequester() }
     val inputModes = LocalInputModeManager.current
     Box(Modifier.fillMaxWidth().background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 6.dp)) { TextSizes(first) }
-    if (mode.isBook) OnOffRow("Same text size on both screens", settings.sameFont) { settings.updateSameFont(it) }
-    ChoiceRow("Font", TextFont.entries, style.font, { it.label }) { settings.updateTextStyle(book, style.copy(font = it)) }
-    ChoiceRow("Line spacing", LineSpacing.entries, style.spacing, { it.label }) { settings.updateTextStyle(book, style.copy(spacing = it)) }
-    ChoiceRow("Alignment", TextAlignment.entries, style.align, { it.labelIn(session.book.rtl) }) { settings.updateTextStyle(book, style.copy(align = it)) }
+    if (mode.isBook) OnOffRow(stringResource(R.string.same_text_size), settings.sameFont) { settings.updateSameFont(it) }
+    ChoiceRow(stringResource(R.string.font), TextFont.entries, style.font, { stringResource(it.label) }) { settings.updateTextStyle(book, style.copy(font = it)) }
+    ChoiceRow(stringResource(R.string.line_spacing), LineSpacing.entries, style.spacing, { stringResource(it.label) }) { settings.updateTextStyle(book, style.copy(spacing = it)) }
+    ChoiceRow(stringResource(R.string.alignment), TextAlignment.entries, style.align, { stringResource(it.labelIn(session.book.rtl)) }) { settings.updateTextStyle(book, style.copy(align = it)) }
     ChoiceRow(
-        "Margins", Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { Settings.MARGIN_LABELS[it] }, icon = ThorIcons.Margins,
+        stringResource(R.string.margins), Settings.MARGIN_LABELS.indices.toList(), settings.marginLevel, { stringResource(Settings.MARGIN_LABELS[it]) }, icon = ThorIcons.Margins,
         start = Modifier.focusRequester(margins),
     ) { settings.updateMargin(it) }
-    if (!style.isOwn) GlassButton("Use the book’s style", Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    if (!style.isOwn) GlassButton(stringResource(R.string.use_book_style), Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         // The button goes away: the gamepad goes on from the row over it.
         if (inputModes.inputMode == InputMode.Keyboard) runCatching { margins.requestFocus() }
         settings.updateTextStyle(book, BookTextStyle.OWN)
@@ -621,11 +631,11 @@ private fun TextSizes(first: Modifier) {
     val mode = settings.mode
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mode.isBook && !settings.sameFont) {
-            FontRow("Top screen", Screen.TOP, first)
-            FontRow("Bottom screen", Screen.BOTTOM)
+            FontRow(stringResource(R.string.mode_top), Screen.TOP, first)
+            FontRow(stringResource(R.string.mode_bottom), Screen.BOTTOM)
         } else {
             // One control: mode 4 changes the bottom screen's size, the others the top's.
-            FontRow("Text size", if (mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP, first)
+            FontRow(stringResource(R.string.text_size), if (mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP, first)
         }
     }
 }
@@ -638,7 +648,7 @@ private fun FontRow(label: String, screen: Screen, first: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.width(110.dp), color = Ink.Primary, style = TypeScale.Body)
         Box(first) { Chip("A−") { settings.updateFontFor(screen, pt - 1f) } }
-        Text("${pt.toInt()} pt", color = Ink.Primary, style = TypeScale.Body.merge(TypeScale.Number))
+        Text(stringResource(R.string.points, "${pt.toInt()}"), color = Ink.Primary, style = TypeScale.Body.merge(TypeScale.Number))
         Chip("A+") { settings.updateFontFor(screen, pt + 1f) }
     }
 }
@@ -660,9 +670,9 @@ private fun ModePane(first: Modifier) {
         }
         if (settings.mode == ReadingMode.BOTTOM) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bottom screen:", color = Ink.Primary, style = TypeScale.Body)
-                Chip("One page", !settings.bottomTwoPage) { settings.updateBottomTwoPage(false) }
-                Chip("Two pages", settings.bottomTwoPage) { settings.updateBottomTwoPage(true) }
+                Text(stringResource(R.string.bottom_pages), color = Ink.Primary, style = TypeScale.Body)
+                Chip(stringResource(R.string.one_page), !settings.bottomTwoPage) { settings.updateBottomTwoPage(false) }
+                Chip(stringResource(R.string.two_pages), settings.bottomTwoPage) { settings.updateBottomTwoPage(true) }
             }
         }
     }
@@ -674,26 +684,26 @@ private fun ModePane(first: Modifier) {
 @Composable
 private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener: FocusRequester) {
     val settings = ThorApp.instance.settings
-    SectionTitle("Reading")
+    SectionTitle(stringResource(R.string.state_reading))
     if (session.listen.available) {
-        ChoiceRow("Listening speed", Settings.LISTEN_SPEEDS, settings.listenSpeed, { speedLabel(it) }) { session.listen.changeSpeed(it) }
+        ChoiceRow(stringResource(R.string.listening_speed), Settings.LISTEN_SPEEDS, settings.listenSpeed, { speedLabel(it).read() }) { session.listen.changeSpeed(it) }
         val listen = session.listen
         if (listen.on) {
-            ChoiceRow("Sleep timer", SleepChoice.entries, listen.sleepChoice, { it.label }) { listen.chooseSleep(it) }
-            sleepHelp(listen.sleepChoice, listen.sleepMinutes)?.let { HelpText(it) }
+            ChoiceRow(stringResource(R.string.sleep_timer), SleepChoice.entries, listen.sleepChoice, { it.label.read() }) { listen.chooseSleep(it) }
+            sleepHelp(listen.sleepChoice, listen.sleepMinutes)?.let { HelpText(it.read()) }
         }
         if (listen is VoiceListener) {
-            val device = java.util.Locale.getDefault()
+            val device = listen.device
             listen.bookLanguage?.takeIf { !VoiceLanguage.same(it, device) }?.let { book ->
-                ChoiceRow("Voice language", listOf(false, true), listen.deviceLanguage, { voiceLanguageLabel(it, if (it) device else book) }) {
+                ChoiceRow(stringResource(R.string.voice_language), listOf(false, true), listen.deviceLanguage, { voiceLanguageLabel(it, if (it) device else book, appLocale()).read() }) {
                     listen.chooseLanguage(device = it)
                 }
             }
-            GlassButton("Voice settings") { listen.openVoiceSettings() }
+            GlassButton(stringResource(R.string.voice_settings)) { listen.openVoiceSettings() }
         }
-        HelpText("Gamepad: A play / pause · Y / X previous / next sentence · B stop listening")
+        HelpText(stringResource(R.string.listen_pad_help))
     }
-    if (session.reflowable) HelpText("Gamepad: A opens notes and links · Y selects words")
+    if (session.reflowable) HelpText(stringResource(R.string.links_pad_help))
     // (No bookmarks or highlights in a chapter read from its catalog: they aren't kept.)
     if (session.stream == null) {
         val picker = panes.open == ReaderPane.BookmarkColour
@@ -707,7 +717,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
                 .padding(horizontal = SettingPad),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Bookmark and highlight colour", Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+            Text(stringResource(R.string.settings_mark_colour), Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
             Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
         }
@@ -722,36 +732,36 @@ private fun MoreRows(session: ReaderSession) {
     val settings = app.settings
     val book = session.book
     OnOffRow(
-        if (book.series != null) "Right-to-left (manga), whole series" else "Right-to-left (manga)",
+        stringResource(if (book.series != null) R.string.rtl_series else R.string.rtl_book),
         book.rtl,
     ) { app.setReadingDirection(book, it) }
     if (book.rtl) {
         // Right-to-left: let the easy-to-reach shoulder go forward (saved per series).
         OnOffRow(
-            "Swap L1/R1 for manga" + if (book.series != null) " (whole series)" else "",
+            stringResource(if (book.series != null) R.string.swap_shoulders_series else R.string.swap_shoulders),
             settings.mangaShoulderSwap(book.id, book.series),
         ) { settings.updateMangaShoulderSwap(book.id, book.series, it) }
     }
     if (!session.reflowable) {
         // Which wide pages count as double-page spreads (split across the two screens). The sizes must be known first.
-        if (session.stream == null) ChoiceRow("Split wide pages (this book)", SplitWide.entries, settings.splitWideFor(book.id), { it.label }) {
+        if (session.stream == null) ChoiceRow(stringResource(R.string.split_wide), SplitWide.entries, settings.splitWideFor(book.id), { stringResource(it.label) }) {
             settings.updateSplitWide(book.id, it)
         }
         OnOffRow(
-            "First page alone" + if (book.series != null) ", whole series" else "",
+            stringResource(if (book.series != null) R.string.first_page_alone_series else R.string.first_page_alone),
             settings.firstPageAlone(book.id, book.series),
         ) { settings.updateFirstPageAlone(book.id, book.series, it) }
-        HelpText("Turn on if double pages are split over two views.")
+        HelpText(stringResource(R.string.first_page_alone_help))
         SwipeSwapRow()
-        HelpText("Swap screens: d-pad right or Y in Mode 1, Y in Mode 2 (always on). Double-tap or pinch to zoom.")
+        HelpText(stringResource(R.string.swap_help))
     }
     HeaderRow()
     PageTurnStyleRow()
     ChoiceRow(
-        "Page turn (this book)", listOf<TurnStyle?>(null) + TurnStyle.entries,
-        settings.turnStyleOverride(book.id), { it?.label ?: "Same as all" },
+        stringResource(R.string.page_turn_book), listOf<TurnStyle?>(null) + TurnStyle.entries,
+        settings.turnStyleOverride(book.id), { stringResource(it?.label ?: R.string.same_as_all) },
     ) { settings.updateTurnStyleOverride(book.id, it) }
     HoldToMenuRow()
     SelectButtonRow()
-    GlassButton("Show tutorial again") { app.restartTutorial() }
+    GlassButton(stringResource(R.string.tutorial_again)) { app.restartTutorial() }
 }

@@ -4,16 +4,20 @@ import android.content.Context
 import android.util.Log
 import com.github.junrar.Archive
 import com.github.junrar.exception.WrongPasswordException
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
 import dev.thorreader.app.importer.BookFormat
-import org.apache.commons.compress.archivers.sevenz.SevenZFile
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipFile
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipFile
 
 private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif")
 
@@ -44,7 +48,7 @@ class ZipImageArchive(channel: java.nio.channels.SeekableByteChannel) : ImageArc
     private val zip: ZipFile = try {
         ZipFile.builder().setSeekableByteChannel(channel).get()
     } catch (e: Exception) {
-        throw IOException("This comic file is damaged (not a readable ZIP).", e)
+        throw said(R.string.comic_damaged_zip, cause = e)
     }
     private val entries: Map<String, ZipArchiveEntry>
     override val pages: List<String>
@@ -86,7 +90,7 @@ class DirImageArchive(private val dir: File) : ImageArchive {
 }
 
 /** A comic archive that needs a password: not imported, and a plain message when opened. */
-class LockedArchiveException : IOException("Password-protected RAR")
+class LockedArchiveException : SaidException(ui(R.string.comic_locked))
 
 /**
  * Runs [block] on the RAR that [open] gives, or throws [LockedArchiveException]. junrar says "locked"
@@ -258,7 +262,7 @@ object ComicArchives {
     internal fun targetFile(dir: File, name: String, order: Map<String, Int>): File? {
         if (isComicInfoName(name)) return Limits.childFile(dir, "ComicInfo.xml")
         val idx = order[name] ?: return null
-        return Limits.childFile(dir, "%05d.%s".format(idx, Limits.safeExtension(name)))
+        return Limits.childFile(dir, "%05d.%s".format(java.util.Locale.ROOT, idx, Limits.safeExtension(name)))
     }
 
     private fun prune(root: File) {
@@ -274,7 +278,7 @@ class TarImageArchive(channel: java.nio.channels.SeekableByteChannel) : ImageArc
     private val tar = try {
         org.apache.commons.compress.archivers.tar.TarFile(channel)
     } catch (e: Exception) {
-        throw IOException("This comic file is damaged (not a readable TAR).", e)
+        throw said(R.string.comic_damaged_tar, cause = e)
     }
 
     // Regular files only: links (symlinks / hard links) are ignored.
@@ -334,7 +338,7 @@ class SafFolderImageArchive(private val context: Context, folder: android.net.Ur
             }
         }
         pages = children.keys.filter(::isImageName).sortedWith(NaturalOrder)
-        if (pages.isEmpty()) throw IOException("No pictures in this folder any more")
+        if (pages.isEmpty()) throw said(R.string.folder_no_pictures)
     }
 
     override fun read(page: String): ByteArray = open(page).use { Limits.readCapped(it, Limits.MAX_PAGE, "a page") }

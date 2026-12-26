@@ -1,13 +1,16 @@
 package dev.thorreader.app.convert
 
 import android.util.Log
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
+import dev.thorreader.app.ui
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.Charset
 
 /** Shown to the reader as it is. */
-class DrmProtectedException : IOException("This book is DRM-protected.\nThor Reader can only open DRM-free books.")
+class DrmProtectedException : SaidException(ui(R.string.book_drm))
 
 /**
  * Kindle books: MOBI (old format, "MOBI 6"), AZW (MOBI 6 with Amazon extras) and AZW3 / KF8.

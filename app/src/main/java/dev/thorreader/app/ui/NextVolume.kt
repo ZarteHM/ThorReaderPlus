@@ -43,8 +43,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
@@ -52,6 +54,8 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.opds.OnlineIndex
 import dev.thorreader.app.opds.StreamReading
+import dev.thorreader.app.read
+import dev.thorreader.app.said
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -257,7 +261,7 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                 .popupFocus(),
         ) {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                PanelHeader(p.title, onClose = { pressed(next::close) }, closeLabel = "Stay on this page")
+                PanelHeader(p.title.read(), onClose = { pressed(next::close) }, closeLabel = stringResource(R.string.stay_on_page))
             }
             val scroll = rememberScrollState()
             KeepRingInView(before = ScrollFade, after = ScrollFade) {
@@ -271,23 +275,23 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                         NextCover(p.book, title, get?.entry?.thumbnail ?: session.stream?.next?.thumbnail)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            p.label?.let { Text(it, color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
+                            p.label?.let { Text(it.read(), color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
                             Text(
-                                p.status, color = if (p.warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number),
+                                p.status.read(), color = if (p.warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number),
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    p.other?.let { GlassButton(it, Modifier.fillMaxWidth()) { pressed(next::actOther) } }
+                    p.other?.let { GlassButton(it.read(), Modifier.fillMaxWidth()) { pressed(next::actOther) } }
                 }
             }
             PanelFooter {
                 val focus = Modifier.focusRequester(main).onFocusChanged { onMain = it.hasFocus }
-                GlassButton("Library", Modifier.height(48.dp).then(if (library) focus else Modifier), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
+                GlassButton(stringResource(R.string.library), Modifier.height(48.dp).then(if (library) focus else Modifier), ThorIcons.Library) { pressed { app.closeBookAnimated("Library button after the last page") } }
                 Spacer(Modifier.weight(1f))
-                if (!p.said) PrimaryButton(
-                    p.main, Modifier.height(48.dp).then(if (library) Modifier else focus), enabled = p.act != NextPanel.Act.NONE,
-                ) { pressed(next::act) }
+                p.main?.let { PrimaryButton(
+                    it.read(), Modifier.height(48.dp).then(if (library) Modifier else focus), enabled = p.act != NextPanel.Act.NONE,
+                ) { pressed(next::act) } }
             }
         }
     }

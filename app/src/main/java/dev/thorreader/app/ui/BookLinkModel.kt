@@ -11,10 +11,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import dev.thorreader.app.Dir
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Anchor
 import dev.thorreader.app.engine.BookLinks
 import dev.thorreader.app.engine.HtmlDoc
@@ -29,6 +31,7 @@ import dev.thorreader.app.engine.SlicePlace
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.bookUnitIndexFor
 import dev.thorreader.app.listen.Mark
+import dev.thorreader.app.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,7 +141,7 @@ internal class BookLinkReader(private val app: ThorApp, private val session: Rea
         private set
 
     /** A few words at the bottom of [messageOn]. */
-    var message by mutableStateOf<String?>(null)
+    var message by mutableStateOf<UiText?>(null)
         private set
     var messageOn by mutableStateOf(Screen.TOP)
         private set
@@ -334,7 +337,7 @@ internal class BookLinkReader(private val app: ThorApp, private val session: Rea
         job = scope.launch {
             val loading = launch {
                 delay(LOADING_AFTER_MS)
-                say("Loading…")
+                say(ui(R.string.loading))
             }
             var to: LinkPlace?
             var view: Int?
@@ -353,7 +356,7 @@ internal class BookLinkReader(private val app: ThorApp, private val session: Rea
             }
             loading.cancel()
             waiting = false
-            say("This link doesn’t work", BROKEN_MS)
+            say(ui(R.string.link_broken), BROKEN_MS)
         }
     }
 
@@ -366,7 +369,7 @@ internal class BookLinkReader(private val app: ThorApp, private val session: Rea
         }
     }
 
-    private fun say(text: String, forMs: Long? = null) {
+    private fun say(text: UiText, forMs: Long? = null) {
         messageJob?.cancel()
         message = text
         if (forMs != null) messageJob = scope.launch {

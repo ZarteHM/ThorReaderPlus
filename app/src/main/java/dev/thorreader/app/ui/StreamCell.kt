@@ -18,12 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.StreamPages
+import dev.thorreader.app.read
 import kotlinx.coroutines.delay
 
 /** A page that comes at once shows no badge. */
@@ -42,17 +46,17 @@ internal fun StreamCell(pages: StreamPages, page: Int, modifier: Modifier = Modi
             delay(LOADING_AFTER_MS)
             late = true
         }
-        if (late) HouseBadge(StreamLogic.loading(page))
+        if (late) HouseBadge(StreamLogic.loading(page).read(), maxLines = 4)
     }
 }
 
 /** A does the same as its button ([dev.thorreader.app.ThorApp.handleKey]): the gamepad stays on the pages. */
 @Composable
-private fun PageFailed(page: Int, why: String, onRetry: () -> Unit) = Column(
+private fun PageFailed(page: Int, why: UiText, onRetry: () -> Unit) = Column(
     Modifier.padding(16.dp).widthIn(max = 360.dp).background(ErrorPanel, HouseStyle.PanelShape).padding(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
 ) {
-    Text(StreamLogic.failed(page), color = Ink.Primary, style = TypeScale.TitleS, textAlign = TextAlign.Center)
-    Text(Catalogs.besideRetry(why), color = Ink.Warning, style = TypeScale.Body, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    PrimaryButton("Try again", Modifier.focusProperties { canFocus = false }, ThorIcons.Refresh, PadButton.A, onClick = onRetry)
+    Text(StreamLogic.failed(page).read(), color = Ink.Primary, style = TypeScale.TitleS, textAlign = TextAlign.Center)
+    Text(Catalogs.besideRetry(why).read(), color = Ink.Warning, style = TypeScale.Body, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    PrimaryButton(stringResource(R.string.try_again), Modifier.focusProperties { canFocus = false }, ThorIcons.Refresh, PadButton.A, onClick = onRetry)
 }

@@ -1,13 +1,15 @@
 package dev.thorreader.app.engine
 
 import android.graphics.ColorMatrixColorFilter
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 
 /** How strong "Contrast" and "Warm filter" are. */
-enum class Strength(val label: String) { OFF("Off"), LOW("Low"), MEDIUM("Medium"), HIGH("High") }
+enum class Strength(@StringRes val label: Int) { OFF(R.string.off), LOW(R.string.strength_low), MEDIUM(R.string.strength_medium), HIGH(R.string.strength_high) }
 
 /** The colour matrices of the pages (4 rows of 5, colours 0..255). Pure (unit-tested in PageColorsTest). */
 object PageMatrix {

@@ -56,7 +56,7 @@ class OverlayBook private constructor(
     @Synchronized
     private fun unpacked(path: String, e: ZipArchiveEntry): File {
         val dir = File(context.cacheDir, "listen").apply { mkdirs() }
-        val f = File(dir, "$name-${"%08x".format(path.hashCode())}-${e.crc}.audio")
+        val f = File(dir, "$name-${"%08x".format(java.util.Locale.ROOT, path.hashCode())}-${e.crc}.audio")
         if (f.exists() && f.length() == e.size) {
             f.setLastModified(System.currentTimeMillis())
             return f

@@ -1,8 +1,10 @@
 package dev.thorreader.app.ui
 
 import androidx.compose.runtime.Immutable
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
@@ -10,10 +12,14 @@ import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.bookUnitIndexFor
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.StreamNext
+import dev.thorreader.app.percent
+import dev.thorreader.app.ui
 import dev.thorreader.app.ui.SeriesPage.Sort
 import dev.thorreader.app.ui.SeriesPage.Spot
+import dev.thorreader.app.uiCount
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -30,22 +36,21 @@ internal data class NextVolume(
     val missing: Missing?,
 ) {
     /** [label]: "Vol. 4"; null: it has no number. */
-    data class Owned(val book: Book, val label: String?)
-    data class Got(val get: SeriesPage.Get, val label: String?)
+    data class Owned(val book: Book, val label: UiText?)
+    data class Got(val get: SeriesPage.Get, val label: UiText?)
     data class Missing(val sort: Sort, val numbers: List<Float>) {
-        private val many get() = numbers.size > 1
-        val range: String get() = SeriesPage.range(sort.one, sort.many, numbers)
+        val range: UiText get() = SeriesPage.range(sort, numbers)
 
         /** The panel's title. */
-        val title: String
+        val title: UiText
             get() = when (sort) {
-                Sort.CHAPTER -> "Next chapter is missing"
-                Sort.ISSUE -> "Next issue is missing"
-                else -> "Next volume is missing"
+                Sort.CHAPTER -> ui(R.string.missing_chapter)
+                Sort.ISSUE -> ui(R.string.missing_issue)
+                else -> ui(R.string.missing_volume)
             }
 
         /** "Vol. 4 is missing from your library." */
-        val text: String get() = "$range ${if (many) "are" else "is"} missing from your library."
+        val text: UiText get() = uiCount(R.plurals.missing_from_library, numbers.size, range)
     }
 
     companion object {
@@ -96,16 +101,16 @@ internal data class NextVolume(
             if (next == null && get == null) return null
             val absent = if (first == null) emptyList() else generateSequence(wanted) { it + 1 }.takeWhile { it < first }.toList()
             return NextVolume(
-                next?.let { Owned(it, "${Sort.ISSUE.one} ${MangaUnits.fmt(first!!)}") }, get?.let { Got(it, labelOf(it)) },
+                next?.let { Owned(it, Sort.ISSUE.at(first!!)) }, get?.let { Got(it, labelOf(it)) },
                 if (absent.isEmpty()) null else Missing(Sort.ISSUE, absent),
             )
         }
 
         /** A chapter of a missing volume is named by its own number. */
-        private fun labelOf(g: SeriesPage.Get): String? {
+        private fun labelOf(g: SeriesPage.Get): UiText? {
             val spot = g.spot ?: return null
             val own = OnlineLogic.numberOf(g.entry.title)?.takeIf { spot.sort == Sort.VOLUME && it.first == MangaUnits.Kind.CHAPTER }?.second
-            return if (own != null) "${Sort.CHAPTER.one} ${MangaUnits.fmt(own)}" else "${spot.sort.one} ${MangaUnits.fmt(spot.number)}"
+            return if (own != null) Sort.CHAPTER.at(own) else spot.sort.at(spot.number)
         }
     }
 
@@ -243,18 +248,19 @@ internal data class NextVolume(
 /** What the panel says and does. */
 @Immutable
 internal data class NextPanel(
-    val title: String,
+    val title: UiText,
     /** The library's book that is shown; null: the catalog's [NextVolume.get] is. */
     val book: Book?,
     /** "Vol. 4". */
-    val label: String?,
-    val status: String,
+    val label: UiText?,
+    val status: UiText,
     /** [status] is why a download failed. */
     val warning: Boolean = false,
-    val main: String,
+    /** Null: no main button, nothing can be done about it. */
+    val main: UiText?,
     val act: Act,
     /** "Read Vol. 5": the one the library has, past the missing one the main button is about. */
-    val other: String? = null,
+    val other: UiText? = null,
     /** What is shown as its name, when it is neither [book] nor the catalog's [NextVolume.get]. */
     val name: String? = null,
     /** The main button is greyed for want of a network: the gamepad doesn't start on it. */
@@ -268,8 +274,7 @@ internal data class NextPanel(
         NONE,
     }
 
-    /** Nothing can be done about it: no main button. */
-    val said: Boolean get() = main.isEmpty()
+    val said: Boolean get() = main == null
 
     /** All that a press answers: when it changes, a press begun before must not count. */
     val buttons: List<Any?> get() = listOf(book?.id, label, main, act, other)
@@ -280,32 +285,32 @@ internal data class NextPanel(
          * Null: nothing to offer.
          */
         fun of(next: NextVolume, catalog: String, state: GetState, offline: Boolean, seen: Boolean): NextPanel? {
-            val title = next.missing?.title ?: "Next in series"
+            val title = next.missing?.title ?: ui(R.string.next_in_series)
             val owned = next.owned
             // (Downloaded before and gone since: it can't be asked for again before the app starts again.)
             if (next.get == null || (state.ready.isEmpty() && !state.active && !seen)) {
                 if (owned == null) return null
                 val b = owned.book
                 val status = next.missing?.text ?: when (LibraryFilter.stateOf(b)) {
-                    ReadState.READING -> "${(b.progress * 100).roundToInt().coerceIn(1, 100)} % read"
-                    ReadState.COMPLETED -> "Finished"
-                    ReadState.NOT_STARTED -> if (seen) "In your library now." else "In your library"
+                    ReadState.READING -> ui(R.string.percent_read, (b.progress * 100).roundToInt().coerceIn(1, 100))
+                    ReadState.COMPLETED -> ui(R.string.finished)
+                    ReadState.NOT_STARTED -> ui(if (seen) R.string.in_your_library_now else R.string.in_your_library)
                 }
                 return NextPanel(title, b, owned.label, status, main = read(b, owned.label.takeIf { next.missing != null }), act = Act.READ)
             }
             val coming = state.active || state.ready.isEmpty() || (seen && state.failed == null)
             val failure = state.failed.takeIf { !coming && !offline }
             val status = when {
-                state.percent != null -> "${state.percent} %"
-                state.unsized -> "On $catalog"
-                state.waiting > 0 -> "Waiting…"
-                coming -> "100 %" // in, but the library hasn't it on its list yet
+                state.percent != null -> percent(state.percent)
+                state.unsized -> ui(R.string.on_catalog, catalog)
+                state.waiting > 0 -> ui(R.string.waiting)
+                coming -> percent(100) // in, but the library hasn't it on its list yet
                 failure != null -> Catalogs.besideRetry(failure)
-                else -> listOfNotNull(next.missing?.text, if (offline) "You're offline." else "On $catalog").joinToString(" ")
+                else -> facts(next.missing?.text, if (offline) ui(R.string.offline) else ui(R.string.on_catalog, catalog), between = " ")!!
             }
             return NextPanel(
                 title, null, next.get.label, status, warning = failure != null,
-                main = if (coming) "Downloading…" else if (failure != null) "Try again" else "Download",
+                main = ui(if (coming) R.string.downloading else if (failure != null) R.string.try_again else R.string.download),
                 act = if (coming || offline) Act.NONE else Act.DOWNLOAD,
                 other = owned?.let { read(it.book, it.label) },
                 offline = offline && !coming,
@@ -323,16 +328,16 @@ internal data class NextPanel(
             val failure = (state as? StreamNext.Failed)?.why.takeIf { !offline || owned }
             val opening = state == StreamNext.Opening
             return NextPanel(
-                "Next: $chapter", null, null,
+                ui(R.string.next_which, chapter), null, null,
                 status = when {
-                    never -> "$chapter isn't available yet."
+                    never -> ui(R.string.chapter_not_yet, chapter)
                     failure != null -> Catalogs.besideRetry(failure)
-                    owned -> "In your library"
-                    offline -> "You're offline."
-                    else -> "On $catalog"
+                    owned -> ui(R.string.in_your_library)
+                    offline -> ui(R.string.offline)
+                    else -> ui(R.string.on_catalog, catalog)
                 },
                 warning = !never && failure != null,
-                main = if (never) "" else if (opening) "Opening…" else if (failure != null) "Try again" else "Read",
+                main = if (never) null else ui(if (opening) R.string.opening else if (failure != null) R.string.try_again else R.string.hint_read),
                 act = if (never || opening || (offline && !owned)) Act.NONE else Act.STREAM,
                 name = series ?: chapter,
                 offline = offline && !owned && !never && !opening,
@@ -340,13 +345,10 @@ internal data class NextPanel(
         }
 
         /** "Read", "Continue Vol. 5", "Read Vol. 5 again". */
-        private fun read(b: Book, label: String?): String {
-            val l = label?.let { " $it" }.orEmpty()
-            return when (LibraryFilter.stateOf(b)) {
-                ReadState.READING -> "Continue$l"
-                ReadState.NOT_STARTED -> "Read$l"
-                ReadState.COMPLETED -> "Read$l again"
-            }
+        private fun read(b: Book, label: UiText?): UiText = when (LibraryFilter.stateOf(b)) {
+            ReadState.READING -> if (label == null) ui(R.string.continue_reading) else ui(R.string.continue_which, label)
+            ReadState.NOT_STARTED -> if (label == null) ui(R.string.hint_read) else ui(R.string.read_which, label)
+            ReadState.COMPLETED -> if (label == null) ui(R.string.read_again) else ui(R.string.read_which_again, label)
         }
 
         /** The title of what a catalog has. */

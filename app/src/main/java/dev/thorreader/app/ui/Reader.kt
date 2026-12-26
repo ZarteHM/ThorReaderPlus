@@ -1,13 +1,13 @@
 package dev.thorreader.app.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -36,13 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,15 +65,17 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.key
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.ChapterTitle
 import dev.thorreader.app.engine.FixedUnit
@@ -83,8 +86,10 @@ import dev.thorreader.app.engine.Rendered
 import dev.thorreader.app.engine.Side
 import dev.thorreader.app.engine.SlotSize
 import dev.thorreader.app.engine.bookUnitIndexFor
-import dev.thorreader.app.engine.screenPages
 import dev.thorreader.app.engine.isSplitSpread
+import dev.thorreader.app.engine.screenPages
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -97,9 +102,9 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
     val error = session.error
     Box(Modifier.fillMaxSize()) {
         when {
-            error != null -> ErrorMessage(error)
+            error != null -> ErrorMessage(error.read())
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                HouseProgressBadge(session.status ?: "Opening…")
+                HouseProgressBadge((session.status ?: ui(R.string.opening)).read())
             }
             session.panels.on -> PanelReader(session, p, screen, mode)
             // Endless scroll (Top screen / Bottom screen modes): the pages one under the other.
@@ -159,9 +164,10 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
                                             // D-pad right swaps only in mode 1 (in mode 2 it turns the
                                             // page); Y swaps in both. Swipe only if it's on in Settings.
-                                            val key = if (mode == ReadingMode.BOOK) "press right" else "press Y"
-                                            val hint = if (swipeUp != null) "⇄ Swipe up or $key to split" else "⇄ ${key.replaceFirstChar { it.uppercase() }} to split"
-                                            HouseBadge(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                                            val hint = if (mode == ReadingMode.BOOK) {
+                                                if (swipeUp != null) R.string.split_swipe_or_right else R.string.split_right
+                                            } else if (swipeUp != null) R.string.split_swipe_or_y else R.string.split_y
+                                            HouseBadge(stringResource(hint), Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), maxLines = 4)
                                         }
                                     }
                                 }
@@ -196,7 +202,7 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                 }
                 // A turn still waiting for its pages after 300 ms: the old pages stay up, plus this.
                 if (session.turnWaiting) {
-                    HouseProgressBadge("Loading…", Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap))
+                    HouseProgressBadge(stringResource(R.string.loading), Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap))
                 }
                 // Small, non-blocking progress indicator (background layout etc.): tucked into the
                 // top-left corner margin of each page screen, right of a bookmark ribbon there.
@@ -211,7 +217,7 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                         else -> view.units.getOrNull(if (rtl) 1 else 0)
                     }
                     val ribbonThere = topLeftUnit?.let(session::ribbonOn) == true
-                    CornerBadge(s, Modifier.align(Alignment.TopStart).padding(start = if (ribbonThere) 50.dp else 3.dp, top = 2.dp))
+                    CornerBadge(s.read(), Modifier.align(Alignment.TopStart).padding(start = if (ribbonThere) 50.dp else 3.dp, top = 2.dp))
                 }
                 ListenBarOverlay(session, view, screen)
             }
@@ -237,7 +243,7 @@ private fun ErrorMessage(text: String) {
                 .background(HouseStyle.Background)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         )
-        Chip("Back to library") { ThorApp.instance.closeBook("error screen button") }
+        Chip(stringResource(R.string.back_to_library_button)) { ThorApp.instance.closeBook("error screen button") }
     }
 }
 
@@ -744,7 +750,7 @@ private fun OverflowHints(scroll: Float, maxScroll: Float, background: Color) {
                 Modifier.fillMaxWidth().height(fade).align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = 0.9f))))
             )
-            HouseBadge("more – drag up", Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap)) {
+            HouseBadge(stringResource(R.string.more_drag_up), Modifier.align(Alignment.BottomCenter).padding(bottom = HouseStyle.EdgeGap), maxLines = 4) {
                 ThorIcon(ThorIcons.ChevronDown, null, 12.dp)
             }
         }
@@ -780,7 +786,7 @@ private fun HoldRing(hold: Hold, holdMs: Int) {
 @Composable
 private fun SwapPillOverlay(session: ReaderSession) {
     val pill = session.swapPill
-    var last by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf<UiText?>(null) }
     if (pill != null) last = pill.text
     Box(Modifier.fillMaxSize().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
         androidx.compose.animation.AnimatedVisibility(
@@ -788,7 +794,7 @@ private fun SwapPillOverlay(session: ReaderSession) {
             enter = androidx.compose.animation.fadeIn(tween(150)),
             exit = androidx.compose.animation.fadeOut(tween(400)),
         ) {
-            HouseBadge(last)
+            HouseBadge(last?.read().orEmpty(), maxLines = 4)
         }
     }
 }

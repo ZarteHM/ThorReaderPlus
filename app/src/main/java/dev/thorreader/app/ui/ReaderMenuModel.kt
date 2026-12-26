@@ -1,16 +1,21 @@
 package dev.thorreader.app.ui
 
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.thorreader.app.Dir
 import dev.thorreader.app.DPad
+import dev.thorreader.app.Dir
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.BlankUnit
 import dev.thorreader.app.engine.PageView
+import dev.thorreader.app.percent
+import dev.thorreader.app.ui
 import kotlin.math.roundToInt
 
 // The reader menu's rules (PLAN.md "Visual style", Reader menu): pure, unit-tested in ReaderMenuTest.
@@ -18,11 +23,11 @@ import kotlin.math.roundToInt
 /**
  * What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time.
  * [docked]: alone at the bottom of the screen instead of the menu ([DockedPane]), to see the page change,
- * with its [title].
+ * with its [title] (0: it has none).
  */
-enum class ReaderPane(val docked: Boolean = false, val title: String = "") {
+enum class ReaderPane(val docked: Boolean = false, @StringRes val title: Int = 0) {
     BookmarkPage, GoToPage, Search,
-    Picture(docked = true, title = "Picture"), Theme(docked = true, title = "Page theme"), Text(docked = true, title = "Text"),
+    Picture(docked = true, title = R.string.tile_picture), Theme(docked = true, title = R.string.tile_theme), Text(docked = true, title = R.string.tile_text),
     Mode, BookmarkColour,
 }
 
@@ -98,15 +103,15 @@ enum class ReaderTile {
  * view (a view can show two pages). While a book is still being laid out its page numbers aren't
  * known: a percentage then.
  */
-data class PagePlace(val here: String, val end: String) {
+data class PagePlace(val here: UiText, val end: UiText) {
     companion object {
         fun of(page: Int?, total: Int?, progress: Float): PagePlace = when {
-            page == null -> PagePlace(percent(progress), "(still laying out)")
-            total == null -> PagePlace("p. $page", "(still laying out)")
-            else -> PagePlace("p. $page", "of $total")
+            page == null -> PagePlace(percent(progress), ui(R.string.still_laying_out))
+            total == null -> PagePlace(ui(R.string.page_short, page), ui(R.string.still_laying_out))
+            else -> PagePlace(ui(R.string.page_short, page), ui(R.string.of_total, total))
         }
 
-        fun percent(progress: Float): String = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%"
+        fun percent(progress: Float): UiText = dev.thorreader.app.percent((progress.coerceIn(0f, 1f) * 100).toInt())
     }
 }
 
@@ -164,8 +169,10 @@ object ChapterSteps {
 }
 
 /** On the "Picture" tile: [trimmed] borders, [adjusted] colours (contrast or warm filter). */
-fun pictureValue(trimmed: Boolean, adjusted: Boolean): String =
-    if (trimmed && adjusted) "Trimmed +" else if (trimmed) "Trimmed" else if (adjusted) "Adjusted" else "Off"
+@StringRes
+fun pictureValue(trimmed: Boolean, adjusted: Boolean): Int =
+    if (trimmed && adjusted) R.string.picture_trimmed_more
+    else if (trimmed) R.string.picture_trimmed else if (adjusted) R.string.picture_adjusted else R.string.off
 
 /** Two real pages: they can change screens. */
 fun canSwap(view: PageView?): Boolean = view != null && view.units.size == 2 && view.units.none { it is BlankUnit }

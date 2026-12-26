@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Anchor
@@ -22,6 +24,7 @@ import dev.thorreader.app.engine.SlicePlace
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.TurnCause
 import dev.thorreader.app.engine.ViewStep
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,23 +32,22 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** What the bar says instead of its buttons. [warning]: something is wrong. [opens]: Android's settings can put it right. */
-enum class ListenMessage(val text: String, val warning: Boolean = false, val opens: Boolean = false) {
-    PREPARING("Preparing audio…"),
-    MISSING("Audio file missing", warning = true),
-    BROKEN("Can’t play this audio", warning = true),
-    END("End of audio"),
-    TIMER("Timer ended"),
+enum class ListenMessage(@StringRes val text: Int, val warning: Boolean = false, val opens: Boolean = false) {
+    PREPARING(R.string.listen_preparing),
+    MISSING(R.string.listen_missing, warning = true),
+    BROKEN(R.string.listen_broken, warning = true),
+    END(R.string.listen_end),
+    TIMER(R.string.listen_timer),
 
     // The voice of Android.
-    NO_ENGINE("No speech engine", warning = true, opens = true),
-    NOT_INSTALLED("Voice not installed", warning = true, opens = true),
-    LANGUAGE("Language not supported", warning = true, opens = true),
-    INTERNET("Voice needs internet", warning = true, opens = true),
-    CANT("Can’t read aloud", warning = true),
-    BOOK_END("End of book"),
+    NO_ENGINE(R.string.listen_no_engine, warning = true, opens = true),
+    NOT_INSTALLED(R.string.listen_not_installed, warning = true, opens = true),
+    LANGUAGE(R.string.listen_language, warning = true, opens = true),
+    INTERNET(R.string.listen_internet, warning = true, opens = true),
+    CANT(R.string.listen_cant, warning = true),
+    BOOK_END(R.string.listen_book_end),
     ;
 
     /** Nothing comes after: play does nothing. */

@@ -5,13 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateMapOf
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.data.Book
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The user's own pictures for a book's front cover, spine and back cover (Edit info), picked from
@@ -23,10 +25,10 @@ import kotlin.math.max
  * Spine and back: Inspect only.
  */
 object CustomCovers {
-    enum class Part(val label: String, val file: String) {
-        FRONT("Front cover", "front"),
-        SPINE("Spine", "spine"),
-        BACK("Back cover", "back"),
+    enum class Part(@StringRes val label: Int, val file: String) {
+        FRONT(R.string.part_front, "front"),
+        SPINE(R.string.part_spine, "spine"),
+        BACK(R.string.part_back, "back"),
     }
 
     /** Longest side kept (plenty for the full-screen cover and Inspect's textures). */

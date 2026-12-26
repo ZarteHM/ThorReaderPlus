@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
+import dev.thorreader.app.AppLanguage
 import dev.thorreader.app.HostActivity
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
@@ -22,6 +23,7 @@ import dev.thorreader.app.engine.SlicePlace
 import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.SafFile
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,7 +31,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 /**
  * Listening to a text book without audio of its own: Android's voice says its sentences one after the other. A sentence is
@@ -85,7 +86,10 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
     var deviceLanguage by mutableStateOf(prefs.getBoolean(languageKey, false))
         private set
 
-    private val language: Locale get() = bookLanguage?.takeIf { !deviceLanguage } ?: Locale.getDefault()
+    /** The language of the console, not the one of the app: its voices are there. */
+    val device: Locale = AppLanguage.ofConsole(app).first()
+
+    private val language: Locale get() = bookLanguage?.takeIf { !deviceLanguage } ?: device
 
     fun chooseLanguage(device: Boolean) {
         if (device == deviceLanguage) return

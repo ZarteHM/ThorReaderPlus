@@ -22,7 +22,10 @@ import com.artifex.mupdf.fitz.Quad
 import com.artifex.mupdf.fitz.Rect
 import com.artifex.mupdf.fitz.StructuredTextWalker
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
+import dev.thorreader.app.UiText
+import dev.thorreader.app.convert.BookSource
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.ComicArchives
@@ -30,11 +33,12 @@ import dev.thorreader.app.io.DirImageArchive
 import dev.thorreader.app.io.ImageArchive
 import dev.thorreader.app.io.ImageHeader
 import dev.thorreader.app.io.SafFile
-import dev.thorreader.app.io.ZipImageArchive
-import dev.thorreader.app.io.TarImageArchive
-import dev.thorreader.app.io.SingleImageArchive
 import dev.thorreader.app.io.SafFolderImageArchive
-import dev.thorreader.app.convert.BookSource
+import dev.thorreader.app.io.SingleImageArchive
+import dev.thorreader.app.io.TarImageArchive
+import dev.thorreader.app.io.ZipImageArchive
+import dev.thorreader.app.percent
+import dev.thorreader.app.ui
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -63,7 +67,7 @@ interface BookEngine : Closeable {
 }
 
 object EngineFactory {
-    fun open(context: Context, book: Book, progress: (String) -> Unit): BookEngine {
+    fun open(context: Context, book: Book, progress: (UiText) -> Unit): BookEngine {
         val format = BookFormat.valueOf(book.format)
         // Caches are tied to this exact file (id + size) so a replaced file is re-measured.
         val cacheName = "b${book.id}-${book.sizeBytes}"
@@ -103,7 +107,7 @@ object EngineFactory {
                 BookFormat.MOBI, BookFormat.AZW, BookFormat.AZW3, BookFormat.HTML, BookFormat.MARKDOWN,
                 BookFormat.DOCX, BookFormat.ODT, BookFormat.RTF -> {
                     if (format == BookFormat.AZW3 || format == BookFormat.DOCX || format == BookFormat.ODT || format == BookFormat.RTF) {
-                        progress("Preparing book…")
+                        progress(ui(R.string.preparing_book))
                     }
                     val o = BookSource.open(context, Uri.parse(book.uri), book.fileName, book.sizeBytes, format, file)
                     Log.i(TAG, "Reading '${book.title}' (${format.label}) via ${o.how}")
@@ -121,9 +125,9 @@ object EngineFactory {
                 BookFormat.IMAGE -> ImageArchiveEngine(SingleImageArchive(file, book.fileName), file, book.title, dims)
                 BookFormat.IMAGES -> throw IllegalStateException()
                 BookFormat.CBR, BookFormat.CB7 -> {
-                    progress("Unpacking comic…")
+                    progress(ui(R.string.unpacking_comic))
                     val dir = ComicArchives.unpack(context, "book${book.id}", file, format) { f ->
-                        progress("Unpacking comic… ${(f * 100).toInt()}%")
+                        progress(ui(R.string.unpacking_comic_percent, percent((f * 100).toInt())))
                     }
                     file.close()
                     ImageArchiveEngine(DirImageArchive(dir), null, book.title, dims)
@@ -320,7 +324,7 @@ abstract class FixedEngine(private val title: String, private val sizeCache: Fil
     private fun logSpreads(ratios: List<Float>, typical: Float, spread: BooleanArray, mode: SplitWide) {
         if (loggedSpreadsFor == mode) return
         loggedSpreadsFor = mode
-        Log.d(TAG, "Spreads in '$title' (split wide pages: ${mode.label}, typical page ratio %.2f): ${spread.count { it }} of ${ratios.size} split".format(typical))
+        Log.d(TAG, "Spreads in '$title' (split wide pages: ${mode.name}, typical page ratio %.2f): ${spread.count { it }} of ${ratios.size} split".format(typical))
         ratios.indices.chunked(12).forEach { chunk ->
             Log.d(TAG, "  " + chunk.joinToString("  ") { p -> "p${p + 1} %.2f%s".format(ratios[p], if (spread[p]) " SPREAD" else "") })
         }

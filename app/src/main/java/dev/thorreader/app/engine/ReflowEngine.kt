@@ -23,6 +23,7 @@ import dev.thorreader.app.io.SafFile
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.util.Locale
 import kotlin.math.ceil
 
 /**
@@ -798,6 +799,6 @@ private fun imageCapPt(cfg: LayoutConfig) = cfg.slots.indices.minOf { cfg.textHe
  * of the text, if anything). Slicing into pages is cheap and done per mode.
  */
 internal fun textLayoutId(cfg: LayoutConfig): String =
-    "v$LAYOUT_VERSION-w%.2f-f%.2f-i%.0f-s%s".format(
-        cfg.textWidthPt(), cfg.fontPt, imageCapPt(cfg), cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(it) },
+    "v$LAYOUT_VERSION-w%.2f-f%.2f-i%.0f-s%s".format(Locale.ROOT,
+        cfg.textWidthPt(), cfg.fontPt, imageCapPt(cfg), cfg.slotFontPt.sorted().joinToString("/") { "%.1f".format(Locale.ROOT, it) },
     ) + cfg.textStyle.layoutSuffix(cfg.rtl)
