@@ -198,7 +198,7 @@ Each book remembers its own mode. Switch from the reader menu.
 - **Books:** EPUB, MOBI, AZW, AZW3 (KF8), FB2, TXT, HTML / HTM / XHTML, Markdown (.md), DOCX,
   ODT, RTF.
 - **Fixed layout:** PDF, XPS.
-- **Comics / manga:** CBZ, CBR (RAR4), CB7, CBT, single pictures (JPG, PNG, WEBP, GIF, AVIF), and
+- **Comics / manga:** CBZ, CBR (RAR4 and RAR5), CB7, CBT, single pictures (JPG, PNG, WEBP, GIF, AVIF), and
   a folder of pictures added with "Add folder" (shown as one comic).
 
 Kindle books (MOBI / AZW / AZW3) must be DRM-free; DRM-protected books show "This book is

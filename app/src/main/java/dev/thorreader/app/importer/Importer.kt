@@ -17,6 +17,7 @@ import dev.thorreader.app.data.BookDao
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MuPdf
 import dev.thorreader.app.io.ComicArchives
+import dev.thorreader.app.io.LockedArchiveException
 import dev.thorreader.app.io.SafFile
 import dev.thorreader.app.io.ZipImageArchive
 import dev.thorreader.app.io.TarImageArchive
@@ -235,13 +236,15 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     // A book the user removed from the library stays removed (adding it by hand brings it back).
                     fresh.removeAll { it.uri.toString() in removedByUser }
                     val drm = intArrayOf(0)
-                    val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm)
+                    val locked = intArrayOf(0)
+                    val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm, lockedOut = locked)
                     val parts = buildList {
                         if (added > 0) add("$added new")
                         if (updated > 0) add("$updated updated")
                         if (moved > 0) add("$moved renamed or moved")
                         if (removed > 0) add("$removed removed")
                         if (drm[0] > 0) add("${drm[0]} DRM-protected")
+                        if (locked[0] > 0) add("${locked[0]} password-protected")
                         if (unreachable > 0) add("$unreachable folder(s) unreachable")
                     }
                     Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated moved=$moved removed=$removed unreachable=$unreachable")
@@ -320,12 +323,13 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     }
 
     /** Imports [cands]; returns how many were added. [report] = false: no final status. */
-    private suspend fun run(cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null): Int {
+    private suspend fun run(cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null, lockedOut: IntArray? = null): Int {
         val existing = ImportIndex()
         dao.importKeys().forEach { k -> existing.add(k.uri, docKey(Uri.parse(k.uri)), k.fileName, k.sizeBytes) }
         var added = 0
         var skipped = 0
         var drm = 0
+        var locked = 0
         var failed = 0
         val newIds = ArrayList<Long>()
         var comicsAdded = 0
@@ -348,6 +352,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 } catch (e: DrmProtectedException) {
                     Log.w(TAG, "Not imported: '${c.name}' is DRM-protected")
                     drm++
+                    return@forEachIndexed
+                } catch (e: LockedArchiveException) {
+                    Log.w(TAG, "Not imported: '${c.name}' is password-protected")
+                    locked++
                     return@forEachIndexed
                 } catch (t: Throwable) {
                     Log.w(TAG, "Metadata extraction failed for ${c.name}", t)
@@ -405,14 +413,20 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         ThorApp.instance.lookup.enqueue(newIds.filterNot { it in restored }, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
         drmOut?.set(0, drm)
+        lockedOut?.set(0, locked)
         if (!report) return added
-        if (drm > 0 && added == 0 && skipped == 0 && failed == 0) {
+        if (locked > 0 && added == 0 && skipped == 0 && failed == 0 && drm == 0) {
+            finalStatus(if (locked == 1) "This comic is password-protected, so it can't be added" else "These $locked comics are password-protected, so they can't be added")
+            return added
+        }
+        if (drm > 0 && added == 0 && skipped == 0 && failed == 0 && locked == 0) {
             finalStatus(if (drm == 1) "This book is DRM-protected, so it can't be added" else "These $drm books are DRM-protected, so they can't be added")
             return added
         }
         finalStatus(
             "Added $added book(s)" +
                 (if (drm > 0) ", $drm not added: DRM-protected" else "") +
+                (if (locked > 0) ", $locked not added: password-protected" else "") +
                 (if (failed > 0) ", $failed couldn't be added" else "") +
                 (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
         )

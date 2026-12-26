@@ -2,6 +2,8 @@
 
 ## Next
 
+- A password-protected CBR (RAR4 or RAR5) says so, when you add it and when you open it. It is no longer added without a cover.
+
 ### Reading a chapter without downloading it
 - **Read** in the catalog window, next to Download: a chapter or book that the catalog gives page by page (Suwayomi, Komga,
   Kavita) opens at once. It isn't added to the library, and nothing goes to Download/Thor Reader. In a Suwayomi series,
