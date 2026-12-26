@@ -54,17 +54,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.read
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 // ---- cover thumbnails ---------------------------------------------------------------------------
 
@@ -186,12 +189,13 @@ internal fun ModeDisc(book: Book, modifier: Modifier = Modifier) {
     val settings = ThorApp.instance.settings
     if (!settings.gridModeIcons) return
     val mode = settings.modeFor(book)
+    val says = stringResource(R.string.opens_in_mode, mode.number, stringResource(mode.title))
     Box(
         modifier
             .size(22.dp)
             .background(HouseStyle.Background, CircleShape)
             .border(1.dp, Glass.Hairline, CircleShape)
-            .semantics { contentDescription = "Opens in Mode ${mode.number}, ${mode.title}" },
+            .semantics { contentDescription = says },
         contentAlignment = Alignment.Center,
     ) { ModeIcon(mode, selected = false, Modifier.size(14.dp, 11.dp)) }
 }
@@ -288,7 +292,7 @@ internal fun GridCell(
                 }
             }
             when {
-                item.count != null -> HouseBadge(item.count, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                item.count != null -> HouseBadge(item.count.read(), Modifier.align(Alignment.TopEnd).padding(4.dp))
                 item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
             if (item.series == null) ModeDisc(item.cover, Modifier.align(Alignment.BottomEnd).padding(4.dp))
@@ -322,7 +326,7 @@ internal fun MoreDisc(modifier: Modifier, open: () -> Unit) {
         Box(
             Modifier.size(22.dp).background(HouseStyle.Background, CircleShape).border(1.dp, Glass.Hairline, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { ThorIcon(ThorIcons.More, "Book options", 14.dp, Ink.Icon) }
+        ) { ThorIcon(ThorIcons.More, stringResource(R.string.book_options), 14.dp, Ink.Icon) }
     }
 }
 

@@ -42,8 +42,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.PageTheme
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
@@ -53,13 +55,13 @@ import dev.thorreader.app.engine.Rot
 import dev.thorreader.app.engine.V3
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.BackCovers
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The faces' pictures for the 3D book. */
 class InspectTextures(
@@ -614,7 +616,7 @@ fun InspectOverlay(
                 .focusClick(CircleShape) { app.closeInspect("X") },
             contentAlignment = Alignment.Center,
         ) {
-            ThorIcon(ThorIcons.Close, "Close", 22.dp)
+            ThorIcon(ThorIcons.Close, stringResource(R.string.close), 22.dp)
         }
     }
 }

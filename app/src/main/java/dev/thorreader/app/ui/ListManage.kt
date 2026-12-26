@@ -21,14 +21,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -67,6 +67,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,15 +76,21 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.LibraryView
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.saveMeta
+import dev.thorreader.app.facts
 import dev.thorreader.app.importer.formatNumber
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** The eye-with-a-line "hide" icon, drawn so it matches the other white icons. */
 @Composable
@@ -109,6 +117,8 @@ fun EyeOffIcon(color: Color = Color.White) {
 @Composable
 fun ManagedRow(
     name: String,
+    /** [name] as it is shown. */
+    label: String,
     count: Int,
     canHide: Boolean,
     revealed: Boolean,
@@ -152,7 +162,7 @@ fun ManagedRow(
                 ) {
                     EyeOffIcon(HouseStyle.Subtle)
                     Text(
-                        "Hide?",
+                        stringResource(R.string.hide_ask),
                         color = HouseStyle.TextColor,
                         fontSize = HouseStyle.ItemTextSize,
                         modifier = Modifier
@@ -217,7 +227,7 @@ fun ManagedRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(name, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(label, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Text("$count", color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
                 }
                 ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
@@ -242,7 +252,7 @@ fun LibraryNotice(text: String, undo: (() -> Unit)?, modifier: Modifier = Modifi
         if (undo != null) {
             Text("·", color = HouseStyle.Subtle, fontSize = HouseStyle.ItemTextSize)
             Text(
-                "Undo", color = AccentText, fontSize = HouseStyle.ItemTextSize, fontWeight = FontWeight.SemiBold,
+                stringResource(R.string.undo), color = AccentText, fontSize = HouseStyle.ItemTextSize, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(HouseStyle.Shape).focusClick(HouseStyle.Shape, undo).padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
@@ -261,26 +271,26 @@ fun HiddenItemsSection() {
     var at by remember { mutableStateOf(0) }
     val step = rememberStep(n)
     StepColumn(step) {
-        FoldHeader("Hidden items ($n)", open, if (n == 0) step.start else Modifier) { open = !open }
+        FoldHeader(stringResource(R.string.hidden_items, n), open, if (n == 0) step.start else Modifier) { open = !open }
         if (!open) return@StepColumn
         if (n == 0) {
-            HelpText("Nothing is hidden. Swipe left on a name in the Author, Series or Genre list (or hold it) to hide it.")
+            HelpText(stringResource(R.string.hidden_none))
             return@StepColumn
         }
         var i = 0
         listOf(
-            "Authors" to LibraryView.AUTHORS,
-            "Series" to LibraryView.SERIES,
-            "Genres" to LibraryView.GENRE,
+            R.string.hidden_authors to LibraryView.AUTHORS,
+            R.string.hidden_series to LibraryView.SERIES,
+            R.string.hidden_genres to LibraryView.GENRE,
         ).forEach { (title, view) ->
             val items = settings.hiddenFor(view).sortedWith { a, b -> dev.thorreader.app.io.NaturalOrder.compare(a, b) }
             if (items.isEmpty()) return@forEach
-            HelpText(title)
+            HelpText(stringResource(title))
             items.forEach { name ->
                 val here = i++
                 androidx.compose.runtime.key(view, name) {
-                    EntryRow(name) {
-                        GlassButton("Unhide", if (here == at.coerceAtMost(n - 1)) step.start else Modifier) {
+                    EntryRow(LibraryLogic.groupLabel(view, name).read()) {
+                        GlassButton(stringResource(R.string.unhide), if (here == at.coerceAtMost(n - 1)) step.start else Modifier) {
                             at = here
                             settings.unhide(view, name)
                         }
@@ -288,8 +298,8 @@ fun HiddenItemsSection() {
                 }
             }
         }
-        AskFirst("Show all $n hidden items again?", null, "Unhide all", { settings.unhideAll() }, warning = false) { button, ask ->
-            GlassButton("Unhide all", button, onClick = ask)
+        AskFirst(pluralStringResource(R.plurals.unhide_all_ask, n, n), null, stringResource(R.string.unhide_all), { settings.unhideAll() }, warning = false) { button, ask ->
+            GlassButton(stringResource(R.string.unhide_all), button, onClick = ask)
         }
     }
 }
@@ -304,7 +314,7 @@ private enum class Choice { MOVE, ADD, SKIP }
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit) {
+fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (UiText?) -> Unit) {
     val app = ThorApp.instance
     val isSeries = view == LibraryView.SERIES
     val what = if (isSeries) "series" else "author"
@@ -346,13 +356,16 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
         modifier = if (step == 0) Modifier.fillMaxHeight() else Modifier,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            PanelHeader("Add $what · " + listOf("Pick books", "Books that already have one", "Name")[step], { onDone(null) }, closeLabel = "Cancel")
+            PanelHeader(
+                facts(ui(if (isSeries) R.string.add_series else R.string.add_author), ui(listOf(R.string.add_step_pick, R.string.add_step_conflict, R.string.add_step_name)[step]))!!.read(),
+                { onDone(null) }, closeLabel = stringResource(R.string.cancel),
+            )
         }
         when (step) {
             // ---- 1. pick books ----
             0 -> {
                 Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    InputField(query, { query = it }, "Search title, author or series", Modifier.panelStart())
+                    InputField(query, { query = it }, stringResource(R.string.add_search_hint), Modifier.panelStart())
                     val q = query.trim()
                     val shown = LibraryLogic.sort(books, dev.thorreader.app.SortOrder.TITLE).filter { b ->
                         q.isEmpty() || b.title.contains(q, true) || b.author?.contains(q, true) == true || b.series?.contains(q, true) == true
@@ -365,8 +378,8 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                     }
                 }
                 PanelFooter {
-                    Text("${picked.size} picked", color = Ink.Secondary, style = TypeScale.Caption, modifier = Modifier.weight(1f))
-                    PrimaryButton("Next", enabled = picked.isNotEmpty()) {
+                    Text(pluralStringResource(R.plurals.picked, picked.size, picked.size), color = Ink.Secondary, style = TypeScale.Caption, modifier = Modifier.weight(1f))
+                    PrimaryButton(stringResource(R.string.next), enabled = picked.isNotEmpty()) {
                         choices.clear()
                         conflictAt = 0
                         pickedBooks.forEach { b -> if (isSeries) numbers[b.id] = b.seriesNumber?.let { formatNumber(it) } ?: "" }
@@ -381,11 +394,11 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                     LaunchedEffect(Unit) { step = 2 }
                 } else {
                     StepContent {
-                        val question = if (isSeries) "Move '${b.title}' from series '${b.series}' to the new series?"
-                        else "'${b.title}' is by '${b.author}'. Move it to the new author, or add the new author alongside?"
+                        val question = if (isSeries) stringResource(R.string.add_move_series, b.title, b.series.orEmpty())
+                        else stringResource(R.string.add_move_author, b.title, b.author.orEmpty())
                         Text(question, color = Ink.Primary, style = TypeScale.Body)
-                        Text("${conflictAt + 1} of ${conflicts.size}", color = Ink.Secondary, style = TypeScale.Caption)
-                        Text("Cancel leaves this book out.", color = Ink.Secondary, style = TypeScale.Caption)
+                        Text(stringResource(R.string.n_of_total, conflictAt + 1, conflicts.size), color = Ink.Secondary, style = TypeScale.Caption)
+                        Text(stringResource(R.string.add_cancel_help), color = Ink.Secondary, style = TypeScale.Caption)
                     }
                     // A double press on "Next" or "Move" must not decide for the next book too.
                     val tooSoon = rememberTooSoon(conflictAt)
@@ -395,21 +408,21 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                         if (conflictAt + 1 < conflicts.size) conflictAt++ else step = 2
                     }
                     PanelFooter {
-                        GlassButton("Cancel", Modifier.panelStart()) { choose(Choice.SKIP) }
+                        GlassButton(stringResource(R.string.cancel), Modifier.panelStart()) { choose(Choice.SKIP) }
                         Spacer(Modifier.weight(1f))
-                        if (!isSeries) GlassButton("Add") { choose(Choice.ADD) }
-                        PrimaryButton("Move") { choose(Choice.MOVE) }
+                        if (!isSeries) GlassButton(stringResource(R.string.add)) { choose(Choice.ADD) }
+                        PrimaryButton(stringResource(R.string.move)) { choose(Choice.MOVE) }
                     }
                 }
             }
             // ---- 3. the name (and numbers for a series) ----
             else -> if (included.isEmpty()) {
-                StepContent { Text("No books left to add.", color = Ink.Secondary, style = TypeScale.Body) }
-                PanelFooter { GlassButton("Back", Modifier.panelStart()) { step = 0 } }
+                StepContent { Text(stringResource(R.string.add_nothing_left), color = Ink.Secondary, style = TypeScale.Body) }
+                PanelFooter { GlassButton(stringResource(R.string.back), Modifier.panelStart()) { step = 0 } }
             } else {
                 val typed = name.trim()
                 StepContent {
-                    InputField(name, { name = it }, if (isSeries) "Series name" else "Author name", Modifier.panelStart(), autoFocus = true)
+                    InputField(name, { name = it }, stringResource(if (isSeries) R.string.series_name else R.string.author_name), Modifier.panelStart(), autoFocus = true)
                     val suggestions = if (typed.isEmpty()) emptyList() else existing.filter { it.contains(typed, true) && !LibraryLogic.sameName(it, typed) }.take(6)
                     if (suggestions.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -417,10 +430,10 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                         }
                     }
                     LibraryLogic.matchExisting(typed, existing)?.let {
-                        Text("'$it' already exists: the books will be added to it.", color = AccentText, fontSize = 13.sp)
+                        Text(stringResource(R.string.add_exists, it), color = AccentText, fontSize = 13.sp)
                     }
                     if (isSeries) {
-                        Text("Number in the series (volume or issue)", color = Ink.Secondary, style = TypeScale.Caption)
+                        Text(stringResource(R.string.add_number_help), color = Ink.Secondary, style = TypeScale.Caption)
                         included.forEach { b ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(b.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -435,9 +448,9 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                     }
                 }
                 PanelFooter {
-                    GlassButton("Back") { step = if (conflicts.isEmpty()) 0 else 1; conflictAt = 0 }
+                    GlassButton(stringResource(R.string.back)) { step = if (conflicts.isEmpty()) 0 else 1; conflictAt = 0 }
                     Spacer(Modifier.weight(1f))
-                    PrimaryButton("Save", enabled = typed.isNotEmpty()) {
+                    PrimaryButton(stringResource(R.string.save), enabled = typed.isNotEmpty()) {
                         val merged = LibraryLogic.matchExisting(typed, existing)
                         val target = merged ?: typed
                         val updated = included.map { b ->
@@ -451,8 +464,15 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (String?) -> Unit
                         }
                         val n = updated.size
                         onDone(
-                            if (merged != null) "Added $n book${if (n == 1) "" else "s"} to the existing $what '$merged'"
-                            else "New $what '$target' with $n book${if (n == 1) "" else "s"}",
+                            if (merged != null) uiCount(
+                                if (isSeries) R.plurals.added_to_series
+                                else R.plurals.added_to_author,
+                                n, merged,
+                            ) else uiCount(
+                                if (isSeries) R.plurals.added_new_series
+                                else R.plurals.added_new_author,
+                                n, target,
+                            ),
                         )
                     }
                 }
@@ -498,7 +518,7 @@ private fun PickRow(b: Book, on: Boolean, onClick: () -> Unit) {
                 Text(sub, color = if (on || focusShown(focused)) Ink.OnFocus else Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.width(22.dp)) { if (on) ThorIcon(ThorIcons.Check, "Picked", 20.dp) }
+        Box(Modifier.width(22.dp)) { if (on) ThorIcon(ThorIcons.Check, stringResource(R.string.picked_one), 20.dp) }
     }
 }
 

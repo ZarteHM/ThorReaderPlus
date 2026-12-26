@@ -1,17 +1,22 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import dev.thorreader.app.LibraryView
+import dev.thorreader.app.R
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.SortOrder
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.NaturalOrder
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
 
 /** Library sorting, grouping and row text: plain functions, unit-tested. */
 object LibraryLogic {
 
-    /** Book types for the "Type" view. */
+    /** Book types for the "Type" view. Also what is saved (typeOverride, hidden names, filters): never translated, see [typeLabel]. */
     const val BOOKS = "Books"
     const val MANGA = "Manga"
     const val COMICS = "Comics"
@@ -94,7 +99,23 @@ object LibraryLogic {
         LibraryView.SHELVES -> emptyList() // not in the book itself: ShelfLogic
     }
 
+    /** Saved too, when it is hidden: on screen, [groupLabel]. */
     const val UNKNOWN_AUTHOR = "Unknown author"
+
+    /** The name on screen of a type ([BOOKS], [MANGA], [COMICS]). */
+    @StringRes
+    fun typeLabel(type: String): Int = when (type) {
+        MANGA -> R.string.type_manga
+        COMICS -> R.string.type_comics
+        else -> R.string.type_books
+    }
+
+    /** The name on screen of a group: the library's own ones in the language of the app, the others as they are. */
+    fun groupLabel(view: LibraryView, name: String): UiText = when {
+        view == LibraryView.TYPE && name in TYPES -> ui(typeLabel(name))
+        view == LibraryView.AUTHORS && name == UNKNOWN_AUTHOR -> ui(R.string.unknown_author)
+        else -> plain(name)
+    }
 
     /**
      * Group names with book counts. Names are matched ignoring case/spaces; shown as first seen.

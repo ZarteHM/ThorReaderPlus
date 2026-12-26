@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,11 +41,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -68,6 +70,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,17 +80,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.CoverPalette
 import dev.thorreader.app.io.CustomCovers
+import dev.thorreader.app.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // The book card on the bottom screen. What it says and when it shows: CardModel.kt.
@@ -150,7 +157,7 @@ private data class ShownOnline(val item: OnlineItem, val art: CardArt.Art)
 
 /** The Online shelf has nothing to show: why. */
 @Immutable
-private data class ShownNote(val text: String)
+private data class ShownNote(val text: UiText)
 
 // ---- the card at rest ----------------------------------------------------------------------------
 
@@ -195,7 +202,7 @@ fun LiveCardPanel() {
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ThorIcon(ThorIcons.Online, null, 32.dp, Ink.Tertiary)
-                    Text(shown.text, color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center)
+                    Text(shown.text.read(), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -287,8 +294,8 @@ fun InspectInfo(s: InspectState) {
 /** What the buttons and the fingers do to the 3D book; [first]: something to say before the [gestures]. */
 @Composable
 fun InspectHints(first: String? = null, modifier: Modifier = Modifier, gestures: Boolean = true) = ControllerHints(
-    listOf(PadHint(PadButton.A, "Read"), PadHint(PadButton.Y, "Reset view"), PadHint(PadButton.B, "Close")),
-    modifier, always = true, notes = listOfNotNull(first, "Drag to spin".takeIf { gestures }, "Pinch to zoom".takeIf { gestures }),
+    listOf(PadHint(PadButton.A, R.string.hint_read), PadHint(PadButton.Y, R.string.reset_view), PadHint(PadButton.B, R.string.hint_close)),
+    modifier, always = true, notes = listOfNotNull(first, stringResource(R.string.inspect_drag).takeIf { gestures }, stringResource(R.string.inspect_pinch).takeIf { gestures }),
 )
 
 // ---- the layout ----------------------------------------------------------------------------------
@@ -389,18 +396,21 @@ internal fun CardCover(cover: Bitmap?, title: String, w: Dp, h: Dp, none: @Compo
 }
 
 @Composable
-internal fun Heading(overline: String, title: String, subtitle: String?, author: String?, facts: List<String>, tall: Boolean) {
-    Text(overline, style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+@OptIn(ExperimentalLayoutApi::class)
+internal fun Heading(overline: UiText, title: String, subtitle: String?, author: String?, facts: List<UiText>, tall: Boolean) {
+    Text(overline.read().uppercase(appLocale()), style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
         title, color = Ink.Primary, style = if (tall) TypeScale.Title else TypeScale.TitleL,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
     )
     subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     author?.let { Text(it, color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (facts.isNotEmpty()) Row(Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (facts.isNotEmpty()) FlowRow(
+        Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         facts.forEach {
             Box(Modifier.height(24.dp).background(Surface.Row, Radius.Pill).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(it, color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
+                Text(it.read(), color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -411,7 +421,7 @@ private fun Progress(c: CardContent) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (c.finished) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
         c.progress?.let { ProgressLine(it, Modifier.size(160.dp, 3.dp)) }
-        Text(c.progressText, color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        Text(c.progressText.read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
@@ -421,7 +431,7 @@ private fun Actions(c: CardContent, active: Boolean, stretch: Boolean) {
     val app = ThorApp.instance
     Row(Modifier.offWhen { !active && app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton(
-            c.action, (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
+            c.action.read(), (if (stretch) Modifier.weight(1f) else Modifier).focusProperties { canFocus = false },
             ThorIcons.Read, pad = PadButton.A.takeIf { active },
         ) {
             if (active) app.readFromInspect(again = c.finished) else if (!app.card.locked) {
@@ -430,10 +440,10 @@ private fun Actions(c: CardContent, active: Boolean, stretch: Boolean) {
             }
         }
         if (active) {
-            RoundAction(ThorIcons.Refresh, "Reset view", PadButton.Y) { app.resetInspectView("button") }
-            RoundAction(ThorIcons.Close, "Close", PadButton.B) { app.closeInspect("bottom screen") }
+            RoundAction(ThorIcons.Refresh, stringResource(R.string.reset_view), PadButton.Y) { app.resetInspectView("button") }
+            RoundAction(ThorIcons.Close, stringResource(R.string.close), PadButton.B) { app.closeInspect("bottom screen") }
         } else {
-            RoundAction(ThorIcons.Info, "Inspect", null) {
+            RoundAction(ThorIcons.Info, stringResource(R.string.inspect), null) {
                 if (!app.card.locked) {
                     app.collection = null
                     app.startInspect(c.book)
@@ -456,7 +466,7 @@ internal fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 @Composable
 internal fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
     if (text == null) {
-        Text("No description.", color = Ink.Tertiary, style = TypeScale.Description, modifier = modifier)
+        Text(stringResource(R.string.no_description), color = Ink.Tertiary, style = TypeScale.Description, modifier = modifier)
         return
     }
     Box(
@@ -490,8 +500,8 @@ private val VOLUMES_MIN = 142.dp
 private fun VolumeRow(f: Frieze, margin: Dp, w: Dp) {
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
-            Text(f.title, color = Ink.Primary, style = TypeScale.Label.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            Text(f.count, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+            Text(f.title.read(), color = Ink.Primary, style = TypeScale.Label.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+            Text(f.count.read(), color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
         }
         val state = rememberLazyListState((f.at - VOLUMES_BEFORE).coerceAtLeast(0))
         LazyRow(
@@ -527,11 +537,13 @@ private fun Volume(item: Frieze.Item, series: String, w: Dp) {
                 SmallCover(item.book, widthPx, Modifier.fillMaxSize())
                 if (item.finished) FinishedDisc(Modifier.align(Alignment.TopEnd).padding(3.dp))
             }
-            is Frieze.Missing -> Box(
+            is Frieze.Missing -> {
+                val says = stringResource(R.string.not_in_your_library_which, item.numbers)
+                Box(
                 Modifier
                     .size(w, h)
                     .cardTap(shape) { if (!app.card.locked) app.collection = series }
-                    .semantics { contentDescription = "Not in your library: ${item.label}" },
+                    .semantics { contentDescription = says },
                 contentAlignment = Alignment.Center,
             ) {
                 AbsentCover(Modifier.fillMaxSize())
@@ -539,9 +551,10 @@ private fun Volume(item: Frieze.Item, series: String, w: Dp) {
                     ThorIcon(ThorIcons.Download, null, 18.dp, Ink.Icon)
                 }
             }
+            }
         }
         Text(
-            item.label, color = if (shown) Ink.Primary else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number),
+            item.label.read(), color = if (shown) Ink.Primary else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
         )
         (item as? Frieze.Owned)?.progress?.let { ProgressLine(it, Modifier.padding(top = 3.dp).size(w, 2.dp)) }
