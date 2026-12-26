@@ -70,6 +70,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.Book3D
 import dev.thorreader.app.engine.FlowGeometry
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.read
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -204,14 +205,14 @@ private fun NowBlock(current: FlowCurrent, frame: LibraryFrame) {
             item.title, color = Ink.Primary, style = if (frame.wide) TypeScale.Title else TypeScale.TitleS,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = widest,
         )
-        if (item.nowLine.isNotEmpty()) Text(
-            item.nowLine, color = Ink.Secondary, style = TypeScale.Body,
+        if (item.nowLine != null) Text(
+            item.nowLine.read(), color = Ink.Secondary, style = TypeScale.Body,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = widest,
         )
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (item.finished) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
             else item.progress?.let { ProgressLine(it, Modifier.size(160.dp, 3.dp)) }
-            Text(item.progressText, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+            Text(item.progressText.read(), color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
         }
     }
 }
@@ -330,7 +331,7 @@ private fun FlowBook(item: ShelfItem, hPx: Int, isCurrent: () -> Boolean, onCurr
                 ),
             )
             when {
-                item.count != null -> HouseBadge(item.count, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                item.count != null -> HouseBadge(item.count.read(), Modifier.align(Alignment.TopEnd).padding(4.dp))
                 item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
             if (item.series == null) ModeDisc(book, Modifier.align(Alignment.BottomEnd).padding(4.dp))

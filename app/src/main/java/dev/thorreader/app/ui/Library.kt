@@ -57,6 +57,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,13 +73,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thorreader.app.LibraryChip
 import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.LibraryView
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.HeldShelf
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -116,7 +121,7 @@ fun LibraryScreen() {
     // List management: the entry showing "Hide?", the Add author/series flow, the bottom pill.
     var revealed by remember { mutableStateOf<String?>(null) }
     var addFlow by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<Pair<String, (() -> Unit)?>?>(null) }
+    var notice by remember { mutableStateOf<Pair<UiText, (() -> Unit)?>?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     LaunchedEffect(noticeSeq) {
         if (notice != null) {
@@ -293,21 +298,25 @@ fun LibraryScreen() {
             when {
                 onlineShelf != null -> OnlineShelf(onlineShelf, frame, books)
                 c.onShelf == 0 -> EmptyMessage(
-                    if (q.completedOnly) "No completed books yet.\nA book moves here when you reach its last page,\nor with \"Mark as completed\" in its popup."
-                    else "No books yet.",
+                    stringResource(
+                        if (q.completedOnly) R.string.empty_completed
+                        else R.string.empty_no_books,
+                    ),
                     ThorIcons.Completed, shelf,
                 )
                 c.found == 0 -> EmptyMessage(
-                    if (app.libraryFilter.count > 0) "Nothing matches the filters.\nY changes them." else "Nothing matches \"${q.text.trim()}\".",
+                    if (app.libraryFilter.count > 0) stringResource(R.string.empty_filters) else stringResource(R.string.empty_search, q.text.trim()),
                     if (app.libraryFilter.count > 0) ThorIcons.Filter else ThorIcons.Search, shelf,
                 )
                 q.view == LibraryView.ALL -> BookList(c.items, frame, app.tutorialShows(TutorialStep.OPEN_BOOK))
                 group != null -> Column {
-                    GroupHeader(group, c.inItems, { leaveGroup() }, Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp))
+                    GroupHeader(LibraryLogic.groupLabel(q.view, group).read(), c.inItems, { leaveGroup() }, Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 8.dp))
                     // Its last book was removed or moved (Edit info): say so; Back goes back to the groups.
                     if (c.items.isEmpty()) EmptyMessage(
-                        if (q.view == LibraryView.SHELVES) (if (q.narrowed) "Nothing here matches." else "Nothing on this shelf.\nPress X on a book, then \"Add to shelf\".")
-                        else if (q.text.isNotBlank() || q.reviewOnly) "Nothing here matches." else "No books here any more.\nB or the back button goes back.",
+                        stringResource(
+                            if (q.view == LibraryView.SHELVES) (if (q.narrowed) R.string.empty_group_search else R.string.empty_shelf)
+                            else if (q.text.isNotBlank() || q.reviewOnly) R.string.empty_group_search else R.string.empty_group,
+                        ),
                         ThorIcons.Library, shelf,
                     )
                     else BookList(c.items, frame, app.tutorialShows(TutorialStep.OPEN_BOOK))
@@ -317,20 +326,20 @@ fun LibraryScreen() {
                     q.view, frame, left,
                     groupListStates.getOrPut(q.view) { androidx.compose.foundation.lazy.LazyListState() },
                     if (q.view == LibraryView.SHELVES) when {
-                        q.shelves.isEmpty() -> "No shelves yet. A shelf is your own list of books and series."
-                        app.libraryFilter.count > 0 -> "Nothing matches the filters.\nY changes them."
-                        q.text.isNotBlank() -> "Nothing matches \"${q.text.trim()}\"."
-                        q.completedOnly -> "No completed books on your shelves."
+                        q.shelves.isEmpty() -> stringResource(R.string.empty_shelves)
+                        app.libraryFilter.count > 0 -> stringResource(R.string.empty_filters)
+                        q.text.isNotBlank() -> stringResource(R.string.empty_search, q.text.trim())
+                        q.completedOnly -> stringResource(R.string.empty_shelves_completed)
                         else -> null
                     }
-                    else if (q.hidden.isNotEmpty()) "All entries are hidden.\nSettings → Library → Hidden items" else null,
+                    else if (q.hidden.isNotEmpty()) stringResource(R.string.empty_all_hidden) else null,
                     revealed,
                     onReveal = { revealed = it },
                     onHide = { name ->
                         revealed = null
                         settings.hide(q.view, name)
-                        android.util.Log.i(dev.thorreader.app.TAG, "Hidden ${q.view.label} '$name' from its list")
-                        notice = "Hidden" to { settings.unhide(q.view, name); notice = null }
+                        android.util.Log.i(dev.thorreader.app.TAG, "Hidden ${q.view.name} '$name' from its list")
+                        notice = ui(R.string.hidden_notice) to { settings.unhide(q.view, name); notice = null }
                         noticeSeq++
                     },
                     onAdd = when (q.view) {
@@ -351,7 +360,7 @@ fun LibraryScreen() {
     )
     // "Hidden · Undo" / result of Add author/series, for about 4 s.
     notice?.let { (text, undo) ->
-        LibraryNotice(text, undo, Modifier.align(Alignment.BottomCenter).padding(bottom = HintStrip + 6.dp))
+        LibraryNotice(text.read(), undo, Modifier.align(Alignment.BottomCenter).padding(bottom = HintStrip + 6.dp))
     }
     if (addFlow) {
         AddGroupFlow(view, books) { msg ->
@@ -420,7 +429,7 @@ private fun EmptyMessage(text: String, icon: ImageVector, shelf: Shelf) {
 private fun BookList(books: List<ShelfItem>, frame: LibraryFrame, showTutorial: Boolean) {
     Column(Modifier.fillMaxSize()) {
         if (showTutorial && books.isNotEmpty()) {
-            TutorialBadge(TutorialStep.OPEN_BOOK, "Tap a book to start reading", ArrowDir.DOWN, Modifier.padding(start = 24.dp, top = 6.dp), arrowAlign = Alignment.Start)
+            TutorialBadge(TutorialStep.OPEN_BOOK, stringResource(R.string.tutorial_open_book), ArrowDir.DOWN, Modifier.padding(start = 24.dp, top = 6.dp), arrowAlign = Alignment.Start)
         }
         when (ThorApp.instance.settings.libraryLayout) {
             LibraryLayout.FLOW -> BookFlow(books, frame, Modifier.weight(1f))
@@ -499,7 +508,7 @@ private fun CategoryList(
                 byName[name]?.let { ShelfRow(it, count) { open(name) } }
             } else items(categories, key = { it.first }) { (name, count) ->
                 ManagedRow(
-                    name, count, canHide,
+                    name, LibraryLogic.groupLabel(view, name).read(), count, canHide,
                     revealed = revealed == name,
                     anyRevealed = revealed != null,
                     onReveal = { show -> onReveal(if (show) name else null) },
@@ -522,7 +531,7 @@ private fun CategoryList(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThorIcon(ThorIcons.Add, null, 16.dp, color)
-                    Text(if (view == LibraryView.SHELVES) "New shelf" else if (view == LibraryView.SERIES) "Add series" else "Add author", color = color, style = TypeScale.Body)
+                    Text(stringResource(if (view == LibraryView.SHELVES) R.string.new_shelf else if (view == LibraryView.SERIES) R.string.add_series else R.string.add_author), color = color, style = TypeScale.Body)
                 }
             }
         } }
@@ -561,10 +570,10 @@ private fun BookRow(item: ShelfItem) {
         BookCover(item.cover, Modifier.size(36.dp, 54.dp).coverPlace(item.books))
         Column(Modifier.weight(1f)) {
             Text(item.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (item.byline.isNotEmpty()) Text(item.byline, color = quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.byline != null) Text(item.byline.read(), color = quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (item.finished) ThorIcon(ThorIcons.Check, "Finished", 18.dp)
-        else if (item.progress != null) Text(item.progressText, color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        if (item.finished) ThorIcon(ThorIcons.Check, stringResource(R.string.finished), 18.dp)
+        else if (item.progress != null) Text(item.progressText.read(), color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
         if (item.series != null) Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
             ItemMenu(item, menu) { menu = false }
@@ -579,7 +588,7 @@ private fun BookRow(item: ShelfItem) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            ThorIcon(ThorIcons.More, "Book options", 18.dp, Ink.Icon)
+            ThorIcon(ThorIcons.More, stringResource(R.string.book_options), 18.dp, Ink.Icon)
             ItemMenu(item, menu) { menu = false }
         }
     }
@@ -631,15 +640,15 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
         // Scrolls by touch; with the d-pad the focused item is brought into view.
         KeepRingInView(before = ScrollFade, after = ScrollFade) {
             Column(Modifier.weight(1f, fill = false).scrollFade(scroll).verticalScroll(scroll)) {
-                MenuRow(ThorIcons.Info, "Inspect book", focusRequester = initialFocus) {
+                MenuRow(ThorIcons.Info, stringResource(R.string.inspect_book), focusRequester = initialFocus) {
                     close()
                     app.inspectFromCollection(book)
                 }
-                if (series != null) MenuRow(ThorIcons.Contents, "Open series") {
+                if (series != null) MenuRow(ThorIcons.Contents, stringResource(R.string.open_series)) {
                     close()
                     app.openCollection(series, book)
                 }
-                MenuRow(ThorIcons.Library, "Add to shelf") {
+                MenuRow(ThorIcons.Library, stringResource(R.string.add_to_shelf)) {
                     close()
                     app.shelfFor = ShelfTarget(book, seriesName)
                 }
@@ -648,7 +657,7 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ThorIcon(ThorIcons.Mode, null, 20.dp, Ink.Icon)
-                    Text("Opens in", color = Ink.Primary, style = TypeScale.Body)
+                    Text(stringResource(R.string.opens_in), color = Ink.Primary, style = TypeScale.Body)
                 }
                 Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ReadingMode.entries.forEach { m ->
@@ -660,15 +669,15 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                 }
                 // (No manga / right-to-left toggle here: manga is detected automatically, and the reading
                 // direction is in the reader menu's More.)
-                MenuRow(ThorIcons.Edit, "Edit info", trailing = { if (book.needsReview) HouseBadge("Needs review", color = Ink.Warning) }) {
+                MenuRow(ThorIcons.Edit, stringResource(R.string.edit_info), trailing = { if (book.needsReview) HouseBadge(stringResource(R.string.needs_review), color = Ink.Warning) }) {
                     app.editInfoBook = book
                     close()
                 }
-                MenuRow(ThorIcons.Refresh, "Refresh info") {
+                MenuRow(ThorIcons.Refresh, stringResource(R.string.refresh_info)) {
                     app.lookup.refresh(book)
                     close()
                 }
-                MenuRow(ThorIcons.Completed, if (book.completed) "Mark as unread" else "Mark as completed") {
+                MenuRow(ThorIcons.Completed, stringResource(if (book.completed) R.string.mark_unread else R.string.mark_completed)) {
                     app.setCompleted(book, !book.completed)
                     close()
                 }
@@ -676,15 +685,15 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
         }
         // Pinned: always visible, whatever the scroll.
         PopupDivider()
-        TakeAwayRow("Remove from library", "Remove \"${book.title}\"?", "Remove", confirmRemove, { confirmRemove = it }, {
+        TakeAwayRow(stringResource(R.string.remove_from_library), stringResource(R.string.remove_named_ask, book.title), stringResource(R.string.remove), confirmRemove, { confirmRemove = it }, {
             app.removeBook(book)
             close()
         }) {
-            Text("The file itself stays on your device.", color = Ink.Secondary, style = TypeScale.Caption)
+            Text(stringResource(R.string.remove_file_stays), color = Ink.Secondary, style = TypeScale.Caption)
             val marked by produceState(false, book.id) { value = app.db.marks().count(book.id) > 0 }
-            if (marked) Text("Its bookmarks and notes are removed too.", color = Ink.Secondary, style = TypeScale.Caption)
+            if (marked) Text(stringResource(R.string.remove_marks_too), color = Ink.Secondary, style = TypeScale.Caption)
             val shelved by produceState(false, book.id) { value = app.shelves.has(book.id, seriesKey(seriesName)) }
-            if (shelved) Text("It leaves your shelves too.", color = Ink.Secondary, style = TypeScale.Caption)
+            if (shelved) Text(stringResource(R.string.remove_shelves_too), color = Ink.Secondary, style = TypeScale.Caption)
         }
     }
     MenuPopupFocus(initialFocus)
@@ -719,11 +728,11 @@ internal fun TakeAwayRow(
         return
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(question, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(question, color = Ink.Primary, style = TypeScale.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
         details()
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text("Cancel", color = Ink.Primary, style = TypeScale.Label) }
+        PopupItem(start.weight(1f), onClick = { onAsk(false) }, quiet = true) { Text(stringResource(R.string.cancel), color = Ink.Primary, style = TypeScale.Label) }
         PopupItem(Modifier.weight(1f), onClick = { if (!tooSoon()) onYes() }, quiet = true) { focused ->
             Text(yes, color = if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.Label)
         }
@@ -743,7 +752,7 @@ internal fun MenuRow(
 ) = PopupItem(modifier, focusRequester, onClick = onClick) { focused ->
     val color = if (!warning) Ink.Primary else if (focused) Ink.WarningOnFocus else Ink.WarningOnRow
     ThorIcon(icon, null, 20.dp, if (warning || focused) color else Ink.Icon)
-    Text(label, color = color, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    Text(label, color = color, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     trailing()
 }
 
@@ -816,22 +825,22 @@ private fun EmptyLibrary() {
     ) {
         ThorIcon(ThorIcons.Library, null, 48.dp, Ink.Icon)
         Spacer(Modifier.height(16.dp))
-        Text("Add your books to get started", color = Ink.Primary, style = TypeScale.Title, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.empty_library), color = Ink.Primary, style = TypeScale.Title, textAlign = TextAlign.Center)
         if (app.tutorialShows(TutorialStep.ADD_BOOKS)) {
             Spacer(Modifier.height(12.dp))
-            TutorialBadge(TutorialStep.ADD_BOOKS, "Add your books here", ArrowDir.DOWN)
+            TutorialBadge(TutorialStep.ADD_BOOKS, stringResource(R.string.tutorial_add_books), ArrowDir.DOWN)
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PrimaryButton("Add files", Modifier.libraryPlace(PLACE_ADD_FILES), ThorIcons.Add) { host?.pickFiles() }
-            GlassButton("Add folder", Modifier.libraryPlace(LibraryFocus.BAR + "add-folder"), ThorIcons.Library) { host?.pickFolder() }
+            PrimaryButton(stringResource(R.string.add_files), Modifier.libraryPlace(PLACE_ADD_FILES), ThorIcons.Add) { host?.pickFiles() }
+            GlassButton(stringResource(R.string.add_folder), Modifier.libraryPlace(LibraryFocus.BAR + "add-folder"), ThorIcons.Library) { host?.pickFolder() }
         }
         Spacer(Modifier.height(16.dp))
-        GlassButton("Get books from a catalog", Modifier.libraryPlace(LibraryFocus.BAR + "catalog"), ThorIcons.Online) { openCatalogs() }
+        GlassButton(stringResource(R.string.from_catalog), Modifier.libraryPlace(LibraryFocus.BAR + "catalog"), ThorIcons.Online) { openCatalogs() }
         // While the first import runs.
         app.importer.status?.let {
             Spacer(Modifier.height(16.dp))
-            HouseBadge(it)
+            HouseBadge(it.read(), maxLines = 4)
         }
     }
 }
@@ -860,9 +869,9 @@ internal fun AddPopup(close: () -> Unit) {
             .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
             .padding(8.dp),
     ) {
-        MenuRow(ThorIcons.Add, "Add files", focusRequester = first) { close(); host?.pickFiles() }
-        MenuRow(ThorIcons.Library, "Add folder") { close(); host?.pickFolder() }
-        MenuRow(ThorIcons.Online, "Get books from a catalog") { close(); openCatalogs() }
+        MenuRow(ThorIcons.Add, stringResource(R.string.add_files), focusRequester = first) { close(); host?.pickFiles() }
+        MenuRow(ThorIcons.Library, stringResource(R.string.add_folder)) { close(); host?.pickFolder() }
+        MenuRow(ThorIcons.Online, stringResource(R.string.from_catalog)) { close(); openCatalogs() }
     }
     MenuPopupFocus(first)
 }

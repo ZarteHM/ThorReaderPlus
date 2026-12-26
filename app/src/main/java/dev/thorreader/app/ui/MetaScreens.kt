@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,17 +39,30 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.AppLanguage
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.saveMeta
+import dev.thorreader.app.facts
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.importer.formatNumber
+import dev.thorreader.app.megabytes
 import dev.thorreader.app.metadata.Candidate
 import dev.thorreader.app.metadata.Genres
+import dev.thorreader.app.percent
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -126,95 +139,126 @@ internal fun SettingsTabContent(tab: SettingsTab) = when (tab) {
 }
 
 // (Page theme and Header & page number are set in the reader menu.)
+/** The language of the app ([AppLanguage]): Android keeps it, and its own settings of the app show the same. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LanguageSection() {
+    val app = ThorApp.instance
+    val guard = LocalSettleGuard.current
+    val view = remember { BringIntoViewRequester() }
+    val shown = appLocale()
+    SectionLabel(stringResource(R.string.language), ThorIcons.Globe, first = true)
+    Column(Modifier.bringIntoViewRequester(view)) {
+        ChoiceRow(
+            stringResource(R.string.language_app), AppLanguage.Choice.entries, app.language, { stringResource(it.label) },
+            note = if (app.language != AppLanguage.Choice.SYSTEM) null
+            else stringResource(R.string.language_same, stringResource(AppLanguage.of(listOf(shown.toLanguageTag())).label)),
+        ) {
+            if (it != app.language) {
+                app.chooseLanguage(it)
+                // Everything around may move: a double tap must not press what comes under the finger.
+                guard?.moved()
+            }
+        }
+    }
+    HelpText(stringResource(R.string.language_help))
+    // All texts have another length now: the row stays in view, with the gamepad on it.
+    val last = remember { arrayOf(shown) }
+    LaunchedEffect(shown) {
+        if (last[0] != shown) {
+            last[0] = shown
+            withFrameNanos { }
+            view.bringIntoView()
+        }
+    }
+}
+
 @Composable
 private fun GeneralTab() {
     val app = ThorApp.instance
-    SectionLabel("Theme colour", first = true)
+    LanguageSection()
+    SectionLabel(stringResource(R.string.settings_theme_colour))
     ThemeColorPicker()
 
-    SectionLabel("Reading mode for new books")
+    SectionLabel(stringResource(R.string.settings_new_book_mode))
     HelpText(
-        "The mode books open in, by type. A book whose mode you change while reading (or from its popup) keeps that one.",
+        stringResource(R.string.settings_new_book_mode_help),
     )
     dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
         ChoiceRow(
-            t, listOf<dev.thorreader.app.ReadingMode?>(null) + dev.thorreader.app.ReadingMode.entries, app.settings.typeModes[t],
-            { it?.title ?: "Last used" },
+            stringResource(LibraryLogic.typeLabel(t)), listOf<dev.thorreader.app.ReadingMode?>(null) + dev.thorreader.app.ReadingMode.entries, app.settings.typeModes[t],
+            { stringResource(it?.title ?: R.string.mode_last_used) },
         ) { app.settings.updateTypeMode(t, it) }
     }
 
-    SectionLabel("Endless scroll")
+    SectionLabel(stringResource(R.string.settings_scroll))
     HelpText(
-        "Read by scrolling, the pages one under the other (webtoons, long strips, books), in the Top screen and Bottom " +
-            "screen modes. By type; each book can also switch in its reading menu.",
+        stringResource(R.string.settings_scroll_help),
     )
     dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
-        ChoiceRow(t, listOf(false, true), app.settings.typeScroll[t] == true, { if (it) "Scroll" else "Pages" }) { app.settings.updateTypeScroll(t, it) }
+        ChoiceRow(stringResource(LibraryLogic.typeLabel(t)), listOf(false, true), app.settings.typeScroll[t] == true, { stringResource(if (it) R.string.read_scroll else R.string.read_pages) }) { app.settings.updateTypeScroll(t, it) }
     }
 
-    SectionLabel("Controls")
+    SectionLabel(stringResource(R.string.settings_controls))
     HoldToMenuRow()
     SelectButtonRow()
     SwipeSwapRow()
 
-    SectionLabel("Screen", icon = ThorIcons.Brightness)
+    SectionLabel(stringResource(R.string.settings_screen), icon = ThorIcons.Brightness)
     ScreenSaverRow()
     HelpText(
-        "Protects the screens from burn-in: after this long without a touch or button they dim, then go black " +
-            "(the first touch only wakes them). Everything also moves by a pixel or two now and then - only as a page turns, never while you read.",
+        stringResource(R.string.setting_screen_saver_help),
     )
     ModeBadgeRow()
 
-    SectionLabel("Bookmark and highlight colour", icon = ThorIcons.Bookmark)
+    SectionLabel(stringResource(R.string.settings_mark_colour), icon = ThorIcons.Bookmark)
     BookmarkColorPicker()
 }
 
 @Composable
 private fun AnimationsTab() {
-    SectionLabel("Background", first = true)
+    SectionLabel(stringResource(R.string.setting_background), first = true)
     BackgroundRow()
     HelpText(
-        "Gentle: the colours drift for about 20 seconds after you pick another book, then stay still. Still: they never move. " +
-            "You'll see it once you close Settings and pick another book.",
+        stringResource(R.string.setting_background_help),
     )
-    SectionLabel("Page turns")
+    SectionLabel(stringResource(R.string.settings_page_turns))
     PageTurnStyleRow()
     PageTurnSpeedRow()
     ButtonTurnCornerRow()
     dev.thorreader.app.engine.TurnSupport.curlDisabledReason?.let {
-        HelpText("Curl isn't available on this device right now, so Slide is used.")
+        HelpText(stringResource(R.string.turn_no_curl))
     }
-    SectionLabel("Books and screens")
+    SectionLabel(stringResource(R.string.settings_books_and_screens))
     BookAnimRows()
     SwapAnimRows()
     EdgeShadowRow()
-    SectionLabel("Battery", icon = ThorIcons.Battery)
+    SectionLabel(stringResource(R.string.settings_battery), icon = ThorIcons.Battery)
     LowBatteryRow()
     HelpText(
-        "Below 15 % (not charging), pages fade, books open with a quick fade and the background stays still.",
+        stringResource(R.string.setting_low_battery_help),
     )
 }
 
 @Composable
 private fun LibraryTab() {
-    SectionLabel("Watched folders", first = true)
+    SectionLabel(stringResource(R.string.settings_folders), first = true)
     WatchedFoldersSection()
 
-    SectionLabel("Grid")
+    SectionLabel(stringResource(R.string.view_grid))
     GridModeIconsRow()
 
-    SectionLabel("Bottom screen")
+    SectionLabel(stringResource(R.string.mode_bottom))
     BookCardRow()
     HelpText(
-        "In the Top screen mode, the bottom screen shows the selected book. Turn off to leave it free for other apps. " +
-            "If another app takes the bottom screen, the details stay away: the round \"i\" button at the top of the library brings them back.",
+        stringResource(R.string.setting_book_card_help),
     )
 
     HiddenItemsSection()
 
     BookInfoSection()
 
-    SectionLabel("Storage")
+    SectionLabel(stringResource(R.string.settings_storage))
     StorageSection()
 }
 
@@ -245,8 +289,8 @@ private fun BookInfoSection() {
     val step = rememberStep(folded)
     StepColumn(step) {
         if (collapsible) {
-            FoldHeader(if (folded) "Book info · key saved" else "Book info", open, step.start, if (folded) ThorIcons.Check else null) { open = !open }
-        } else SectionLabel("Book info")
+            FoldHeader(stringResource(if (folded) R.string.settings_book_info_saved else R.string.settings_book_info), open, step.start, if (folded) ThorIcons.Check else null) { open = !open }
+        } else SectionLabel(stringResource(R.string.settings_book_info))
         if (!folded) BookInfoRows(key, token)
     }
 }
@@ -259,40 +303,38 @@ private fun BookInfoRows(typedKey: MutableState<String>, typedToken: MutableStat
     val scope = rememberCoroutineScope()
     var key by typedKey
     var show by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Said?>(null) }
     var testing by remember { mutableStateOf(false) }
-    OnOffRow("Look up book info online", settings.lookupOnline) { on ->
+    OnOffRow(stringResource(R.string.setting_lookup), settings.lookupOnline) { on ->
         settings.updateLookupOnline(on)
         if (on) scope.launch(Dispatchers.IO) { app.lookup.enqueue(app.db.books().all().filter { it.lookupState == "off" }.map { it.id }, "turned on") }
     }
     HelpText(
-        "Only book details (title, authors, series, genres, description, cover) are looked up: manga on AniList / MangaUpdates, " +
-            "books on Open Library, comics on Metron / ComicVine. Your books themselves never leave the device.",
+        stringResource(R.string.setting_lookup_help),
     )
-    ChoiceRow("Manga info from", dev.thorreader.app.MangaSource.entries, settings.mangaSource, { it.label }) { settings.updateMangaSource(it) }
-    ChoiceRow("Comic info from", dev.thorreader.app.ComicSource.entries, settings.comicSource, { it.label }) { settings.updateComicSource(it) }
+    ChoiceRow(stringResource(R.string.setting_manga_source), dev.thorreader.app.MangaSource.entries, settings.mangaSource, { it.label.read() }) { settings.updateMangaSource(it) }
+    ChoiceRow(stringResource(R.string.setting_comic_source), dev.thorreader.app.ComicSource.entries, settings.comicSource, { it.label.read() }) { settings.updateComicSource(it) }
     HelpText(
-        "Best match asks every source (comics: the ones with a key or token below) and keeps the closest match. " +
-            "Manga data from MangaUpdates (mangaupdates.com) and AniList; comic data from Metron (metron.cloud, CC BY-SA) and ComicVine.",
+        stringResource(R.string.setting_sources_help),
     )
     MetronTokenBlock(typedToken)
-    Field("ComicVine key (for comic info)", key, { key = it.trim(); message = null }, hidden = !show, hint = "Paste your ComicVine API key", setting = true)
-    message?.let { HelpText(it, if (it == "Key works" || it.startsWith("Key saved") || it == "Key removed.") Ink.Secondary else Ink.WarningOnRow) }
+    Field(stringResource(R.string.key_label), key, { key = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.key_hint), setting = true)
+    message?.Show()
     fun test(k: String, then: (Boolean) -> Unit) {
         testing = true
         scope.launch {
             val err = app.lookup.testKey(k)
-            message = err ?: "Key works"
+            message = err?.let(::Said) ?: Said(ui(R.string.key_works), good = true)
             testing = false
             then(err == null)
         }
     }
     ButtonRow {
-        GlassButton(if (show) "Hide" else "Show") { show = !show }
-        GlassButton("Save key") {
+        GlassButton(stringResource(if (show) R.string.hide else R.string.show)) { show = !show }
+        GlassButton(stringResource(R.string.key_save)) {
             app.lookup.secrets.comicVineKey = key
             settings.updateComicVineKeyOk(false)
-            message = if (key.isEmpty()) "Key removed." else "Key saved. Comics without info will be looked up."
+            message = Said(ui(if (key.isEmpty()) R.string.key_removed else R.string.key_saved), good = true)
             if (key.isNotEmpty()) {
                 scope.launch(Dispatchers.IO) {
                     val ids = app.db.books().all().filter {
@@ -305,23 +347,22 @@ private fun BookInfoRows(typedKey: MutableState<String>, typedToken: MutableStat
                 test(key) { ok -> if (ok) settings.updateComicVineKeyOk(true) }
             }
         }
-        GlassButton(if (testing) "Testing…" else "Test key") {
+        GlassButton(stringResource(if (testing) R.string.testing else R.string.key_test)) {
             if (testing || key.isEmpty()) {
-                if (key.isEmpty()) message = "Paste a key first."
+                if (key.isEmpty()) message = Said(ui(R.string.key_paste_first))
                 return@GlassButton
             }
             test(key) { ok -> if (ok && key == app.lookup.secrets.comicVineKey) settings.updateComicVineKeyOk(true) }
         }
     }
-    HelpText("No key yet? Free account, then copy the key from that page.")
-    GlassButton("Get a free key") { app.openWebPage(COMICVINE_KEY_URL) }
+    HelpText(stringResource(R.string.key_none_help))
+    GlassButton(stringResource(R.string.key_get)) { app.openWebPage(COMICVINE_KEY_URL) }
     HelpText(
-        "Each person needs their own key: ComicVine limits how often one key may be used. " +
-            "The key is stored encrypted on this device only.",
+        stringResource(R.string.key_help),
     )
-    GlassButton("Look up all books again") { app.lookup.lookUpAllAgain() }
+    GlassButton(stringResource(R.string.lookup_again)) { app.lookup.lookUpAllAgain() }
     HelpText(
-        "When it's done, a window asks you to choose the right match for the books it wasn't sure about.",
+        stringResource(R.string.lookup_again_help),
     )
 }
 
@@ -333,14 +374,14 @@ private fun MetronTokenBlock(typed: MutableState<String>) {
     var token by typed
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    Field("Metron token (for comic info)", token, { token = it.trim(); message = null }, hidden = !show, hint = "Paste your Metron API token", setting = true)
-    message?.let { HelpText(it, if (it == "Token works" || it.startsWith("Token saved") || it == "Token removed.") Ink.Secondary else Ink.WarningOnRow) }
+    var message by remember { mutableStateOf<Said?>(null) }
+    Field(stringResource(R.string.token_label), token, { token = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.token_hint), setting = true)
+    message?.Show()
     ButtonRow {
-        GlassButton(if (show) "Hide" else "Show") { show = !show }
-        GlassButton("Save token") {
+        GlassButton(stringResource(if (show) R.string.hide else R.string.show)) { show = !show }
+        GlassButton(stringResource(R.string.token_save)) {
             app.lookup.secrets.metronToken = token
-            message = if (token.isEmpty()) "Token removed." else "Token saved. Comics without info will be looked up."
+            message = Said(ui(if (token.isEmpty()) R.string.token_removed else R.string.token_saved), good = true)
             if (token.isNotEmpty()) scope.launch(Dispatchers.IO) {
                 val ids = app.db.books().all().filter {
                     it.lookupState in setOf("nokey", "badkey", "review", "nomatch", "done (ComicInfo / file name)") &&
@@ -349,21 +390,27 @@ private fun MetronTokenBlock(typed: MutableState<String>) {
                 app.lookup.enqueue(ids, "Metron token saved")
             }
         }
-        GlassButton(if (testing) "Testing…" else "Test token") {
+        GlassButton(stringResource(if (testing) R.string.testing else R.string.token_test)) {
             if (testing) return@GlassButton
             if (token.isEmpty()) {
-                message = "Paste a token first."
+                message = Said(ui(R.string.token_paste_first))
                 return@GlassButton
             }
             testing = true
             scope.launch {
-                message = app.lookup.testMetronToken(token) ?: "Token works"
+                message = app.lookup.testMetronToken(token)?.let(::Said) ?: Said(ui(R.string.token_works), good = true)
                 testing = false
             }
         }
     }
-    HelpText("Free account on metron.cloud, then create an API token in your profile.")
-    GlassButton("Get a free account") { app.openWebPage(METRON_URL) }
+    HelpText(stringResource(R.string.token_help))
+    GlassButton(stringResource(R.string.token_get)) { app.openWebPage(METRON_URL) }
+}
+
+/** What a button of Settings answered; anything not [good] is a warning. */
+internal data class Said(val text: UiText, val good: Boolean = false) {
+    @Composable
+    fun Show() = HelpText(text.read(), if (good) Ink.Secondary else Ink.WarningOnRow)
 }
 
 /** A section's title in Settings, away from what is over it; the [first] of a tab starts at the top. */
@@ -383,10 +430,10 @@ fun ComicVineHint(wide: Boolean) {
         app.lookup.showKeyHint = false
         if (on) places?.want()
     }
-    NoticeRow(ThorIcons.Info, "Comic info (writer, artist, genre) needs a free Metron token or ComicVine key.", wide) {
-        GlassButton("Get a free key", place("get")) { app.openWebPage(COMICVINE_KEY_URL) }
-        GlassButton("Settings", place("settings")) { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
-        RoundIconButton(ThorIcons.Close, "Close", place("close"), size = 44.dp) { close() }
+    NoticeRow(ThorIcons.Info, stringResource(R.string.key_hint_notice), wide) {
+        GlassButton(stringResource(R.string.key_get), place("get")) { app.openWebPage(COMICVINE_KEY_URL) }
+        GlassButton(stringResource(R.string.settings), place("settings")) { app.settingsTab = SettingsTab.LIBRARY; app.settingsOpen = true; app.lookup.showKeyHint = false }
+        RoundIconButton(ThorIcons.Close, stringResource(R.string.close), place("close"), size = 44.dp) { close() }
     }
 }
 
@@ -405,44 +452,42 @@ private fun SyncSection() {
     var name by remember { mutableStateOf(sync.user) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Said?>(null) }
 
-    SectionLabel("Reading progress", first = true)
+    SectionLabel(stringResource(R.string.sync_title), first = true)
     HelpText(
-        "Continue where you left off on another e-reader, and the other way round: CrossPoint (Xteink X4) and " +
-            "KOReader (on Kobo, Kindle, PocketBook, Boox, Android) all use the same open sync. Use the same account " +
-            "and the same book files on both. Kindle's own sync, Kobo's and Apple Books' are closed to other apps.",
+        stringResource(R.string.sync_help),
     )
     val step = rememberStep(sync.signedIn)
     StepColumn(step) {
         if (sync.signedIn) {
-            OnOffRow("Sync reading progress", sync.enabled) { sync.updateEnabled(it) }
+            OnOffRow(stringResource(R.string.sync_on), sync.enabled) { sync.updateEnabled(it) }
             AskFirst(
-                "Sign out?", "Reading progress stops syncing. Your books and your place in them stay; sign in again any time.", "Sign out",
+                stringResource(R.string.sync_sign_out_ask), stringResource(R.string.sync_sign_out_detail), stringResource(R.string.sync_sign_out),
                 onYes = {
                     sync.logOut()
                     password = ""
                     message = null
                 },
             ) { button, ask ->
-                EntryRow("Signed in as ${sync.user}", sync.server.removePrefix("https://")) { GlassButton("Sign out", button, onClick = ask) }
+                EntryRow(stringResource(R.string.sync_signed_in_as, sync.user), sync.server.removePrefix("https://")) { GlassButton(stringResource(R.string.sync_sign_out), button, onClick = ask) }
             }
             // (The gamepad starts on the chosen segment: pressing it changes nothing.)
-            ChoiceRow("Match books by", listOf(false, true), sync.byFileName, { if (it) "File name" else "File contents" }, start = step.start) { sync.updateByFileName(it) }
-            OnOffRow("Send book title and author", sync.sendBookInfo) { sync.updateSendBookInfo(it) }
-            sync.status?.let { HelpText(it) }
-            message?.let { HelpText(it) }
+            ChoiceRow(stringResource(R.string.sync_match), listOf(false, true), sync.byFileName, { stringResource(if (it) R.string.sync_match_name else R.string.sync_match_contents) }, start = step.start) { sync.updateByFileName(it) }
+            OnOffRow(stringResource(R.string.sync_send_info), sync.sendBookInfo) { sync.updateSendBookInfo(it) }
+            sync.status?.let { HelpText(it.read()) }
+            message?.let { HelpText(it.text.read()) }
         } else {
             // Which reader's server: one tap for the common ones, or type your own (self-hosted, Calibre-Web...).
             val servers = dev.thorreader.app.sync.ProgressSync.SERVERS
             val known = servers.firstOrNull { it.second == server.trimEnd('/') }
-            ChoiceRow("Server", servers + null, known, { it?.first ?: "Your own" }, start = step.start) {
+            ChoiceRow(stringResource(R.string.sync_server), servers + null, known, { it?.first ?: stringResource(R.string.sync_server_own) }, start = step.start) {
                 if (it != null) server = it.second else if (known != null) server = "https://"
             }
-            Field("Server address", server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER, setting = true)
-            Field("Username", name, { name = it }, setting = true)
-            Field("Password", password, { password = it }, hidden = true, setting = true)
-            message?.let { HelpText(it, Ink.WarningOnRow) }
+            Field(stringResource(R.string.sync_address), server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER, setting = true)
+            Field(stringResource(R.string.username), name, { name = it }, setting = true)
+            Field(stringResource(R.string.password), password, { password = it }, hidden = true, setting = true)
+            message?.let { HelpText(it.text.read(), Ink.WarningOnRow) }
             ButtonRow {
                 fun go(create: Boolean) {
                     if (busy) return
@@ -450,15 +495,15 @@ private fun SyncSection() {
                     message = null
                     sync.updateServer(server)
                     scope.launch {
-                        message = sync.logIn(name, password, create)
+                        message = Said(sync.logIn(name, password, create))
                         if (sync.signedIn) password = ""
                         busy = false
                     }
                 }
-                PrimaryButton(if (busy) "Signing in…" else "Sign in") { go(false) }
-                GlassButton("Create account") { go(true) }
+                PrimaryButton(stringResource(if (busy) R.string.signing_in else R.string.sign_in)) { go(false) }
+                GlassButton(stringResource(R.string.sync_create)) { go(true) }
             }
-            HelpText("Pick the server your other reader uses (CrossPoint's is the X4's default). Only an encrypted (https) connection is used.")
+            HelpText(stringResource(R.string.sync_server_help))
         }
     }
 }
@@ -475,16 +520,19 @@ private fun WatchedFoldersSection() {
     val settings = app.settings
     val host = LocalHost.current
     HelpText(
-        "Folders you add are kept up to date: new books appear, deleted files leave the library and changed files " +
-            "are read again (reading position kept); a renamed or moved file stays the same book, and a book you remove " +
-            "stays removed. Checked when the app comes to the front, at most every ${dev.thorreader.app.Settings.WATCH_INTERVAL_MIN} minutes.",
+        stringResource(
+            R.string.folders_help,
+            dev.thorreader.app.Settings.WATCH_INTERVAL_MIN,
+        ),
     )
-    OnOffRow("Refresh automatically", settings.autoRefreshFolders) { settings.updateAutoRefreshFolders(it) }
+    OnOffRow(stringResource(R.string.folders_auto), settings.autoRefreshFolders) { settings.updateAutoRefreshFolders(it) }
     val step = rememberStep(settings.watchedFolders.size)
     StepColumn(step) {
         settings.watchedFolders.sorted().forEach { f ->
             androidx.compose.runtime.key(f) {
-                val name by produceState(initialValue = folderLabel(f), f) {
+                val internal = stringResource(R.string.folders_internal)
+                val label = folderLabel(f, internal)
+                val name by produceState(initialValue = label, f, label) {
                     value = withContext(Dispatchers.IO) {
                         runCatching {
                             val tree = android.net.Uri.parse(f)
@@ -492,27 +540,27 @@ private fun WatchedFoldersSection() {
                                 tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
                             )
                             dev.thorreader.app.io.queryFileInfo(app, doc)?.name
-                        }.getOrNull() ?: folderLabel(f)
+                        }.getOrNull() ?: label
                     }
                 }
                 // Its books stay in the library; they just stop following the folder.
-                EntryRow(name, folderLabel(f)) { GlassButton("Stop watching") { settings.removeWatchedFolder(f) } }
+                EntryRow(name, label) { GlassButton(stringResource(R.string.folders_stop)) { settings.removeWatchedFolder(f) } }
             }
         }
         ButtonRow {
-            GlassButton("Add folder", step.start, ThorIcons.Add) { host?.pickFolder() }
-            if (settings.watchedFolders.isNotEmpty()) GlassButton("Refresh now") { app.importer.refreshWatched("Refresh now", manual = true) }
+            GlassButton(stringResource(R.string.add_folder), step.start, ThorIcons.Add) { host?.pickFolder() }
+            if (settings.watchedFolders.isNotEmpty()) GlassButton(stringResource(R.string.folders_refresh)) { app.importer.refreshWatched("Refresh now", manual = true) }
         }
     }
-    app.importer.status?.let { HouseBadge(it) }
+    app.importer.status?.let { HouseBadge(it.read(), maxLines = 4) }
 }
 
 /** "primary:Books/Manga" -> "Books/Manga" (internal storage), else the raw document path. */
-private fun folderLabel(treeUri: String): String {
+private fun folderLabel(treeUri: String, internal: String): String {
     val id = runCatching { android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(treeUri)) }.getOrNull()
         ?: return treeUri
     val (volume, path) = id.substringBefore(':') to id.substringAfter(':', "")
-    val where = if (volume == "primary") "Internal storage" else volume
+    val where = if (volume == "primary") internal else volume
     return if (path.isEmpty()) where else "$where/$path"
 }
 
@@ -529,26 +577,26 @@ private fun AutoDownloadSection() {
     if (app.catalogs.list.isEmpty()) return
     // A choice that deletes files waits for a plain "yes": (remove finished, from folders too).
     var asking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
-    SectionLabel("Automatic downloads")
+    SectionLabel(stringResource(R.string.auto_title))
     HelpText(
-        "For series you downloaded from a catalog (Suwayomi…), or linked to one in its Series info: when you close " +
-            "a volume or chapter or reach its end, the next ones are downloaded from the catalog, and finished ones " +
-            "can be removed. Other series are never touched, even with the same name.",
+        stringResource(R.string.auto_help),
     )
     val step = rememberStep(asking)
     StepColumn(step) {
-        ChoiceRow("Download ahead", listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) "Off" else it.toString() }) {
+        ChoiceRow(stringResource(R.string.auto_ahead), listOf(0, 1, 2, 3, 4, 5), settings.downloadAhead, { if (it == 0) stringResource(R.string.off) else it.toString() }) {
             settings.updateDownloadAhead(it)
         }
         ChoiceRow(
-            "Remove finished", listOf(-1, 0, 1, 2), settings.removeFinished,
+            stringResource(R.string.auto_remove), listOf(-1, 0, 1, 2), settings.removeFinished,
             {
-                when (it) {
-                    -1 -> "Never"
-                    0 -> "All"
-                    1 -> "All but the last"
-                    else -> "All but the last 2"
-                }
+                stringResource(
+                    when (it) {
+                        -1 -> R.string.auto_remove_never
+                        0 -> R.string.auto_remove_all
+                        1 -> R.string.auto_remove_but_1
+                        else -> R.string.auto_remove_but_2
+                    },
+                )
             },
             start = if (asking == null) step.start else Modifier,
         ) {
@@ -558,36 +606,36 @@ private fun AutoDownloadSection() {
         }
         if (settings.removeFinished >= 0) {
             ChoiceRow(
-                "Remove from", listOf(false, true), settings.removeFromFolders,
-                { if (it) "Catalog downloads and watched folders" else "Catalog downloads only" },
+                stringResource(R.string.auto_from), listOf(false, true), settings.removeFromFolders,
+                { stringResource(if (it) R.string.auto_from_folders else R.string.auto_from_catalogs) },
             ) {
                 if (it && !settings.removeFromFolders) asking = settings.removeFinished to true
                 else { settings.updateRemoveFromFolders(it); asking = null }
             }
             if (settings.removeFromFolders) {
                 HelpText(
-                    "Finished volumes in your watched folders (Mihon's downloads…) are deleted from the folder too.",
+                    stringResource(R.string.auto_from_folders_help),
                     Ink.WarningOnRow,
                 )
             }
             if (app.online.folderDeleteRefused) {
                 HelpText(
-                    "A watched folder doesn't allow deleting yet: add it again with Add folder (same folder) and allow access.",
+                    stringResource(R.string.auto_refused),
                     Ink.WarningOnRow,
                 )
             }
         }
         asking?.let { (keep, folders) ->
             Question(
-                if (folders && settings.removeFinished >= 0) "Remove finished ones from your folders too?" else "Remove finished volumes and chapters?",
-                if (folders && settings.removeFinished >= 0) {
-                    "Finished volumes and chapters in your watched folders (Mihon's downloads…) will be deleted from the " +
-                        "folder for good, as soon as you move on from them. They can't be brought back."
-                } else {
-                    "Finished volumes and chapters will be deleted for good (the file too), as soon as you move on from " +
-                        "them" + (if (folders) ", in your watched folders too" else "") + ". They can't be brought back."
-                },
-                "Turn on", step.start, onCancel = { asking = null },
+                stringResource(if (folders && settings.removeFinished >= 0) R.string.auto_ask_folders else R.string.auto_ask),
+                stringResource(
+                    when {
+                        folders && settings.removeFinished >= 0 -> R.string.auto_ask_folders_detail
+                        folders -> R.string.auto_ask_both_detail
+                        else -> R.string.auto_ask_detail
+                    },
+                ),
+                stringResource(R.string.turn_on), step.start, onCancel = { asking = null },
             ) {
                 settings.updateRemoveFinished(keep)
                 settings.updateRemoveFromFolders(folders)
@@ -595,17 +643,19 @@ private fun AutoDownloadSection() {
             }
         }
     }
-    GlassButton("Open the Downloads screen") {
+    GlassButton(stringResource(R.string.auto_open_downloads)) {
         app.settingsOpen = false
         app.downloads.screenOpen = true
     }
     HelpText(
-        when (settings.removeFinished) {
-            -1 -> "Finished volumes stay in the library."
-            0 -> "A finished volume or chapter is removed (file too) once you close it."
-            1 -> "The last finished one stays; older finished ones are removed (file too)."
-            else -> "The last two finished stay; older finished ones are removed (file too)."
-        },
+        stringResource(
+            when (settings.removeFinished) {
+                -1 -> R.string.auto_help_never
+                0 -> R.string.auto_help_all
+                1 -> R.string.auto_help_but_1
+                else -> R.string.auto_help_but_2
+            },
+        ),
     )
 }
 
@@ -624,7 +674,7 @@ private fun CatalogsSection() {
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Said?>(null) }
 
     val setup = app.backupModel.setup
     androidx.compose.runtime.LaunchedEffect(setup) {
@@ -632,14 +682,13 @@ private fun CatalogsSection() {
             adding = true
             name = setup.name
             url = setup.url
-            message = "Backups leave out the end of the address and the sign-in. Complete them, then Add."
+            message = Said(ui(R.string.catalogs_complete))
         }
     }
 
-    SectionLabel("Catalogs (OPDS)", first = true)
+    SectionLabel(stringResource(R.string.catalogs_title), first = true)
     HelpText(
-        "Browse a book catalog and download books straight into your library (they are saved in Download/Thor Reader): " +
-            "Calibre's content server or Calibre-Web, Kavita, Komga, Suwayomi, or free catalogs.",
+        stringResource(R.string.catalogs_help),
     )
     // Its size: the rows under one that is removed move up, and must not take the second press of a double one.
     val step = rememberStep(catalogs.list.size to adding)
@@ -648,7 +697,7 @@ private fun CatalogsSection() {
         // Free catalogs not added yet: one tap.
         val free = dev.thorreader.app.opds.Catalogs.FREE.filter { (_, u) -> catalogs.list.none { it.url == u } }
         if (free.isNotEmpty()) {
-            HelpText("Free:")
+            HelpText(stringResource(R.string.catalogs_free))
             ButtonRow {
                 free.forEach { (label, u) ->
                     GlassButton(label, icon = ThorIcons.Add) {
@@ -656,29 +705,29 @@ private fun CatalogsSection() {
                         busy = true
                         message = null
                         scope.launch {
-                            message = catalogs.add(label, u, null, null)?.let { "$label: $it" }
+                            message = catalogs.add(label, u, null, null)?.let { Said(ui(R.string.named_fact, label, it)) }
                             busy = false
                         }
                     }
                 }
             }
         }
-        val said = @Composable { message?.let { HelpText(it, if (it == "Catalog added.") Ink.Secondary else Ink.WarningOnRow) } }
+        val answer = @Composable { message?.Show() }
         if (!adding) {
-            GlassButton("Add a catalog", step.start, ThorIcons.Add) { adding = true }
-            said()
+            GlassButton(stringResource(R.string.catalogs_add), step.start, ThorIcons.Add) { adding = true }
+            answer()
         } else {
             BackLevel { adding = false; message = null; app.backupModel.setup = null }
-            Field("Name (optional)", name, { name = it }, hint = "e.g. My Calibre", modifier = step.start, setting = true)
-            Field("Catalog address", url, { url = it }, hint = "https://your-server/opds", setting = true)
+            Field(stringResource(R.string.catalogs_name), name, { name = it }, hint = stringResource(R.string.catalogs_name_hint), modifier = step.start, setting = true)
+            Field(stringResource(R.string.catalogs_address), url, { url = it }, hint = "https://your-server/opds", setting = true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Field("Username (if needed)", user, { user = it }, setting = true) }
-                Box(Modifier.weight(1f)) { Field("Password (if needed)", password, { password = it }, hidden = true, setting = true) }
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_user), user, { user = it }, setting = true) }
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_password), password, { password = it }, hidden = true, setting = true) }
             }
-            said()
+            answer()
             ButtonRow {
-                GlassButton("Cancel") { adding = false; message = null; app.backupModel.setup = null }
-                PrimaryButton(if (busy) "Checking…" else "Add") {
+                GlassButton(stringResource(R.string.cancel)) { adding = false; message = null; app.backupModel.setup = null }
+                PrimaryButton(stringResource(if (busy) R.string.checking else R.string.add)) {
                     if (busy) return@PrimaryButton
                     busy = true
                     message = null
@@ -690,20 +739,16 @@ private fun CatalogsSection() {
                         if (err == null) {
                             adding = false
                             name = ""; url = "https://"; user = ""; password = ""
-                            message = "Catalog added."
+                            message = Said(ui(R.string.catalogs_added), good = true)
                             restored?.let(app.backupModel::catalogDone)
                         } else {
-                            message = err
+                            message = Said(err)
                         }
                     }
                 }
             }
             HelpText(
-                "Calibre: Preferences → Sharing over the net, then its address on your network, e.g. http://192.168.1.20:8080 " +
-                    "(/opds is added for you). Calibre-Web: https://<address>/opds. " +
-                    "Kavita: the OPDS link in your user settings. Komga: https://<address>/opds/v1.2/catalog. " +
-                    "Suwayomi: its address on your network, e.g. 192.168.1.20:4567 (the OPDS path is added for you). " +
-                    "Plain http works only for servers on your own network; anything else needs https.",
+                stringResource(R.string.catalogs_address_help),
             )
         }
     }
@@ -714,15 +759,15 @@ private fun CatalogsSection() {
 private fun CatalogRow(c: dev.thorreader.app.opds.Catalog) {
     val app = ThorApp.instance
     AskFirst(
-        "Remove \"${c.name}\"?", "Its address and sign-in are forgotten. The books you downloaded stay in the library.", "Remove",
+        stringResource(R.string.remove_named_ask, c.name), stringResource(R.string.catalogs_remove_detail), stringResource(R.string.remove),
         onYes = { app.catalogs.remove(c) },
     ) { button, ask ->
-        EntryRow(c.name, c.host + if (c.user != null) " · signed in as ${c.user}" else "") {
-            GlassButton("Open") {
+        EntryRow(c.name, facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) })?.read()) {
+            GlassButton(stringResource(R.string.open)) {
                 app.settingsOpen = false
                 app.browsing = c
             }
-            GlassButton("Remove", button, onClick = ask)
+            GlassButton(stringResource(R.string.remove), button, onClick = ask)
         }
     }
 }
@@ -735,7 +780,7 @@ private fun CatalogRow(c: dev.thorreader.app.opds.Catalog) {
  * book. Unit-tested.
  */
 internal class MatchSearch<T> {
-    class Found<T>(val book: Long, val list: List<T>, val error: String?)
+    class Found<T>(val book: Long, val list: List<T>, val error: UiText?)
 
     private var turn = 0
     private var found by mutableStateOf<Found<T>?>(null)
@@ -769,7 +814,7 @@ fun ReviewPanel(ids: List<Long>) {
     var searching by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<UiText?>(null) }
     var chosen by remember { mutableStateOf(0) }
 
     fun close() { app.lookup.reviewing = null }
@@ -782,7 +827,7 @@ fun ReviewPanel(ids: List<Long>) {
             val answer = withContext(Dispatchers.IO) {
                 runCatching { app.lookup.candidatesFor(b, typed) }.fold(
                     { MatchSearch.Found(b.id, it, null) },
-                    { MatchSearch.Found(b.id, emptyList(), "Search failed: ${it.message ?: "no connection?"}") },
+                    { MatchSearch.Found(b.id, emptyList(), it.said?.let { why -> ui(R.string.search_failed_why, why) } ?: ui(R.string.search_failed)) },
                 )
             }
             matches.done(number, answer)
@@ -818,15 +863,18 @@ fun ReviewPanel(ids: List<Long>) {
     val tooSoon = rememberTooSoon(current?.id)
     fun ready(b: Book) = !busy && b.id == id && !tooSoon() // (another id: the next one is loading)
     OverlayPanel(
-        "Choose the right match", onClose = ::close, scrollKey = current?.id,
+        stringResource(R.string.match_title), onClose = ::close, scrollKey = current?.id,
         header = {
             Text(
-                "Book ${(index + 1).coerceAtMost(ids.size)} of ${ids.size}" + (if (chosen > 0) " · $chosen chosen" else ""),
+                facts(
+                    ui(R.string.match_progress, (index + 1).coerceAtMost(ids.size), ids.size),
+                    if (chosen > 0) uiCount(R.plurals.match_chosen, chosen) else null,
+                )!!.read(),
                 color = Ink.Secondary, style = TypeScale.Caption,
             )
         },
         footer = if (current == null) null else ({
-            GlassButton("None of these") {
+            GlassButton(stringResource(R.string.match_none)) {
                 if (!ready(current)) return@GlassButton
                 busy = true
                 scope.launch {
@@ -836,12 +884,12 @@ fun ReviewPanel(ids: List<Long>) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Skip") { if (ready(current)) next() }
+            PrimaryButton(stringResource(R.string.match_skip)) { if (ready(current)) next() }
         }),
     ) {
         val b = current
         if (b == null || id == null) {
-            Text("Loading…", color = Ink.Secondary, style = TypeScale.Body)
+            Text(stringResource(R.string.loading), color = Ink.Secondary, style = TypeScale.Body)
             return@OverlayPanel
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -849,7 +897,7 @@ fun ReviewPanel(ids: List<Long>) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(b.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(b.fileName, color = HouseStyle.Subtle, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Not sure which one this is: pick it below.", color = Ink.WarningOnRow, fontSize = 13.sp)
+                Text(stringResource(R.string.match_not_sure), color = Ink.WarningOnRow, fontSize = 13.sp)
             }
         }
         // The gamepad starts here for each book, never on a match: A would take it. (Nor does it stay on
@@ -861,16 +909,16 @@ fun ReviewPanel(ids: List<Long>) {
             if (panel != null && inputModes.inputMode == androidx.compose.ui.input.InputMode.Keyboard) grabFocus(panel.first, null) { onField }
         }
         Field(
-            "Search for", name, { name = it }, hint = "Series or title",
+            stringResource(R.string.match_search_for), name, { name = it }, hint = stringResource(R.string.match_search_hint),
             modifier = Modifier.onFocusChanged { onField = it.hasFocus }.panelStart(),
         )
-        Chip("Search again") { if (!busy) search(b, name) }
+        Chip(stringResource(R.string.match_search_again)) { if (!busy) search(b, name) }
         val found = matches.of(b.id)
         val justFound = rememberTooSoon(found)
         when {
-            found == null -> Text("Searching…", color = HouseStyle.Subtle, fontSize = 13.sp)
+            found == null -> Text(stringResource(R.string.searching), color = HouseStyle.Subtle, fontSize = 13.sp)
             found.list.isEmpty() ->
-                Text(found.error ?: "Nothing found. Try another name above.", color = if (found.error != null) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
+                Text(found.error?.read() ?: stringResource(R.string.match_nothing), color = if (found.error != null) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
             else -> {
                 found.list.forEach { c ->
                     CandidateRow(c, selected = false) {
@@ -884,17 +932,17 @@ fun ReviewPanel(ids: List<Long>) {
                                 chosen++
                                 next()
                             } else {
-                                error = "Couldn't save that match. Try again."
+                                error = ui(R.string.match_not_saved)
                             }
                         }
                     }
                 }
             }
         }
-        error?.let { Text(it, color = Ink.WarningOnRow, fontSize = 13.sp) }
-        if (busy) Text("Saving…", color = HouseStyle.Subtle, fontSize = 13.sp)
+        error?.let { Text(it.read(), color = Ink.WarningOnRow, fontSize = 13.sp) }
+        if (busy) Text(stringResource(R.string.saving), color = HouseStyle.Subtle, fontSize = 13.sp)
         Text(
-            "Skip keeps it in \"Needs review\" for later. None of these keeps the book's own info and stops asking.",
+            stringResource(R.string.match_help),
             color = HouseStyle.Subtle, fontSize = 12.sp,
         )
     }
@@ -918,7 +966,7 @@ fun EditInfoPanel(book: Book) {
     var description by remember { mutableStateOf(book.description ?: "") }
     var candidates by remember { mutableStateOf<List<Candidate>?>(null) }
     var searching by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf<String?>(null) }
+    var searchError by remember { mutableStateOf<UiText?>(null) }
     var picked by remember { mutableStateOf<Candidate?>(null) }
 
     fun close() { app.editInfoBook = null }
@@ -958,11 +1006,11 @@ fun EditInfoPanel(book: Book) {
     }
 
     OverlayPanel(
-        "Edit info", onClose = ::close,
+        stringResource(R.string.edit_info), onClose = ::close,
         footer = {
-            GlassButton("Cancel") { close() }
+            GlassButton(stringResource(R.string.cancel)) { close() }
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Save") { save() }
+            PrimaryButton(stringResource(R.string.save)) { save() }
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -970,45 +1018,45 @@ fun EditInfoPanel(book: Book) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(book.fileName, color = HouseStyle.Subtle, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val source = when (book.lookupState) {
-                    "done" -> "Info found online"
-                    "review", "nomatch" -> "Needs review: no confident match online"
-                    "nokey" -> "Comic: add a Metron token or ComicVine key in Settings for online info"
-                    "badkey" -> "The ComicVine key or Metron token was rejected"
-                    "retry" -> "Online lookup will be retried"
-                    "pending" -> "Waiting for online lookup"
-                    "off" -> "Online lookup is off"
-                    else -> "From the file"
+                    "done" -> R.string.edit_from_online
+                    "review", "nomatch" -> R.string.edit_needs_review
+                    "nokey" -> R.string.edit_needs_key
+                    "badkey" -> R.string.edit_bad_key
+                    "retry" -> R.string.edit_retry
+                    "pending" -> R.string.edit_pending
+                    "off" -> R.string.edit_lookup_off
+                    else -> R.string.edit_from_file
                 }
-                Text(source, color = if (book.needsReview) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
-                listOfNotNull(book.publisher, book.year?.toString(), book.storyArc?.let { "Arc: $it" }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                    Text(it, color = HouseStyle.Subtle, fontSize = 13.sp)
+                Text(stringResource(source), color = if (book.needsReview) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
+                facts(book.publisher?.let(::plain), book.year?.let { plain(it.toString()) }, book.storyArc?.let { ui(R.string.edit_arc, it) })?.let {
+                    Text(it.read(), color = HouseStyle.Subtle, fontSize = 13.sp)
                 }
                 CustomCoverChoices(book)
             }
         }
         // The gamepad starts here, not on the pictures above: those change at once.
-        Field("Title", title, { title = it }, modifier = Modifier.panelStart())
-        Field("Authors (comma between names)", authors, { authors = it })
+        Field(stringResource(R.string.title), title, { title = it }, modifier = Modifier.panelStart())
+        Field(stringResource(R.string.edit_authors), authors, { authors = it })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(3f)) { Field("Series", series, { series = it }) }
-            Box(Modifier.weight(1f)) { Field("Number", number, { number = it.filter { c -> c.isDigit() || c == '.' } }, number = true) }
-            Box(Modifier.weight(1f)) { Field("Published", published, { published = it.filter { c -> c.isDigit() }.take(4) }, hint = "Year", number = true) }
+            Box(Modifier.weight(3f)) { Field(stringResource(R.string.series), series, { series = it }) }
+            Box(Modifier.weight(1f)) { Field(stringResource(R.string.edit_number), number, { number = it.filter { c -> c.isDigit() || c == '.' } }, number = true) }
+            Box(Modifier.weight(1f)) { Field(stringResource(R.string.edit_published), published, { published = it.filter { c -> c.isDigit() }.take(4) }, hint = stringResource(R.string.edit_year), number = true) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Type", color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
+            Text(stringResource(R.string.type), color = HouseStyle.Subtle, fontSize = HouseStyle.TextSize)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Automatic (${LibraryLogic.typeOf(book.copy(typeOverride = null))})", type == null) { type = null }
-                LibraryLogic.TYPES.forEach { t -> Chip(t, type == t) { type = t } }
+                Chip(stringResource(R.string.edit_type_auto, stringResource(LibraryLogic.typeLabel(LibraryLogic.typeOf(book.copy(typeOverride = null))))), type == null) { type = null }
+                LibraryLogic.TYPES.forEach { t -> Chip(stringResource(LibraryLogic.typeLabel(t)), type == t) { type = t } }
             }
         }
-        Field("Genres (comma between genres)", genres, { genres = it }, hint = "e.g. Fantasy, Adventure")
-        Field("Description", description, { description = it }, singleLine = false)
+        Field(stringResource(R.string.edit_genres), genres, { genres = it }, hint = stringResource(R.string.edit_genres_hint))
+        Field(stringResource(R.string.edit_description), description, { description = it }, singleLine = false)
 
         // --- Search online (only with "Look up book info online" on: otherwise nothing is contacted) ---
         if (!app.settings.lookupOnline) {
-            Text("Turn on Look up book info online in Settings → Library to search.", color = HouseStyle.Subtle, fontSize = 13.sp)
+            Text(stringResource(R.string.edit_search_off), color = HouseStyle.Subtle, fontSize = 13.sp)
         } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Chip(if (searching) "Searching…" else "Search online") {
+            Chip(stringResource(if (searching) R.string.searching else R.string.edit_search)) {
                 if (searching) return@Chip
                 searching = true
                 searchError = null
@@ -1019,21 +1067,21 @@ fun EditInfoPanel(book: Book) {
                 scope.launch {
                     try {
                         candidates = withContext(Dispatchers.IO) { app.lookup.candidatesFor(probe) }
-                        if (candidates.isNullOrEmpty()) searchError = "Nothing found. Try changing the title or series above."
+                        if (candidates.isNullOrEmpty()) searchError = ui(R.string.edit_nothing)
                     } catch (e: Exception) {
                         searchError = when (e) {
-                            is dev.thorreader.app.metadata.OfflineException -> "No connection. Check the Wi-Fi."
-                            is dev.thorreader.app.metadata.BadKeyException -> "The ComicVine key or Metron token was rejected (Settings)."
-                            else -> "Search failed: ${e.message}"
+                            is dev.thorreader.app.metadata.OfflineException -> ui(R.string.no_connection)
+                            is dev.thorreader.app.metadata.BadKeyException -> ui(R.string.edit_key_rejected)
+                            else -> e.said?.let { ui(R.string.search_failed_why, it) } ?: ui(R.string.search_failed)
                         }
                     } finally {
                         searching = false
                     }
                 }
             }
-            Text("Pick a result to fill in the fields, then Save.", color = HouseStyle.Subtle, fontSize = 13.sp)
+            Text(stringResource(R.string.edit_pick_help), color = HouseStyle.Subtle, fontSize = 13.sp)
         }
-        searchError?.let { HouseBadge(it, color = HouseStyle.Warning) }
+        searchError?.let { HouseBadge(it.read(), color = HouseStyle.Warning, maxLines = 4) }
         candidates?.forEach { c ->
             CandidateRow(c, selected = picked == c) {
                 scope.launch {
@@ -1078,16 +1126,16 @@ private fun CustomCoverChoices(book: Book) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Pictures:", color = HouseStyle.Subtle, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        Text(stringResource(R.string.edit_pictures), color = HouseStyle.Subtle, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically))
         dev.thorreader.app.io.CustomCovers.Part.entries.forEach { part ->
             val custom = dev.thorreader.app.io.CustomCovers.has(book.id, part)
-            Chip(part.label, custom, trailing = if (custom) ThorIcons.Check else null) {
+            Chip(stringResource(part.label), custom, trailing = if (custom) ThorIcons.Check else null) {
                 host.pickImage { uri ->
                     scope.launch { failed = !dev.thorreader.app.io.CustomCovers.set(app, book.id, part, uri) }
                 }
             }
             if (custom) {
-                Chip(if (part == dev.thorreader.app.io.CustomCovers.Part.FRONT) "Original" else "Default", icon = ThorIcons.Refresh) {
+                Chip(stringResource(if (part == dev.thorreader.app.io.CustomCovers.Part.FRONT) R.string.edit_original else R.string.edit_default), icon = ThorIcons.Refresh) {
                     dev.thorreader.app.io.CustomCovers.reset(book.id, part)
                 }
             }
@@ -1097,15 +1145,15 @@ private fun CustomCoverChoices(book: Book) {
         if (series != null) {
             val back = dev.thorreader.app.io.CustomCovers.Part.BACK
             val forSeries = dev.thorreader.app.io.CustomCovers.seriesFile(series, back) != null
-            Chip("Back for whole series", forSeries, trailing = if (forSeries) ThorIcons.Check else null) {
+            Chip(stringResource(R.string.edit_series_back), forSeries, trailing = if (forSeries) ThorIcons.Check else null) {
                 host.pickImage { uri ->
                     scope.launch { failed = !dev.thorreader.app.io.CustomCovers.setForSeries(app, series, back, uri) }
                 }
             }
-            if (forSeries) Chip("Series back", icon = ThorIcons.Refresh) { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
+            if (forSeries) Chip(stringResource(R.string.edit_series_back_reset), icon = ThorIcons.Refresh) { dev.thorreader.app.io.CustomCovers.resetSeries(series, back) }
         }
     }
-    if (failed) Text("That file couldn't be opened as a picture.", color = Ink.WarningOnRow, fontSize = 13.sp)
+    if (failed) Text(stringResource(R.string.edit_picture_failed), color = Ink.WarningOnRow, fontSize = 13.sp)
 }
 
 @Composable
@@ -1138,11 +1186,11 @@ private fun CandidateRow(c: Candidate, selected: Boolean, onPick: () -> Unit) {
                 color = quiet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (selected) ThorIcon(ThorIcons.Check, "Chosen", 18.dp)
+        if (selected) ThorIcon(ThorIcons.Check, stringResource(R.string.edit_chosen), 18.dp)
         Column(horizontalAlignment = Alignment.End) {
             HouseBadge(c.source)
             Spacer(Modifier.width(1.dp))
-            Text("match ${(c.score * 100).toInt()}%", color = quiet, fontSize = 11.sp)
+            Text(stringResource(R.string.match_score, percent((c.score * 100).toInt()).read()), color = quiet, fontSize = 11.sp)
         }
     }
 }
@@ -1157,24 +1205,23 @@ private fun StorageSection() {
     val settings = app.settings
     val scope = rememberCoroutineScope()
     var bytes by remember { mutableStateOf<Long?>(null) }
-    var cleared by remember { mutableStateOf<String?>(null) }
+    var cleared by remember { mutableStateOf<UiText?>(null) }
     androidx.compose.runtime.LaunchedEffect(cleared, settings.cacheLimitMb) {
         bytes = withContext(dev.thorreader.app.Background.dispatcher) { dev.thorreader.app.io.CacheBudget.totalBytes(app) }
     }
-    ChoiceRow("Cache limit", dev.thorreader.app.io.CacheBudget.CHOICES_MB, settings.cacheLimitMb, { if (it >= 1000) "${it / 1000} GB" else "$it MB" }) {
+    ChoiceRow(stringResource(R.string.cache_limit), dev.thorreader.app.io.CacheBudget.CHOICES_MB, settings.cacheLimitMb, { if (it >= 1000) stringResource(R.string.size_gb, it / 1000) else stringResource(R.string.size_mb, it) }) {
         settings.updateCacheLimit(it)
         app.trimCaches()
     }
-    EntryRow("In use: " + (bytes?.let { "%.0f MB".format(it / 1048576.0) } ?: "…"), cleared) {
-        GlassButton("Clear cache") {
+    EntryRow(stringResource(R.string.cache_in_use, bytes?.let { megabytes(it).read() } ?: "…"), cleared?.read()) {
+        GlassButton(stringResource(R.string.cache_clear)) {
             scope.launch {
                 val freed = withContext(dev.thorreader.app.Background.dispatcher) { dev.thorreader.app.io.CacheBudget.clear(app) }
-                cleared = "Freed %.0f MB".format(freed / 1048576.0)
+                cleared = ui(R.string.cache_freed, megabytes(freed))
             }
         }
     }
     HelpText(
-        "Unpacked comics, page layouts, converted books and saved online answers. They are made again " +
-            "when needed (the first page of a book may take a little longer once). Covers and your library stay.",
+        stringResource(R.string.cache_help),
     )
 }

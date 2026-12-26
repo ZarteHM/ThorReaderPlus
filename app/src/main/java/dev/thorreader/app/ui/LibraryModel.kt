@@ -2,12 +2,19 @@ package dev.thorreader.app.ui
 
 import androidx.compose.runtime.Immutable
 import dev.thorreader.app.LibraryView
+import dev.thorreader.app.R
 import dev.thorreader.app.SortOrder
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.HeldShelf
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.facts
 import dev.thorreader.app.importer.formatNumber
+import dev.thorreader.app.percent
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -47,11 +54,11 @@ data class ShelfItem(
     val series: String?,
     val title: String,
     /** The list's second line: "Frank Herbert · Dune #3", "Tsubasa Yamaguchi · 9 vols". */
-    val byline: String,
+    val byline: UiText?,
     /** Under the cover flow: "Vol. 2 · Tsubasa Yamaguchi". A series: its current volume. */
-    val nowLine: String,
+    val nowLine: UiText?,
     /** "9 vols", "232 ch."; null for a single book. */
-    val count: String?,
+    val count: UiText?,
     /** 0..1 (a series: its current volume's); null = not started. */
     val progress: Float?,
     /** Finished (a series: all of it). */
@@ -64,11 +71,11 @@ data class ShelfItem(
     /** Whose cover it shows. */
     val cover: Book get() = books.first()
 
-    /** "38 %", "Not started" or "Finished". */
-    val progressText: String
+    /** "38%", "Not started" or "Finished". */
+    val progressText: UiText
         get() = when {
-            finished -> "Finished"
-            progress == null -> "Not started"
+            finished -> ui(R.string.finished)
+            progress == null -> ui(R.string.not_started)
             else -> ShelfItems.percent(progress)
         }
 }
@@ -89,7 +96,7 @@ object ShelfItems {
 
     fun one(b: Book) = ShelfItem(
         key = "book:${b.id}", books = listOf(b), series = null, title = b.title,
-        byline = line(b.author, b.series?.takeIf { it.isNotBlank() }?.let { s -> s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "") }),
+        byline = line(words(b.author), b.series?.takeIf { it.isNotBlank() }?.let { s -> plain(s + (b.seriesNumber?.let { " #" + formatNumber(it) } ?: "")) }),
         nowLine = nowLine(b), count = null, progress = progressOf(b), finished = b.completed,
     )
 
@@ -103,35 +110,37 @@ object ShelfItems {
         else SeriesNow.manga(known.mapNotNull { (b, u) -> (u ?: MangaShelf.unitOf(b, setOf(key)))?.let { b to it } }, about.maps[key])) ?: current(books)
         return ShelfItem(
             key = "series:$name", books = books, series = name, title = name,
-            byline = line(books.firstNotNullOfOrNull { it.author?.takeIf(String::isNotBlank) }, counts(books.size, vols, units.size - vols)),
+            byline = line(words(books.firstNotNullOfOrNull { it.author?.takeIf(String::isNotBlank) }), counts(books.size, vols, units.size - vols)),
             nowLine = nowLine(now), count = badge(books.size, vols, units.size - vols),
             progress = progressOf(now), finished = books.all { it.completed }, now = now,
         )
     }
 
-    private fun line(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString(" · ")
+    private fun words(s: String?): UiText? = s?.takeIf { it.isNotBlank() }?.let(::plain)
+    private fun line(vararg parts: UiText?): UiText? = facts(parts.asList())
 
     /** "Vol. 2 · Tsubasa Yamaguchi", "Book 3 · Frank Herbert", or the author alone. */
-    fun nowLine(b: Book): String {
+    fun nowLine(b: Book): UiText? {
         val number = b.seriesNumber?.takeIf { !b.series.isNullOrBlank() }?.let(::formatNumber)
-        val part = MangaShelf.unitOf(b)?.label ?: number?.let { if (LibraryLogic.typeOf(b) == LibraryLogic.BOOKS) "Book $it" else "#$it" }
-        return line(part, b.author)
+        val part = MangaShelf.unitOf(b)?.label ?: number?.let { if (LibraryLogic.typeOf(b) == LibraryLogic.BOOKS) ui(R.string.book_number, it) else plain("#$it") }
+        return line(part, words(b.author))
     }
 
     /** On a stack: its volumes, or its chapters if it has no volume. */
-    fun badge(books: Int, volumes: Int, chapters: Int): String = when {
+    fun badge(books: Int, volumes: Int, chapters: Int): UiText = when {
         volumes > 0 -> vols(volumes)
-        chapters > 0 -> "$chapters ch."
+        chapters > 0 -> chapters(chapters)
         else -> booksLabel(books)
     }
 
-    private fun counts(books: Int, volumes: Int, chapters: Int): String =
+    private fun counts(books: Int, volumes: Int, chapters: Int): UiText? =
         if (volumes + chapters == 0) booksLabel(books)
-        else line(vols(volumes).takeIf { volumes > 0 }, "$chapters ch.".takeIf { chapters > 0 })
+        else line(vols(volumes).takeIf { volumes > 0 }, chapters(chapters).takeIf { chapters > 0 })
 
-    private fun vols(n: Int) = "$n vol" + if (n == 1) "" else "s"
+    private fun vols(n: Int) = uiCount(R.plurals.volumes_short, n)
+    private fun chapters(n: Int) = uiCount(R.plurals.chapters_short, n)
 
-    fun booksLabel(n: Int) = "$n book" + if (n == 1) "" else "s"
+    fun booksLabel(n: Int): UiText = uiCount(R.plurals.books, n)
 
     /** How far [b] is, or null if it was never started. A finished book is at the end. */
     fun progressOf(b: Book): Float? = when (LibraryFilter.stateOf(b)) {
@@ -140,8 +149,8 @@ object ShelfItems {
         ReadState.COMPLETED -> 1f
     }
 
-    /** Begun but not finished: never "0 %" nor "100 %". */
-    fun percent(progress: Float): String = "${(progress * 100).roundToInt().coerceIn(1, 99)} %"
+    /** Begun but not finished: never "0%" nor "100%". */
+    fun percent(progress: Float): UiText = dev.thorreader.app.percent((progress * 100).roundToInt().coerceIn(1, 99))
 
     /**
      * The volume a series ([books] in reading order, one file each: [SeriesNow]) is at: the one being
@@ -236,8 +245,13 @@ data class LibraryFrame(
     val wide: Boolean get() = width >= WIDE
     val portrait: Boolean get() = height > width
     val margin: Float get() = if (wide) 20f else 16f
-    /** Under this width, only the chosen tab has its name. */
-    val allTabNames: Boolean get() = width >= 480f
+
+    /**
+     * Whether all tabs can have their name, from the width of each [name][names], beside [buttons] round buttons; else only
+     * the chosen one has it. (Measured: "Bibliothèque" is not "Library".)
+     */
+    fun tabNamesFit(names: List<Float>, buttons: Int): Boolean =
+        names.sumOf { it.toDouble() } + names.size * TAB + (names.size - 1) * 2 + 8 + buttons * 46 <= width - 2 * margin
 
     /** Grid columns: covers at least 88 dp wide, 16 dp apart, 3 at least. */
     val columns: Int get() = columnsAs ?: ((width - 2 * margin + GAP) / (MIN_COVER + GAP)).toInt().coerceAtLeast(3)
@@ -249,6 +263,9 @@ data class LibraryFrame(
 
     companion object {
         const val WIDE = 640f
+
+        /** A tab but for its name: its icon, and the room at its ends. */
+        const val TAB = 52f
         const val MIN_COVER = 88f
         const val GAP = 16f
         /** Above the books (lift, focus ring): 24; between them and the title: 10; title, author, progress: 72. */

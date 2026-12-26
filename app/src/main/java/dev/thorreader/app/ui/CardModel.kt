@@ -5,21 +5,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.thorreader.app.AccentMath
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.Book3D
 import dev.thorreader.app.engine.BookSeriesList
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.facts
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.importer.formatNumber
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
-import kotlin.math.roundToInt
 
 // The book card of the bottom screen as plain values: what it says, when it shows, when it goes dark.
 
@@ -28,9 +34,9 @@ import kotlin.math.roundToInt
 data class Frieze(
     val series: String,
     /** "Volumes", "Chapters" or "Books". */
-    val title: String,
+    val title: UiText,
     /** "3 of 9 in library". */
-    val count: String,
+    val count: UiText,
     val items: List<Item>,
     /** Where the card's own book is in [items]. */
     val at: Int,
@@ -38,12 +44,12 @@ data class Frieze(
     sealed interface Item {
         /** Stable and unique: the row's key. */
         val key: String
-        val label: String
+        val label: UiText
     }
 
     data class Owned(
         val book: Book,
-        override val label: String,
+        override val label: UiText,
         val finished: Boolean,
         /** 0..1 while it is being read, else null. */
         val progress: Float?,
@@ -56,8 +62,9 @@ data class Frieze(
     }
 
     /** One volume or a run of them that the library doesn't have: "4–9". */
-    data class Missing(override val label: String) : Item {
-        override val key get() = "missing:$label"
+    data class Missing(val numbers: String) : Item {
+        override val label get() = plain(numbers)
+        override val key get() = "missing:$numbers"
     }
 
     companion object {
@@ -70,7 +77,7 @@ data class Frieze(
             val manga = MangaShelf.unitOf(b, known) != null
             val s = SeriesStock.of(key, manga, books, map, list, known, prefer = b)
             val now = s.now ?: b
-            fun owned(x: Book, label: String) = Owned(
+            fun owned(x: Book, label: UiText) = Owned(
                 x, label, x.completed, ShelfItems.progressOf(x)?.takeIf { !x.completed },
                 current = x.id == now.id || s.copies[x.id].orEmpty().any { it.id == now.id }, shown = x.id == b.id,
             )
@@ -78,22 +85,22 @@ data class Frieze(
             fun row(have: Map<Float, Book>, total: Int?, skip: Set<Int> = emptySet()): List<Item> =
                 SeriesRuns.of(have.keys, SeriesRuns.absent(have.keys, total, skip)).map { p ->
                     when (p) {
-                        is SeriesRuns.At -> owned(have.getValue(p.number), MangaUnits.fmt(p.number))
+                        is SeriesRuns.At -> owned(have.getValue(p.number), plain(MangaUnits.fmt(p.number)))
                         is SeriesRuns.Gap -> Missing(p.numbers.map(MangaUnits::fmt).let { if (it.size == 1) it[0] else "${it.first()}–${it.last()}" })
                     }
                 }
             fun count(have: Set<Float>, total: Int?, more: Int = 0) =
-                SeriesCount.of(have, total, more).let { c -> (if (c.total != null) "${c.have} of ${c.total}" else "${c.have}") + " in library" }
+                SeriesCount.of(have, total, more).let { c -> if (c.total != null) ui(R.string.n_of_in_library, c.have, c.total) else uiCount(R.plurals.n_in_library, c.have) }
 
             val chapters = map?.lastChapter?.toInt()
             val (title, count, items) = when {
                 !manga -> Triple(
-                    "Books", count(s.volumes.keys, s.total, s.loose.size),
-                    row(s.volumes, s.total) + s.loose.map { owned(it, it.seriesNumber?.let(::formatNumber) ?: "") },
+                    ui(R.string.type_books), count(s.volumes.keys, s.total, s.loose.size),
+                    row(s.volumes, s.total) + s.loose.map { owned(it, plain(it.seriesNumber?.let(::formatNumber) ?: "")) },
                 )
-                s.volumes.isEmpty() -> Triple("Chapters", count(s.chapters.keys, chapters), row(s.chapters, chapters))
+                s.volumes.isEmpty() -> Triple(ui(R.string.row_chapters), count(s.chapters.keys, chapters), row(s.chapters, chapters))
                 // A volume the library has chapter by chapter isn't missing.
-                else -> Triple("Volumes", count(s.volumes.keys, s.total), row(s.volumes, s.total, s.covered) + s.chapters.map { (n, x) -> owned(x, "Ch. ${MangaUnits.fmt(n)}") })
+                else -> Triple(ui(R.string.row_volumes), count(s.volumes.keys, s.total), row(s.volumes, s.total, s.covered) + s.chapters.map { (n, x) -> owned(x, SeriesPage.Sort.CHAPTER.at(n)) })
             }
             if (items.size < 2) return null
             val at = items.indexOfFirst { it is Owned && it.shown }.coerceAtLeast(0)
@@ -111,20 +118,20 @@ data class Frieze(
 data class CardContent(
     val book: Book,
     /** "MANGA · VOLUME 2 OF 9", "BOOK 3 OF 6 · DUNE", "COMIC", "PDF". */
-    val overline: String,
+    val overline: UiText,
     val title: String,
     /** The series, when neither the title nor the overline says it. */
     val subtitle: String?,
     val author: String?,
     /** Year, pages, format, "Right to left": only what is known. */
-    val facts: List<String>,
+    val facts: List<UiText>,
     /** 0..1 while it is being read, else null. */
     val progress: Float?,
-    /** "38 % · p. 81 of 212", "Not started" or "Finished". */
-    val progressText: String,
+    /** "38% · p. 81 of 212", "Not started" or "Finished". */
+    val progressText: UiText,
     val finished: Boolean,
     /** The main button: "Continue · p. 81", "Read" or "Read again". */
-    val action: String,
+    val action: UiText,
     val description: String?,
     val frieze: Frieze?,
     /** It has a place in its series: others can come after it. */
@@ -142,18 +149,18 @@ data class CardContent(
             val title = b.title.trim().ifEmpty { b.fileName.substringBeforeLast('.') }
             return CardContent(
                 book = b, overline = overline(b, known, map, list), title = title, subtitle = subtitle(b, title, known),
-                author = b.author?.trim()?.ifEmpty { null }, facts = facts(b),
+                author = b.author?.trim()?.ifEmpty { null }, facts = factsOf(b),
                 progress = ShelfItems.progressOf(b).takeIf { state == ReadState.READING },
                 progressText = when (state) {
-                    ReadState.NOT_STARTED -> "Not started"
-                    ReadState.COMPLETED -> "Finished"
-                    ReadState.READING -> ShelfItems.percent(b.progress) + place(b)
+                    ReadState.NOT_STARTED -> ui(R.string.not_started)
+                    ReadState.COMPLETED -> ui(R.string.finished)
+                    ReadState.READING -> facts(ShelfItems.percent(b.progress), place(b))!!
                 },
                 finished = state == ReadState.COMPLETED,
                 action = when (state) {
-                    ReadState.NOT_STARTED -> "Read"
-                    ReadState.COMPLETED -> "Read again"
-                    ReadState.READING -> if (b.lastPage > 0) "Continue · p. ${b.lastPage}" else "Continue"
+                    ReadState.NOT_STARTED -> ui(R.string.hint_read)
+                    ReadState.COMPLETED -> ui(R.string.read_again)
+                    ReadState.READING -> facts(ui(R.string.continue_reading), if (b.lastPage > 0) ui(R.string.page_short, b.lastPage) else null)!!
                 },
                 description = b.description?.trim()?.ifEmpty { null },
                 frieze = if (series == null || books.isEmpty()) null else Frieze.of(b, series, books, map, list, known),
@@ -164,28 +171,34 @@ data class CardContent(
         /** The manga or novel series [b] is in (comics have no collection), or null. */
         fun seriesOf(b: Book, known: Set<String>): String? = MangaShelf.unitOf(b, known)?.series ?: MangaShelf.bookSeriesOf(b)
 
-        private fun place(b: Book): String = when {
-            b.lastPage <= 0 -> ""
-            b.displayPages >= b.lastPage -> " · p. ${b.lastPage} of ${b.displayPages}"
-            else -> " · p. ${b.lastPage}"
+        private fun place(b: Book): UiText? = when {
+            b.lastPage <= 0 -> null
+            b.displayPages >= b.lastPage -> ui(R.string.page_of_short, b.lastPage, b.displayPages)
+            else -> ui(R.string.page_short, b.lastPage)
         }
 
-        private fun ofTotal(n: Float, total: Int?) = MangaUnits.fmt(n) + if (total != null && total >= n) " of $total" else ""
-
-        private fun overline(b: Book, known: Set<String>, map: MangaSeriesMap?, list: BookSeriesList?): String {
+        private fun overline(b: Book, known: Set<String>, map: MangaSeriesMap?, list: BookSeriesList?): UiText {
             val unit = MangaShelf.unitOf(b, known)
             val series = MangaShelf.bookSeriesOf(b)
             val volume = unit?.volume
             val chapter = unit?.chapter
             return when {
-                unit?.kind == MangaUnits.Kind.VOLUME && volume != null -> "Manga · Volume ${ofTotal(volume, map?.lastVolume)}"
-                unit?.kind == MangaUnits.Kind.CHAPTER && chapter != null -> "Manga · Chapter ${MangaUnits.fmt(chapter)}"
-                unit != null || LibraryLogic.typeOf(b) == LibraryLogic.MANGA -> "Manga"
-                LibraryLogic.typeOf(b) == LibraryLogic.COMICS -> "Comic"
-                series != null -> Frieze.numberOf(b, list)?.let { "Book ${ofTotal(it, list?.last)} · $series" } ?: "Book · $series"
-                b.format == BookFormat.PDF.name -> "PDF"
-                else -> "Book"
-            }.uppercase(Locale.ROOT)
+                unit?.kind == MangaUnits.Kind.VOLUME && volume != null -> facts(
+                    ui(R.string.type_manga),
+                    map?.lastVolume?.takeIf { it >= volume }?.let { ui(R.string.volume_of, MangaUnits.fmt(volume), it) } ?: ui(R.string.volume_n, MangaUnits.fmt(volume)),
+                )!!
+                unit?.kind == MangaUnits.Kind.CHAPTER && chapter != null -> facts(ui(R.string.type_manga), ui(R.string.chapter_n, MangaUnits.fmt(chapter)))!!
+                unit != null || LibraryLogic.typeOf(b) == LibraryLogic.MANGA -> ui(R.string.type_manga)
+                LibraryLogic.typeOf(b) == LibraryLogic.COMICS -> ui(R.string.one_comic)
+                series != null -> facts(
+                    Frieze.numberOf(b, list)?.let { n ->
+                        list?.last?.takeIf { it >= n }?.let { ui(R.string.book_of, MangaUnits.fmt(n), it) } ?: ui(R.string.book_number, MangaUnits.fmt(n))
+                    } ?: ui(R.string.one_book),
+                    plain(series),
+                )!!
+                b.format == BookFormat.PDF.name -> plain("PDF")
+                else -> ui(R.string.one_book)
+            }
         }
 
         private fun subtitle(b: Book, title: String, known: Set<String>): String? {
@@ -197,16 +210,16 @@ data class CardContent(
             return if (number == null) series else "$series #$number"
         }
 
-        private fun facts(b: Book): List<String> {
+        private fun factsOf(b: Book): List<UiText> {
             val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
             val reflows = format?.reflowable ?: true
             // Books: about as many as in print, like Inspect's thickness. Comics and PDFs: the real ones.
             val pages = if (b.pageCount > 0) Book3D.printedPages(b.pageCount, reflows) else 0
             return listOfNotNull(
-                b.year?.takeIf { it > 0 }?.toString(),
-                if (pages > 0) (if (reflows) "≈ " else "") + pages + (if (pages == 1) " page" else " pages") else null,
-                format?.label,
-                if (b.rtl) "Right to left" else null,
+                b.year?.takeIf { it > 0 }?.let { plain(it.toString()) },
+                if (pages > 0) uiCount(if (reflows) R.plurals.pages_about else R.plurals.pages, pages) else null,
+                format?.label?.let(::plain),
+                if (b.rtl) ui(R.string.right_to_left) else null,
             )
         }
     }
@@ -231,7 +244,7 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
         private set
 
     /** While the Online shelf has nothing for the card: what to say instead ([OnlineTexts.card]). */
-    internal var note by mutableStateOf<String?>(null)
+    internal var note by mutableStateOf<UiText?>(null)
 
     /** The catalog's series or book to show while [away], or null: none yet. */
     internal val online: OnlineOnCard? get() = if (away) item else null

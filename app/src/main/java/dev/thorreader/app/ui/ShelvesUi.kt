@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
@@ -120,7 +122,7 @@ internal fun ShelfRow(shelf: UserShelf, count: Int, onOpen: () -> Unit) {
                 .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = options),
             contentAlignment = Alignment.Center,
         ) {
-            ThorIcon(ThorIcons.More, "Shelf options", 18.dp, Ink.Icon)
+            ThorIcon(ThorIcons.More, stringResource(R.string.shelf_options), 18.dp, Ink.Icon)
             if (menu) MenuPopup(besideAnchor(), onDismiss = { menu = false }) { ShelfMenu(shelf) { menu = false } }
         }
     }
@@ -132,15 +134,15 @@ private fun ShelfMenu(shelf: UserShelf, close: () -> Unit) {
     val first = remember { FocusRequester() }
     var asking by remember { mutableStateOf(false) }
     Column(Modifier.width(320.dp).glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false).padding(8.dp)) {
-        MenuRow(ThorIcons.Edit, "Rename", focusRequester = first) {
+        MenuRow(ThorIcons.Edit, stringResource(R.string.rename), focusRequester = first) {
             close()
             app.namingShelf = ShelfNaming(shelf)
         }
         PopupDivider()
-        TakeAwayRow("Delete shelf", "Delete \"${shelf.name}\"?", "Delete", asking, { asking = it }, {
+        TakeAwayRow(stringResource(R.string.delete_shelf), stringResource(R.string.delete_named_ask, shelf.name), stringResource(R.string.delete), asking, { asking = it }, {
             close()
             app.shelves.delete(shelf)
-        }) { Text("Your books stay in the library.", color = Ink.Secondary, style = TypeScale.Caption) }
+        }) { Text(stringResource(R.string.delete_shelf_help), color = Ink.Secondary, style = TypeScale.Caption) }
     }
     MenuPopupFocus(first)
     MenuPopupBack(asking) { asking = false }
@@ -152,11 +154,11 @@ internal fun SeriesPopup(series: String, close: () -> Unit) {
     val app = ThorApp.instance
     val first = remember { FocusRequester() }
     Column(Modifier.width(280.dp).glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false).padding(8.dp)) {
-        MenuRow(ThorIcons.Contents, "Open series", focusRequester = first) {
+        MenuRow(ThorIcons.Contents, stringResource(R.string.open_series), focusRequester = first) {
             close()
             app.collection = series
         }
-        MenuRow(ThorIcons.Library, "Add to shelf") {
+        MenuRow(ThorIcons.Library, stringResource(R.string.add_to_shelf)) {
             close()
             app.shelfFor = ShelfTarget(null, series)
         }
@@ -190,21 +192,21 @@ internal fun ShelvesPanel(target: ShelfTarget, all: List<HeldShelf>) {
         target.made = null
     }
     OverlayPanel(
-        "Shelves", onClose = ::close, maxWidth = 480.dp,
+        stringResource(R.string.shelves), onClose = ::close, maxWidth = 480.dp,
         header = {
             Text(book?.title ?: target.series.orEmpty(), color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (book != null && seriesKey != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("This book", !whole) { whole = false }
-                Chip("Whole series", whole) { whole = true }
+                Chip(stringResource(R.string.shelf_this_book), !whole) { whole = false }
+                Chip(stringResource(R.string.shelf_whole_series), whole) { whole = true }
             }
         },
         footer = {
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Done") { close() }
+            PrimaryButton(stringResource(R.string.done)) { close() }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (shelves.isEmpty()) Text("No shelves yet.", color = Ink.Secondary, style = TypeScale.Body, modifier = Modifier.padding(bottom = 6.dp))
+            if (shelves.isEmpty()) Text(stringResource(R.string.shelves_none), color = Ink.Secondary, style = TypeScale.Body, modifier = Modifier.padding(bottom = 6.dp))
             shelves.forEachIndexed { i, s ->
                 key(s.shelf.id) {
                     val mark = ShelfLogic.markOf(s, book?.id, seriesKey, whole)
@@ -253,7 +255,7 @@ private fun ShelfCheck(name: String, mark: ShelfLogic.Mark, modifier: Modifier, 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(name, color = if (withSeries) quiet else Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (withSeries) Text("With its series", color = quiet, style = TypeScale.Caption, maxLines = 1)
+        if (withSeries) Text(stringResource(R.string.shelf_with_series), color = quiet, style = TypeScale.Caption, maxLines = 1)
         Box(Modifier.width(20.dp)) { if (on) ThorIcon(ThorIcons.Check, null, 20.dp, if (withSeries) quiet else Ink.Primary) }
     }
 }
@@ -267,7 +269,7 @@ private fun NewShelfRow(modifier: Modifier, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ThorIcon(ThorIcons.Add, null, 16.dp, color)
-        Text("New shelf", color = color, style = TypeScale.Body)
+        Text(stringResource(R.string.new_shelf), color = color, style = TypeScale.Body)
     }
 }
 
@@ -304,19 +306,19 @@ internal fun ShelfNamePanel(naming: ShelfNaming, shelves: List<HeldShelf>, onSav
     Box(Modifier.fillMaxWidth().fillMaxHeight(if (half) 0.5f else 1f)) {
         PopupPanel(::close, maxWidth = 480.dp) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                PanelHeader(if (old == null) "New shelf" else "Rename shelf", ::close, closeLabel = "Cancel")
+                PanelHeader(stringResource(if (old == null) R.string.new_shelf else R.string.rename_shelf), ::close, closeLabel = stringResource(R.string.cancel))
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                InputField(typed, { typed = it }, "Shelf name", Modifier.panelStart(), autoFocus = true, max = ShelfRules.MAX_NAME, onEnter = { save() })
-                if (taken) Text("You already have a shelf with this name.", color = Ink.WarningOnRow, style = TypeScale.Caption)
+                InputField(typed, { typed = it }, stringResource(R.string.shelf_name), Modifier.panelStart(), autoFocus = true, max = ShelfRules.MAX_NAME, onEnter = { save() })
+                if (taken) Text(stringResource(R.string.shelf_taken), color = Ink.WarningOnRow, style = TypeScale.Caption)
             }
             PanelFooter {
-                GlassButton("Cancel") { close() }
+                GlassButton(stringResource(R.string.cancel)) { close() }
                 Spacer(Modifier.weight(1f))
-                PrimaryButton(if (old == null) "Create" else "Save", enabled = name != null && !taken && !saving) { save() }
+                PrimaryButton(stringResource(if (old == null) R.string.create else R.string.save), enabled = name != null && !taken && !saving) { save() }
             }
         }
     }
