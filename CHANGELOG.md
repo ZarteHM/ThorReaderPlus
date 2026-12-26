@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.3.1-plus.24
 
 ### The language of the app
 - **Settings → General → Language**, at the very top: the app can have another language than the console. It changes at once, on both

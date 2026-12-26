@@ -2499,6 +2499,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   `plain` (a title, a name), `facts` ("a · b"), `percent`, `fileSize`. No text glued from two; a whole sentence per resource.
 - **Errors**: `SaidException` (`said(R.string.x)`) has a sentence of ours; `Throwable.said` is null for the others, whose `message` is only
   shown after a sentence of ours (`why()`).
+- What a catalog leaves unnamed is named when the feed is read (`Opds.Fallback`), in the language of that moment.
 - "Recent updates" of the reading lists are kept as `TrackNote` (what happened, not how it is said); lines of older versions stay as they were.
 - **The choice is Android's** (`LocaleManager.applicationLocales`, `AppLanguage`): no preference of ours, not in backups. Nothing restarts:
   `ThorApp.onConfigurationChanged` sets `locales`, and every window goes through `InAppLanguage`. The Presentations of the bottom
