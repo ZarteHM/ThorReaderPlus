@@ -168,6 +168,7 @@
     <string name="laying_out">Umbruch läuft …</string>
     <string name="note_n">Anmerkung %1$s</string>
     <string name="note">Notiz</string>
+    <string name="write_note">Notiz schreiben</string>
     <string name="link_ask">A folgen · B abbrechen</string>
     <string name="copied">Kopiert</string>
     <string name="copy_link">Link kopieren</string>

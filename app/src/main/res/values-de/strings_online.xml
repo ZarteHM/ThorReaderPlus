@@ -95,8 +95,9 @@
     <string name="http_problem">%1$s hatte ein Problem (HTTP %2$d).</string>
     <string name="not_a_book">Der Katalog hat keine Buchdatei für diesen Eintrag gesendet (vielleicht gibt es keine).</string>
     <string name="downloads_channel">Bücher und Kapitel, die aus deinen Katalogen geladen werden</string>
-    <string name="downloading_waiting">%1$d werden geladen (%2$d warten)</string>
-    <string name="downloading_count">%1$d werden geladen</string>
+    <string name="downloading_waiting">Downloads: %1$d (%2$d wartend)</string>
+    <string name="downloading_count">Downloads: %1$d</string>
+    <string name="untitled">Ohne Titel</string>
     <string name="downloads_finished">Downloads abgeschlossen</string>
     <plurals name="downloads_failed">
         <item quantity="one">%1$d fehlgeschlagen</item>

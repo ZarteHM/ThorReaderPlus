@@ -118,9 +118,10 @@
     <string name="not_a_book">Le catalogue n’a pas envoyé de fichier de livre pour cet élément (il n’en a peut-être pas).</string>
     <string name="downloads_channel">Livres et chapitres téléchargés depuis vos catalogues</string>
     <!-- %1$d files, of which %2$d wait -->
-    <string name="downloading_waiting">Téléchargement de %1$d (%2$d en attente)</string>
+    <string name="downloading_waiting">Téléchargements : %1$d (%2$d en attente)</string>
     <!-- %1$d files -->
-    <string name="downloading_count">Téléchargement de %1$d</string>
+    <string name="downloading_count">Téléchargements : %1$d</string>
+    <string name="untitled">Sans titre</string>
     <string name="downloads_finished">Téléchargements terminés</string>
     <plurals name="downloads_failed">
         <item quantity="one">%1$d échec</item>

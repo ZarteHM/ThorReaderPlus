@@ -440,7 +440,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (UiText?) -> Unit
                                 Box(Modifier.width(90.dp)) {
                                     InputField(
                                         numbers[b.id] ?: "", { v -> numbers[b.id] = v.filter { c -> c.isDigit() || c == '.' } }, "#",
-                                        number = true, label = "Number of ${b.title}",
+                                        number = true, label = stringResource(R.string.number_of, b.title),
                                     )
                                 }
                             }

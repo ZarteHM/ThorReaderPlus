@@ -160,6 +160,15 @@ class OpdsTest {
         assertTrue(Opds.canBe("mobi", ByteArray(60) + "BOOKMOBI".toByteArray()))
     }
 
+    /** What a catalog leaves unnamed gets the app's words. */
+    @Test
+    fun unnamedInTheAppsLanguage() {
+        val json = """{"navigation":[{"href":"/a"}],"publications":[{"metadata":{},"links":[]}]}"""
+        val f = Opds.parse(json.toByteArray(), "https://example.org/", Opds.Fallback("Sans titre", "Plus", "Catalogue"))
+        assertEquals("Catalogue", f.title)
+        assertEquals(listOf("Sans titre", "Sans titre"), f.entries.map { it.title })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun notAFeed() {
         Opds.parse("<html><body>Login</body></html>".toByteArray(), base)

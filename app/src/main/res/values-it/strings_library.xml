@@ -3,6 +3,7 @@
     <string name="type_manga">Manga</string>
     <string name="type_comics">Fumetti</string>
     <string name="type_books">Libri</string>
+    <string name="series_chip">Serie</string>
     <string name="unknown_author">Autore sconosciuto</string>
     <string name="finished">Finito</string>
     <string name="not_started">Da iniziare</string>
@@ -151,6 +152,7 @@
     <string name="author_name">Nome dell’autore</string>
     <string name="add_exists">\"%1$s\" esiste già: i libri verranno aggiunti lì.</string>
     <string name="add_number_help">Numero nella serie (volume o albo)</string>
+    <string name="number_of">Numero di %1$s</string>
     <plurals name="added_to_series">
         <item quantity="one">Aggiunto %1$d libro alla serie esistente \"%2$s\"</item>
         <item quantity="many">Aggiunti %1$d libri alla serie esistente \"%2$s\"</item>

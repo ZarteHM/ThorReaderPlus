@@ -92,6 +92,7 @@
     <string name="downloads_channel">カタログからダウンロード中の本と話</string>
     <string name="downloading_waiting">%1$d件をダウンロード中（%2$d件待機）</string>
     <string name="downloading_count">%1$d件をダウンロード中</string>
+    <string name="untitled">無題</string>
     <string name="downloads_finished">ダウンロードが完了しました</string>
     <plurals name="downloads_failed">
         <item quantity="other">%1$d件失敗</item>

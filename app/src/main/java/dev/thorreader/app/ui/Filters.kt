@@ -174,7 +174,7 @@ private fun OnlineFilters() {
         }
     }
     Section(stringResource(R.string.filters_kind)) {
-        FilterChip(stringResource(R.string.series), OnlineLogic.Kind.SERIES in f.kinds, start = !catalogs && cats.isEmpty()) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.SERIES)) }
+        FilterChip(stringResource(R.string.series_chip), OnlineLogic.Kind.SERIES in f.kinds, start = !catalogs && cats.isEmpty()) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.SERIES)) }
         FilterChip(stringResource(R.string.type_books), OnlineLogic.Kind.BOOK in f.kinds) { app.onlineFilter = f.copy(kinds = f.kinds.toggle(OnlineLogic.Kind.BOOK)) }
     }
     Section(stringResource(R.string.library)) {

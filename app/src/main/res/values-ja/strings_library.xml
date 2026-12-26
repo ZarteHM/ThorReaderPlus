@@ -3,6 +3,7 @@
     <string name="type_manga">マンガ</string>
     <string name="type_comics">コミック</string>
     <string name="type_books">本</string>
+    <string name="series_chip">シリーズ</string>
     <string name="unknown_author">著者不明</string>
     <string name="finished">読了</string>
     <string name="not_started">未読</string>
@@ -123,6 +124,7 @@
     <string name="author_name">著者名</string>
     <string name="add_exists">「%1$s」はすでにあります。本はそこに追加されます。</string>
     <string name="add_number_help">シリーズ内の番号（巻や号）</string>
+    <string name="number_of">%1$sの番号</string>
     <plurals name="added_to_series">
         <item quantity="other">%1$d冊を既存のシリーズ「%2$s」に追加しました</item>
     </plurals>

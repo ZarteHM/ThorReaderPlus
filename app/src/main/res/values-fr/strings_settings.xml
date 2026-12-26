@@ -60,7 +60,7 @@
     <string name="settings_mark_colour">Couleur des marque-pages et surlignages</string>
     <string name="setting_background_help">Doux : les couleurs dérivent environ 20 secondes après le choix d’un autre livre, puis se figent. Fixe : elles ne bougent jamais. Vous le verrez après avoir fermé les Réglages et choisi un autre livre.</string>
     <string name="settings_page_turns">Tourne de page</string>
-    <string name="turn_no_curl">Courbe n’est pas disponible sur cet appareil pour l’instant : Glissement est utilisé.</string>
+    <string name="turn_no_curl">« Courbe » n’est pas disponible sur cet appareil pour l’instant : « Glissement » est utilisé.</string>
     <string name="settings_books_and_screens">Livres et écrans</string>
     <string name="settings_battery">Batterie</string>
     <string name="setting_low_battery_help" formatted="false">Sous 15 % (hors charge), les pages se fondent, les livres s’ouvrent en fondu rapide et l’arrière-plan reste fixe.</string>
