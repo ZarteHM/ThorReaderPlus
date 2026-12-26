@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -52,11 +54,19 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
+import dev.thorreader.app.percent
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -127,14 +137,14 @@ private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFram
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 if (LocalPanelFocus.current != null) PopupFocusAnchor()
-                Text(page?.overline ?: "SERIES", style = TypeScale.Overline, maxLines = 1)
+                Text((page?.overline ?: ui(R.string.one_series)).read().uppercase(appLocale()), style = TypeScale.Overline, maxLines = 1)
                 Text(series, color = Ink.Primary, style = TypeScale.TitleL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 // (Both lines keep their place while they are looked up.)
                 Text(
-                    page?.span ?: if (shown?.looking == true) "Looking it up…" else "", color = Ink.Secondary, style = TypeScale.Body,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    page?.span?.read() ?: if (shown?.looking == true) stringResource(R.string.looking_it_up) else "", color = Ink.Secondary, style = TypeScale.Body,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                Text(page?.library ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(page?.library?.read() ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (frame.wide) late()
@@ -191,11 +201,11 @@ private fun ColumnScope.SeriesGrid(
                     when (c) {
                         is SeriesPage.Volume ->
                             GridCell(
-                                c.item, cellPx, here.panelPlace(), c.label, lifts = false, marked = c.book.id == marked,
+                                c.item, cellPx, here.panelPlace(), c.label.read(), lifts = false, marked = c.book.id == marked,
                                 menu = read != null, more = read != null, title = c.title, press = read?.let { { it(c.book) } },
                             ) { open(c.book) }
                         is SeriesPage.Earlier -> SeriesRow(here, onClick = onEarlier) { quiet ->
-                            Text(c.label, color = quiet, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(c.label.read(), color = quiet, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
                             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, quiet, Modifier.folded(c.open))
                         }
                         is SeriesPage.Gap -> GapRow(c, c.key in unfolded, frame.wide, catalog, here, fold)
@@ -217,7 +227,7 @@ internal fun SeriesRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(Surface.Row, SeriesRowShape),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 56.dp).background(Surface.Row, SeriesRowShape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -238,15 +248,15 @@ private fun GapRow(gap: SeriesPage.Gap, open: Boolean, wide: Boolean, catalog: C
     ) { quiet ->
         AbsentCover(Modifier.size(28.dp, 42.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (wide) "${gap.range} · ${gap.why}" else gap.range, color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (wide) facts(gap.range, gap.why)!! else gap.range).read(), color = quiet, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val failed = state?.failed
-            val detail = failed ?: listOfNotNull(gap.why.takeIf { !wide }, gap.detail).joinToString(" · ")
-            if (detail.isNotEmpty()) Text(
-                detail, color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            val detail = failed ?: facts(gap.why.takeIf { !wide }, gap.detail)
+            if (detail != null) Text(
+                detail.read(), color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (gap.lines.isNotEmpty()) ThorIcon(ThorIcons.ChevronDown, if (open) "Hide them" else "Show them", 16.dp, quiet, Modifier.folded(open))
+        if (gap.lines.isNotEmpty()) ThorIcon(ThorIcons.ChevronDown, stringResource(if (open) R.string.hide_them else R.string.show_them), 16.dp, quiet, Modifier.folded(open))
     }
 }
 
@@ -261,8 +271,8 @@ private fun LineRow(line: SeriesPage.Line, catalog: CatalogSeries?, here: Modifi
     ) { quiet ->
         if (catalog != null && get != null) CatalogThumb(catalog.item.catalog, get.entry.thumbnail, Modifier.size(28.dp, 42.dp)) else AbsentCover(Modifier.size(28.dp, 42.dp))
         Column(Modifier.weight(1f)) {
-            Text(line.title, color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            state?.failed?.let { Text(it, color = Ink.WarningOnFocus, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(line.title.read(), color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            state?.failed?.let { Text(it.read(), color = Ink.WarningOnFocus, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -276,19 +286,19 @@ private fun DownloadPart(state: GetState, of: Int, download: (List<SeriesPage.Ge
     Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state.percent != null) {
             ProgressRing(state.percent)
-            Text("${state.percent} %", color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+            Text(percent(state.percent).read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
         } else if (state.unsized) {
             // (The button says so when it has nothing more to download.)
-            if (state.ready.isNotEmpty()) Text("Downloading…", color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
-        } else if (state.waiting > 0) Text("Waiting…", color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
-        GlassButton(downloadLabel("Download", state, of), icon = ThorIcons.Download, enabled = state.ready.isNotEmpty()) { download(state.ready) }
+            if (state.ready.isNotEmpty()) Text(stringResource(R.string.downloading), color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
+        } else if (state.waiting > 0) Text(stringResource(R.string.waiting), color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1)
+        GlassButton(downloadLabel(state, of).read(), icon = ThorIcons.Download, enabled = state.ready.isNotEmpty()) { download(state.ready) }
     }
 }
 
-private fun downloadLabel(word: String, state: GetState, of: Int): String = when {
-    state.ready.isNotEmpty() -> if (of > 1) "$word ${state.ready.size}" else word
-    state.active -> "Downloading…"
-    else -> "Downloaded"
+private fun downloadLabel(state: GetState, of: Int): UiText = when {
+    state.ready.isNotEmpty() -> if (of > 1) ui(R.string.download_count, state.ready.size) else ui(R.string.download)
+    state.active -> ui(R.string.downloading)
+    else -> ui(R.string.downloaded)
 }
 
 /** How far a download is, drawn only when that changes. */
@@ -311,24 +321,24 @@ private fun DownloadAll(catalog: CatalogSeries, late: SeriesButtons.Late, gets: 
     if (catalog.error != null) {
         Column(Modifier.widthIn(max = 200.dp).padding(top = 6.dp)) {
             Text(
-                if (catalog.offline) "You're offline" else "Catalog can't be reached",
+                stringResource(if (catalog.offline) R.string.offline_short else R.string.catalog_unreached_short),
                 color = if (catalog.offline) Ink.Tertiary else Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 1,
             )
-            if (!catalog.offline) Text(Catalogs.besideRetry(catalog.error), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!catalog.offline) Text(Catalogs.besideRetry(catalog.error).read(), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        RoundIconButton(ThorIcons.Refresh, "Try again", size = 44.dp) {
+        RoundIconButton(ThorIcons.Refresh, stringResource(R.string.try_again), size = 44.dp) {
             guard.moved()
             catalog.retry()
         }
         return
     }
     if (late == SeriesButtons.Late.LOOKING) {
-        Text("Looking on $name…", color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp).padding(top = 14.dp))
+        Text(stringResource(R.string.looking_on, name), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp).padding(top = 14.dp))
         return
     }
     val state = rememberGetState(gets)
-    val label = if (state.ready.isEmpty()) downloadLabel("", state, 1) else "Download all (${state.ready.size})"
-    GlassButton(label, icon = ThorIcons.Downloads, enabled = state.ready.isNotEmpty()) { catalog.download(state.ready) }
+    val label = if (state.ready.isEmpty()) downloadLabel(state, 1) else ui(R.string.download_all, state.ready.size)
+    GlassButton(label.read(), icon = ThorIcons.Downloads, enabled = state.ready.isNotEmpty()) { catalog.download(state.ready) }
 }
 
 // ---- over the library --------------------------------------------------------------------------------
@@ -379,10 +389,10 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
     PopupPanel(::close, maxWidth = 900.dp, Modifier.settling(guard)) {
         SeriesHeader(
             series, shown, frame,
-            info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, "Series info", size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
+            info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info), size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
             late = { if (catalog != null) DownloadAll(catalog, late, gets, guard) },
-            rounds = { RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose(), size = 44.dp) { close() } },
-        ) { if (page != null) PrimaryButton(page.action(page.now.id), icon = ThorIcons.Read) { read(page.now, again = page.now.completed) } }
+            rounds = { RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp) { close() } },
+        ) { if (page != null) PrimaryButton(page.action(page.now.id).read(), icon = ThorIcons.Read) { read(page.now, again = page.now.completed) } }
         if (page == null) {
             Spacer(Modifier.weight(1f))
             return@PopupPanel
@@ -400,8 +410,8 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
         // Its place is kept, so nothing moves when the gamepad is taken up.
         Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.TopCenter) {
             ControllerHints(
-                if (place.onBook && !MenuPopups.anyOpen) listOf(PadHint(PadButton.A, "Read"), PadHint(PadButton.X, "Options"), PadHint(PadButton.B, "Close"))
-                else listOf(PadHint(PadButton.A, "Select"), PadHint(PadButton.B, "Close")),
+                if (place.onBook && !MenuPopups.anyOpen) listOf(PadHint(PadButton.A, R.string.hint_read), PadHint(PadButton.X, R.string.hint_options), PadHint(PadButton.B, R.string.hint_close))
+                else listOf(PadHint(PadButton.A, R.string.hint_select), PadHint(PadButton.B, R.string.hint_close)),
                 Modifier.padding(top = 6.dp),
             )
         }
@@ -431,18 +441,18 @@ fun InspectCollectionTop(s: InspectState, series: String) {
             SeriesHeader(
                 series, shown, frame,
                 rounds = {
-                    RoundAction(ThorIcons.Refresh, "Reset view", PadButton.Y) { app.resetInspectView("button") }
-                    RoundAction(ThorIcons.Close, "Close", PadButton.B) { app.closeInspect("X") }
+                    RoundAction(ThorIcons.Refresh, stringResource(R.string.reset_view), PadButton.Y) { app.resetInspectView("button") }
+                    RoundAction(ThorIcons.Close, stringResource(R.string.close), PadButton.B) { app.closeInspect("X") }
                 },
             ) {
-                PrimaryButton(page?.action(s.book.id) ?: "Read", Modifier.focusProperties { canFocus = false }, ThorIcons.Read, pad = PadButton.A) { app.readFromInspect(again = true) }
+                PrimaryButton((page?.action(s.book.id) ?: ui(R.string.hint_read)).read(), Modifier.focusProperties { canFocus = false }, ThorIcons.Read, pad = PadButton.A) { app.readFromInspect(again = true) }
             }
             if (page == null) Spacer(Modifier.weight(1f)) else {
                 val place = remember { SeriesPlace("book:${s.book.id}") }
                 SeriesGrid(page, frame, s.book.id, marked = s.book.id, place, guard, earlier, { earlier = !earlier }) { app.switchInspect(it) }
             }
             Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.TopCenter) {
-                InspectHints("Tap another to see it in 3D", Modifier.padding(top = 6.dp), gestures = frame.wide)
+                InspectHints(stringResource(R.string.inspect_tap_another), Modifier.padding(top = 6.dp), gestures = frame.wide)
             }
         }
     }

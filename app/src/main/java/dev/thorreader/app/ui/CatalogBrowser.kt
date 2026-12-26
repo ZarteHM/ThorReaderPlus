@@ -43,17 +43,26 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.engine.StreamLogic
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalog
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
 import dev.thorreader.app.opds.StreamPlace
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -65,10 +74,10 @@ internal class BrowsePage(val url: String, val title: String, val search: Boolea
     var entries by mutableStateOf<List<Opds.Entry>>(emptyList())
     var next by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiText?>(null)
 
     /** A series that stopped before its end: why. Kept while the rest is asked for again: its row at the top stays. */
-    var cut by mutableStateOf<String?>(null)
+    var cut by mutableStateOf<UiText?>(null)
 
     /** While it loads: the rows here so far, once a second part is asked for. */
     var soFar by mutableIntStateOf(0)
@@ -202,7 +211,7 @@ fun CatalogBrowser(c: Catalog) {
                 if (more == null && app.typing == null && app.seriesInfo == null && !app.downloads.screenOpen) page.moves = app.padMoves
                 page.entries = all
                 page.next = read.next
-                page.error = read.broken?.let { it.message ?: "It can't be reached." }
+                page.error = read.broken?.let { it.said ?: ui(R.string.cant_be_reached) }
                 page.cut = page.error.takeIf { series }
                 page.loaded = true
                 // (Still not all of it: the gamepad stays on the top row's "Try again".)
@@ -216,7 +225,7 @@ fun CatalogBrowser(c: Catalog) {
                     guard.moved() // the field pushes the rows down
                 }
             } catch (e: java.io.IOException) {
-                page.error = e.message ?: "It can't be reached."
+                page.error = e.said ?: ui(R.string.cant_be_reached)
                 if (series && page.loaded) {
                     if (page.cut == null) guard.moved() // the row at the top pushes the others down
                     page.cut = page.error
@@ -252,18 +261,19 @@ fun CatalogBrowser(c: Catalog) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PopupFocusAnchor()
-                    RoundIconButton(ThorIcons.Back, if (stack.size > 1) "Back" else "Back to the library") { up() }
+                    RoundIconButton(ThorIcons.Back, stringResource(if (stack.size > 1) R.string.back else R.string.back_to_library)) { up() }
                     Column(Modifier.weight(1f)) {
                         Text(c.name, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         PathLine(listOf(c.host) + stack.map { it.title }.filter { it != c.name })
                     }
-                    seriesTitle?.let { t -> RoundIconButton(ThorIcons.Info, "Series info") { app.seriesInfo = c to t } }
-                    RoundIconButton(ThorIcons.Close, "Close", Modifier.panelClose()) { close() }
+                    seriesTitle?.let { t -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info)) { app.seriesInfo = c to t } }
+                    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose()) { close() }
                 }
                 visit.template?.let { t ->
+                    val title = stringResource(R.string.search_title, visit.query.trim())
                     fun search() {
                         val query = visit.query
-                        if (query.isNotBlank()) open(Opds.searchUrl(t, query), "Search: ${query.trim()}", null)
+                        if (query.isNotBlank()) open(Opds.searchUrl(t, query), title, null)
                     }
                     SearchLine(visit.query, { visit.query = it }, start = page.loaded && page.entries.isEmpty(), onSearch = ::search)
                 }
@@ -271,9 +281,9 @@ fun CatalogBrowser(c: Catalog) {
                     val error = page.error
                     when {
                         error != null -> Broken(c, error, wide) { load(page) }
-                        page.loaded -> Text("Nothing here.", color = Ink.Secondary, style = TypeScale.Body)
+                        page.loaded -> Text(stringResource(R.string.nothing_here), color = Ink.Secondary, style = TypeScale.Body)
                         // (A button that does nothing: the gamepad waits on it, not on Close.)
-                        else -> GlassButton(OnlineTexts.loading(page.soFar), Modifier.panelStart(), enabled = false) {}
+                        else -> GlassButton(OnlineTexts.loading(page.soFar).read(), Modifier.panelStart(), enabled = false) {}
                     }
                 } else androidx.compose.runtime.key(page) {
                     page.cut?.let { why -> CutShort(why, wide, page.loading, page.soFar) { page.next?.let { load(page, it, top = true) } } }
@@ -326,26 +336,26 @@ private fun SearchLine(query: String, onQuery: (String) -> Unit, start: Boolean,
             TypingField(
                 query, onQuery,
                 (if (start) Modifier.panelStart() else Modifier).weight(1f).onFocusChanged { focused = it.isFocused }.padding(vertical = 8.dp),
-                hint = "Search this catalog", fontSize = 14, ring = FocusRing.None, onDone = onSearch, onTyping = { typing = it },
+                hint = stringResource(R.string.search_catalog_hint), fontSize = 14, ring = FocusRing.None, onDone = onSearch, onTyping = { typing = it },
             )
         }
-        GlassButton("Search", enabled = query.isNotBlank()) { onSearch() }
+        GlassButton(stringResource(R.string.search), enabled = query.isNotBlank()) { onSearch() }
     }
 }
 
 /** The page's first part didn't come. */
 @Composable
-private fun Broken(c: Catalog, error: String, wide: Boolean, onRetry: () -> Unit) =
-    NoticeRow(ThorIcons.Info, "${c.name} can't be reached.", wide, Catalogs.besideRetry(error), warning = true) {
-        GlassButton("Try again", Modifier.panelStart(), ThorIcons.Refresh, onClick = onRetry)
+private fun Broken(c: Catalog, error: UiText, wide: Boolean, onRetry: () -> Unit) =
+    NoticeRow(ThorIcons.Info, stringResource(R.string.catalog_unreached, c.name), wide, Catalogs.besideRetry(error).read(), warning = true) {
+        GlassButton(stringResource(R.string.try_again), Modifier.panelStart(), ThorIcons.Refresh, onClick = onRetry)
     }
 
 /** Over the rows of a series that stopped before its end. */
 @Composable
-private fun CutShort(why: String, wide: Boolean, loading: Boolean, soFar: Int, onRetry: () -> Unit) =
+private fun CutShort(why: UiText, wide: Boolean, loading: Boolean, soFar: Int, onRetry: () -> Unit) =
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-        NoticeRow(ThorIcons.Info, "Only part of this series is here.", wide, Catalogs.besideRetry(why), warning = true) {
-            GlassButton(if (loading) OnlineTexts.loading(soFar) else "Try again", icon = ThorIcons.Refresh, enabled = !loading, onClick = onRetry)
+        NoticeRow(ThorIcons.Info, stringResource(R.string.series_cut), wide, Catalogs.besideRetry(why).read(), warning = true) {
+            GlassButton(if (loading) OnlineTexts.loading(soFar).read() else stringResource(R.string.try_again), icon = ThorIcons.Refresh, enabled = !loading, onClick = onRetry)
         }
     }
 
@@ -391,11 +401,11 @@ private fun Rows(
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // (Of a series, the row at the top says it.)
                     val error = page.error.takeIf { page.cut == null }
-                    error?.let { Text(Catalogs.besideRetry(it), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    error?.let { Text(Catalogs.besideRetry(it).read(), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     // (The same button all along: the gamepad stays on it.)
                     val broken = error != null
                     GlassButton(
-                        if (page.loading) OnlineTexts.loading(page.soFar) else if (broken) "Try again" else "Load more",
+                        if (page.loading) OnlineTexts.loading(page.soFar).read() else stringResource(if (broken) R.string.try_again else R.string.load_more),
                         icon = ThorIcons.Refresh.takeIf { broken }, enabled = !page.loading,
                     ) { onMore(more) }
                 }
@@ -437,8 +447,8 @@ private fun UnavailableRow(e: Opds.Entry, wide: Boolean) {
     ) {
         Text(Opds.cleanTitle(e.title), color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "Not available yet: download it in Suwayomi, or open it there once so its pages are counted.", color = Ink.Primary, style = TypeScale.Caption,
-            maxLines = if (wide) 1 else 2, overflow = TextOverflow.Ellipsis,
+            stringResource(R.string.row_not_available), color = Ink.Primary, style = TypeScale.Caption,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -459,7 +469,7 @@ private fun BookEntryRow(
     // In the library already (downloaded from here, or the same volume / chapter): no second copy.
     val got = coming == null && !waits && (owned || progress == OnlineIndex.DONE)
     val failed = index.failed[key]
-    val pages = e.stream?.pseCount?.takeIf { e.best == null }?.let { "$it pages, fetched one by one" }
+    val pages = e.stream?.pseCount?.takeIf { e.best == null }?.let { uiCount(R.plurals.pages_one_by_one, it) }
     val summary = e.summary?.trim()?.ifEmpty { null }
     // (Like the other button, it stays while the gamepad is on it.)
     var onReads by remember { mutableStateOf(false) }
@@ -472,12 +482,12 @@ private fun BookEntryRow(
                     var onButton by remember { mutableStateOf(false) }
                     if (coming?.percent != null) ComingPart(coming, Ink.Secondary)
                     if (reads) GlassButton(
-                        "Read", (if (alone) here else Modifier).onFocusChanged { onReads = it.isFocused }, ThorIcons.Read, enabled = !index.offline, onClick = onRead,
+                        stringResource(R.string.hint_read), (if (alone) here else Modifier).onFocusChanged { onReads = it.isFocused }, ThorIcons.Read, enabled = !index.offline, onClick = onRead,
                     )
                     // (The button stays while the gamepad is on it.)
                     if (got && !onButton) Box(Modifier.padding(start = 10.dp, end = 10.dp)) { InLibrary(Ink.Secondary) }
                     else GlassButton(
-                        if (got) "In library" else if (coming != null) "Downloading…" else if (waits) "Waiting…" else OnlineTexts.download(e),
+                        (if (got) ui(R.string.in_library) else if (coming != null) ui(R.string.downloading) else if (waits) ui(R.string.waiting) else OnlineTexts.download(e)).read(),
                         Modifier.onFocusChanged { onButton = it.isFocused }, if (got) ThorIcons.Check else ThorIcons.Download,
                         enabled = !got && coming == null && !waits && !index.offline,
                     ) { onDownload() }
@@ -487,16 +497,16 @@ private fun BookEntryRow(
             EntryCover(c, e)
             Column(Modifier.weight(1f)) {
                 Text(if (got) Opds.cleanTitle(e.title) else e.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = failed ?: listOfNotNull(e.authors.joinToString(", ").ifBlank { null }, pages).joinToString(" · ")
-                if (line.isNotEmpty()) Text(
-                    line, color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                val line = failed ?: facts(e.authors.joinToString(", ").ifBlank { null }?.let(::plain), pages)
+                if (line != null) Text(
+                    line.read(), color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption, maxLines = if (failed != null) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (summary != null || failed != null) ThorIcon(ThorIcons.ChevronDown, if (open) "Hide its description" else "Show its description", 16.dp, quiet, Modifier.folded(open))
+            if (summary != null || failed != null) ThorIcon(ThorIcons.ChevronDown, stringResource(if (open) R.string.hide_description else R.string.show_description), 16.dp, quiet, Modifier.folded(open))
         }
         if (open) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(e.title, color = Ink.Primary, style = TypeScale.Label)
-            failed?.let { Text(it, color = Ink.WarningOnRow, style = TypeScale.Caption) }
+            failed?.let { Text(it.read(), color = Ink.WarningOnRow, style = TypeScale.Caption) }
             summary?.let { Text(it, style = TypeScale.Description, maxLines = 12, overflow = TextOverflow.Ellipsis) }
         }
     }

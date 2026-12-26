@@ -1,9 +1,12 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.BookSeriesList
@@ -11,7 +14,11 @@ import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -182,11 +189,11 @@ internal class SeriesStock(
 @Immutable
 internal data class SeriesPage(
     /** "MANGA SERIES", "BOOK SERIES". */
-    val overline: String,
+    val overline: UiText,
     /** "Chapters 1–232 · Completed", "Books 1–6"; null: nothing known. */
-    val span: String?,
+    val span: UiText?,
     /** "In your library: 3 of 24 volumes". */
-    val library: String,
+    val library: UiText,
     /** The one the series is at: what the main button reads, and where the gamepad starts. */
     val now: Book,
     val parts: List<Part>,
@@ -198,7 +205,7 @@ internal data class SeriesPage(
 
     /** One the library has. [short]: "Vol. 3", or null if it has no number ([label] is then its title). */
     data class Volume(
-        val item: ShelfItem, val label: String, val short: String?, val current: Boolean,
+        val item: ShelfItem, val label: UiText, val short: UiText?, val current: Boolean,
         /** Under the label: a novel's title ("" when the label is the title: its line is kept). Null: no such line. */
         val title: String? = null,
         val spot: Spot? = null,
@@ -207,9 +214,14 @@ internal data class SeriesPage(
         val book: Book get() = item.cover
     }
 
-    enum class Sort(val one: String, val many: String) { VOLUME("Vol.", "Vol."), CHAPTER("Ch.", "Ch."), BOOK("Book", "Books"),
+    /** [one]: "Vol. 4"; [many]: "Vol. 4–24". */
+    enum class Sort(@StringRes val one: Int, @StringRes val many: Int) {
+        VOLUME(R.string.number_volume, R.string.number_volume), CHAPTER(R.string.number_chapter, R.string.number_chapter), BOOK(R.string.book_number, R.string.numbers_books),
         /** A comic's: only for the panel after the last page ([NextVolume.ofIssue]), comics have no collection. */
-        ISSUE("No.", "No."),
+        ISSUE(R.string.number_issue, R.string.number_issue);
+
+        /** "Vol. 4". */
+        fun at(n: Float): UiText = ui(one, MangaUnits.fmt(n))
     }
 
     /** A place in the series. */
@@ -219,13 +231,13 @@ internal data class SeriesPage(
     data class Gap(
         override val key: String,
         /** "Vol. 4–24". */
-        val range: String,
+        val range: UiText,
         /** "Not in your library". */
-        val why: String,
+        val why: UiText,
         /** "225 chapters". */
-        val detail: String?,
-        /** Before the first one the library has ("volumes", "chapters", "books"): folded away. */
-        val earlier: String?,
+        val detail: UiText?,
+        /** Before the first one of this sort the library has: folded away. */
+        val earlier: Sort?,
         /** How many numbers it holds. */
         val count: Int,
         /** One by one: what a catalog has of it, or the titles known. */
@@ -237,10 +249,10 @@ internal data class SeriesPage(
     ) : Part
 
     /** One of a [Gap]'s, while it is unfolded. */
-    data class Line(override val key: String, val title: String, val get: Get?) : Part
+    data class Line(override val key: String, val title: UiText, val get: Get?) : Part
 
     /** "Earlier volumes (4)": folds the runs before the first one the library has. */
-    data class Earlier(override val key: String, val label: String, val open: Boolean) : Part
+    data class Earlier(override val key: String, val label: UiText, val open: Boolean) : Part
 
     /**
      * Something a catalog has. [same]: two files with it are copies of one another (same number and same title).
@@ -267,7 +279,12 @@ internal data class SeriesPage(
         for (p in parts) {
             if (p is Gap && p.earlier != null) {
                 val group = before.getValue(p.earlier)
-                if (group.first() === p) out += Earlier("earlier:${p.earlier}", "Earlier ${p.earlier} (${group.sumOf { it.count }})", showEarlier)
+                val label = when (p.earlier) {
+                    Sort.CHAPTER -> R.string.earlier_chapters
+                    Sort.BOOK -> R.string.earlier_books
+                    else -> R.string.earlier_volumes
+                }
+                if (group.first() === p) out += Earlier("earlier:${p.earlier.name}", ui(label, group.sumOf { it.count }), showEarlier)
                 if (!showEarlier) continue
             }
             out += p
@@ -283,16 +300,16 @@ internal data class SeriesPage(
     fun downloads(showEarlier: Boolean): List<Get> = downloads(parts, showEarlier)
 
     /** The main button for book [id]: "Continue · Vol. 3", "Read Vol. 1", "Read again · Vol. 9". */
-    fun action(id: Long): String {
-        val v = parts.firstOrNull { it is Volume && it.book.id == id } as? Volume ?: return "Read"
+    fun action(id: Long): UiText {
+        val v = parts.firstOrNull { it is Volume && it.book.id == id } as? Volume ?: return ui(R.string.hint_read)
         return action(v.book, v.short)
     }
 
     companion object {
-        fun action(b: Book, short: String?): String = when (LibraryFilter.stateOf(b)) {
-            ReadState.READING -> "Continue" + (short?.let { " · $it" } ?: "")
-            ReadState.NOT_STARTED -> "Read" + (short?.let { " $it" } ?: "")
-            ReadState.COMPLETED -> "Read again" + (short?.let { " · $it" } ?: "")
+        fun action(b: Book, short: UiText?): UiText = when (LibraryFilter.stateOf(b)) {
+            ReadState.READING -> facts(ui(R.string.continue_reading), short)!!
+            ReadState.NOT_STARTED -> if (short == null) ui(R.string.hint_read) else ui(R.string.read_which, short)
+            ReadState.COMPLETED -> facts(ui(R.string.read_again), short)!!
         }
 
         /** Whether [series] is a manga series (else a novel's) in [books]; null when it has no book there. */
@@ -323,7 +340,7 @@ internal data class SeriesPage(
         private fun downloads(parts: List<Part>, showEarlier: Boolean): List<Get> =
             parts.filterIsInstance<Gap>().filter { showEarlier || it.earlier == null }.flatMap { it.gets }.filter { !it.twin && (showEarlier || !it.before) }
 
-        private fun volume(b: Book, now: Book?, label: String, short: String?, title: String? = null, spot: Spot? = null) =
+        private fun volume(b: Book, now: Book?, label: UiText, short: UiText?, title: String? = null, spot: Spot? = null) =
             Volume(ShelfItems.one(b), label, short, b.id == now?.id, title, spot)
 
         /**
@@ -355,27 +372,44 @@ internal data class SeriesPage(
         }
 
         /** "225 chapters · 2 more with a number you have". */
-        private fun detail(what: String?, numbers: List<Float>, twins: Int): String? =
-            listOfNotNull(what, "$twins more with a number you have".takeIf { twins > 0 && numbers.isNotEmpty() }).joinToString(" · ").ifEmpty { null }
+        private fun detail(what: UiText?, numbers: List<Float>, twins: Int): UiText? =
+            facts(what, if (twins > 0 && numbers.isNotEmpty()) uiCount(R.plurals.gap_twins, twins) else null)
 
-        internal fun range(word: String, words: String, n: List<Float>): String =
-            if (n.size == 1) "$word ${MangaUnits.fmt(n[0])}" else "$words ${MangaUnits.fmt(n.first())}–${MangaUnits.fmt(n.last())}"
+        internal fun range(sort: Sort, n: List<Float>): UiText =
+            if (n.size == 1) sort.at(n[0]) else ui(sort.many, "${MangaUnits.fmt(n.first())}–${MangaUnits.fmt(n.last())}")
 
-        internal fun counted(c: SeriesCount, one: String): String =
-            if (c.total != null) "${c.have} of ${c.total} $one" + (if (c.total == 1) "" else "s") else "${c.have} $one" + (if (c.have == 1) "" else "s")
+        /** "In your library: 3 of 24 volumes". */
+        internal fun counted(c: SeriesCount, sort: Sort): UiText {
+            if (c.total == null) return count(c.have, sort)
+            val id = when (sort) {
+                Sort.CHAPTER -> R.plurals.chapters_of
+                Sort.BOOK -> R.plurals.books_of
+                else -> R.plurals.volumes_of
+            }
+            return uiCount(id, c.total, c.have)
+        }
 
-        internal fun many(n: Int, one: String) = "$n $one" + if (n == 1) "" else "s"
+        /** "3 volumes". */
+        internal fun count(n: Int, sort: Sort): UiText = when (sort) {
+            Sort.CHAPTER -> uiCount(R.plurals.chapters, n)
+            Sort.BOOK -> ShelfItems.booksLabel(n)
+            else -> uiCount(R.plurals.volumes, n)
+        }
 
-        internal const val ABSENT = "Not in your library"
-        internal const val TWIN = "Same number, another title"
+        private fun inLibrary(what: UiText): UiText = ui(R.string.in_your_library_count, what)
 
-        internal fun line(g: Get) = Line(g.key, Opds.cleanTitle(g.entry.title), g)
+        internal val ABSENT = ui(R.string.not_in_your_library)
+        internal val TWIN = ui(R.string.gap_twin)
+
+        internal fun line(g: Get) = Line(g.key, plain(Opds.cleanTitle(g.entry.title)), g)
 
         /** At the end: what the catalog has with no number, and what would be there twice (one by one only). */
         internal fun rest(others: List<Get>, held: List<Get>): List<Gap> = listOfNotNull(
-            Gap("gap:others", "${others.size} more in the catalog", ABSENT, null, null, others.size, others.map(::line), others).takeIf { others.isNotEmpty() },
-            Gap("gap:held", "${held.size} more in the catalog", "Already in what you have", null, null, held.size, held.map(::line), emptyList()).takeIf { held.isNotEmpty() },
+            Gap("gap:others", more(others.size), ABSENT, null, null, others.size, others.map(::line), others).takeIf { others.isNotEmpty() },
+            Gap("gap:held", more(held.size), ui(R.string.gap_held), null, null, held.size, held.map(::line), emptyList()).takeIf { held.isNotEmpty() },
         )
+
+        private fun more(n: Int): UiText = uiCount(R.plurals.gap_more, n)
 
         private fun novels(s: SeriesStock, now: Book, list: BookSeriesList?, offer: Offer?): SeriesPage {
             val gets = HashMap<Float, MutableList<Get>>()
@@ -408,22 +442,22 @@ internal data class SeriesPage(
                 s.volumes.keys, SeriesRuns.absent(s.volumes.keys, s.total) + gets.keys, twins, parts,
                 at = { n ->
                     val b = s.volumes.getValue(n)
-                    "Book ${MangaUnits.fmt(n)}".let { listOf(volume(b, now, it, it, title(list, n) ?: b.title, Spot(Sort.BOOK, n))) }
+                    Sort.BOOK.at(n).let { listOf(volume(b, now, it, it, title(list, n) ?: b.title, Spot(Sort.BOOK, n))) }
                 },
             ) { n, more ->
                 val titles = n.mapNotNull { title(list, it) }
                 Gap(
-                    "gap:b${(more + n).last()}", range("Book", "Books", n.ifEmpty { more }), if (n.isEmpty()) TWIN else ABSENT,
-                    detail(titles.joinToString(", ").ifEmpty { null }, n, more.size),
-                    "books".takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(more.size),
+                    "gap:b${(more + n).last()}", range(Sort.BOOK, n.ifEmpty { more }), if (n.isEmpty()) TWIN else ABSENT,
+                    detail(titles.joinToString(", ").ifEmpty { null }?.let(::plain), n, more.size),
+                    Sort.BOOK.takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(more.size),
                     more.flatMap { gets[it].orEmpty() }.map(::line) + bookLines(n, list, gets), (more + n).flatMap { gets[it].orEmpty() },
                     n.map { Spot(Sort.BOOK, it) },
                 )
             }
-            s.loose.forEach { parts += volume(it, now, it.title, null, "") }
+            s.loose.forEach { parts += volume(it, now, plain(it.title), null, "") }
             return SeriesPage(
-                "BOOK SERIES", s.total?.let { if (it > 1) "Books 1–$it" else null },
-                "In your library: " + counted(SeriesCount.of(s.volumes.keys, s.total, s.loose.size), "book"), now, parts + rest(others, held),
+                ui(R.string.book_series), s.total?.let { if (it > 1) ui(Sort.BOOK.many, "1–$it") else null },
+                inLibrary(counted(SeriesCount.of(s.volumes.keys, s.total, s.loose.size), Sort.BOOK)), now, parts + rest(others, held),
             )
         }
 
@@ -433,11 +467,11 @@ internal data class SeriesPage(
             var blank = ArrayList<Float>()
             var known = false
             fun flush() {
-                if (blank.isNotEmpty()) out += Line("title:${blank.first()}", range("Book", "Books", blank), null)
+                if (blank.isNotEmpty()) out += Line("title:${blank.first()}", range(Sort.BOOK, blank), null)
                 blank = ArrayList()
             }
             for (x in n) {
-                val lines = gets[x]?.map(::line) ?: listOfNotNull(title(list, x)?.let { Line("title:$x", "Book ${MangaUnits.fmt(x)} · $it", null) })
+                val lines = gets[x]?.map(::line) ?: listOfNotNull(title(list, x)?.let { Line("title:$x", facts(Sort.BOOK.at(x), plain(it))!!, null) })
                 if (lines.isEmpty()) blank += x else {
                     known = true
                     flush()
@@ -508,7 +542,7 @@ internal data class SeriesPage(
 
             private val going = map?.status == MangaSeriesMap.Status.ONGOING
 
-            private fun owned(b: Book, label: String, spot: Spot): List<Volume> =
+            private fun owned(b: Book, label: UiText, spot: Spot): List<Volume> =
                 (listOf(b) + s.copies[b.id].orEmpty()).map { volume(it, now, label, label, spot = spot) }
 
             private fun volumeGap(n: List<Float>, twins: List<Float>, first: Float?): Gap {
@@ -517,9 +551,9 @@ internal data class SeriesPage(
                 else n.sumOf { v -> if (v == floor(v)) map?.volumes?.get(v.toInt()).orEmpty().count { it !in s.chapters } else 0 }
                 val all = twins + n
                 return Gap(
-                    "gap:v${all.last()}", range("Vol.", "Vol.", n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,
-                    detail(if (inside > 0) many(inside, "chapter") else null, n, twins.size),
-                    "volumes".takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(twins.size),
+                    "gap:v${all.last()}", range(Sort.VOLUME, n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,
+                    detail(if (inside > 0) count(inside, Sort.CHAPTER) else null, n, twins.size),
+                    Sort.VOLUME.takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(twins.size),
                     all.flatMap { volumes[it].orEmpty() + inVolume[it].orEmpty() }.map(::line),
                     // The volume, or its chapters if the catalog only has those.
                     all.flatMap { v ->
@@ -536,9 +570,9 @@ internal data class SeriesPage(
             private fun chapterGap(n: List<Float>, twins: List<Float>, first: Float?): Gap {
                 val gets = (twins + n).flatMap { chapters[it].orEmpty() }
                 return Gap(
-                    "gap:c${(twins + n).last()}", range("Ch.", "Ch.", n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,
-                    detail(if (n.size > 1) many(n.size, "chapter") else null, n, twins.size),
-                    "chapters".takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(twins.size), gets.map(::line), gets,
+                    "gap:c${(twins + n).last()}", range(Sort.CHAPTER, n.ifEmpty { twins }), if (n.isEmpty()) TWIN else ABSENT,
+                    detail(if (n.size > 1) count(n.size, Sort.CHAPTER) else null, n, twins.size),
+                    Sort.CHAPTER.takeIf { first != null && n.isNotEmpty() && n.last() < first }, n.size.coerceAtLeast(twins.size), gets.map(::line), gets,
                     n.map { Spot(Sort.CHAPTER, it) },
                 )
             }
@@ -564,7 +598,7 @@ internal data class SeriesPage(
                 return out.filter { it !in have && (it in chapters || it !in volumeOf) }
             }
 
-            fun page(now: Book) = SeriesPage("MANGA SERIES", span(), "In your library: " + library(), now, all())
+            fun page(now: Book) = SeriesPage(ui(R.string.manga_series), span(), inLibrary(library()), now, all())
 
             fun all(): List<Part> {
                 val parts = ArrayList<Part>()
@@ -572,37 +606,36 @@ internal data class SeriesPage(
                 val firstChapter = s.chapters.keys.firstOrNull()
                 if (firstVolume != null) lay(
                     s.volumes.keys, SeriesRuns.absent(s.volumes.keys, s.total, s.covered) + volumes.keys + inVolume.keys, twinVolumes, parts,
-                    at = { owned(s.volumes.getValue(it), "Vol. ${MangaUnits.fmt(it)}", Spot(Sort.VOLUME, it)) },
+                    at = { owned(s.volumes.getValue(it), Sort.VOLUME.at(it), Spot(Sort.VOLUME, it)) },
                 ) { n, twins -> volumeGap(n, twins, firstVolume) }
                 lay(
                     s.chapters.keys, absentChapters(), twinChapters, parts,
-                    at = { owned(s.chapters.getValue(it), "Ch. ${MangaUnits.fmt(it)}", Spot(Sort.CHAPTER, it)) },
+                    at = { owned(s.chapters.getValue(it), Sort.CHAPTER.at(it), Spot(Sort.CHAPTER, it)) },
                 ) { n, twins -> chapterGap(n, twins, firstChapter) }
                 // The rest of a running series.
                 (parts.lastOrNull() as? Gap)?.takeIf { going && it.earlier == null }?.let {
-                    parts[parts.lastIndex] = it.copy(detail = listOfNotNull(it.detail, "more to come").joinToString(" · "))
+                    parts[parts.lastIndex] = it.copy(detail = facts(it.detail, ui(R.string.gap_going)))
                 }
                 // A library of chapters, and a catalog with volumes too.
                 if (firstVolume == null) SeriesRuns.of(emptySet(), volumes.keys).forEach { parts += volumeGap((it as SeriesRuns.Gap).numbers, emptyList(), null) }
                 return parts + rest(others, held)
             }
 
-            private fun library(): String {
-                val c = many(s.chapters.size, "chapter")
-                if (s.volumes.isEmpty()) return counted(SeriesCount.of(s.chapters.keys, map?.lastChapter?.toInt()), "chapter")
-                return counted(SeriesCount.of(s.volumes.keys, s.total), "volume") + if (s.chapters.isEmpty()) "" else " · $c"
+            private fun library(): UiText {
+                if (s.volumes.isEmpty()) return counted(SeriesCount.of(s.chapters.keys, map?.lastChapter?.toInt()), Sort.CHAPTER)
+                return facts(counted(SeriesCount.of(s.volumes.keys, s.total), Sort.VOLUME), if (s.chapters.isEmpty()) null else count(s.chapters.size, Sort.CHAPTER))!!
             }
 
-            private fun span(): String? {
+            private fun span(): UiText? {
                 val status = when (map?.status) {
-                    MangaSeriesMap.Status.ONGOING -> "Ongoing"
-                    MangaSeriesMap.Status.COMPLETED -> "Completed"
-                    MangaSeriesMap.Status.HIATUS -> "On hiatus"
-                    MangaSeriesMap.Status.CANCELLED -> "Cancelled"
+                    MangaSeriesMap.Status.ONGOING -> ui(R.string.status_ongoing)
+                    MangaSeriesMap.Status.COMPLETED -> ui(R.string.status_completed)
+                    MangaSeriesMap.Status.HIATUS -> ui(R.string.status_hiatus)
+                    MangaSeriesMap.Status.CANCELLED -> ui(R.string.status_cancelled)
                     null -> null
                 }
-                val last = map?.lastChapter?.let { if (it > 1f) "Chapters 1–${MangaUnits.fmt(it)}" else null }
-                return listOfNotNull(last, status).joinToString(" · ").ifEmpty { null }
+                val last = map?.lastChapter?.let { if (it > 1f) ui(R.string.numbers_chapters, "1–${MangaUnits.fmt(it)}") else null }
+                return facts(last, status)
             }
         }
     }
@@ -617,20 +650,20 @@ internal data class GetState(
     /** One is coming in, and how much of it is left isn't known. */
     val unsized: Boolean,
     val waiting: Int,
-    val failed: String?,
+    val failed: UiText?,
 ) {
     val active: Boolean get() = percent != null || unsized || waiting > 0
 
     companion object {
         /** [progress], [queued], [failed]: [OnlineIndex]'s, by key. One of files that are copies, and none of what is already coming. */
-        fun of(gets: List<SeriesPage.Get>, progress: (String) -> Float?, queued: (String) -> Boolean, failed: (String) -> String?): GetState {
+        fun of(gets: List<SeriesPage.Get>, progress: (String) -> Float?, queued: (String) -> Boolean, failed: (String) -> UiText?): GetState {
             val coming = HashSet<String>()
             val ready = LinkedHashMap<String, SeriesPage.Get>()
             var percent: Int? = null
             var unsized = false
             var waiting = 0
             var broken = 0
-            var why: String? = null
+            var why: UiText? = null
             for (g in gets) {
                 val p = progress(g.key)
                 val waits = queued(g.key)
@@ -641,7 +674,7 @@ internal data class GetState(
                 failed(g.key)?.let { broken++; why = it }
             }
             ready.keys -= coming
-            return GetState(ready.values.toList(), percent, unsized, waiting, if (broken > 1) "$broken couldn't be downloaded" else why)
+            return GetState(ready.values.toList(), percent, unsized, waiting, if (broken > 1) uiCount(R.plurals.not_downloaded, broken) else why)
         }
     }
 }

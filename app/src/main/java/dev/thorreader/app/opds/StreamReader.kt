@@ -6,21 +6,25 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import dev.thorreader.app.ui.LibraryLogic
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * Where a chapter was found in its catalog: row [at] of the list [rows] (-1: no list that says what comes next).
@@ -36,7 +40,7 @@ internal sealed interface StreamNext {
     data object Offered : StreamNext
     data object Opening : StreamNext
     data object Unavailable : StreamNext
-    data class Failed(val why: String) : StreamNext
+    data class Failed(val why: UiText) : StreamNext
 }
 
 /** A chapter read from its catalog without being downloaded ([dev.thorreader.app.engine.ReaderSession.stream]). Main thread. */
@@ -108,7 +112,7 @@ internal class StreamReader(private val app: ThorApp) {
                     }
                 }
             } catch (e: IOException) {
-                from.nextState = StreamNext.Failed(e.message ?: "It can't be reached.")
+                from.nextState = StreamNext.Failed(e.said ?: ui(R.string.cant_be_reached))
             } finally {
                 opening = false
             }

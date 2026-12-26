@@ -26,17 +26,24 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.BookSeriesList
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalog
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.read
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -72,11 +79,11 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
         value = withContext(Dispatchers.Default) { index.fromSeries(c, onlineTitle, books).size }
     }
     OverlayPanel(
-        "Series info", onClose = ::close,
+        stringResource(R.string.series_info), onClose = ::close,
         footer = {
-            GlassButton("Cancel") { close() }
+            GlassButton(stringResource(R.string.cancel)) { close() }
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Save") {
+            PrimaryButton(stringResource(R.string.save)) {
                 index.setLink(c, onlineTitle, series.ifBlank { own }, author)
                 close()
             }
@@ -84,23 +91,22 @@ fun SeriesInfoPanel(c: Catalog, onlineTitle: String, books: List<Book>) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "On ${c.name}: $own" + if (inLibrary > 0) "  ·  $inLibrary in your library" else "",
+                facts(ui(R.string.on_catalog_named, c.name, own), inLibrary.takeIf { it > 0 }?.let { ui(R.string.n_in_your_library, it) }, between = "  ·  ")!!.read(),
                 color = HouseStyle.Subtle, fontSize = 13.sp,
             )
-            Field("Series name in your library", series, { series = it }, hint = own, modifier = Modifier.panelStart())
+            Field(stringResource(R.string.series_name_library), series, { series = it }, hint = own, modifier = Modifier.panelStart())
             if (suggestions.isNotEmpty()) {
-                Text("Or join a series you already have:", color = HouseStyle.Subtle, fontSize = 12.sp)
+                Text(stringResource(R.string.series_join), color = HouseStyle.Subtle, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(suggestions) { s -> Chip(s, OnlineLogic.key(s) == OnlineLogic.key(series)) { series = s } }
                 }
             }
-            Field("Author (optional)", author, { author = it }, hint = "Kept as it is when empty")
+            Field(stringResource(R.string.author_optional), author, { author = it }, hint = stringResource(R.string.author_kept_hint))
             Text(
-                "Every chapter of this series - already downloaded or downloaded later - gets this series name " +
-                    "(and author), so they all land in the same collection.",
+                stringResource(R.string.series_link_help),
                 color = HouseStyle.Subtle, fontSize = 12.sp,
             )
-            if (link != null) Chip("Use the catalog's name", icon = ThorIcons.Refresh) {
+            if (link != null) Chip(stringResource(R.string.use_catalog_name), icon = ThorIcons.Refresh) {
                 index.setLink(c, onlineTitle, own, null)
                 close()
             }
@@ -114,7 +120,7 @@ internal class CatalogSeries(
     val item: OnlineIndex.Item,
     /** In reading order: volumes, then chapters, by number. Null: still looking, or [error]. */
     val offer: SeriesPage.Offer?,
-    val error: String?,
+    val error: UiText?,
     /** [error], and there is no network at all. */
     val offline: Boolean,
     val retry: () -> Unit,
@@ -146,7 +152,7 @@ internal fun rememberCatalogSeries(series: String, books: List<Book>): CatalogSe
 internal fun rememberCatalogSeries(item: OnlineIndex.Item, books: List<Book>, ask: Boolean, known: Boolean = false): CatalogSeries {
     val index = ThorApp.instance.online
     var chapters by remember(item.key) { mutableStateOf(if (known) index.chaptersKnown(item) else null) }
-    var error by remember(item.key) { mutableStateOf<String?>(null) }
+    var error by remember(item.key) { mutableStateOf<UiText?>(null) }
     var offline by remember(item.key) { mutableStateOf(false) }
     var tries by remember(item.key) { mutableIntStateOf(0) }
     val unreached = if (known) index.unreached.of(item.catalog.id, item.key) else null
@@ -157,7 +163,7 @@ internal fun rememberCatalogSeries(item: OnlineIndex.Item, books: List<Book>, as
             error = null
         } catch (e: java.io.IOException) {
             offline = index.offline
-            error = e.message ?: "It can't be reached."
+            error = e.said ?: ui(R.string.cant_be_reached)
         }
     }
     // Worked out off the screen's thread: a long series (One Piece) has over a thousand chapters.

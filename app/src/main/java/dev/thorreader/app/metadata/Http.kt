@@ -152,6 +152,6 @@ class Http(private val cacheDir: File) {
         private const val CACHE_MS = 30L * 24 * 3600 * 1000
         private const val MAX_BACKOFF_MS = 10L * 60 * 1000
 
-        fun sha1(s: String): String = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        fun sha1(s: String): String = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }
 }
