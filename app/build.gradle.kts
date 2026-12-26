@@ -26,8 +26,8 @@ android {
         applicationId = "dev.thorreader.app.plus"
         minSdk = 33
         targetSdk = 34
-        versionCode = 28
-        versionName = "0.3.1-plus.23"
+        versionCode = 29
+        versionName = "0.3.1-plus.24"
 
         // The languages of the app only (res/xml/locales_config.xml), not those of the libraries.
         resourceConfigurations += listOf("en", "fr", "es", "de", "it", "pt-rBR", "ja")
