@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="part_front">Capa</string>
+    <string name="part_spine">Lombada</string>
+    <string name="part_back">Contracapa</string>
+    <string name="search_failed_why">A busca falhou: %1$s</string>
+    <string name="search_failed">A busca falhou. Verifique o Wi-Fi e tente novamente.</string>
+    <string name="match_title">Escolha o resultado certo</string>
+    <string name="match_progress">Livro %1$d de %2$d</string>
+    <plurals name="match_chosen">
+        <item quantity="one">%1$d escolhido</item>
+        <item quantity="many">%1$d escolhidos</item>
+        <item quantity="other">%1$d escolhidos</item>
+    </plurals>
+    <string name="match_none">Nenhum destes</string>
+    <string name="match_skip">Pular</string>
+    <string name="loading">Carregando…</string>
+    <string name="match_not_sure">Não há certeza de qual é: escolha abaixo.</string>
+    <string name="match_search_for">Buscar por</string>
+    <string name="match_search_hint">Série ou título</string>
+    <string name="match_search_again">Buscar novamente</string>
+    <string name="searching">Buscando…</string>
+    <string name="match_nothing">Nada encontrado. Tente outro nome acima.</string>
+    <string name="match_not_saved">Não foi possível salvar esse resultado. Tente novamente.</string>
+    <string name="saving">Salvando…</string>
+    <string name="match_help">Pular deixa o livro em \"Revisar\" para depois. Nenhum destes mantém as informações do próprio livro e para de perguntar.</string>
+    <string name="edit_info">Editar informações</string>
+    <string name="save">Salvar</string>
+    <string name="edit_from_online">Informações encontradas online</string>
+    <string name="edit_needs_review">Revisar: nenhum resultado confiável online</string>
+    <string name="edit_needs_key">Quadrinho: adicione um token do Metron ou uma chave do ComicVine nos Ajustes para ter informações online</string>
+    <string name="edit_bad_key">A chave do ComicVine ou o token do Metron foi recusado</string>
+    <string name="edit_retry">A busca online será tentada novamente</string>
+    <string name="edit_pending">Aguardando a busca online</string>
+    <string name="edit_lookup_off">A busca online está desligada</string>
+    <string name="edit_from_file">Do arquivo</string>
+    <!-- The story arc of a comic -->
+    <string name="edit_arc">Arco: %1$s</string>
+    <string name="edit_authors">Autores (nomes separados por vírgula)</string>
+    <string name="edit_number">Número</string>
+    <string name="edit_published">Publicação</string>
+    <string name="edit_year">Ano</string>
+    <string name="edit_type_auto">Automático (%1$s)</string>
+    <string name="edit_genres">Gêneros (separados por vírgula)</string>
+    <!-- Genres are always in English -->
+    <string name="edit_genres_hint">ex.: Fantasy, Adventure</string>
+    <string name="edit_description">Descrição</string>
+    <string name="edit_search_off">Ative \"Buscar informações dos livros online\" em Ajustes → Biblioteca para buscar.</string>
+    <string name="edit_search">Buscar online</string>
+    <string name="edit_nothing">Nada encontrado. Tente mudar o título ou a série acima.</string>
+    <string name="no_connection">Sem conexão. Verifique o Wi-Fi.</string>
+    <string name="edit_key_rejected">A chave do ComicVine ou o token do Metron foi recusado (Ajustes).</string>
+    <string name="edit_pick_help">Escolha um resultado para preencher os campos e depois Salvar.</string>
+    <string name="edit_pictures">Imagens:</string>
+    <!-- The book's own cover again -->
+    <string name="edit_original">Original</string>
+    <string name="edit_default">Padrão</string>
+    <string name="edit_series_back">Contracapa da série toda</string>
+    <!-- Takes the back cover of the whole series away -->
+    <string name="edit_series_back_reset">Tirar da série</string>
+    <string name="edit_picture_failed">Não foi possível abrir esse arquivo como imagem.</string>
+    <string name="edit_chosen">Escolhido</string>
+    <string name="match_score">correspondência %1$s</string>
+</resources>

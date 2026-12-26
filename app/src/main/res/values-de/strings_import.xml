@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_scanning">Ordner wird durchsucht …</string>
+    <string name="import_no_folders">Noch keine überwachten Ordner: Nutze „Ordner hinzufügen“</string>
+    <string name="import_refreshing">Ordner werden aktualisiert …</string>
+    <plurals name="import_new">
+        <item quantity="one">%1$d neu</item>
+        <item quantity="other">%1$d neu</item>
+    </plurals>
+    <plurals name="import_updated">
+        <item quantity="one">%1$d aktualisiert</item>
+        <item quantity="other">%1$d aktualisiert</item>
+    </plurals>
+    <plurals name="import_moved">
+        <item quantity="one">%1$d umbenannt oder verschoben</item>
+        <item quantity="other">%1$d umbenannt oder verschoben</item>
+    </plurals>
+    <plurals name="import_removed">
+        <item quantity="one">%1$d entfernt</item>
+        <item quantity="other">%1$d entfernt</item>
+    </plurals>
+    <plurals name="import_drm">
+        <item quantity="one">%1$d DRM-geschützt</item>
+        <item quantity="other">%1$d DRM-geschützt</item>
+    </plurals>
+    <plurals name="import_locked">
+        <item quantity="one">%1$d passwortgeschützt</item>
+        <item quantity="other">%1$d passwortgeschützt</item>
+    </plurals>
+    <plurals name="import_unreachable">
+        <item quantity="one">%1$d Ordner nicht erreichbar</item>
+        <item quantity="other">%1$d Ordner nicht erreichbar</item>
+    </plurals>
+    <string name="import_refreshed">Ordner aktualisiert: %1$s</string>
+    <string name="import_refreshed_nothing">Ordner aktualisiert: nichts Neues</string>
+    <plurals name="import_scanning_found">
+        <item quantity="one">Ordner wird durchsucht … %1$d Buch gefunden</item>
+        <item quantity="other">Ordner wird durchsucht … %1$d Bücher gefunden</item>
+    </plurals>
+    <string name="import_importing">Import %1$d von %2$d: %3$s</string>
+    <plurals name="import_all_locked">
+        <item quantity="one">Dieser Comic ist passwortgeschützt und kann nicht hinzugefügt werden</item>
+        <item quantity="other">Diese %1$d Comics sind passwortgeschützt und können nicht hinzugefügt werden</item>
+    </plurals>
+    <plurals name="import_all_drm">
+        <item quantity="one">Dieses Buch ist DRM-geschützt und kann nicht hinzugefügt werden</item>
+        <item quantity="other">Diese %1$d Bücher sind DRM-geschützt und können nicht hinzugefügt werden</item>
+    </plurals>
+    <plurals name="import_added">
+        <item quantity="one">%1$d Buch hinzugefügt</item>
+        <item quantity="other">%1$d Bücher hinzugefügt</item>
+    </plurals>
+    <plurals name="import_added_drm">
+        <item quantity="one">%1$d nicht hinzugefügt: DRM-geschützt</item>
+        <item quantity="other">%1$d nicht hinzugefügt: DRM-geschützt</item>
+    </plurals>
+    <plurals name="import_added_locked">
+        <item quantity="one">%1$d nicht hinzugefügt: passwortgeschützt</item>
+        <item quantity="other">%1$d nicht hinzugefügt: passwortgeschützt</item>
+    </plurals>
+    <plurals name="import_added_failed">
+        <item quantity="one">%1$d konnte nicht hinzugefügt werden</item>
+        <item quantity="other">%1$d konnten nicht hinzugefügt werden</item>
+    </plurals>
+    <plurals name="import_added_skipped">
+        <item quantity="one">%1$d übersprungen (schon vorhanden oder nicht unterstützt)</item>
+        <item quantity="other">%1$d übersprungen (schon vorhanden oder nicht unterstützt)</item>
+    </plurals>
+    <string name="import_failed">Import fehlgeschlagen: %1$s</string>
+    <plurals name="lookup_left">
+        <item quantity="one">Buchinfos werden gesucht … noch %1$d</item>
+        <item quantity="other">Buchinfos werden gesucht … noch %1$d</item>
+    </plurals>
+    <string name="lookup_updating">Buchinfos werden aktualisiert … %1$d von %2$d</string>
+    <string name="key_rejected">ComicVine hat diesen Schlüssel abgelehnt. Prüfe, ob er vollständig kopiert wurde.</string>
+    <string name="site_no_connection">Keine Verbindung zu %1$s. Prüfe das WLAN.</string>
+    <string name="site_error">Fehler bei %1$s: %2$s</string>
+    <string name="token_rejected">Metron hat dieses Token abgelehnt. Prüfe, ob es vollständig kopiert wurde.</string>
+    <string name="site_busy">%1$s ist ausgelastet (zu viele Anfragen). Versuche es in einer Minute erneut.</string>
+</resources>

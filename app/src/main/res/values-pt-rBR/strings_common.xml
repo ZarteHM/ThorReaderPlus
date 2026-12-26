@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The four ways to read. Book: held sideways like a book. -->
+    <string name="mode_book">Livro</string>
+    <string name="mode_book_reversed">Livro invertido</string>
+    <string name="mode_top">Tela superior</string>
+    <string name="mode_bottom">Tela inferior</string>
+    <string name="theme_paper">Papel</string>
+    <string name="theme_sepia">Sépia</string>
+    <string name="theme_night">Noite</string>
+    <string name="library">Biblioteca</string>
+    <string name="tab_completed">Concluídos</string>
+    <string name="online">Online</string>
+    <string name="sort_recently_read">Lidos recentemente</string>
+    <string name="sort_recently_added">Adicionados recentemente</string>
+    <string name="sort_progress">Progresso</string>
+    <string name="title">Título</string>
+    <!-- The reader's own named shelves -->
+    <string name="sort_shelf">Estante</string>
+    <string name="sort_author">Autor</string>
+    <string name="series">Série</string>
+    <string name="sort_genre">Gênero</string>
+    <!-- Books, Manga or Comics -->
+    <string name="type">Tipo</string>
+    <string name="best_match">Melhor resultado</string>
+    <!-- The margins of the page -->
+    <string name="margins_narrow">Estreitas</string>
+    <string name="margins_normal">Normais</string>
+    <string name="margins_wide">Largas</string>
+    <string name="margins_extra_wide">Muito largas</string>
+    <string name="colour_red">Vermelho</string>
+    <string name="colour_orange">Laranja</string>
+    <string name="colour_gold">Dourado</string>
+    <string name="colour_green">Verde</string>
+    <string name="colour_teal">Verde-azulado</string>
+    <string name="colour_blue">Azul</string>
+    <string name="colour_purple">Roxo</string>
+    <string name="colour_pink">Rosa</string>
+    <string name="speed_fast">Rápida</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_slow">Lenta</string>
+    <!-- The background of the library: moves a little, or never -->
+    <string name="motion_gentle">Suave</string>
+    <string name="motion_still">Parado</string>
+    <!-- How a book opens: around the hinge between the two screens, or in place -->
+    <string name="anim_hinge">Dobradiça</string>
+    <string name="anim_classic">Clássica</string>
+    <string name="view_list">Lista</string>
+    <string name="view_grid">Grade</string>
+    <string name="view_flow">Cover flow</string>
+    <!-- The five ways a page turns -->
+    <string name="turn_curl">Curvar</string>
+    <string name="turn_flip">Virar</string>
+    <string name="turn_slide">Deslizar</string>
+    <string name="turn_fade">Esmaecer</string>
+    <string name="turn_none">Nenhuma</string>
+    <string name="off">Desligado</string>
+    <!-- How strong: contrast, warm filter -->
+    <string name="strength_low">Baixo</string>
+    <string name="strength_medium">Médio</string>
+    <string name="strength_high">Alto</string>
+    <string name="mode_numbered">%1$d. %2$s</string>
+    <string name="mode_badge">Modo %1$d · %2$s</string>
+    <!-- One word, 10 letters at most: four side by side -->
+    <string name="mode_short_book">Livro</string>
+    <string name="mode_short_reversed">Invertido</string>
+    <string name="mode_short_top">Cima</string>
+    <string name="mode_short_bottom">Baixo</string>
+    <string name="colour_custom">Personalizada</string>
+    <string name="colour_from_cover">Da capa</string>
+    <string name="colour_from_cover_help">Da capa: cada livro traz sua própria cor. Capas sem uma cor clara usam Laranja.</string>
+    <string name="cancel">Cancelar</string>
+    <!-- The language of this file, for its dates and numbers: fr, es, de, it, pt-BR, ja -->
+    <string name="language_tag">pt-BR</string>
+    <string name="percent">%1$d%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_b">%1$s B</string>
+    <!-- The battery -->
+    <string name="charging">Carregando</string>
+</resources>

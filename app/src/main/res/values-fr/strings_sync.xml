@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_enter">Saisissez un identifiant et un mot de passe.</string>
+    <string name="sync_taken">Cet identifiant est déjà pris sur ce serveur.</string>
+    <string name="sync_refused">Le serveur a refusé (HTTP %1$d).</string>
+    <string name="sync_wrong">Identifiant ou mot de passe incorrect.</string>
+    <string name="sync_answered">Le serveur a répondu HTTP %1$d.</string>
+    <!-- %1$s: no network, timed out… -->
+    <string name="sync_no_server">Serveur injoignable (%1$s).</string>
+    <string name="sync_created">Compte créé. Connecté en tant que %1$s.</string>
+    <string name="sync_now_signed_in">Connecté en tant que %1$s.</string>
+    <string name="sync_failed">Impossible de synchroniser « %1$s » : %2$s</string>
+    <!-- In: Synced from another device -->
+    <string name="sync_other_device">un autre appareil</string>
+    <!-- %2$s: a device -->
+    <string name="sync_done">« %1$s » synchronisé depuis %2$s.</string>
+    <!-- %2$s: a device -->
+    <string name="sync_same_place">« %1$s » est déjà à la même page que sur %2$s.</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_sign_in_refused">le serveur n’accepte plus la connexion</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_http">HTTP %1$d</string>
+    <string name="sync_not_sent">Impossible d’envoyer « %1$s » : %2$s</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_not_signed_in">non connecté</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_no_network">pas de réseau</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_timed_out">délai dépassé</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_not_secure">le serveur n’a pas de connexion sécurisée (https) valide</string>
+    <!-- After a colon or in brackets, as why it failed -->
+    <string name="why_cannot_connect">connexion impossible</string>
+    <string name="sync_https_only">Seuls les serveurs https:// sont acceptés.</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_signed_out">déconnecté</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_wait">le site demande d’attendre un instant</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_unexpected">réponse inattendue</string>
+    <!-- After a colon, as why it failed: the series, on the site -->
+    <string name="why_not_found">introuvable</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_expired">la connexion a expiré, réessayez</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_token">jeton refusé</string>
+    <!-- After a colon, as why it failed -->
+    <string name="why_not_added">le livre n’a pas été ajouté</string>
+    <string name="track_volume">t. %1$d</string>
+    <string name="track_chapter">ch. %1$d</string>
+    <!-- Page 12 of 300 -->
+    <string name="track_page">p. %1$d/%2$s</string>
+    <!-- The book has been read to its end -->
+    <string name="track_read">lu</string>
+    <!-- The series: vol. 12, completed -->
+    <string name="track_completed">terminé</string>
+    <!-- A site, a series, and its name on the site -->
+    <string name="track_linked">%1$s : %2$s lié à %3$s</string>
+    <!-- A site, a series, and where its list is now: AniList: Blue Period → ch. 47 -->
+    <string name="track_line">%1$s : %2$s → %3$s</string>
+    <string name="track_enter_id">Saisissez d’abord le Client ID de l’application.</string>
+    <string name="track_paste_token">Collez votre jeton d’API Hardcover.</string>
+    <!-- What the site answered -->
+    <string name="track_cancelled">Connexion annulée (%1$s).</string>
+    <string name="track_paste_first">Collez d’abord le jeton.</string>
+    <string name="track_now_connected">Connecté en tant que %1$s.</string>
+    <string name="track_not_connected">Connexion impossible : %1$s</string>
+    <string name="track_expired">La connexion a expiré : reconnectez-vous.</string>
+    <!-- A series, and where its list is now: Updated Blue Period (ch. 47). -->
+    <string name="track_updated">%1$s mis à jour (%2$s).</string>
+    <string name="track_not_updated">Impossible de mettre à jour « %1$s » : %2$s</string>
+    <string name="track_needs_link">« %1$s » doit être lié : Réglages → Listes de lecture.</string>
+    <string name="track_help">Tenez vos listes à jour toutes seules : quand vous fermez un tome ou un chapitre de manga, AniList et MyAnimeList avancent jusqu’à lui (« Reading », puis « Completed » à la fin de la série) ; un livre avance sur Hardcover. Les listes ne font qu’avancer. Rien n’est envoyé tant que vous n’avez pas connecté de compte.</string>
+    <string name="track_on_close">Mettre à jour mes listes à la fermeture d’un livre</string>
+    <string name="track_recent">Dernières mises à jour</string>
+    <string name="connect">Connecter</string>
+    <!-- A site: AniList Client ID -->
+    <string name="track_client_id">Client ID %1$s</string>
+    <string name="track_client_help">Créez une application sur le site (type « other » / « android »), URL de redirection %1$s, puis collez son Client ID ici.</string>
+    <string name="track_create_one">En créer une</string>
+    <string name="track_disconnect_ask">Déconnecter %1$s ?</string>
+    <string name="track_disconnect_detail">Sa liste n’est plus mise à jour. Ce qui y est reste ; reconnectez quand vous voulez.</string>
+    <string name="disconnect">Déconnecter</string>
+    <string name="track_connected_as">Connecté en tant que %1$s</string>
+    <string name="track_token">Jeton d’API Hardcover</string>
+    <string name="track_token_help">Sur hardcover.app : Settings → API, copiez le jeton, puis collez-le ici.</string>
+    <string name="track_get_token">Obtenir mon jeton</string>
+    <string name="track_empty">Vos séries et livres s’affichent ici après les avoir lus.</string>
+    <string name="track_linked_title">Séries et livres liés</string>
+    <!-- Series and books -->
+    <plurals name="track_to_link">
+        <item quantity="one">%1$d à lier</item>
+        <item quantity="many">%1$d à lier</item>
+        <item quantity="other">%1$d à lier</item>
+    </plurals>
+    <!-- After the name of a site and a colon -->
+    <string name="track_not_sure">pas trouvé avec certitude, choisissez</string>
+    <!-- After the name of a site and a colon -->
+    <string name="track_link_later">lié à la prochaine mise à jour</string>
+    <!-- After the name of a site and a colon -->
+    <string name="track_not_tracked">non suivi</string>
+    <string name="choose">Choisir</string>
+    <string name="change">Changer</string>
+    <!-- A site: Search AniList -->
+    <string name="track_search">Chercher sur %1$s</string>
+    <string name="track_dont">Ne pas suivre</string>
+    <string name="track_later">Rechercher plus tard</string>
+    <string name="track_nothing">Aucun résultat.</string>
+    <plurals name="track_volumes">
+        <item quantity="one">%1$d t.</item>
+        <item quantity="many">%1$d t.</item>
+        <item quantity="other">%1$d t.</item>
+    </plurals>
+    <plurals name="track_pages">
+        <item quantity="one">%1$d p.</item>
+        <item quantity="many">%1$d p.</item>
+        <item quantity="other">%1$d p.</item>
+    </plurals>
+    <string name="track_this_one">Celui-ci</string>
+</resources>

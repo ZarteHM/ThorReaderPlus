@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="type_manga">マンガ</string>
+    <string name="type_comics">コミック</string>
+    <string name="type_books">本</string>
+    <string name="unknown_author">著者不明</string>
+    <string name="finished">読了</string>
+    <string name="not_started">未読</string>
+    <string name="book_number">第%1$s巻</string>
+    <plurals name="volumes_short">
+        <item quantity="other">%1$d巻</item>
+    </plurals>
+    <plurals name="chapters_short">
+        <item quantity="other">%1$d話</item>
+    </plurals>
+    <plurals name="books">
+        <item quantity="other">%1$d冊</item>
+    </plurals>
+    <string name="opens_in_mode">モード%1$d（%2$s）で開きます</string>
+    <string name="book_options">本のオプション</string>
+    <string name="state_reading">読書中</string>
+    <string name="state_completed">読了</string>
+    <string name="filters">絞り込み</string>
+    <string name="filters_clear">すべて解除</string>
+    <string name="done">完了</string>
+    <string name="filters_none">絞り込みなし</string>
+    <plurals name="filters_on">
+        <item quantity="other">%1$d件の絞り込み中</item>
+    </plurals>
+    <string name="filters_info">情報</string>
+    <string name="needs_review">要確認</string>
+    <string name="filters_catalog">カタログ</string>
+    <string name="filters_category">カテゴリ</string>
+    <string name="filters_kind">区分</string>
+    <string name="in_library">ライブラリにある</string>
+    <string name="not_in_library">ライブラリにない</string>
+    <string name="empty_completed">読み終えた本はまだありません。\n最後のページまで読むか、\n本のメニューの「読了にする」でここに移ります。</string>
+    <string name="empty_no_books">本はまだありません。</string>
+    <string name="empty_filters">条件に合うものがありません。\nYで絞り込みを変えられます。</string>
+    <string name="empty_search">「%1$s」に一致するものはありません。</string>
+    <string name="empty_group_search">一致するものはありません。</string>
+    <string name="empty_shelf">この本棚には何もありません。\n本の上でXを押し、「本棚に追加」を選んでください。</string>
+    <string name="empty_group">ここにはもう本がありません。\nBか戻るボタンで戻ります。</string>
+    <string name="empty_shelves">本棚はまだありません。本棚は、本やシリーズを自分でまとめるリストです。</string>
+    <string name="empty_shelves_completed">本棚に読了した本はありません。</string>
+    <string name="empty_all_hidden">すべての項目が非表示です。\n設定 → ライブラリ → 非表示の項目</string>
+    <string name="hidden_notice">非表示にしました</string>
+    <string name="tutorial_open_book">本をタップすると読み始めます</string>
+    <string name="new_shelf">新しい本棚</string>
+    <string name="add_series">シリーズを追加</string>
+    <string name="add_author">著者を追加</string>
+    <string name="inspect_book">本を眺める</string>
+    <string name="open_series">シリーズを開く</string>
+    <string name="add_to_shelf">本棚に追加</string>
+    <string name="opens_in">開くモード</string>
+    <string name="refresh_info">情報を更新</string>
+    <string name="mark_unread">未読にする</string>
+    <string name="mark_completed">読了にする</string>
+    <string name="remove_from_library">ライブラリから削除</string>
+    <string name="remove_file_stays">ファイル自体は端末に残ります。</string>
+    <string name="remove_marks_too">しおりとメモも削除されます。</string>
+    <string name="remove_shelves_too">本棚からも外れます。</string>
+    <string name="empty_library">本を追加して始めましょう</string>
+    <string name="tutorial_add_books">ここから本を追加します</string>
+    <string name="add_files">ファイルを追加</string>
+    <string name="from_catalog">カタログから本を入手</string>
+    <string name="search">検索</string>
+    <string name="show_book_details">本の詳細を表示</string>
+    <plurals name="filters_button_on">
+        <item quantity="other">絞り込み、%1$d件適用中</item>
+    </plurals>
+    <string name="view_button">表示：%1$s。%2$sに切り替えます</string>
+    <string name="online_all">すべて</string>
+    <string name="refresh">更新</string>
+    <string name="downloads">ダウンロード</string>
+    <string name="needs_review_count">要確認 %1$d</string>
+    <string name="choose_matches">候補を選ぶ</string>
+    <string name="ascending">昇順</string>
+    <string name="descending">降順</string>
+    <string name="group_by">グループ分け</string>
+    <string name="sort_by">並べ替え</string>
+    <string name="search_library_hint">タイトル・著者・シリーズ</string>
+    <string name="close_search">検索を閉じる</string>
+    <string name="back">戻る</string>
+    <string name="hint_select">選択</string>
+    <string name="hint_close">閉じる</string>
+    <string name="hint_hide">非表示</string>
+    <string name="hint_cancel">取消</string>
+    <string name="hint_open">開く</string>
+    <string name="hint_options">メニュー</string>
+    <string name="hint_read">読む</string>
+    <string name="hint_inspect">眺める</string>
+    <string name="hint_back">戻る</string>
+    <string name="hint_filters">絞込</string>
+    <string name="hint_tabs">タブ</string>
+    <string name="hide_ask">非表示にしますか？</string>
+    <string name="undo">元に戻す</string>
+    <string name="hidden_items">非表示の項目（%1$d）</string>
+    <string name="hidden_none">非表示の項目はありません。著者・シリーズ・ジャンルの一覧で名前を左にスワイプ（または長押し）すると非表示にできます。</string>
+    <string name="hidden_authors">著者</string>
+    <string name="hidden_series">シリーズ</string>
+    <string name="hidden_genres">ジャンル</string>
+    <string name="unhide">再表示</string>
+    <plurals name="unhide_all_ask">
+        <item quantity="other">非表示の%1$d件をすべて再表示しますか？</item>
+    </plurals>
+    <string name="unhide_all">すべて再表示</string>
+    <string name="add_step_pick">本を選ぶ</string>
+    <string name="add_step_conflict">すでに設定がある本</string>
+    <string name="add_step_name">名前</string>
+    <string name="add_search_hint">タイトル・著者・シリーズを検索</string>
+    <plurals name="picked">
+        <item quantity="other">%1$d冊選択</item>
+    </plurals>
+    <string name="next">次へ</string>
+    <string name="add_move_series">「%1$s」をシリーズ「%2$s」から新しいシリーズに移しますか？</string>
+    <string name="add_move_author">「%1$s」の著者は「%2$s」です。新しい著者に移しますか、それとも並べて追加しますか？</string>
+    <string name="n_of_total">%1$d/%2$d</string>
+    <string name="add_cancel_help">キャンセルすると、この本は対象外になります。</string>
+    <string name="move">移す</string>
+    <string name="add_nothing_left">追加できる本はもうありません。</string>
+    <string name="series_name">シリーズ名</string>
+    <string name="author_name">著者名</string>
+    <string name="add_exists">「%1$s」はすでにあります。本はそこに追加されます。</string>
+    <string name="add_number_help">シリーズ内の番号（巻や号）</string>
+    <plurals name="added_to_series">
+        <item quantity="other">%1$d冊を既存のシリーズ「%2$s」に追加しました</item>
+    </plurals>
+    <plurals name="added_to_author">
+        <item quantity="other">%1$d冊を既存の著者「%2$s」に追加しました</item>
+    </plurals>
+    <plurals name="added_new_series">
+        <item quantity="other">新しいシリーズ「%2$s」（%1$d冊）</item>
+    </plurals>
+    <plurals name="added_new_author">
+        <item quantity="other">新しい著者「%2$s」（%1$d冊）</item>
+    </plurals>
+    <string name="picked_one">選択済み</string>
+    <string name="shelf_options">本棚のオプション</string>
+    <string name="rename">名前を変更</string>
+    <string name="delete_shelf">本棚を削除</string>
+    <string name="delete_named_ask">「%1$s」を削除しますか？</string>
+    <string name="delete">削除</string>
+    <string name="delete_shelf_help">本はライブラリに残ります。</string>
+    <string name="shelves">本棚</string>
+    <string name="shelf_this_book">この本</string>
+    <string name="shelf_whole_series">シリーズ全体</string>
+    <string name="shelves_none">本棚はまだありません。</string>
+    <string name="shelf_with_series">シリーズごと追加</string>
+    <string name="rename_shelf">本棚の名前を変更</string>
+    <string name="shelf_name">本棚の名前</string>
+    <string name="shelf_taken">同じ名前の本棚がすでにあります。</string>
+    <string name="create">作成</string>
+</resources>

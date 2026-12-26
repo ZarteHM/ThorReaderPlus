@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="part_front">Portada</string>
+    <string name="part_spine">Lomo</string>
+    <string name="part_back">Contraportada</string>
+    <string name="search_failed_why">La búsqueda falló: %1$s</string>
+    <string name="search_failed">La búsqueda falló. Revisa el Wi-Fi e inténtalo de nuevo.</string>
+    <string name="match_title">Elegir la coincidencia correcta</string>
+    <string name="match_progress">Libro %1$d de %2$d</string>
+    <plurals name="match_chosen">
+        <item quantity="one">%1$d elegido</item>
+        <item quantity="many">%1$d elegidos</item>
+        <item quantity="other">%1$d elegidos</item>
+    </plurals>
+    <string name="match_none">Ninguna de estas</string>
+    <string name="match_skip">Omitir</string>
+    <string name="loading">Cargando…</string>
+    <string name="match_not_sure">No está claro cuál es: elígelo abajo.</string>
+    <string name="match_search_for">Buscar</string>
+    <string name="match_search_hint">Serie o título</string>
+    <string name="match_search_again">Buscar de nuevo</string>
+    <string name="searching">Buscando…</string>
+    <string name="match_nothing">No se encontró nada. Prueba otro nombre arriba.</string>
+    <string name="match_not_saved">No se pudo guardar esa coincidencia. Inténtalo de nuevo.</string>
+    <string name="saving">Guardando…</string>
+    <string name="match_help">Omitir lo deja en «Por revisar» para más tarde. Ninguna de estas conserva la información del libro y deja de preguntar.</string>
+    <string name="edit_info">Editar información</string>
+    <string name="save">Guardar</string>
+    <string name="edit_from_online">Información encontrada en línea</string>
+    <string name="edit_needs_review">Por revisar: no hay una coincidencia segura en línea</string>
+    <string name="edit_needs_key">Cómic: añade un token de Metron o una clave de ComicVine en Ajustes para tener información en línea</string>
+    <string name="edit_bad_key">Se rechazó la clave de ComicVine o el token de Metron</string>
+    <string name="edit_retry">Se volverá a buscar en línea</string>
+    <string name="edit_pending">Esperando la búsqueda en línea</string>
+    <string name="edit_lookup_off">La búsqueda en línea está desactivada</string>
+    <string name="edit_from_file">Del archivo</string>
+    <!-- The story arc of a comic -->
+    <string name="edit_arc">Arco: %1$s</string>
+    <string name="edit_authors">Autores (separados por comas)</string>
+    <string name="edit_number">Número</string>
+    <string name="edit_published">Publicado</string>
+    <string name="edit_year">Año</string>
+    <string name="edit_type_auto">Automático (%1$s)</string>
+    <string name="edit_genres">Géneros (separados por comas)</string>
+    <!-- Genres are always in English -->
+    <string name="edit_genres_hint">p. ej. Fantasy, Adventure</string>
+    <string name="edit_description">Descripción</string>
+    <string name="edit_search_off">Para buscar, activa Buscar información de libros en línea en Ajustes → Biblioteca.</string>
+    <string name="edit_search">Buscar en línea</string>
+    <string name="edit_nothing">No se encontró nada. Prueba a cambiar el título o la serie arriba.</string>
+    <string name="no_connection">Sin conexión. Revisa el Wi-Fi.</string>
+    <string name="edit_key_rejected">Se rechazó la clave de ComicVine o el token de Metron (Ajustes).</string>
+    <string name="edit_pick_help">Elige un resultado para rellenar los campos y luego Guardar.</string>
+    <string name="edit_pictures">Imágenes:</string>
+    <!-- The book's own cover again -->
+    <string name="edit_original">Original</string>
+    <string name="edit_default">Predeterminada</string>
+    <string name="edit_series_back">Contraportada para toda la serie</string>
+    <!-- Takes the back cover of the whole series away -->
+    <string name="edit_series_back_reset">La de la serie</string>
+    <string name="edit_picture_failed">Ese archivo no se pudo abrir como imagen.</string>
+    <string name="edit_chosen">Elegido</string>
+    <string name="match_score">coincidencia %1$s</string>
+</resources>

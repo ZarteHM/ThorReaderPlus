@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="type_manga">Manga</string>
+    <string name="type_comics">Cómics</string>
+    <string name="type_books">Libros</string>
+    <string name="unknown_author">Autor desconocido</string>
+    <string name="finished">Terminado</string>
+    <string name="not_started">Sin empezar</string>
+    <!-- The third book of a series -->
+    <string name="book_number">Libro %1$s</string>
+    <!-- On a cover: 88 dp wide at most -->
+    <plurals name="volumes_short">
+        <item quantity="one">%1$d tomo</item>
+        <item quantity="many">%1$d tomos</item>
+        <item quantity="other">%1$d tomos</item>
+    </plurals>
+    <plurals name="chapters_short">
+        <item quantity="one">%1$d cap.</item>
+        <item quantity="many">%1$d cap.</item>
+        <item quantity="other">%1$d cap.</item>
+    </plurals>
+    <plurals name="books">
+        <item quantity="one">%1$d libro</item>
+        <item quantity="many">%1$d libros</item>
+        <item quantity="other">%1$d libros</item>
+    </plurals>
+    <!-- Read aloud by TalkBack -->
+    <string name="opens_in_mode">Se abre en el Modo %1$d, %2$s</string>
+    <string name="book_options">Opciones del libro</string>
+    <!-- A book being read -->
+    <string name="state_reading">Leyendo</string>
+    <!-- A finished book -->
+    <string name="state_completed">Terminado</string>
+    <string name="filters">Filtros</string>
+    <string name="filters_clear">Quitar todos</string>
+    <string name="done">Listo</string>
+    <string name="filters_none">Sin filtros</string>
+    <plurals name="filters_on">
+        <item quantity="one">%1$d filtro activo</item>
+        <item quantity="many">%1$d filtros activos</item>
+        <item quantity="other">%1$d filtros activos</item>
+    </plurals>
+    <string name="filters_info">Información</string>
+    <string name="needs_review">Por revisar</string>
+    <string name="filters_catalog">Catálogo</string>
+    <string name="filters_category">Categoría</string>
+    <!-- Of what a catalog holds: series or books -->
+    <string name="filters_kind">Clase</string>
+    <string name="in_library">En la biblioteca</string>
+    <string name="not_in_library">No en la biblioteca</string>
+    <string name="empty_completed">Aún no hay libros terminados.\nUn libro pasa aquí cuando llegas a su última página\no con «Marcar como terminado» en su ventana.</string>
+    <string name="empty_no_books">Aún no hay libros.</string>
+    <string name="empty_filters">Nada coincide con los filtros.\nY los cambia.</string>
+    <string name="empty_search">Nada coincide con «%1$s».</string>
+    <string name="empty_group_search">Aquí no hay coincidencias.</string>
+    <string name="empty_shelf">No hay nada en esta estantería.\nPulsa X en un libro y luego «Añadir a estantería».</string>
+    <string name="empty_group">Aquí ya no hay libros.\nB o el botón de atrás vuelven.</string>
+    <string name="empty_shelves">Aún no hay estanterías. Una estantería es tu propia lista de libros y series.</string>
+    <string name="empty_shelves_completed">No hay libros terminados en tus estanterías.</string>
+    <string name="empty_all_hidden">Todas las entradas están ocultas.\nAjustes → Biblioteca → Elementos ocultos</string>
+    <!-- After hiding a name; beside it: Undo -->
+    <string name="hidden_notice">Oculto</string>
+    <string name="tutorial_open_book">Toca un libro para empezar a leer</string>
+    <string name="new_shelf">Nueva estantería</string>
+    <string name="add_series">Añadir serie</string>
+    <string name="add_author">Añadir autor</string>
+    <string name="inspect_book">Examinar libro</string>
+    <string name="open_series">Abrir serie</string>
+    <string name="add_to_shelf">Añadir a estantería</string>
+    <string name="opens_in">Se abre en</string>
+    <string name="refresh_info">Actualizar información</string>
+    <string name="mark_unread">Marcar como no leído</string>
+    <string name="mark_completed">Marcar como terminado</string>
+    <string name="remove_from_library">Quitar de la biblioteca</string>
+    <string name="remove_file_stays">El archivo se queda en tu dispositivo.</string>
+    <string name="remove_marks_too">También se quitan sus marcadores y notas.</string>
+    <string name="remove_shelves_too">También sale de tus estanterías.</string>
+    <string name="empty_library">Añade tus libros para empezar</string>
+    <string name="tutorial_add_books">Añade tus libros aquí</string>
+    <string name="add_files">Añadir archivos</string>
+    <string name="from_catalog">Obtener libros de un catálogo</string>
+    <!-- Button: looks for the words typed -->
+    <string name="search">Buscar</string>
+    <string name="show_book_details">Mostrar detalles del libro</string>
+    <!-- Read aloud by TalkBack -->
+    <plurals name="filters_button_on">
+        <item quantity="one">Filtros, %1$d activo</item>
+        <item quantity="many">Filtros, %1$d activos</item>
+        <item quantity="other">Filtros, %1$d activos</item>
+    </plurals>
+    <!-- Read aloud by TalkBack: the views are List, Grid and Cover flow -->
+    <string name="view_button">Vista: %1$s. Cambiar a %2$s</string>
+    <string name="online_all">Todo</string>
+    <string name="refresh">Actualizar</string>
+    <string name="downloads">Descargas</string>
+    <string name="needs_review_count">Por revisar %1$d</string>
+    <string name="choose_matches">Elegir coincidencias</string>
+    <string name="ascending">Ascendente</string>
+    <string name="descending">Descendente</string>
+    <string name="group_by">Agrupar por</string>
+    <string name="sort_by">Ordenar por</string>
+    <string name="search_library_hint">Título, autor o serie</string>
+    <string name="close_search">Cerrar búsqueda</string>
+    <string name="back">Atrás</string>
+    <!-- Beside a drawn button of the console: one word for each action -->
+    <string name="hint_select">Elegir</string>
+    <string name="hint_close">Cerrar</string>
+    <string name="hint_hide">Ocultar</string>
+    <string name="hint_cancel">Cancelar</string>
+    <string name="hint_open">Abrir</string>
+    <string name="hint_options">Opciones</string>
+    <string name="hint_read">Leer</string>
+    <string name="hint_inspect">Examinar</string>
+    <string name="hint_back">Atrás</string>
+    <string name="hint_filters">Filtros</string>
+    <string name="hint_tabs">Pestañas</string>
+    <string name="hide_ask">¿Ocultar?</string>
+    <string name="undo">Deshacer</string>
+    <string name="hidden_items">Elementos ocultos (%1$d)</string>
+    <string name="hidden_none">No hay nada oculto. Desliza a la izquierda sobre un nombre en la lista de Autor, Serie o Género (o mantenlo pulsado) para ocultarlo.</string>
+    <string name="hidden_authors">Autores</string>
+    <!-- Several series -->
+    <string name="hidden_series">Series</string>
+    <string name="hidden_genres">Géneros</string>
+    <string name="unhide">Mostrar</string>
+    <plurals name="unhide_all_ask">
+        <item quantity="one">¿Volver a mostrar %1$d elemento oculto?</item>
+        <item quantity="many">¿Volver a mostrar los %1$d elementos ocultos?</item>
+        <item quantity="other">¿Volver a mostrar los %1$d elementos ocultos?</item>
+    </plurals>
+    <string name="unhide_all">Mostrar todo</string>
+    <string name="add_step_pick">Elegir libros</string>
+    <!-- An author, or a series -->
+    <string name="add_step_conflict">Libros que ya tienen uno</string>
+    <string name="add_step_name">Nombre</string>
+    <string name="add_search_hint">Buscar título, autor o serie</string>
+    <plurals name="picked">
+        <item quantity="one">%1$d elegido</item>
+        <item quantity="many">%1$d elegidos</item>
+        <item quantity="other">%1$d elegidos</item>
+    </plurals>
+    <!-- The next step -->
+    <string name="next">Siguiente</string>
+    <string name="add_move_series">¿Mover «%1$s» de la serie «%2$s» a la nueva serie?</string>
+    <string name="add_move_author">«%1$s» es de «%2$s». ¿Pasarlo al nuevo autor o añadir el nuevo autor junto al actual?</string>
+    <string name="n_of_total">%1$d de %2$d</string>
+    <string name="add_cancel_help">Cancelar deja fuera este libro.</string>
+    <string name="move">Mover</string>
+    <string name="add_nothing_left">No quedan libros por añadir.</string>
+    <string name="series_name">Nombre de la serie</string>
+    <string name="author_name">Nombre del autor</string>
+    <string name="add_exists">«%1$s» ya existe: los libros se añadirán ahí.</string>
+    <string name="add_number_help">Número en la serie (tomo o ejemplar)</string>
+    <plurals name="added_to_series">
+        <item quantity="one">%1$d libro añadido a la serie existente «%2$s»</item>
+        <item quantity="many">%1$d libros añadidos a la serie existente «%2$s»</item>
+        <item quantity="other">%1$d libros añadidos a la serie existente «%2$s»</item>
+    </plurals>
+    <plurals name="added_to_author">
+        <item quantity="one">%1$d libro añadido al autor existente «%2$s»</item>
+        <item quantity="many">%1$d libros añadidos al autor existente «%2$s»</item>
+        <item quantity="other">%1$d libros añadidos al autor existente «%2$s»</item>
+    </plurals>
+    <plurals name="added_new_series">
+        <item quantity="one">Nueva serie «%2$s» con %1$d libro</item>
+        <item quantity="many">Nueva serie «%2$s» con %1$d libros</item>
+        <item quantity="other">Nueva serie «%2$s» con %1$d libros</item>
+    </plurals>
+    <plurals name="added_new_author">
+        <item quantity="one">Nuevo autor «%2$s» con %1$d libro</item>
+        <item quantity="many">Nuevo autor «%2$s» con %1$d libros</item>
+        <item quantity="other">Nuevo autor «%2$s» con %1$d libros</item>
+    </plurals>
+    <string name="picked_one">Elegido</string>
+    <string name="shelf_options">Opciones de la estantería</string>
+    <string name="rename">Renombrar</string>
+    <string name="delete_shelf">Eliminar estantería</string>
+    <string name="delete_named_ask">¿Eliminar «%1$s»?</string>
+    <string name="delete">Eliminar</string>
+    <string name="delete_shelf_help">Tus libros se quedan en la biblioteca.</string>
+    <string name="shelves">Estanterías</string>
+    <string name="shelf_this_book">Este libro</string>
+    <string name="shelf_whole_series">Toda la serie</string>
+    <string name="shelves_none">Aún no hay estanterías.</string>
+    <string name="shelf_with_series">Con su serie</string>
+    <string name="rename_shelf">Renombrar estantería</string>
+    <string name="shelf_name">Nombre de la estantería</string>
+    <string name="shelf_taken">Ya tienes una estantería con este nombre.</string>
+    <string name="create">Crear</string>
+</resources>

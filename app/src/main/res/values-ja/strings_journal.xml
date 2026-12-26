@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_minutes">%1$d時間%2$02d分</string>
+    <string name="journal_on">読書記録をつける</string>
+    <string name="journal_help">時間、ページ数、読み終えた本を記録します。この本体と、保存するバックアップにだけ残ります。</string>
+    <string name="journal_empty">まだ記録がありません。読むと読書した日がここに表示されます。</string>
+    <string name="journal_off">読書記録はオフです。新しい記録はつきません。</string>
+    <string name="journal_totals">合計</string>
+    <string name="journal_today">今日</string>
+    <string name="journal_last_7">過去7日間</string>
+    <string name="journal_this_month">今月</string>
+    <string name="journal_all_time">全期間</string>
+    <string name="journal_clear_ask">読書記録を消去しますか？</string>
+    <string name="journal_clear_detail">時間、ページ数、読了リストが消去されます。本は変わりません。</string>
+    <string name="journal_clear_yes">消去</string>
+    <string name="journal_clear">記録を消去</string>
+    <string name="journal_no_streak">連続記録はありません</string>
+    <plurals name="journal_streak">
+        <item quantity="other">%1$d日連続</item>
+    </plurals>
+    <string name="journal_keep">今日読むと記録が続きます</string>
+    <string name="journal_longest">最長：%1$s</string>
+    <string name="journal_month_before">前の月</string>
+    <string name="journal_month_after">次の月</string>
+    <string name="journal_finished">読了</string>
+    <string name="journal_year_so_far">%1$s（途中）</string>
+    <string name="journal_year_before">前の年</string>
+    <string name="journal_year_after">次の年</string>
+    <string name="journal_year_empty">%1$sに読んだ本はありません。</string>
+    <string name="journal_best_month">最も読んだ月</string>
+    <string name="journal_longest_streak">最長連続</string>
+    <string name="journal_most_read">よく読んだ本</string>
+    <string name="journal_none_finished">読み終えた本はまだありません。</string>
+    <plurals name="journal_more">
+        <item quantity="other">ほか%1$d冊</item>
+    </plurals>
+    <string name="journal_time">時間</string>
+    <string name="journal_days_read">読書日数</string>
+    <string name="journal_by_month">月ごとの時間：%1$s</string>
+    <plurals name="journal_days">
+        <item quantity="other">%1$d日</item>
+    </plurals>
+    <plurals name="journal_n_finished">
+        <item quantity="other">%1$d冊読了</item>
+    </plurals>
+    <string name="journal_nothing_day">この日は読んでいません</string>
+</resources>

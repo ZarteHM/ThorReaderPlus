@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="number_volume">Bd. %1$s</string>
+    <string name="number_chapter">Kap. %1$s</string>
+    <string name="numbers_books">Bücher %1$s</string>
+    <string name="number_issue">Nr. %1$s</string>
+    <string name="earlier_chapters">Frühere Kapitel (%1$d)</string>
+    <string name="earlier_books">Frühere Bücher (%1$d)</string>
+    <string name="earlier_volumes">Frühere Bände (%1$d)</string>
+    <string name="continue_reading">Weiter</string>
+    <string name="read_which">%1$s lesen</string>
+    <string name="read_again">Erneut lesen</string>
+    <plurals name="gap_twins">
+        <item quantity="one">%1$d weiteres mit einer Nummer, die du hast</item>
+        <item quantity="other">%1$d weitere mit einer Nummer, die du hast</item>
+    </plurals>
+    <plurals name="chapters_of">
+        <item quantity="one">%2$d von %1$d Kapitel</item>
+        <item quantity="other">%2$d von %1$d Kapiteln</item>
+    </plurals>
+    <plurals name="books_of">
+        <item quantity="one">%2$d von %1$d Buch</item>
+        <item quantity="other">%2$d von %1$d Büchern</item>
+    </plurals>
+    <plurals name="volumes_of">
+        <item quantity="one">%2$d von %1$d Band</item>
+        <item quantity="other">%2$d von %1$d Bänden</item>
+    </plurals>
+    <plurals name="chapters">
+        <item quantity="one">%1$d Kapitel</item>
+        <item quantity="other">%1$d Kapitel</item>
+    </plurals>
+    <plurals name="volumes">
+        <item quantity="one">%1$d Band</item>
+        <item quantity="other">%1$d Bände</item>
+    </plurals>
+    <string name="gap_twin">Gleiche Nummer, anderer Titel</string>
+    <string name="gap_held">Schon in deinen Büchern enthalten</string>
+    <plurals name="gap_more">
+        <item quantity="one">%1$d weiteres im Katalog</item>
+        <item quantity="other">%1$d weitere im Katalog</item>
+    </plurals>
+    <string name="book_series">Buchreihe</string>
+    <string name="manga_series">Manga-Reihe</string>
+    <string name="gap_going">weitere folgen</string>
+    <string name="status_ongoing">Laufend</string>
+    <string name="status_completed">Abgeschlossen</string>
+    <string name="status_hiatus">Pausiert</string>
+    <string name="status_cancelled">Abgebrochen</string>
+    <string name="numbers_chapters">Kapitel %1$s</string>
+    <plurals name="not_downloaded">
+        <item quantity="one">%1$d konnte nicht geladen werden</item>
+        <item quantity="other">%1$d konnten nicht geladen werden</item>
+    </plurals>
+    <string name="looking_it_up">Wird gesucht …</string>
+    <string name="hide_them">Ausblenden</string>
+    <string name="show_them">Anzeigen</string>
+    <string name="downloaded">Geladen</string>
+    <string name="offline_short">Du bist offline</string>
+    <string name="catalog_unreached_short">Katalog nicht erreichbar</string>
+    <string name="reset_view">Ansicht zurücksetzen</string>
+    <string name="inspect_tap_another">Tippe auf einen anderen, um ihn in 3D zu sehen</string>
+    <string name="and_more">%1$s und mehr</string>
+    <string name="trying">Versuche …</string>
+    <string name="next_chapters_on">Kapitel auf %1$s</string>
+    <string name="next_maybe_on">Auf %1$s gibt es vielleicht mehr.</string>
+    <string name="next_no_match">Nicht mit deinen Bänden abgleichbar.</string>
+    <string name="next_check">Öffne die Reihe, um nachzusehen.</string>
+    <string name="in_your_library_now">Jetzt in deiner Bibliothek.</string>
+    <string name="next_which">Als Nächstes: %1$s</string>
+    <string name="on_catalog">Auf %1$s</string>
+    <plurals name="files_on_catalog">
+        <item quantity="one">%1$d Datei auf %2$s</item>
+        <item quantity="other">%1$d Dateien auf %2$s</item>
+    </plurals>
+    <plurals name="download_files_which">
+        <item quantity="one">%1$d Datei herunterladen, %2$s</item>
+        <item quantity="other">%1$d Dateien herunterladen, %2$s</item>
+    </plurals>
+    <plurals name="download_files_ask">
+        <item quantity="one">%1$d Datei herunterladen?</item>
+        <item quantity="other">%1$d Dateien herunterladen?</item>
+    </plurals>
+    <string name="missing_chapter">Nächstes Kapitel fehlt</string>
+    <string name="missing_issue">Nächstes Heft fehlt</string>
+    <string name="missing_volume">Nächster Band fehlt</string>
+    <plurals name="missing_from_library">
+        <item quantity="one">%2$s fehlt in deiner Bibliothek.</item>
+        <item quantity="other">%2$s fehlen in deiner Bibliothek.</item>
+    </plurals>
+    <string name="next_in_series">Weiter in der Reihe</string>
+    <string name="percent_read">%1$d %% gelesen</string>
+    <string name="chapter_not_yet">%1$s ist noch nicht verfügbar.</string>
+    <string name="opening">Wird geöffnet …</string>
+    <string name="continue_which">%1$s weiterlesen</string>
+    <string name="read_which_again">%1$s erneut lesen</string>
+    <string name="stay_on_page">Auf dieser Seite bleiben</string>
+    <string name="n_of_in_library">%1$d von %2$d vorhanden</string>
+    <string name="row_chapters">Kapitel</string>
+    <string name="row_volumes">Bände</string>
+    <string name="page_short">S. %1$d</string>
+    <string name="page_of_short">S. %1$d von %2$d</string>
+    <string name="volume_of">Band %1$s von %2$d</string>
+    <string name="volume_n">Band %1$s</string>
+    <string name="chapter_n">Kapitel %1$s</string>
+    <string name="one_comic">Comic</string>
+    <string name="book_of">Buch %1$s von %2$d</string>
+    <plurals name="pages_about">
+        <item quantity="one">≈ %1$d Seite</item>
+        <item quantity="other">≈ %1$d Seiten</item>
+    </plurals>
+    <plurals name="pages">
+        <item quantity="one">%1$d Seite</item>
+        <item quantity="other">%1$d Seiten</item>
+    </plurals>
+    <string name="right_to_left">Rechts nach links</string>
+    <string name="inspect_drag">Ziehen zum Drehen</string>
+    <string name="inspect_pinch">Zwei Finger zum Zoomen</string>
+    <string name="inspect">Ansehen</string>
+    <string name="no_description">Keine Beschreibung.</string>
+    <string name="not_in_your_library_which">Nicht in deiner Bibliothek: %1$s</string>
+</resources>
