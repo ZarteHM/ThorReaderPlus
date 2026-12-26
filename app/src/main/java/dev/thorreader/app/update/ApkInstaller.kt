@@ -40,7 +40,7 @@ internal class ApkInstaller(private val context: Context) {
     private fun facts(p: PackageInfo) = UpdateLogic.Apk(
         p.packageName, p.longVersionCode,
         p.signingInfo?.apkContentsSigners.orEmpty().map { s ->
-            MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+            MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
         }.toSet(),
     )
 

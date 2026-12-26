@@ -6,8 +6,11 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.Anchor
 import dev.thorreader.app.engine.EpubSections
@@ -15,13 +18,11 @@ import dev.thorreader.app.engine.KoSync
 import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.SafFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import dev.thorreader.app.logged
+import dev.thorreader.app.plain
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
+import dev.thorreader.app.why
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -29,6 +30,13 @@ import java.net.URL
 import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Reading progress sync with a KOReader sync server - the one CrossPoint (Xteink X4) and
@@ -87,7 +95,7 @@ class ProgressSync(private val app: ThorApp) {
     }
 
     /** For Settings: the last thing that happened ("Signed in", "Synced 'Dune'", an error). */
-    var status by mutableStateOf<String?>(null)
+    var status by mutableStateOf<UiText?>(null)
         private set
 
     private val deviceId: String = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().replace("-", "").also {
@@ -114,27 +122,27 @@ class ProgressSync(private val app: ThorApp) {
     // ---- account ---------------------------------------------------------------------------------
 
     /** Check [name] / [password] with the server and keep them (the key only). Returns a message. */
-    suspend fun logIn(name: String, password: String, create: Boolean): String = withContext(Dispatchers.IO) {
+    suspend fun logIn(name: String, password: String, create: Boolean): UiText = withContext(Dispatchers.IO) {
         val u = name.trim()
-        if (u.isEmpty() || password.isEmpty()) return@withContext "Enter a username and password."
+        if (u.isEmpty() || password.isEmpty()) return@withContext ui(R.string.sync_enter)
         if (server.startsWith("http://", ignoreCase = true)) return@withContext HTTPS_ONLY
         val k = KoSync.md5(password)
         val msg = try {
             if (create) {
                 val (code, _) = call("POST", "/users/create", JSONObject().put("username", u).put("password", k).toString(), null)
                 when {
-                    code == 402 -> return@withContext "That username is taken on this server."
-                    code !in 200..299 -> return@withContext "The server refused (HTTP $code)."
+                    code == 402 -> return@withContext ui(R.string.sync_taken)
+                    code !in 200..299 -> return@withContext ui(R.string.sync_refused, code)
                 }
             }
             val (code, _) = call("GET", "/users/auth", null, u to k)
             when {
                 code in 200..299 -> null
-                code == 401 -> "Wrong username or password."
-                else -> "The server answered HTTP $code."
+                code == 401 -> ui(R.string.sync_wrong)
+                else -> ui(R.string.sync_answered, code)
             }
         } catch (e: IOException) {
-            "Can't reach the server (${e.message})."
+            ui(R.string.sync_no_server, e.why())
         }
         if (msg != null) return@withContext msg
         withContext(Dispatchers.Main) {
@@ -146,7 +154,7 @@ class ProgressSync(private val app: ThorApp) {
             if (!enabled) updateEnabled(true)
         }
         Log.i(TAG, "Progress sync: signed in${if (create) " (new account)" else ""}")
-        (if (create) "Account created. " else "") + "Signed in as $u."
+        ui(if (create) R.string.sync_created else R.string.sync_now_signed_in, u)
     }
 
     fun logOut() {
@@ -231,7 +239,7 @@ class ProgressSync(private val app: ThorApp) {
                     newer(main, other)
                 }
             } catch (e: IOException) {
-                report("Couldn't sync '${book.title}': ${e.message}")
+                report(ui(R.string.sync_failed, book.title, e.why()))
                 return@launch
             }
             if (current !== s) return@launch
@@ -262,12 +270,13 @@ class ProgressSync(private val app: ThorApp) {
                     if (app.session !== s || current !== s) return@launch
                     // The other device's place wins over pages turned here meanwhile ("↩ Back" undoes it).
                     cancelPush()
-                    val device = remote.device.ifBlank { "another device" }
+                    val named = remote.device.ifBlank { null }
+                    val device = named?.let(::plain) ?: ui(R.string.sync_other_device)
                     val jumped = s.syncJump(a, device)
                     // Remember the synced place as this device's latest (not to be sent back).
                     prefs.edit().putLong("moved_${book.id}", remote.timestamp * 1000).apply()
                     checked = true
-                    report(if (jumped) "Synced '${book.title}' from $device." else "'${book.title}' is already at $device's place.")
+                    report(ui(if (jumped) R.string.sync_done else R.string.sync_same_place, book.title, device))
                 }
                 else -> {
                     Log.i(TAG, "Progress sync ($why): this device read '${book.title}' more recently than ${remote.device}; sending")
@@ -339,18 +348,18 @@ class ProgressSync(private val app: ThorApp) {
                     runCatching { call("PUT", "/syncs/progress", body.put("document", alt).toString(), auth()) }
                 }
                 when {
-                    code in 200..299 -> Log.i(TAG, "Progress sync ($why): sent '${book.title}' at ${"%.1f".format(pct * 100)} % ($progress)")
-                    code == 401 -> throw IOException("the server no longer accepts the sign-in")
-                    else -> throw IOException("HTTP $code")
+                    code in 200..299 -> Log.i(TAG, "Progress sync ($why): sent '${book.title}' at ${"%.1f".format(java.util.Locale.ROOT, pct * 100)} % ($progress)")
+                    code == 401 -> throw said(R.string.why_sign_in_refused)
+                    else -> throw said(R.string.why_http, code)
                 }
             }
         } catch (e: IOException) {
-            report("Couldn't send '${book.title}': ${e.message}")
+            report(ui(R.string.sync_not_sent, book.title, e.why()))
         }
     }
 
-    private fun report(msg: String) {
-        Log.i(TAG, "Progress sync: $msg")
+    private fun report(msg: UiText) {
+        Log.i(TAG, "Progress sync: ${msg.logged()}")
         app.scope.launch(Dispatchers.Main) { status = msg }
     }
 
@@ -438,15 +447,15 @@ class ProgressSync(private val app: ThorApp) {
         else -> if (b.timestamp > a.timestamp) b else a
     }
 
-    private fun auth(): Pair<String, String> = (user to (key ?: throw IOException("not signed in")))
+    private fun auth(): Pair<String, String> = (user to (key ?: throw said(R.string.why_not_signed_in)))
 
     /** The server's position for [doc], or null if it has none. */
     private fun pull(doc: String): Remote? {
         val (code, text) = call("GET", "/syncs/progress/$doc", null, auth())
         when {
             code == 404 || code == 204 -> return null
-            code == 401 -> throw IOException("the server no longer accepts the sign-in")
-            code !in 200..299 -> throw IOException("HTTP $code")
+            code == 401 -> throw said(R.string.why_sign_in_refused)
+            code !in 200..299 -> throw said(R.string.why_http, code)
         }
         val j = runCatching { JSONObject(text) }.getOrNull() ?: return null
         if (!j.has("percentage") || !j.has("progress")) return null // KOReader: "no progress found"
@@ -458,7 +467,7 @@ class ProgressSync(private val app: ThorApp) {
 
     /** One request; returns (status, body). Only HTTPS (the app's network rules). */
     private fun call(method: String, path: String, body: String?, auth: Pair<String, String>?): Pair<Int, String> {
-        if (server.startsWith("http://", ignoreCase = true)) throw IOException(HTTPS_ONLY)
+        if (server.startsWith("http://", ignoreCase = true)) throw SaidException(HTTPS_ONLY)
         val base = dev.thorreader.app.metadata.Http.requireHttps(if ("://" in server) server else "https://$server")
         val conn = try {
             (URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
@@ -479,25 +488,25 @@ class ProgressSync(private val app: ThorApp) {
                 }
             }
         } catch (e: UnknownHostException) {
-            throw IOException("no network")
+            throw said(R.string.why_no_network)
         } catch (e: SocketTimeoutException) {
-            throw IOException("timed out")
+            throw said(R.string.why_timed_out)
         } catch (e: javax.net.ssl.SSLException) {
-            throw IOException(NO_SECURE)
+            throw said(R.string.why_not_secure)
         } catch (e: IOException) {
-            throw IOException("cannot connect")
+            throw said(R.string.why_cannot_connect)
         }
         try {
             val code = try {
                 conn.responseCode
             } catch (e: UnknownHostException) {
-                throw IOException("no network")
+                throw said(R.string.why_no_network)
             } catch (e: SocketTimeoutException) {
-                throw IOException("timed out")
+                throw said(R.string.why_timed_out)
             } catch (e: javax.net.ssl.SSLException) {
-                throw IOException(NO_SECURE)
+                throw said(R.string.why_not_secure)
             } catch (e: IOException) {
-                throw IOException("cannot connect")
+                throw said(R.string.why_cannot_connect)
             }
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
             val text = stream?.use { String(dev.thorreader.app.io.Limits.readCapped(it, 64L shl 10, "a sync answer"), Charsets.UTF_8) } ?: ""
@@ -527,8 +536,7 @@ class ProgressSync(private val app: ThorApp) {
         /** A server check that didn't finish is tried again on a page turn after this long. */
         const val RECHECK_MS = 60_000L
 
-        const val HTTPS_ONLY = "Only https:// servers are supported."
-        private const val NO_SECURE = "the server has no valid secure (https) connection"
+        val HTTPS_ONLY = ui(R.string.sync_https_only)
 
         private val SUPPORTED = setOf(BookFormat.EPUB, BookFormat.PDF, BookFormat.CBZ, BookFormat.CBR, BookFormat.CB7, BookFormat.CBT)
     }

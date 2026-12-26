@@ -1,13 +1,56 @@
 package dev.thorreader.app.tracking
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.MangaUnits
-import org.json.JSONArray
-import org.json.JSONObject
+import dev.thorreader.app.facts
+import dev.thorreader.app.plain
+import dev.thorreader.app.ui
 import kotlin.math.ceil
 import kotlin.math.floor
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The reading lists the app can update. */
 enum class Service(val label: String) { ANILIST("AniList"), MAL("MyAnimeList"), HARDCOVER("Hardcover") }
+
+/**
+ * A change made on a list, for "Recent updates". Kept as [line], which is no text: it is read in the
+ * language of the moment. (Before languages, whole English lines were kept: they show as they are.)
+ */
+data class TrackNote(val service: String, val title: String, val kind: Kind, val n: Int = 0, val of: String = "", val completed: Boolean = false) {
+    enum class Kind { VOLUME, CHAPTER, PAGE, READ, LINKED }
+
+    /** Where the list is now: "ch. 47, completed". */
+    val what: UiText get() {
+        val place = when (kind) {
+            Kind.VOLUME -> ui(R.string.track_volume, n)
+            Kind.CHAPTER -> ui(R.string.track_chapter, n)
+            Kind.PAGE -> ui(R.string.track_page, n, of)
+            Kind.READ -> ui(R.string.track_read)
+            Kind.LINKED -> plain(of)
+        }
+        return if (completed) facts(place, ui(R.string.track_completed), between = ", ")!! else place
+    }
+
+    val text: UiText get() =
+        if (kind == Kind.LINKED) ui(R.string.track_linked, service, title, of)
+        else ui(R.string.track_line, service, title, what)
+
+    val line: String get() = listOf(MARK, kind.name, service, title, n, of, completed).joinToString("\t") { it.toString().replace(BREAKS, " ") }
+
+    companion object {
+        private const val MARK = "#1"
+        private val BREAKS = Regex("[\\t\\n\\r]")
+
+        fun read(line: String): UiText {
+            val f = line.split('\t')
+            val kind = Kind.entries.firstOrNull { it.name == f.getOrNull(1) }
+            if (f.size != 7 || f[0] != MARK || kind == null) return plain(line)
+            return TrackNote(f[2], f[3], kind, f[4].toIntOrNull() ?: 0, f[5], f[6] == "true").text
+        }
+    }
+}
 
 /** Where a list entry stands, in the app's own words (each service has its own names). */
 enum class ListStatus { PLANNING, READING, COMPLETED, PAUSED, DROPPED, REREADING }

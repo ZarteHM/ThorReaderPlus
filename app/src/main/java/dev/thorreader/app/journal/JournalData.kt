@@ -1,5 +1,8 @@
 package dev.thorreader.app.journal
 
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
+import dev.thorreader.app.ui
 import org.json.JSONObject
 
 /** What was read of one book on one day. */
@@ -111,7 +114,7 @@ class ReadingClock {
 }
 
 /** "0 min", "45 min", "3 h 05 min". */
-fun readingTime(millis: Long): String {
+fun readingTime(millis: Long): UiText {
     val minutes = millis / 60_000
-    return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')} min"
+    return if (minutes < 60) ui(R.string.minutes, minutes) else ui(R.string.hours_minutes, minutes / 60, minutes % 60)
 }

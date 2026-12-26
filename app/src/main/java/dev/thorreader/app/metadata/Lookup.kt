@@ -8,13 +8,22 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.saveMeta
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.Limits
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
+import dev.thorreader.app.why
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,10 +31,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.UUID
 
 /**
  * Online book info (metadata only - never book content, never the files themselves). Books are
@@ -38,7 +43,7 @@ class MetadataLookup(private val app: ThorApp) {
     val secrets = SecretStore(app)
 
     /** "Looking up book info… 3 left" while working; null when idle. */
-    var status by mutableStateOf<String?>(null)
+    var status by mutableStateOf<UiText?>(null)
         private set
 
     /**
@@ -193,7 +198,7 @@ class MetadataLookup(private val app: ThorApp) {
 
     private fun showProgress() {
         val n = synchronized(waiting) { waiting.size }
-        app.scope.launch(Dispatchers.Main) { status = if (n > 0) "Looking up book info… $n left" else null }
+        app.scope.launch(Dispatchers.Main) { status = if (n > 0) uiCount(R.plurals.lookup_left, n) else null }
     }
 
     private fun retrySoon(ms: Long, reason: String) {
@@ -516,7 +521,7 @@ class MetadataLookup(private val app: ThorApp) {
     }
 
     /** "Test key" in Settings: one ComicVine search. Returns null if it worked, else the error. */
-    suspend fun testKey(key: String): String? = withContext(Dispatchers.IO) {
+    suspend fun testKey(key: String): UiText? = withContext(Dispatchers.IO) {
         try {
             val (url, safe) = ComicVine.volumeSearch(key, "Batman")
             ComicVine.check(http.request(url, safe, useCache = false))
@@ -524,16 +529,16 @@ class MetadataLookup(private val app: ThorApp) {
             null
         } catch (e: BadKeyException) {
             Log.i(TAG, "ComicVine key test: rejected")
-            "ComicVine rejected this key. Check it was copied completely."
+            ui(R.string.key_rejected)
         } catch (e: OfflineException) {
-            "No connection to ComicVine. Check the Wi-Fi."
+            ui(R.string.site_no_connection, "ComicVine")
         } catch (e: Exception) {
-            "ComicVine error: ${e.message}"
+            ui(R.string.site_error, "ComicVine", e.why())
         }
     }
 
     /** "Test token" in Settings: one Metron search. Returns null if it worked, else the error. */
-    suspend fun testMetronToken(token: String): String? = withContext(Dispatchers.IO) {
+    suspend fun testMetronToken(token: String): UiText? = withContext(Dispatchers.IO) {
         try {
             val url = Metron.seriesSearch("Batman")
             http.request(url, url, useCache = false, headers = Metron.auth(token))
@@ -541,13 +546,13 @@ class MetadataLookup(private val app: ThorApp) {
             null
         } catch (e: BadKeyException) {
             Log.i(TAG, "Metron token test: rejected")
-            "Metron rejected this token. Check it was copied completely."
+            ui(R.string.token_rejected)
         } catch (e: OfflineException) {
-            "No connection to Metron. Check the Wi-Fi."
+            ui(R.string.site_no_connection, "Metron")
         } catch (e: RetryLaterException) {
-            "Metron is busy (too many requests). Try again in a minute."
+            ui(R.string.site_busy, "Metron")
         } catch (e: Exception) {
-            "Metron error: ${e.message}"
+            ui(R.string.site_error, "Metron", e.why())
         }
     }
 
@@ -594,7 +599,7 @@ class MetadataLookup(private val app: ThorApp) {
         Log.i(TAG, "Metadata re-scan of ${books.size} books (new rules)")
         books.forEachIndexed { i, b ->
             dev.thorreader.app.Background.awaitAllowed()
-            withContext(Dispatchers.Main) { status = "Updating book info… ${i + 1} of ${books.size}" }
+            withContext(Dispatchers.Main) { status = ui(R.string.lookup_updating, i + 1, books.size) }
             val fresh = app.importer.rescan(b) ?: b.copy(genres = Genres.join(Genres.normalize(Genres.split(b.genres))), description = b.description ?: Genres.descriptionFrom(Genres.split(b.genres)))
             app.db.books().saveMeta(fresh.copy(lookupState = "pending", needsReview = false))
         }

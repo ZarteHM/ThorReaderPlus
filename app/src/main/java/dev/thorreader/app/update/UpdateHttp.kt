@@ -149,7 +149,7 @@ class UpdateHttp(private val server: UpdateServer) {
                     md.update(buf, 0, n)
                 }
             }
-            return md.digest().joinToString("") { "%02x".format(it) }
+            return md.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
         }
     }
 }

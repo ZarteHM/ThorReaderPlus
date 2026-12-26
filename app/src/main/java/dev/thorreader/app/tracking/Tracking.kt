@@ -8,24 +8,30 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.thorreader.app.BuildConfig
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.logged
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import dev.thorreader.app.ui.LibraryLogic
 import dev.thorreader.app.ui.MangaShelf
+import dev.thorreader.app.why
+import java.io.IOException
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.security.SecureRandom
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Reading lists (Settings → Reading lists): AniList and MyAnimeList for manga,
@@ -76,15 +82,16 @@ class Tracking(private val app: ThorApp) {
     }
 
     /** For Settings: the last thing that happened per service. */
-    val status = androidx.compose.runtime.mutableStateMapOf<Service, String>()
+    val status = androidx.compose.runtime.mutableStateMapOf<Service, UiText>()
 
-    /** Recent list changes, newest first ("AniList: Blue Period → ch. 47"). */
+    /** Recent list changes, newest first: see [TrackNote]. */
     val activity = mutableStateListOf<String>().apply {
         addAll(prefs.getString("activity", "")!!.split('\n').filter { it.isNotBlank() })
     }
 
-    private fun note(line: String) {
-        Log.i(TAG, "Tracking: $line")
+    private fun note(n: TrackNote) {
+        Log.i(TAG, "Tracking: ${n.text.logged()}")
+        val line = n.line
         app.scope.launch(Dispatchers.Main) {
             activity.add(0, line)
             while (activity.size > 12) activity.removeAt(activity.size - 1)
@@ -92,14 +99,14 @@ class Tracking(private val app: ThorApp) {
         }
     }
 
-    private fun report(s: Service, msg: String, log: String = msg) {
+    private fun report(s: Service, msg: UiText, log: String = msg.logged()) {
         Log.i(TAG, "Tracking ${s.label}: $log")
         app.scope.launch(Dispatchers.Main) { status[s] = msg }
     }
 
     /** Opens the site's sign-in page in the browser; it comes back through [AuthActivity]. */
-    fun connect(s: Service): String? {
-        val id = clientId(s).ifBlank { return "Enter the app's Client ID first." }
+    fun connect(s: Service): UiText? {
+        val id = clientId(s).ifBlank { return ui(R.string.track_enter_id) }
         val state = s.name.lowercase(Locale.US) + randomToken(24)
         val url = when (s) {
             Service.ANILIST -> TrackApi.AniList.authorizeUrl(id, state)
@@ -108,7 +115,7 @@ class Tracking(private val app: ThorApp) {
                 prefs.edit().putString("mal_verifier", verifier).apply()
                 TrackApi.Mal.authorizeUrl(id, verifier, state)
             }
-            Service.HARDCOVER -> return "Paste your Hardcover API token."
+            Service.HARDCOVER -> return ui(R.string.track_paste_token)
         }
         // A one-time sign-in waiting for its answer: thorreaderplus://auth can be opened by any
         // app or web page, so an answer is only taken while this is pending (and only once).
@@ -158,7 +165,7 @@ class Tracking(private val app: ThorApp) {
         clearPending() // one use only
         app.scope.launch {
             when {
-                error != null -> report(service, "Sign-in cancelled ($error).")
+                error != null -> report(service, ui(R.string.track_cancelled, error))
                 access != null -> signedIn(Service.ANILIST) {
                     // Checked before it's stored: a bad token never replaces a working one.
                     val name = TrackApi.AniList.viewer(access)
@@ -166,7 +173,7 @@ class Tracking(private val app: ThorApp) {
                     name
                 }
                 code != null -> signedIn(Service.MAL) {
-                    if (verifier == null) throw IOException("sign-in expired, try again")
+                    if (verifier == null) throw said(R.string.why_expired)
                     val t = TrackApi.Mal.exchange(clientId(Service.MAL), code, verifier)
                     val name = TrackApi.Mal.me(t.access)
                     saveMal(t)
@@ -177,9 +184,9 @@ class Tracking(private val app: ThorApp) {
     }
 
     /** Hardcover: the API token from hardcover.app → Settings → API. Returns a message. */
-    suspend fun saveHardcoverToken(raw: String): String {
+    suspend fun saveHardcoverToken(raw: String): UiText {
         val t = TrackApi.Hardcover.clean(raw)
-        if (t.isEmpty()) return "Paste the token first."
+        if (t.isEmpty()) return ui(R.string.track_paste_first)
         return signedIn(Service.HARDCOVER) {
             val (id, name) = TrackApi.Hardcover.me(t)
             secrets.write("trk_HARDCOVER", t)
@@ -188,21 +195,23 @@ class Tracking(private val app: ThorApp) {
         }
     }
 
-    private suspend fun signedIn(s: Service, check: () -> String): String {
+    private suspend fun signedIn(s: Service, check: () -> String): UiText {
+        var ok = false
         val msg = try {
             val name = withContext(Dispatchers.IO) { check() }
             withContext(Dispatchers.Main) {
                 accounts[s] = name
                 prefs.edit().putString("user_${s.name}", name).apply()
             }
-            "Connected as $name."
+            ok = true
+            ui(R.string.track_now_connected, name)
         } catch (e: IOException) {
             // A new token is only stored once it worked: a connected account stays connected.
-            "Couldn't connect: ${e.message}"
+            ui(R.string.track_not_connected, e.why())
         } catch (e: org.json.JSONException) {
-            "Couldn't connect: unexpected answer"
+            ui(R.string.track_not_connected, ui(R.string.why_unexpected))
         }
-        report(s, msg, log = if (msg.startsWith("Connected as")) "connected" else msg) // no account name in the log
+        report(s, msg, log = if (ok) "connected" else msg.logged()) // no account name in the log
         return msg
     }
 
@@ -233,8 +242,9 @@ class Tracking(private val app: ThorApp) {
     }
 
     private fun lostSignIn(s: Service) {
-        report(s, "The sign-in expired: connect again.")
-        app.scope.launch(Dispatchers.Main) { disconnect(s); status[s] = "The sign-in expired: connect again." }
+        val msg = ui(R.string.track_expired)
+        report(s, msg)
+        app.scope.launch(Dispatchers.Main) { disconnect(s); status[s] = msg }
     }
 
     // ---- links: series / book -> work ------------------------------------------------------------
@@ -298,7 +308,7 @@ class Tracking(private val app: ThorApp) {
             if (term.trim() == name.trim()) find(name, null, one).second
             else TrackLogic.rank(term, one(term)).map { it.first }
         } catch (e: IOException) {
-            report(s, "Search failed: ${e.message}")
+            report(s, ui(R.string.search_failed_why, e.why()))
             emptyList()
         } catch (e: org.json.JSONException) {
             emptyList()
@@ -346,16 +356,17 @@ class Tracking(private val app: ThorApp) {
                 val (work, entry) = if (s == Service.ANILIST) TrackApi.AniList.entry(link.id, token) else TrackApi.Mal.entry(link.id, token)
                 val next = TrackLogic.nextMangaEntry(u, entry, work) ?: continue
                 if (s == Service.ANILIST) TrackApi.AniList.save(link.id, next, token) else TrackApi.Mal.save(link.id, next, token)
-                val what = if (u.byVolume) "vol. ${next.volumes}" else "ch. ${next.chapters}"
-                val done = if (next.status == ListStatus.COMPLETED) ", completed" else ""
-                note("${s.label}: ${work.title} → $what$done")
-                report(s, "Updated ${work.title} ($what$done).")
+                val done = next.status == ListStatus.COMPLETED
+                val now = if (u.byVolume) TrackNote(s.label, work.title, TrackNote.Kind.VOLUME, next.volumes, completed = done)
+                else TrackNote(s.label, work.title, TrackNote.Kind.CHAPTER, next.chapters, completed = done)
+                note(now)
+                report(s, ui(R.string.track_updated, work.title, now.what))
             } catch (e: SignedOutException) {
                 lostSignIn(s)
             } catch (e: IOException) {
-                report(s, "Couldn't update '$series' ($why): ${e.message}")
+                report(s, ui(R.string.track_not_updated, series, e.why()), log = "Couldn't update '$series' ($why): ${e.message}")
             } catch (e: org.json.JSONException) {
-                report(s, "Couldn't update '$series': unexpected answer")
+                report(s, ui(R.string.track_not_updated, series, ui(R.string.why_unexpected)))
             }
         }
     }
@@ -391,7 +402,7 @@ class Tracking(private val app: ThorApp) {
                     else find(name, null) { TrackApi.Hardcover.search(it, token) }.first
                 }.onFailure { Log.w(TAG, "Tracking: '$name' not linked again", it) }.getOrNull() ?: continue
                 withContext(Dispatchers.Main) { setLink(s, key, work) }
-                note("${s.label}: $name linked to ${work.title}")
+                note(TrackNote(s.label, name, TrackNote.Kind.LINKED, of = work.title))
                 linked++
             }
         }
@@ -414,7 +425,7 @@ class Tracking(private val app: ThorApp) {
         if (work == null) {
             prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
             app.scope.launch(Dispatchers.Main) { linksVersion++ }
-            report(s, "'$series' needs linking: Settings → Reading lists.")
+            report(s, ui(R.string.track_needs_link, series))
             return null
         }
         setLink(s, key, work)
@@ -434,7 +445,7 @@ class Tracking(private val app: ThorApp) {
                 if (hit == null) {
                     prefs.edit().putBoolean("missing_${s.name}_$key", true).apply()
                     app.scope.launch(Dispatchers.Main) { linksVersion++ }
-                    report(s, "'${book.title}' needs linking: Settings → Reading lists.")
+                    report(s, ui(R.string.track_needs_link, book.title))
                     return
                 }
                 setLink(s, key, hit)
@@ -457,15 +468,16 @@ class Tracking(private val app: ThorApp) {
                 ubId, ub?.readId, u.pages, ub?.startedAt ?: today,
                 if (u.finished) (ub?.finishedAt ?: today) else null, ub?.editionId, token,
             )
-            val what = if (u.finished) "read" else "p. ${u.pages}/$pages"
-            note("${s.label}: ${link.title} → $what")
-            report(s, "Updated ${link.title} ($what).")
+            val now = if (u.finished) TrackNote(s.label, link.title, TrackNote.Kind.READ)
+            else TrackNote(s.label, link.title, TrackNote.Kind.PAGE, u.pages, of = "$pages")
+            note(now)
+            report(s, ui(R.string.track_updated, link.title, now.what))
         } catch (e: SignedOutException) {
             lostSignIn(s)
         } catch (e: IOException) {
-            report(s, "Couldn't update '${book.title}' ($why): ${e.message}")
+            report(s, ui(R.string.track_not_updated, book.title, e.why()), log = "Couldn't update '${book.title}' ($why): ${e.message}")
         } catch (e: org.json.JSONException) {
-            report(s, "Couldn't update '${book.title}': unexpected answer")
+            report(s, ui(R.string.track_not_updated, book.title, ui(R.string.why_unexpected)))
         }
     }
 

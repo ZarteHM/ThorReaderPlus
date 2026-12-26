@@ -32,6 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,7 +43,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.thorreader.app.AppLanguage
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.appLocale
+import dev.thorreader.app.facts
 import dev.thorreader.app.journal.JournalData
 import dev.thorreader.app.journal.JournalTotal
 import dev.thorreader.app.journal.MonthGrid
@@ -53,13 +61,18 @@ import dev.thorreader.app.journal.heat
 import dev.thorreader.app.journal.read
 import dev.thorreader.app.journal.readingTime
 import dev.thorreader.app.journal.until
-import kotlinx.coroutines.launch
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 // Settings → Journal: the days in a row, a month as a calendar, a year in short, and the totals. All of it is worked
 // out from the journal's days (journal/JournalStats.kt); nothing more is saved.
@@ -76,10 +89,9 @@ private val BarShape = RoundedCornerShape(3.dp)
 /** Under this width, the year's four figures are on two lines. */
 private val FourTiles = 440.dp
 
-private val FullDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
-private val SpokenDate = DateTimeFormatter.ofPattern("d MMMM", Locale.US)
-private val MonthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+/** A day, with what [skeleton] says of it, as the language writes it. */
+private fun date(day: LocalDate, skeleton: String): UiText =
+    UiText.Moment(day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), skeleton)
 
 @Composable
 internal fun JournalTab() {
@@ -89,41 +101,41 @@ internal fun JournalTab() {
     val data = remember(all, today) { all.until(today) }
     val streak = remember(data, today) { Streak.of(data, today) }
 
-    OnOffRow("Keep a reading journal", journal.on) { journal.on = it }
-    HelpText("Time, pages and finished books. It stays on this console, and in the backups you save.")
+    OnOffRow(stringResource(R.string.journal_on), journal.on) { journal.on = it }
+    HelpText(stringResource(R.string.journal_help))
 
     if (streak.longest == 0) {
-        HelpText("Nothing here yet. Your reading days show up as you read.")
+        HelpText(stringResource(R.string.journal_empty))
     } else {
-        if (!journal.on) HelpText("The journal is off. Nothing new is counted.")
+        if (!journal.on) HelpText(stringResource(R.string.journal_off))
         StreakBlock(streak)
         Calendar(data, today)
         Year(data, today)
 
-        SectionTitle("Totals", Modifier.padding(top = 16.dp))
-        TotalRow("Today", data.day(today))
-        TotalRow("Last 7 days", data.total(today - 6, today))
-        TotalRow("This month", data.total(LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay(), today))
-        TotalRow("All time", data.total())
+        SectionTitle(stringResource(R.string.journal_totals), Modifier.padding(top = 16.dp))
+        TotalRow(stringResource(R.string.journal_today), data.day(today))
+        TotalRow(stringResource(R.string.journal_last_7), data.total(today - 6, today))
+        TotalRow(stringResource(R.string.journal_this_month), data.total(LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay(), today))
+        TotalRow(stringResource(R.string.journal_all_time), data.total())
     }
 
     if (all.days.isNotEmpty()) AskFirst(
-        "Clear the journal?", "Times, pages and the finished list are erased. Your books don't change.", "Clear",
+        stringResource(R.string.journal_clear_ask), stringResource(R.string.journal_clear_detail), stringResource(R.string.journal_clear_yes),
         onYes = { journal.clear() },
-    ) { button, ask -> ButtonRow { GlassButton("Clear journal", button, onClick = ask) } }
+    ) { button, ask -> ButtonRow { GlassButton(stringResource(R.string.journal_clear), button, onClick = ask) } }
 }
 
 @Composable
 private fun StreakBlock(streak: Streak) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.background(Surface.Row, SettingShape).padding(12.dp)) {
-        val now = when (streak.current) {
-            0 -> "No streak right now"
-            1 -> "1 day in a row"
-            else -> "${streak.current} days in a row"
-        }
+        val now = if (streak.current == 0) stringResource(R.string.journal_no_streak)
+        else pluralStringResource(R.plurals.journal_streak, streak.current, streak.current)
         Text(now, color = Ink.Primary, style = TypeScale.TitleL.merge(TypeScale.Number))
-        val keep = if (streak.current > 0 && !streak.readToday) "Read today to keep it · " else ""
-        Text("${keep}Longest: ${daysText(streak.longest)}", color = Ink.Secondary, style = TypeScale.Body)
+        val line = facts(
+            if (streak.current > 0 && !streak.readToday) ui(R.string.journal_keep) else null,
+            ui(R.string.journal_longest, daysText(streak.longest)),
+        )
+        Text(line?.read().orEmpty(), color = Ink.Secondary, style = TypeScale.Body)
     }
 }
 
@@ -134,7 +146,9 @@ private fun StreakBlock(streak: Streak) {
 private fun Calendar(data: JournalData, today: Long) {
     val thisMonth = YearMonth.from(LocalDate.ofEpochDay(today))
     val firstMonth = remember(data, today) { YearMonth.from(data.firstDay(today)) }
-    val firstDay = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    // (The one of the console's country, whatever the language of the app.)
+    val context = LocalContext.current
+    val firstDay = remember(context) { WeekFields.of(AppLanguage.ofConsole(context).first()).firstDayOfWeek }
     var month by remember { mutableStateOf(thisMonth) }
     var chosen by remember { mutableLongStateOf(today) }
     val grid = remember(month, firstDay) { MonthGrid(month, firstDay) }
@@ -150,16 +164,16 @@ private fun Calendar(data: JournalData, today: Long) {
 
     Box(Modifier.padding(top = 8.dp)) {
         Stepper(
-            month.format(MonthTitle), "Previous month", "Next month",
+            date(month.atDay(1), "yMMMM").read().capital(), stringResource(R.string.journal_month_before), stringResource(R.string.journal_month_after),
             back = month > firstMonth, forward = month < thisMonth,
         ) { go(month.plusMonths(it.toLong())) }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(view), verticalArrangement = Arrangement.spacedBy(CellGap)) {
         // Over the grid, so that it is still in view while the gamepad goes down the weeks.
-        Text(daySummary(chosen, data.day(chosen), today), Modifier.padding(vertical = 2.dp), color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number))
+        Text(daySummary(chosen, data.day(chosen), today).read().capital(), Modifier.padding(vertical = 2.dp), color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number))
         Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(CellGap)) {
             grid.weekDays.forEach {
-                Text(it.getDisplayName(TextStyle.SHORT, Locale.US).take(1), Modifier.width(DayCell), color = Ink.Tertiary, style = TypeScale.Caption, textAlign = TextAlign.Center)
+                Text(it.getDisplayName(TextStyle.NARROW_STANDALONE, appLocale()), Modifier.width(DayCell), color = Ink.Tertiary, style = TypeScale.Caption, textAlign = TextAlign.Center)
             }
         }
         grid.weeks.forEach { week ->
@@ -173,7 +187,7 @@ private fun Calendar(data: JournalData, today: Long) {
     }
     // Every book read that day, not the ones only opened.
     data.days[chosen].orEmpty().values.filter { it.read }.sortedByDescending { it.millis }.forEach { e ->
-        JournalRow(e.title, figures(e.millis, e.pages) + if (e.finished) " · finished" else "")
+        JournalRow(e.title, facts(figures(e.millis, e.pages), if (e.finished) ui(R.string.journal_finished) else null)!!.read())
     }
 }
 
@@ -184,6 +198,7 @@ private fun Day(day: Long, number: Int, total: JournalTotal, today: Long, chosen
         Box(Modifier.size(DayCell).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { DayNumber(number, Ink.Disabled) }
         return
     }
+    val spoken = spokenDay(day, total).read()
     val heat = total.heat
     val edge = when {
         day == today -> Modifier.border(1.5.dp, AccentShown, DayShape)
@@ -197,7 +212,7 @@ private fun Day(day: Long, number: Int, total: JournalTotal, today: Long, chosen
             // The lighter days get only the ring: with the focused fill too, the number would be under 4.5:1.
             .focusClick(DayShape, FocusRing.Inside, fill = heat < 2) { onChoose(day) }
             .semantics(mergeDescendants = true) {
-                contentDescription = spokenDay(day, total)
+                contentDescription = spoken
                 selected = chosen
             }
             .background(heatColor(heat), DayShape)
@@ -244,35 +259,35 @@ private fun Year(data: JournalData, today: Long) {
 
     Box(Modifier.padding(top = 16.dp)) {
         Stepper(
-            if (year == thisYear) "$year so far" else "$year", "Previous year", "Next year",
+            if (year == thisYear) stringResource(R.string.journal_year_so_far, "$year") else "$year", stringResource(R.string.journal_year_before), stringResource(R.string.journal_year_after),
             back = year > firstYear, forward = year < thisYear,
         ) { year += it }
     }
     YearTiles(review)
     if (review.daysRead == 0) {
-        HelpText("Nothing read in $year.")
+        HelpText(stringResource(R.string.journal_year_empty, "$year"))
         return
     }
     MonthBars(review.months)
-    review.bestMonth?.let { JournalRow("Best month", "${monthName(it, TextStyle.FULL)} · ${readingTime(review.months[it - 1])}") }
-    JournalRow("Longest streak", daysText(review.longestStreak))
-    review.mostRead?.let { (title, millis) -> JournalRow(title, readingTime(millis), over = "Most read") }
+    review.bestMonth?.let { JournalRow(stringResource(R.string.journal_best_month), facts(plain(monthName(it, TextStyle.FULL_STANDALONE).capital()), readingTime(review.months[it - 1]))!!.read()) }
+    JournalRow(stringResource(R.string.journal_longest_streak), daysText(review.longestStreak).read())
+    review.mostRead?.let { (title, millis) -> JournalRow(title, readingTime(millis).read(), over = stringResource(R.string.journal_most_read)) }
 
-    SectionTitle("Finished", Modifier.padding(top = 8.dp))
-    if (review.finished.isEmpty()) HelpText("No book finished yet.")
-    review.finished.take(FINISHED_SHOWN).forEach { (day, title) -> JournalRow(title, LocalDate.ofEpochDay(day).format(FullDate)) }
+    SectionTitle(stringResource(R.string.finished), Modifier.padding(top = 8.dp))
+    if (review.finished.isEmpty()) HelpText(stringResource(R.string.journal_none_finished))
+    review.finished.take(FINISHED_SHOWN).forEach { (day, title) -> JournalRow(title, date(LocalDate.ofEpochDay(day), "yMMMd").read()) }
     val more = review.finished.size - FINISHED_SHOWN
-    if (more > 0) HelpText("+ $more more")
+    if (more > 0) HelpText(pluralStringResource(R.plurals.journal_more, more, more))
 }
 
 @Composable
 private fun YearTiles(review: YearReview) {
     val tiles = listOf(
         // A long time goes on two lines after its hours.
-        readingTime(review.total.millis).replace(" h", "\u00A0h").replace(" min", "\u00A0min") to "Time",
-        "${review.total.pages}" to "Pages",
-        "${review.total.finished}" to "Finished",
-        "${review.daysRead}" to "Days read",
+        readingTime(review.total.millis).read().replace(AfterNumber, "\u00A0") to R.string.journal_time,
+        "${review.total.pages}" to R.string.read_pages,
+        "${review.total.finished}" to R.string.finished,
+        "${review.daysRead}" to R.string.journal_days_read,
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inRow = if (maxWidth < FourTiles) 2 else 4
@@ -290,7 +305,7 @@ private fun YearTiles(review: YearReview) {
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Text(value, color = Ink.Primary, style = TypeScale.TitleS.merge(TypeScale.Number))
-                            Text(label, color = Ink.Secondary, style = TypeScale.Caption)
+                            Text(stringResource(label), color = Ink.Secondary, style = TypeScale.Caption)
                         }
                     }
                 }
@@ -303,12 +318,13 @@ private fun YearTiles(review: YearReview) {
 @Composable
 private fun MonthBars(months: List<Long>) {
     val most = months.max().coerceAtLeast(1)
-    val spoken = months.withIndex().filter { it.value > 0 }.joinToString { (i, ms) -> "${monthName(i + 1, TextStyle.FULL)} ${readingTime(ms)}" }
+    val parts = months.withIndex().filter { it.value > 0 }.map { (i, ms) -> monthName(i + 1, TextStyle.FULL_STANDALONE) + " " + readingTime(ms).read() }
+    val spoken = stringResource(R.string.journal_by_month, parts.joinToString())
     Row(
         Modifier
             .fillMaxWidth()
             .focusClick(SettingShape) {}
-            .clearAndSetSemantics { contentDescription = "Time by month: $spoken" }
+            .clearAndSetSemantics { contentDescription = spoken }
             .background(Surface.Row, SettingShape)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(CellGap),
@@ -319,7 +335,7 @@ private fun MonthBars(months: List<Long>) {
                     if (millis == 0L) Box(Modifier.fillMaxWidth().height(2.dp).background(Surface.Track))
                     else Box(Modifier.fillMaxWidth().height((BarHeight * (millis.toFloat() / most)).coerceAtLeast(2.dp)).background(Heat.High, BarShape))
                 }
-                Text(monthName(i + 1, TextStyle.SHORT).take(1), color = Ink.Tertiary, style = TypeScale.Caption)
+                Text(monthName(i + 1, TextStyle.NARROW_STANDALONE), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -327,27 +343,43 @@ private fun MonthBars(months: List<Long>) {
 
 // ---- texts and rows -------------------------------------------------------------------------------
 
-private fun monthName(month: Int, style: TextStyle): String = java.time.Month.of(month).getDisplayName(style, Locale.US)
+/** The space after a number, where a time must not be cut. */
+private val AfterNumber = Regex("(?<=\\d) ")
 
-private fun daysText(n: Int) = if (n == 1) "1 day" else "$n days"
+/** Most languages write the names of months and days without a capital: one at the start of a line. */
+@Composable
+private fun String.capital(): String {
+    val locale = appLocale()
+    return replaceFirstChar { it.titlecase(locale) }
+}
 
-private fun figures(millis: Long, pages: Int) = "${readingTime(millis)} · ${if (pages == 1) "1 page" else "$pages pages"}"
+@Composable
+private fun monthName(month: Int, style: TextStyle): String = java.time.Month.of(month).getDisplayName(style, appLocale())
+
+private fun daysText(n: Int) = uiCount(R.plurals.journal_days, n)
+
+private fun figures(millis: Long, pages: Int): UiText = facts(readingTime(millis), pagesText(pages))!!
+
+private fun pagesText(n: Int) = uiCount(R.plurals.pages, n)
+
+private fun finishedText(n: Int) = if (n == 0) null else uiCount(R.plurals.journal_n_finished, n)
 
 /** "Tue 3 Nov · 45 min · 20 pages". */
-private fun daySummary(day: Long, t: JournalTotal, today: Long): String {
-    val date = if (day == today) "Today" else LocalDate.ofEpochDay(day).format(ShortDate)
-    return "$date · " + if (t.read) figures(t.millis, t.pages) else "Nothing read this day"
+private fun daySummary(day: Long, t: JournalTotal, today: Long): UiText {
+    val date = if (day == today) ui(R.string.journal_today) else date(LocalDate.ofEpochDay(day), "EEEMMMd")
+    return facts(date, if (t.read) figures(t.millis, t.pages) else ui(R.string.journal_nothing_day))!!
 }
 
 /** "3 November, 45 min, 20 pages, 1 finished", for the screen reader. */
-private fun spokenDay(day: Long, t: JournalTotal): String =
-    LocalDate.ofEpochDay(day).format(SpokenDate) + ", " +
-        if (!t.read) "Nothing read this day"
-        else figures(t.millis, t.pages).replace(" · ", ", ") + if (t.finished > 0) ", ${t.finished} finished" else ""
+private fun spokenDay(day: Long, t: JournalTotal): UiText {
+    val date = date(LocalDate.ofEpochDay(day), "MMMMd")
+    return (if (!t.read) facts(date, ui(R.string.journal_nothing_day), between = ", ")
+    else facts(date, readingTime(t.millis), pagesText(t.pages), finishedText(t.finished), between = ", "))!!
+}
 
 @Composable
 private fun TotalRow(label: String, t: JournalTotal) =
-    JournalRow(label, figures(t.millis, t.pages) + if (t.finished == 0) "" else " · ${t.finished} finished")
+    JournalRow(label, facts(readingTime(t.millis), pagesText(t.pages), finishedText(t.finished))!!.read())
 
 /** A line of the journal, with [over] in small above it. It can be focused so the d-pad scrolls through them; pressing does nothing. */
 @Composable
