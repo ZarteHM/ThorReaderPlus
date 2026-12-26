@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
+import dev.thorreader.app.read
 import dev.thorreader.app.update.Release
 import dev.thorreader.app.update.UpdateState
 import kotlinx.coroutines.Dispatchers
@@ -133,13 +137,13 @@ internal fun UpdateNotice(banner: UpdateBanner, modifier: Modifier) {
             inert
         },
     ) {
-        // On one line at every width: the text is cut, never the buttons.
-        NoticeRow(ThorIcons.Info, UpdateBannerRules.title(ready), wide = true, UpdateBannerRules.detail(r, ready), lines = 1) {
-            GlassButton("Later", Modifier.libraryPlace(LibraryFocus.BAR + "update:later")) {
+        // On one line at every width: the buttons are never cut.
+        NoticeRow(ThorIcons.Info, stringResource(UpdateBannerRules.title(ready)), wide = true, UpdateBannerRules.detail(r, ready).read(), lines = 1) {
+            GlassButton(stringResource(R.string.update_later), Modifier.libraryPlace(LibraryFocus.BAR + "update:later")) {
                 app.updates.later()
                 banner.close()
             }
-            GlassButton("Update", Modifier.libraryPlace(LibraryFocus.BAR + "update:go")) {
+            GlassButton(stringResource(R.string.update), Modifier.libraryPlace(LibraryFocus.BAR + "update:go")) {
                 app.settingsTab = SettingsTab.ABOUT
                 app.settingsOpen = true
             }
@@ -192,17 +196,17 @@ internal fun UpdatePopup(banner: UpdateBanner) {
     val ready = updates.state.base is UpdateState.Ready
     Box(Modifier.presses(gate)) {
         OverlayPanel(
-            UpdateBannerRules.title(ready), onClose = { if (gate.click()) close() },
-            header = { Text(UpdateBannerRules.detail(r, ready), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number)) },
+            stringResource(UpdateBannerRules.title(ready)), onClose = { if (gate.click()) close() },
+            header = { Text(UpdateBannerRules.detail(r, ready).read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number)) },
             footer = {
-                GlassButton("Later") {
+                GlassButton(stringResource(R.string.update_later)) {
                     if (!gate.click()) return@GlassButton
                     updates.later()
                     banner.decide(false)
                     close()
                 }
                 Spacer(Modifier.weight(1f))
-                PrimaryButton(if (ready) "Install" else "Download", Modifier.panelStart()) {
+                PrimaryButton(stringResource(if (ready) R.string.update_install else R.string.download), Modifier.panelStart()) {
                     if (!gate.click()) return@PrimaryButton
                     close()
                     app.settingsTab = SettingsTab.ABOUT
@@ -226,21 +230,16 @@ internal fun AboutTab() {
     val release = app.updates.state.release
     LaunchedEffect(release?.name) { app.updates.told() }
 
-    SectionLabel("Updates", first = true)
+    SectionLabel(stringResource(R.string.updates), first = true)
     UpdateSection()
-    OnOffRow("Check when the app opens", app.settings.updateCheck) { app.settings.updateUpdateCheck(it) }
-    HelpText(
-        "Once an hour at most, never in the background. The app only asks GitHub for its latest version. " +
-            "Nothing about you or your books is sent; like any website, GitHub sees your internet address.",
-    )
+    OnOffRow(stringResource(R.string.update_auto), app.settings.updateCheck) { app.settings.updateUpdateCheck(it) }
+    HelpText(stringResource(R.string.update_auto_help))
 
     release?.let { WhatsNew(it) }
 
-    SectionLabel("About")
-    HelpText(
-        "Made for the AYN Thor. Uses MuPDF (AGPL), junrar, Apache Commons Compress, XZ for Java and commonmark.",
-    )
-    GlassButton("Show tutorial again") {
+    SectionLabel(stringResource(R.string.settings_about))
+    HelpText(stringResource(R.string.about_help))
+    GlassButton(stringResource(R.string.tutorial_again)) {
         app.restartTutorial()
         app.settingsOpen = false
     }
@@ -257,9 +256,9 @@ private fun UpdateSection() {
     DisposableEffect(Unit) { onDispose { updates.dismissPermission() } }
     StepColumn(step) {
         if (asking) Question(
-            "Android asks for your permission first",
-            "On the next screen, turn on \"Allow from this source\", then go back. If the app closes, open it again: the download is kept.",
-            "Open Android settings", step.start, warning = false, onCancel = updates::dismissPermission, onYes = updates::openPermission,
+            stringResource(R.string.update_permission_ask),
+            stringResource(R.string.update_permission_help),
+            stringResource(R.string.update_permission_open), step.start, warning = false, onCancel = updates::dismissPermission, onYes = updates::openPermission,
         ) else {
             val panel = UpdatePanel.of(state, updates.installedName, updates.answeredAt, updates.installBlocked, System.currentTimeMillis())
             StateBlock(panel)
@@ -271,12 +270,11 @@ private fun UpdateSection() {
 /** As high in every state: the buttons under it never move. */
 @Composable
 private fun StateBlock(p: UpdatePanel) {
-    Box(Modifier.fillMaxWidth().height(84.dp).background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 84.dp).background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp)) {
         Column {
-            Text(p.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.title.read(), color = Ink.Primary, style = TypeScale.Body)
             Text(
-                p.detail, color = if (p.warning) Ink.WarningOnRow else Ink.Secondary, style = HelpStyle.merge(TypeScale.Number),
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                p.detail.read(), color = if (p.warning) Ink.WarningOnRow else Ink.Secondary, style = HelpStyle.merge(TypeScale.Number),
             )
         }
         p.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)) }
@@ -314,13 +312,13 @@ private fun UpdateButtons(p: UpdatePanel, step: StepFocus) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton(
-            p.left.act.label,
+            stringResource(p.left.act.label),
             Modifier.presses(gate).focusRequester(left).onFocusChanged { on[0] = it.isFocused }.then(if (p.right == null) step.start else Modifier),
             enabled = p.left.enabled,
         ) { act(p.left) }
         // The same button whatever it says, so the gamepad stays on it.
         p.right?.let { b ->
-            PrimaryButton(b.act.label, Modifier.presses(gate).onFocusChanged { on[1] = it.isFocused }.then(step.start), enabled = b.enabled) { act(b) }
+            PrimaryButton(stringResource(b.act.label), Modifier.presses(gate).onFocusChanged { on[1] = it.isFocused }.then(step.start), enabled = b.enabled) { act(b) }
         }
     }
 }
@@ -343,9 +341,9 @@ internal fun Modifier.presses(gate: PressGate): Modifier = this
 /** The version's notes, one block after the other: each takes the focus, which scrolls a long text with the d-pad. */
 @Composable
 private fun WhatsNew(r: Release) {
-    SectionLabel("What's new in ${r.name}")
+    SectionLabel(stringResource(R.string.update_whats_new, r.name))
     Notes(r)
-    if (r.page.startsWith("https://github.com/")) GlassButton("See on GitHub") { ThorApp.instance.openWebPage(r.page) }
+    if (r.page.startsWith("https://github.com/")) GlassButton(stringResource(R.string.update_on_github)) { ThorApp.instance.openWebPage(r.page) }
 }
 
 @Composable
@@ -354,7 +352,7 @@ private fun Notes(r: Release) {
         value = withContext(Dispatchers.Default) { NoteBlock.of(r.notes) }
     }
     val b = blocks ?: return
-    if (b.isEmpty()) HelpText("No notes for this version.")
+    if (b.isEmpty()) HelpText(stringResource(R.string.update_no_notes))
     b.forEach { NoteBlockRow(it) }
 }
 

@@ -1,9 +1,21 @@
 package dev.thorreader.app.ui
 
+import androidx.annotation.StringRes
+import dev.thorreader.app.R
+import dev.thorreader.app.UiText
+import dev.thorreader.app.facts
+import dev.thorreader.app.megabytes
+import dev.thorreader.app.percent
+import dev.thorreader.app.ui
 import dev.thorreader.app.update.ReadyNote
 import dev.thorreader.app.update.Release
 import dev.thorreader.app.update.UpdateFail
 import dev.thorreader.app.update.UpdateState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToLong
 import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Code
 import org.commonmark.node.FencedCodeBlock
@@ -17,26 +29,21 @@ import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
-import org.commonmark.parser.Parser
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.roundToLong
 import org.commonmark.node.Text as MdText
+import org.commonmark.parser.Parser
 
 // What the screens say about updates of the app (PLAN.md "Updates from the app"). Pure, unit-tested (UpdateUiTest).
 
 /** What a button of Settings → About does. */
-internal enum class UpdateAct(val label: String) {
-    CHECK("Check now"), CANCEL("Cancel"), DOWNLOAD("Download"), WAIT("Downloading…"), INSTALL("Install"), RETRY("Try again"),
+internal enum class UpdateAct(@StringRes val label: Int) {
+    CHECK(R.string.update_check), CANCEL(R.string.cancel), DOWNLOAD(R.string.download), WAIT(R.string.downloading), INSTALL(R.string.update_install), RETRY(R.string.try_again),
 }
 
 internal data class UpdateButton(val act: UpdateAct, val enabled: Boolean = true)
 
 /** The state block of Settings → About and its two buttons: always the same two, whatever they say. */
 internal data class UpdatePanel(
-    val title: String, val detail: String, val left: UpdateButton, val right: UpdateButton?,
+    val title: UiText, val detail: UiText, val left: UpdateButton, val right: UpdateButton?,
     val warning: Boolean = false,
     /** 0..1, or null: no line. */
     val progress: Float? = null,
@@ -45,23 +52,24 @@ internal data class UpdatePanel(
     val step: Any get() = listOf(title, left, right, warning)
 
     companion object {
-        fun of(s: UpdateState, installed: String, answeredAt: Long, blocked: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): UpdatePanel {
-            val base = settled(s.base, installed, answeredAt, blocked, now, zone)
+        fun of(s: UpdateState, installed: String, answeredAt: Long, blocked: Boolean, now: Long): UpdatePanel {
+            val base = settled(s.base, installed, answeredAt, blocked, now)
             fun UpdatePanel.waiting() = copy(left = left.copy(enabled = false), right = right?.copy(enabled = false))
-            val name = s.release?.name
+            val name = s.release?.name.orEmpty()
             return when (s) {
                 is UpdateState.Settled, is UpdateState.NeedsPermission -> base
-                is UpdateState.Checking -> base.waiting().copy(detail = "Checking…")
+                is UpdateState.Checking -> base.waiting().copy(detail = ui(R.string.checking))
                 is UpdateState.Downloading -> UpdatePanel(
-                    "Downloading $name",
-                    if (s.percent < 0) "Downloading… You can go on reading." else "${s.percent} % of ${size(s.base.release.size)}. You can go on reading.",
+                    ui(R.string.update_downloading, name),
+                    if (s.percent < 0) ui(R.string.update_downloading_help)
+                    else ui(R.string.update_downloading_percent, percent(s.percent), size(s.base.release.size)),
                     UpdateButton(UpdateAct.CANCEL), UpdateButton(UpdateAct.WAIT, false),
                     progress = if (s.percent < 0) null else s.percent / 100f,
                 )
                 is UpdateState.Verifying ->
-                    if (s.base is UpdateState.Ready) base.waiting().copy(title = "Installing $name", detail = CHECKING_FILE)
-                    else UpdatePanel("Downloaded $name", CHECKING_FILE, UpdateButton(UpdateAct.CANCEL, false), UpdateButton(UpdateAct.WAIT, false))
-                is UpdateState.Confirming -> base.waiting().copy(title = "Installing $name", detail = if (s.installing) "Android is installing it. The app closes by itself." else "Answer Android's question to go on.")
+                    if (s.base is UpdateState.Ready) base.waiting().copy(title = ui(R.string.update_installing, name), detail = ui(R.string.update_checking_file))
+                    else UpdatePanel(ui(R.string.update_downloaded, name), ui(R.string.update_checking_file), UpdateButton(UpdateAct.CANCEL, false), UpdateButton(UpdateAct.WAIT, false))
+                is UpdateState.Confirming -> base.waiting().copy(title = ui(R.string.update_installing, name), detail = ui(if (s.installing) R.string.update_android_installing else R.string.update_answer))
                 is UpdateState.Failed -> when {
                     s.reason.ofCheck -> base.copy(detail = failure(s.reason), warning = true)
                     // Books are being added: it says why the button is off.
@@ -71,61 +79,58 @@ internal data class UpdatePanel(
             }
         }
 
-        private const val CHECKING_FILE = "Checking the file…"
-
-        private fun settled(s: UpdateState.Settled, installed: String, answeredAt: Long, blocked: Boolean, now: Long, zone: ZoneId): UpdatePanel {
+        private fun settled(s: UpdateState.Settled, installed: String, answeredAt: Long, blocked: Boolean, now: Long): UpdatePanel {
             val check = UpdateButton(UpdateAct.CHECK)
             return when (s) {
-                UpdateState.Idle -> UpdatePanel("Version $installed", "Not checked yet.", check, null)
-                UpdateState.UpToDate -> UpdatePanel("Version $installed", "Up to date. ${checked(answeredAt, now, zone)}", check, null)
+                UpdateState.Idle -> UpdatePanel(ui(R.string.version, installed), ui(R.string.update_not_checked), check, null)
+                UpdateState.UpToDate -> UpdatePanel(ui(R.string.version, installed), checked(answeredAt, now), check, null)
                 is UpdateState.Available -> UpdatePanel(
-                    "Version ${s.release.name} is available",
-                    "You have $installed." + if (s.release.size > 0) " The download is ${size(s.release.size)}." else "",
+                    ui(R.string.update_version_available, s.release.name),
+                    if (s.release.size > 0) ui(R.string.update_you_have_size, installed, size(s.release.size)) else ui(R.string.update_you_have, installed),
                     check, UpdateButton(UpdateAct.DOWNLOAD),
                 )
                 is UpdateState.Ready -> UpdatePanel(
-                    "Ready to install ${s.release.name}",
-                    if (blocked) "Books are still being added. Install when they are done." else when (s.note) {
-                        ReadyNote.NONE -> "Thor Reader+ closes to install it: open it again after. Your books and your place in them are kept."
-                        ReadyNote.ALLOWED -> "Allowed. Thor Reader+ closes to install the update: open it again after."
-                        ReadyNote.DECLINED -> "Not installed. Nothing has changed."
-                    },
+                    ui(R.string.update_ready, s.release.name),
+                    ui(if (blocked) R.string.update_books_arriving else when (s.note) {
+                        ReadyNote.NONE -> R.string.update_ready_help
+                        ReadyNote.ALLOWED -> R.string.update_allowed
+                        ReadyNote.DECLINED -> R.string.update_declined
+                    }),
                     check, UpdateButton(UpdateAct.INSTALL, !blocked),
                 )
             }
         }
 
-        private fun failure(f: UpdateFail, installing: Boolean = false): String = when (f) {
-            UpdateFail.OFFLINE -> "Can't check: you're offline."
-            UpdateFail.SERVER -> "Can't check: GitHub didn't answer. Try again later."
-            UpdateFail.LIMIT -> "GitHub is busy. Try again in an hour."
-            UpdateFail.DOWNLOAD -> "The download stopped."
-            UpdateFail.SPACE -> if (installing) "Not enough free space to install it." else "Not enough free space for the download."
-            UpdateFail.BAD_FILE -> "The file didn't pass the check and was deleted."
-            UpdateFail.MISSING -> "The downloaded file is gone. Download it again."
-            UpdateFail.INSTALL -> "Android couldn't install it. Nothing has changed."
-        }
+        private fun failure(f: UpdateFail, installing: Boolean = false): UiText = ui(when (f) {
+            UpdateFail.OFFLINE -> R.string.update_offline
+            UpdateFail.SERVER -> R.string.update_server
+            UpdateFail.LIMIT -> R.string.update_limit
+            UpdateFail.DOWNLOAD -> R.string.update_stopped
+            UpdateFail.SPACE -> if (installing) R.string.update_no_space_install else R.string.update_no_space
+            UpdateFail.BAD_FILE -> R.string.update_bad_file
+            UpdateFail.MISSING -> R.string.update_missing
+            UpdateFail.INSTALL -> R.string.update_not_installed
+        })
 
-        /** "Checked today at 14:05.", "Checked on 12 Dec.". */
-        fun checked(at: Long, now: Long, zone: ZoneId): String {
-            val t = Instant.ofEpochMilli(at).atZone(zone)
-            return if (t.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "Checked today at ${TIME.format(t)}." else "Checked on ${DAY.format(t)}."
+        /** "Up to date. Checked today at 14:05.", "Up to date. Checked on Dec 12.". */
+        private fun checked(at: Long, now: Long): UiText {
+            fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+            return if (day(at) == day(now)) ui(R.string.update_checked_today, UiText.Moment(at, "", time = true))
+            else ui(R.string.update_checked_on, UiText.Moment(at, "MMMd"))
         }
-
-        private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-        private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
         /** "14 MB". */
-        fun size(bytes: Long): String = "${(bytes / (1024.0 * 1024)).roundToLong().coerceAtLeast(1)} MB"
+        fun size(bytes: Long): UiText = megabytes(bytes.coerceAtLeast(1L shl 20))
     }
 }
 
 /** The library's row about an update: what it says, and when it may be there. */
 internal object UpdateBannerRules {
-    fun title(ready: Boolean): String = if (ready) "Update ready to install" else "Update available"
+    @StringRes
+    fun title(ready: Boolean): Int = if (ready) R.string.update_ready_title else R.string.update_available
 
-    fun detail(r: Release, ready: Boolean): String =
-        "Version ${r.name}" + if (!ready && r.size > 0) " · ${UpdatePanel.size(r.size)}" else ""
+    fun detail(r: Release, ready: Boolean): UiText =
+        facts(ui(R.string.version, r.name), if (!ready && r.size > 0) UpdatePanel.size(r.size) else null)!!
 
     /**
      * Once there, it stays as long as this holds; once gone, it only comes back when the library shows again

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.MainActivity
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.backup.BackupBook
 import dev.thorreader.app.backup.BackupCatalog
 import dev.thorreader.app.backup.BackupData
@@ -42,14 +47,20 @@ import dev.thorreader.app.backup.BackupZip
 import dev.thorreader.app.backup.HereBook
 import dev.thorreader.app.backup.folderOf
 import dev.thorreader.app.backup.matchBackup
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import dev.thorreader.app.facts
+import dev.thorreader.app.megabytes
+import dev.thorreader.app.plain
+import dev.thorreader.app.read
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.zip.CRC32
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Settings → Backup: save everything but the books to a file, and put it back.
 
@@ -61,11 +72,11 @@ class BackupModel(private val app: ThorApp) {
     private val prefs = app.getSharedPreferences("backup", Context.MODE_PRIVATE)
 
     /** Title and line while working, else null. */
-    internal var busy by mutableStateOf<Pair<String, String>?>(null)
+    internal var busy by mutableStateOf<Pair<UiText, UiText>?>(null)
         private set
 
     /** Title, line and "is it a failure" of what just happened. */
-    internal var said by mutableStateOf<Triple<String, String, Boolean>?>(null)
+    internal var said by mutableStateOf<Triple<UiText, UiText, Boolean>?>(null)
 
     internal var question by mutableStateOf<RestoreQuestion?>(null)
         private set
@@ -85,7 +96,7 @@ class BackupModel(private val app: ThorApp) {
 
     fun save(uri: Uri) {
         if (busy != null) return
-        busy = "Saving the backup…" to "This takes a moment."
+        busy = ui(R.string.backup_saving) to ui(R.string.backup_moment)
         said = null
         app.scope.launch {
             val result = withContext(Dispatchers.IO) { write(uri) }
@@ -94,7 +105,7 @@ class BackupModel(private val app: ThorApp) {
         }
     }
 
-    private suspend fun write(uri: Uri): Triple<String, String, Boolean> {
+    private suspend fun write(uri: Uri): Triple<UiText, UiText, Boolean> {
         val temp = File(app.cacheDir, "backup.tmp")
         // Still there at the next start: the app stopped while writing.
         prefs.edit().putBoolean("writing", true).commit()
@@ -111,14 +122,15 @@ class BackupModel(private val app: ThorApp) {
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: fileName()
             prefs.edit().putLong("saved_at", data.madeAt).putInt("saved_books", data.books.size).putString("saved_name", name)
                 .remove("restored_made_at").remove("restore_failed").commit()
-            val mb = (temp.length() + (1L shl 20) - 1) shr 20
-            Triple("Backup saved", "${books(data.books.size)}, $mb MB. Keep a copy away from this console.", false)
+            // (Rounded up.)
+            val size = megabytes((temp.length() + (1L shl 20) - 1) shr 20 shl 20)
+            Triple(ui(R.string.backup_saved), ui(R.string.backup_saved_detail, books(data.books.size), size), false)
         } catch (e: Exception) {
             Log.w(TAG, "Backup not saved", e)
             runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }
-            val detail = if (full(e)) "Not enough free space. Free some, or choose another place."
-            else "The file couldn't be written. Try another place."
-            Triple("Backup not saved", detail, true)
+            val detail = if (full(e)) R.string.backup_no_space
+            else R.string.backup_not_written
+            Triple(ui(R.string.backup_not_saved), ui(detail), true)
         } finally {
             temp.delete()
             prefs.edit().remove("writing").commit()
@@ -143,7 +155,7 @@ class BackupModel(private val app: ThorApp) {
 
     fun read(uri: Uri) {
         if (busy != null) return
-        busy = "Reading the backup…" to "Nothing has changed yet."
+        busy = ui(R.string.backup_reading) to ui(R.string.backup_unchanged_yet)
         said = null
         app.scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { stage(uri) } }
@@ -152,13 +164,13 @@ class BackupModel(private val app: ThorApp) {
                 Log.w(TAG, "Backup not read", e)
                 val why = (e as? BackupZip.Refused)?.why
                 val detail = when {
-                    full(e) -> "Not enough free space. Nothing here has changed."
-                    why == BackupZip.Refusal.NOT_A_BACKUP -> "This file isn't a Thor Reader+ backup."
-                    why == BackupZip.Refusal.DAMAGED -> "This backup is damaged. Nothing here has changed."
-                    why == BackupZip.Refusal.NEWER -> "This backup needs a newer Thor Reader+. Update the app first."
-                    else -> "The file couldn't be read. Try again."
+                    full(e) -> R.string.restore_no_space
+                    why == BackupZip.Refusal.NOT_A_BACKUP -> R.string.restore_not_a_backup
+                    why == BackupZip.Refusal.DAMAGED -> R.string.restore_damaged
+                    why == BackupZip.Refusal.NEWER -> R.string.restore_newer
+                    else -> R.string.restore_not_read
                 }
-                said = Triple("Nothing was restored", detail, true)
+                said = Triple(ui(R.string.restore_nothing), ui(detail), true)
             }
         }
     }
@@ -186,7 +198,7 @@ class BackupModel(private val app: ThorApp) {
     fun confirm(useBackup: Boolean) {
         if (question == null) return
         question = null
-        busy = "Restoring…" to "The app closes and opens again."
+        busy = ui(R.string.restoring) to ui(R.string.restore_reopens)
         app.scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -196,7 +208,7 @@ class BackupModel(private val app: ThorApp) {
             }
             if (!ok) {
                 busy = null
-                said = Triple("Nothing was restored", "Not enough free space. Nothing here has changed.", true)
+                said = Triple(ui(R.string.restore_nothing), ui(R.string.restore_no_space), true)
                 return@launch
             }
             val intent = Intent.makeRestartActivityTask(ComponentName(app, MainActivity::class.java))
@@ -215,31 +227,36 @@ class BackupModel(private val app: ThorApp) {
 
     // ---- what the status block says --------------------------------------------------------------
 
-    internal fun status(): Triple<String, String, Boolean> {
+    internal fun status(): Triple<UiText, UiText, Boolean> {
         busy?.let { return Triple(it.first, it.second, false) }
         said?.let { return it }
         if (prefs.getBoolean("restore_failed", false)) {
-            return Triple("The restore didn't finish", "Some things may be missing. Restore the backup again.", true)
+            return Triple(ui(R.string.restore_unfinished), ui(R.string.restore_unfinished_help), true)
         }
-        if (prefs.getBoolean("writing", false)) return Triple("The last backup didn't finish", "Don't keep that file. Save a new one.", true)
+        if (prefs.getBoolean("writing", false)) return Triple(ui(R.string.backup_unfinished), ui(R.string.backup_unfinished_help), true)
         val restored = prefs.getLong("restored_made_at", 0)
         if (restored > 0) {
             val total = prefs.getInt("restored_total", 0)
             val left = waiting?.books?.size ?: 0
             val back = (total - left).coerceAtLeast(0)
-            val line = if (left == 0) "All ${books(total)} are back." else
-                "${books(back)} ${if (back == 1) "is" else "are"} back, $left ${if (left == 1) "waits for its file" else "wait for their file"}."
-            return Triple("Restored the backup of ${date(restored)}", "$line Passwords are not in a backup: sign in again where you need it.", false)
+            val line = if (left == 0) uiCount(R.plurals.restored_all, total) else ui(
+                R.string.restored_some,
+                uiCount(R.plurals.restored_back, back), uiCount(R.plurals.restored_waiting, left),
+            )
+            return Triple(
+                ui(R.string.restored, date(restored)),
+                facts(line, ui(R.string.restored_help), between = " ")!!, false,
+            )
         }
         val saved = prefs.getLong("saved_at", 0)
         if (saved > 0) {
             return Triple(
-                "Last backup: ${date(saved)}",
-                "${books(prefs.getInt("saved_books", 0))}. Saved as \"${prefs.getString("saved_name", "")}\".",
+                ui(R.string.backup_last, date(saved)),
+                ui(R.string.backup_last_detail, books(prefs.getInt("saved_books", 0)), prefs.getString("saved_name", "").orEmpty()),
                 false,
             )
         }
-        return Triple("No backup yet", "Save one before you remove the app or change console.", false)
+        return Triple(ui(R.string.backup_none), ui(R.string.backup_none_help), false)
     }
 
     // ---- finishing a restore ---------------------------------------------------------------------
@@ -288,10 +305,11 @@ class BackupModel(private val app: ThorApp) {
         }
     }
 
-    private fun date(ms: Long) = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(Date(ms))
 }
 
-private fun books(n: Int) = if (n == 1) "1 book" else "$n books"
+private fun date(ms: Long): UiText = UiText.Moment(ms, "yMMMd", time = true)
+
+private fun books(n: Int): UiText = uiCount(R.plurals.books, n)
 
 /** Where the system's folder picker should open for [source]. */
 private fun startAt(source: String): Uri? = runCatching {
@@ -315,26 +333,26 @@ internal fun BackupTab() {
     // Another tab or Settings closed with the question open: that is a "Cancel".
     DisposableEffect(Unit) { onDispose { if (model.question != null) model.cancel() } }
 
-    SectionLabel("Backup", first = true)
+    SectionLabel(stringResource(R.string.settings_backup), first = true)
     val q = model.question
     val step = rememberStep(q != null)
     StepColumn(step) {
         if (q != null) RestoreAsk(q, step, model) else {
             val (title, detail, warning) = model.status()
-            Box(Modifier.fillMaxWidth().height(84.dp).background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 84.dp).background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp)) {
                 Column {
-                    Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = HelpStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(title.read(), color = Ink.Primary, style = TypeScale.Body)
+                    Text(detail.read(), color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = HelpStyle)
                 }
             }
             // Books still arriving: a restart now would cut them short.
-            val arriving = importing?.endsWith("…") == true || app.downloads.active.isNotEmpty()
-            if (arriving) HelpText("Books are still being added. Restore when they are done.")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("Restore", step.start, enabled = model.busy == null && !arriving) {
+            val arriving = importing != null && !app.importer.statusFinal || app.downloads.active.isNotEmpty()
+            if (arriving) HelpText(stringResource(R.string.backup_arriving))
+            ButtonRow {
+                GlassButton(stringResource(R.string.restore), step.start, enabled = model.busy == null && !arriving) {
                     if (model.busy == null && !arriving) host?.pickBackupToRead()
                 }
-                PrimaryButton("Save a backup", enabled = model.busy == null) {
+                PrimaryButton(stringResource(R.string.backup_save), enabled = model.busy == null) {
                     if (model.busy == null) host?.pickBackupToWrite(model.fileName())
                 }
             }
@@ -343,30 +361,27 @@ internal fun BackupTab() {
 
     ToFinish(model)
 
-    HelpText(
-        "In the file: your place in each book, bookmarks, shelves, series, book info, your own covers and settings. " +
-            "Not in it: your book files, passwords and sign-ins. The app doesn't send it anywhere.",
-    )
+    HelpText(stringResource(R.string.backup_help))
 }
 
 @Composable
 private fun RestoreAsk(q: RestoreQuestion, step: StepFocus, model: BackupModel) {
     BackLevel(model::cancel)
-    val date = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(Date(q.data.madeAt))
-    val count = books(q.data.books.size)
-    val title = "Restore the backup of $date?"
+    val count = books(q.data.books.size).read()
+    val title = ui(R.string.restore_ask, date(q.data.madeAt)).read()
     if (q.empty) {
-        Question(title, "$count. The settings here are replaced. The app closes and opens again.", "Restore", step.start, warning = false, onCancel = model::cancel) {
+        Question(title, stringResource(R.string.restore_ask_empty, count), stringResource(R.string.restore), step.start, warning = false, onCancel = model::cancel) {
             model.confirm(true)
         }
         return
     }
     val detail = if (q.common == 0) {
-        "$count. You have ${books(q.here)} here, and none is in both. Nothing leaves your library. " +
-            "For the settings, which should win? The app closes and opens again."
+        stringResource(R.string.restore_ask_none, count, books(q.here).read())
     } else {
-        "$count. You have ${books(q.here)} here, and ${q.common} are in both. Nothing leaves your library. " +
-            "For those ${q.common} and for the settings, which should win? The app closes and opens again."
+        pluralStringResource(
+            R.plurals.restore_ask_common, q.common,
+            count, books(q.here).read(), q.common,
+        )
     }
     Column(
         Modifier.fillMaxWidth().background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp),
@@ -374,9 +389,9 @@ private fun RestoreAsk(q: RestoreQuestion, step: StepFocus, model: BackupModel) 
     ) {
         Text(title, color = Ink.Primary, style = TypeScale.Body)
         Text(detail, color = Ink.Secondary, style = HelpStyle)
-        GlassButton("Cancel", step.start.fillMaxWidth(), onClick = model::cancel)
-        GlassButton("Keep what's here, add the rest", Modifier.fillMaxWidth()) { model.confirm(false) }
-        GlassButton("Use the backup", Modifier.fillMaxWidth()) { model.confirm(true) }
+        GlassButton(stringResource(R.string.cancel), step.start.fillMaxWidth(), onClick = model::cancel)
+        GlassButton(stringResource(R.string.restore_keep), Modifier.fillMaxWidth()) { model.confirm(false) }
+        GlassButton(stringResource(R.string.restore_use), Modifier.fillMaxWidth()) { model.confirm(true) }
     }
 }
 
@@ -392,41 +407,41 @@ private fun ToFinish(model: BackupModel) {
     val others = p.books.filterNot { it.source != null && it.source in folders }
 
     // (Books alone: maybe their files left a watched folder, without any restore.)
-    SectionLabel(if (folders.isEmpty() && p.catalogs.isEmpty()) "Books without their file" else "To finish the restore")
+    SectionLabel(stringResource(if (folders.isEmpty() && p.catalogs.isEmpty()) R.string.waiting_books else R.string.restore_to_finish))
     val step = rememberStep(folders.size + p.catalogs.size + if (others.isEmpty()) 0 else 1)
     StepColumn(step) {
         folders.forEachIndexed { i, source ->
             val n = p.books.count { it.source == source }
             val path = if (source == BackupBook.DOWNLOADS) "Download/Thor Reader"
             else Uri.decode(source.substringAfterLast('/')).substringAfter(':')
-            EntryRow(path.substringAfterLast('/').ifEmpty { "Folder" }, "${books(n)} · $path") {
-                GlassButton("Skip") { model.skipFolder(source) }
-                GlassButton("Give access", if (i == 0) step.start else Modifier) { host?.pickRestoreFolder(source, startAt(source)) }
+            EntryRow(path.substringAfterLast('/').ifEmpty { stringResource(R.string.folder) }, facts(books(n), plain(path))!!.read()) {
+                GlassButton(stringResource(R.string.match_skip)) { model.skipFolder(source) }
+                GlassButton(stringResource(R.string.restore_give_access), if (i == 0) step.start else Modifier) { host?.pickRestoreFolder(source, startAt(source)) }
             }
         }
         if (others.isNotEmpty()) {
-            EntryRow("${others.size} ${if (others.size == 1) "book waits for its file" else "books wait for their file"}", "Add their folder, or the files.") {
-                GlassButton(if (show) "Hide" else "Show", if (folders.isEmpty()) step.start else Modifier) { show = !show }
+            EntryRow(pluralStringResource(R.plurals.waiting_for_file, others.size, others.size), stringResource(R.string.waiting_help)) {
+                GlassButton(stringResource(if (show) R.string.hide else R.string.show), if (folders.isEmpty()) step.start else Modifier) { show = !show }
             }
             if (show) {
                 others.take(50).forEach { WaitingBook(it) }
-                if (others.size > 50) HelpText("and ${others.size - 50} more")
+                if (others.size > 50) HelpText(pluralStringResource(R.plurals.waiting_more, others.size - 50, others.size - 50))
             }
             AskFirst(
-                "Forget these ${books(others.size)}?", "Their saved places and info are removed from the app. The backup file is not touched.",
-                "Forget", onYes = model::forget,
+                pluralStringResource(R.plurals.forget_ask, others.size, others.size), stringResource(R.string.forget_detail),
+                stringResource(R.string.forget), onYes = model::forget,
             ) { button, ask ->
                 ButtonRow {
-                    GlassButton("Add folder") { host?.pickFolder() }
-                    GlassButton("Add files") { host?.pickFiles() }
-                    GlassButton("Forget them", button, onClick = ask)
+                    GlassButton(stringResource(R.string.add_folder)) { host?.pickFolder() }
+                    GlassButton(stringResource(R.string.add_files)) { host?.pickFiles() }
+                    GlassButton(stringResource(R.string.forget_them), button, onClick = ask)
                 }
             }
         }
         p.catalogs.forEach { c ->
             EntryRow(c.name, c.url) {
-                GlassButton("Skip") { model.skipCatalog(c.id) }
-                GlassButton("Set up", if (folders.isEmpty() && others.isEmpty() && c == p.catalogs.first()) step.start else Modifier) {
+                GlassButton(stringResource(R.string.match_skip)) { model.skipCatalog(c.id) }
+                GlassButton(stringResource(R.string.restore_set_up), if (folders.isEmpty() && others.isEmpty() && c == p.catalogs.first()) step.start else Modifier) {
                     model.setup = c
                     app.settingsTab = SettingsTab.CATALOGS
                 }

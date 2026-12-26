@@ -10,23 +10,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.artifex.mupdf.fitz.Document
+import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
+import dev.thorreader.app.convert.BookSource
+import dev.thorreader.app.convert.DrmProtectedException
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookDao
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MuPdf
+import dev.thorreader.app.facts
 import dev.thorreader.app.io.ComicArchives
+import dev.thorreader.app.io.ImageArchive
 import dev.thorreader.app.io.LockedArchiveException
 import dev.thorreader.app.io.SafFile
-import dev.thorreader.app.io.ZipImageArchive
-import dev.thorreader.app.io.TarImageArchive
-import dev.thorreader.app.io.SingleImageArchive
 import dev.thorreader.app.io.SafFolderImageArchive
-import dev.thorreader.app.io.ImageArchive
-import dev.thorreader.app.convert.BookSource
-import dev.thorreader.app.convert.DrmProtectedException
+import dev.thorreader.app.io.SingleImageArchive
+import dev.thorreader.app.io.TarImageArchive
+import dev.thorreader.app.io.ZipImageArchive
 import dev.thorreader.app.io.queryFileInfo
+import dev.thorreader.app.ui
+import dev.thorreader.app.uiCount
+import dev.thorreader.app.why
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,14 +43,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
 /** Imports books chosen with the system file picker (single files or a whole folder). */
 class Importer(private val context: Context, private val dao: BookDao, private val scope: CoroutineScope) {
 
     /** Shown on the library screen while importing; null when idle. */
-    var status by mutableStateOf<String?>(null)
+    var status by mutableStateOf<UiText?>(null)
         private set
 
     /** [status] says how it ended (to be read in full), not what is going on. */
@@ -109,7 +115,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             allowAgain(emptyList(), "$tree/document/")
             mutex.withLock {
                 guarded {
-                    postStatus("Scanning folder…")
+                    postStatus(ui(R.string.import_scanning))
                     val found = ArrayList<Candidate>()
                     runCatching { scanTree(tree, found) }
                         .onFailure { Log.e(TAG, "Folder scan failed", it) }
@@ -142,7 +148,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         val app = ThorApp.instance
         val folders = app.settings.watchedFolders
         if (folders.isEmpty()) {
-            if (manual) finalStatus("No watched folders yet: use Add folder")
+            if (manual) finalStatus(ui(R.string.import_no_folders))
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
@@ -153,7 +159,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             mutex.withLock {
                 guarded {
                     Log.i(TAG, "Refreshing ${folders.size} watched folder(s): $reason")
-                    if (manual) postStatus("Refreshing folders…")
+                    if (manual) postStatus(ui(R.string.import_refreshing))
                     val granted = context.contentResolver.persistedUriPermissions
                         .filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
                     val books = dao.all()
@@ -243,18 +249,18 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                     val locked = intArrayOf(0)
                     val added = if (fresh.isEmpty()) 0 else run(fresh, report = false, drmOut = drm, lockedOut = locked)
                     val parts = buildList {
-                        if (added > 0) add("$added new")
-                        if (updated > 0) add("$updated updated")
-                        if (moved > 0) add("$moved renamed or moved")
-                        if (removed > 0) add("$removed removed")
-                        if (drm[0] > 0) add("${drm[0]} DRM-protected")
-                        if (locked[0] > 0) add("${locked[0]} password-protected")
-                        if (unreachable > 0) add("$unreachable folder(s) unreachable")
+                        if (added > 0) add(uiCount(R.plurals.import_new, added))
+                        if (updated > 0) add(uiCount(R.plurals.import_updated, updated))
+                        if (moved > 0) add(uiCount(R.plurals.import_moved, moved))
+                        if (removed > 0) add(uiCount(R.plurals.import_removed, removed))
+                        if (drm[0] > 0) add(uiCount(R.plurals.import_drm, drm[0]))
+                        if (locked[0] > 0) add(uiCount(R.plurals.import_locked, locked[0]))
+                        if (unreachable > 0) add(uiCount(R.plurals.import_unreachable, unreachable))
                     }
                     Log.i(TAG, "Watched folders refreshed: added=$added updated=$updated moved=$moved removed=$removed unreachable=$unreachable")
                     when {
-                        parts.isNotEmpty() -> finalStatus("Folders refreshed: " + parts.joinToString(", "))
-                        manual -> finalStatus("Folders refreshed: nothing new")
+                        parts.isNotEmpty() -> finalStatus(ui(R.string.import_refreshed, facts(parts, ", ")!!))
+                        manual -> finalStatus(ui(R.string.import_refreshed_nothing))
                         else -> postStatus(null)
                     }
                 }
@@ -317,7 +323,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 } else if (format != null) {
                     books++
                     out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, folder = dirName)
-                    if (out.size % 25 == 0) postStatus("Scanning folder… ${out.size} books found")
+                    if (out.size % 25 == 0) postStatus(uiCount(R.plurals.import_scanning_found, out.size))
                 }
             }
         }
@@ -346,7 +352,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 skipped++
                 return@forEachIndexed
             }
-            postStatus("Importing ${i + 1} of ${cands.size}: ${c.name}")
+            postStatus(ui(R.string.import_importing, i + 1, cands.size, c.name))
             val format = realFormat(c.uri, named)
             // One unreadable file, cover or a full disk must not end the whole import.
             var coverPath: String? = null
@@ -420,19 +426,22 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         lockedOut?.set(0, locked)
         if (!report) return added
         if (locked > 0 && added == 0 && skipped == 0 && failed == 0 && drm == 0) {
-            finalStatus(if (locked == 1) "This comic is password-protected, so it can't be added" else "These $locked comics are password-protected, so they can't be added")
+            finalStatus(uiCount(R.plurals.import_all_locked, locked))
             return added
         }
         if (drm > 0 && added == 0 && skipped == 0 && failed == 0 && locked == 0) {
-            finalStatus(if (drm == 1) "This book is DRM-protected, so it can't be added" else "These $drm books are DRM-protected, so they can't be added")
+            finalStatus(uiCount(R.plurals.import_all_drm, drm))
             return added
         }
         finalStatus(
-            "Added $added book(s)" +
-                (if (drm > 0) ", $drm not added: DRM-protected" else "") +
-                (if (locked > 0) ", $locked not added: password-protected" else "") +
-                (if (failed > 0) ", $failed couldn't be added" else "") +
-                (if (skipped > 0) ", skipped $skipped already in library or unsupported" else ""),
+            facts(
+                uiCount(R.plurals.import_added, added),
+                if (drm > 0) uiCount(R.plurals.import_added_drm, drm) else null,
+                if (locked > 0) uiCount(R.plurals.import_added_locked, locked) else null,
+                if (failed > 0) uiCount(R.plurals.import_added_failed, failed) else null,
+                if (skipped > 0) uiCount(R.plurals.import_added_skipped, skipped) else null,
+                between = ", ",
+            )!!,
         )
         return added
     }
@@ -469,14 +478,14 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Import failed", t)
-            finalStatus("Import failed: ${t.message ?: t.javaClass.simpleName}")
+            finalStatus(ui(R.string.import_failed, t.why()))
         } finally {
             importing = false
         }
     }
 
     /** Show [s] for 5 seconds, then clear it - unless a newer import has started meanwhile. */
-    private fun finalStatus(s: String) {
+    private fun finalStatus(s: UiText) {
         scope.launch(Dispatchers.Main) {
             status = s
             statusFinal = true
@@ -629,7 +638,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     }
 
     /** In-progress status. Cancels any pending auto-clear from an earlier import. */
-    private fun postStatus(s: String?) {
+    private fun postStatus(s: UiText?) {
         scope.launch(Dispatchers.Main) {
             clearJob?.cancel()
             status = s

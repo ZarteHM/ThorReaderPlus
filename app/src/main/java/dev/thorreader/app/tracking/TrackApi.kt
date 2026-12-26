@@ -1,17 +1,23 @@
 package dev.thorreader.app.tracking
 
+import dev.thorreader.app.R
+import dev.thorreader.app.SaidException
+import dev.thorreader.app.UiText
 import dev.thorreader.app.io.Limits
 import dev.thorreader.app.metadata.Http
-import org.json.JSONObject
+import dev.thorreader.app.plain
+import dev.thorreader.app.said
+import dev.thorreader.app.ui
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
+import org.json.JSONObject
 
 /** The site no longer accepts the sign-in (expired or revoked): connect again. */
-class SignedOutException(msg: String) : IOException(msg)
+class SignedOutException(why: UiText) : SaidException(why)
 
 /**
  * The three sites' web APIs. Plain blocking calls (run them on Dispatchers.IO). Only HTTPS;
@@ -52,22 +58,22 @@ object TrackApi {
                 }
             }
         } catch (e: UnknownHostException) {
-            throw IOException("no network")
+            throw said(R.string.why_no_network)
         } catch (e: SocketTimeoutException) {
-            throw IOException("timed out")
+            throw said(R.string.why_timed_out)
         }
         try {
             val code = try {
                 conn.responseCode
             } catch (e: UnknownHostException) {
-                throw IOException("no network")
+                throw said(R.string.why_no_network)
             } catch (e: SocketTimeoutException) {
-                throw IOException("timed out")
+                throw said(R.string.why_timed_out)
             }
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
             val text = stream?.use { String(Limits.readCapped(it, Http.MAX_JSON, "a list answer"), Charsets.UTF_8) } ?: ""
-            if (code == 401) throw SignedOutException("signed out")
-            if (code == 429) throw IOException("the site asks to wait a moment")
+            if (code == 401) throw SignedOutException(ui(R.string.why_signed_out))
+            if (code == 429) throw said(R.string.why_wait)
             return code to text
         } finally {
             conn.disconnect()
@@ -86,10 +92,10 @@ object TrackApi {
         val text = ok(call("POST", url, token, json = JSONObject().put("query", query).put("variables", vars).toString()), "query")
         val j = JSONObject(text)
         j.optJSONArray("errors")?.optJSONObject(0)?.optString("message")?.let { msg ->
-            if (msg.contains("invalid", true) && msg.contains("token", true)) throw SignedOutException(msg)
+            if (msg.contains("invalid", true) && msg.contains("token", true)) throw SignedOutException(plain(msg.take(120)))
             throw IOException(msg.take(120))
         }
-        return j.optJSONObject("data") ?: throw IOException("empty answer")
+        return j.optJSONObject("data") ?: throw said(R.string.why_unexpected)
     }
 
     // ---- AniList ---------------------------------------------------------------------------------
@@ -114,7 +120,7 @@ object TrackApi {
         fun entry(id: Long, token: String): Pair<Work, Entry?> {
             val q = "query (\$id: Int) { Media(id: \$id, type: MANGA) { $FIELDS mediaListEntry { status progress progressVolumes } } }"
             val data = graphql(URL, token, q, JSONObject().put("id", id))
-            return TrackLogic.parseAniEntry(JSONObject().put("data", data).toString()) ?: throw IOException("manga $id not found")
+            return TrackLogic.parseAniEntry(JSONObject().put("data", data).toString()) ?: throw said(R.string.why_not_found)
         }
 
         fun save(id: Long, e: Entry, token: String) {
@@ -144,7 +150,7 @@ object TrackApi {
 
         private fun tokens(text: String): Tokens {
             val j = JSONObject(text)
-            val access = j.optString("access_token").takeIf { it.isNotEmpty() } ?: throw IOException("no token in the answer")
+            val access = j.optString("access_token").takeIf { it.isNotEmpty() } ?: throw said(R.string.why_unexpected)
             return Tokens(access, j.optString("refresh_token").takeIf { it.isNotEmpty() }, System.currentTimeMillis() + j.optLong("expires_in", 2_000_000L) * 1000)
         }
 
@@ -167,7 +173,7 @@ object TrackApi {
             } catch (e: SignedOutException) {
                 throw e
             }
-            if (r.first in 400..499) throw SignedOutException("sign-in expired")
+            if (r.first in 400..499) throw SignedOutException(ui(R.string.why_expired))
             return tokens(ok(r, "refresh"))
         }
 
@@ -216,7 +222,7 @@ object TrackApi {
                 is org.json.JSONArray -> me.optJSONObject(0)
                 is JSONObject -> me
                 else -> null
-            } ?: throw SignedOutException("token not accepted")
+            } ?: throw SignedOutException(ui(R.string.why_token))
             return o.optLong("id") to o.optString("username")
         }
 
@@ -252,7 +258,7 @@ object TrackApi {
 
         fun addBook(bookId: Long, status: Int, token: String): Long =
             check(graphql(URL, token, "mutation { insert_user_book(object: {book_id: $bookId, status_id: $status}) { id error } }"), "insert_user_book")
-                .optLong("id").takeIf { it > 0 } ?: throw IOException("book not added")
+                .optLong("id").takeIf { it > 0 } ?: throw said(R.string.why_not_added)
 
         fun setStatus(userBookId: Long, status: Int, token: String) {
             check(graphql(URL, token, "mutation { update_user_book(id: $userBookId, object: {status_id: $status}) { id error } }"), "update_user_book")
