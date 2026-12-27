@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.3.1-plus.25
 
 ### A better keyboard
 - The keys follow the language of the app: AZERTY in French, QWERTZ in German, and so on. The globe, or **Settings → General →

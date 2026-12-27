@@ -656,7 +656,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   it. A place that starts takes it back (`LiveCard.coverOf`), so the card can't show a cover the shelf hasn't got.
 - Presses held back: `SettleGuard` on the sheet, the panel and the shelf's "Download" (the list moved), `rememberTooSoon` on each button that changes in place.
 
-**Keyboard** (redone in plus.25; spec `notes-equipe/design/clavier.md`). Nothing animated.
+**Keyboard** (redone in 0.3.1-plus.25, versionCode 30; spec `notes-equipe/design/clavier.md`). Nothing animated.
 - `ui/KeyboardModel.kt` is pure (`KeyboardTest`): `KeyboardLayout` (AZERTY, QWERTZ, QWERTY, ñ, ç, kana), `Accents`, `KeyboardFrame` and
   `KeyPlan` (where each key is, in dp), `KeyTouches` (each finger: press, hold, slide, repeat). It has no timer: the screen waits until
   `deadline`, then calls `tick`. `ui/Romaji.kt` (pure) writes kana.
