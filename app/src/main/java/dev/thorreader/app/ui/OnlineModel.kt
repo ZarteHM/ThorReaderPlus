@@ -10,6 +10,7 @@ import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
 import dev.thorreader.app.plain
+import dev.thorreader.app.search.TextFold
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 
@@ -73,12 +74,13 @@ internal data class OnlineContent(
         fun of(q: OnlineQuery): OnlineContent {
             val f = q.filter
             val t = q.text.trim()
+            val wanted = TextFold.of(t)
             val chosen = q.categories.flatMap { (id, list) -> list.filter { "$id|${it.name}" in f.categories }.map { id to it.ids } }
             val items = q.all.filter { i ->
                 (f.catalogs.isEmpty() || i.catalog.id in f.catalogs) &&
                     (chosen.isEmpty() || chosen.any { (id, ids) -> i.catalog.id == id && i.entry.id in ids }) &&
                     (f.kinds.isEmpty() || i.kind in f.kinds) &&
-                    (t.isEmpty() || i.entry.title.contains(t, true) || i.entry.authors.any { it.contains(t, true) })
+                    (t.isEmpty() || TextFold.has(i.entry.title, wanted) || i.entry.authors.any { TextFold.has(it, wanted) })
             }.distinctBy { it.key }.map { item(it, q) }.filter { f.inLibrary == null || it.inLibrary == f.inLibrary }
             return OnlineContent(q.all.size, q.all.groupingBy { it.catalog.id }.eachCount(), items, items.map { it.place }, t, f.count)
         }

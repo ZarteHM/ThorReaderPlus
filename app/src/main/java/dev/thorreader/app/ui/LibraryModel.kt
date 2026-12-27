@@ -13,6 +13,7 @@ import dev.thorreader.app.facts
 import dev.thorreader.app.importer.formatNumber
 import dev.thorreader.app.percent
 import dev.thorreader.app.plain
+import dev.thorreader.app.search.TextFold
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 import kotlin.math.abs
@@ -207,8 +208,9 @@ data class ShelfContent(
             val completed = q.books.count { it.completed }
             val onShelf = if (q.completedOnly) q.books.filter { it.completed } else q.books
             val t = q.text.trim()
+            val wanted = TextFold.of(t)
             val searched = (if (t.isEmpty()) onShelf else onShelf.filter { b ->
-                b.title.contains(t, true) || b.author?.contains(t, true) == true || b.series?.contains(t, true) == true
+                TextFold.has(b.title, wanted) || TextFold.has(b.author, wanted) || TextFold.has(b.series, wanted)
             }).filter { q.filter.matches(it) }
             val review = searched.filter { it.needsReview }
             val matching = if (q.reviewOnly && review.isNotEmpty()) review else searched

@@ -85,6 +85,7 @@ import dev.thorreader.app.data.saveMeta
 import dev.thorreader.app.facts
 import dev.thorreader.app.importer.formatNumber
 import dev.thorreader.app.read
+import dev.thorreader.app.search.TextFold
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 import kotlin.math.roundToInt
@@ -366,9 +367,9 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (UiText?) -> Unit
             0 -> {
                 Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     InputField(query, { query = it }, stringResource(R.string.add_search_hint), Modifier.panelStart())
-                    val q = query.trim()
+                    val q = TextFold.of(query.trim())
                     val shown = LibraryLogic.sort(books, dev.thorreader.app.SortOrder.TITLE).filter { b ->
-                        q.isEmpty() || b.title.contains(q, true) || b.author?.contains(q, true) == true || b.series?.contains(q, true) == true
+                        q.isEmpty() || TextFold.has(b.title, q) || TextFold.has(b.author, q) || TextFold.has(b.series, q)
                     }
                     FillList(Modifier.weight(1f), spacing = 6.dp) {
                         items(shown, key = { it.id }) { b ->
@@ -423,7 +424,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (UiText?) -> Unit
                 val typed = name.trim()
                 StepContent {
                     InputField(name, { name = it }, stringResource(if (isSeries) R.string.series_name else R.string.author_name), Modifier.panelStart(), autoFocus = true)
-                    val suggestions = if (typed.isEmpty()) emptyList() else existing.filter { it.contains(typed, true) && !LibraryLogic.sameName(it, typed) }.take(6)
+                    val suggestions = if (typed.isEmpty()) emptyList() else existing.filter { TextFold.has(it, TextFold.of(typed)) && !LibraryLogic.sameName(it, typed) }.take(6)
                     if (suggestions.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             suggestions.forEach { s -> Chip(s) { name = s } }
@@ -543,6 +544,6 @@ internal fun InputField(
         kind = if (number) TypingSession.Kind.NUMBER else TypingSession.Kind.TEXT,
         autoStart = autoFocus,
         max = max,
-        onEnter = onEnter,
+        onEnter = { onEnter() },
     )
 }
