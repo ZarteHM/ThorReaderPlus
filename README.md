@@ -27,6 +27,8 @@
 >   a book or series).
 > - **Several bookmarks per book**, and a panel on the bottom screen with the chapters, the marks and every page in small.
 > - **Search in a book** (EPUB): from the reader menu, with the places marked on the pages. Y / X go from one to the next.
+> - **A keyboard in your language**: AZERTY, QWERTZ, QWERTY or kana (from romaji), accents by holding a key, and every gamepad
+>   button used. Searches ignore accents.
 > - **Missing volumes** of a manga series up to its last one, counted by AniList or MangaUpdates: no catalog needed.
 > - **Reading journal** (Settings → Journal): time, pages and finished books, the days in a row, a calendar and your year. Kept on
 >   the console.
@@ -188,8 +190,10 @@ Each book remembers its own mode. Switch from the reader menu.
   finished books get a gold star and are also listed under "Completed". Works with the d-pad
   and A/B as well as touch.
 - Typing (search, Edit info, Settings) happens on a built-in keyboard on the bottom screen, so
-  the list on the top screen stays visible and filters as you type. D-pad + A to type, B to
-  delete, Start for Done; a physical or Bluetooth keyboard also works.
+  the list on the top screen stays visible and filters as you type. D-pad + A to type (hold A, or Y,
+  for accents), B to delete, X for a space, Start for OK; a physical or Bluetooth keyboard also works.
+  Its layout follows the language of the app (Settings → General → Keyboard). In Japanese it writes
+  kana, not kanji: paste a kanji title, or search with its part in kana.
 - Bookmarks, as many as you like in a book, shown as a ribbon on the page (choose its colour; swipe it up to remove).
   Closing the lid or leaving the app bookmarks your page automatically, and the ribbon slides
   away again when you come straight back.

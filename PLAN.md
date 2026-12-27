@@ -548,7 +548,7 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 **Settings** (L9; a seventh tab, About, since 0.3.1-plus.4):
 - `ui/SettingsSheet.kt`: the sheet and its tabs. `SettingsFrame` (pure): a column of tabs from 640 dp, else a row that
   scrolls sideways; one line for title, tabs and Close when the screen is low (Bottom screen mode). There, while a
-  field is typed in, the sheet keeps to the upper half and the field scrolls into view (`Field(setting = true)`).
+  field is typed in, the sheet keeps above the keyboard (62 % in Bottom mode) and the field scrolls into view (`Field(setting = true)`).
 - `ui/SettingRows.kt`: the rows, shared with the reader menu. `OnOffRow` (the whole row is the button), `ChoiceRow`
   (`SegmentPlan`: beside the label up to 4 if they fit, else on lines under it), `FoldHeader`, `HelpText`.
 - `ui/MetaScreens.kt` (`SettingsTabContent` and the sections), `TrackingUi.kt` (Reading lists), `ListManage.kt` (Hidden
@@ -656,12 +656,21 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   it. A place that starts takes it back (`LiveCard.coverOf`), so the card can't show a cover the shelf hasn't got.
 - Presses held back: `SettleGuard` on the sheet, the panel and the shelf's "Download" (the list moved), `rememberTooSoon` on each button that changes in place.
 
-**Keyboard** (L8, `Typing.kt`): `Ink.Base`, nothing animated. `KeyboardFrame`: 48 dp keys at the bottom under a 56 dp
-strip; in half a screen (mode 4) all is squeezed (28 dp keys, 25 before). `TypedLine`: the strip shows 200 letters each
-side of the cursor (a long description on one line is wider than Compose can measure) and scrolls to it. The d-pad's key
-is white (`ChipColors.On`); "Done" is the accent, or only an accent edge when the accent is pale (a black and white
-cover), so that there is one white key. `TypingSession.padShown`: hidden while a finger types; the first d-pad press or
-A then only shows it. No accented letters on it (never had any); a physical keyboard or Paste gives them.
+**Keyboard** (redone in plus.25; spec `notes-equipe/design/clavier.md`). Nothing animated.
+- `ui/KeyboardModel.kt` is pure (`KeyboardTest`): `KeyboardLayout` (AZERTY, QWERTZ, QWERTY, ñ, ç, kana), `Accents`, `KeyboardFrame` and
+  `KeyPlan` (where each key is, in dp), `KeyTouches` (each finger: press, hold, slide, repeat). It has no timer: the screen waits until
+  `deadline`, then calls `tick`. `ui/Romaji.kt` (pure) writes kana.
+- `ui/Typing.kt`: `TypingSession` (text, cursor, shift, page, highlight, Clear / Undo) and `TypingField`. `ui/KeyboardUi.kt` only draws;
+  the bubble, the accent bar and the list of layouts are inside it, not Android popups, so they turn with the Book modes.
+- The highlight is a row counted from the bottom and a place across the width, so it stays put when the keys change.
+- Romaji not finished yet ("ky") is in the text, underlined, but not given to `onChange`. `settle()` closes it ("n" gives ん).
+- Layout: `Settings.keyboardLayout` (null = by the language of the app; in backups). ThorApp gives it as `KeyboardSetup`.
+- Bottom mode: 62 % of the screen (`KeyboardFrame.SHARE`), no digit row but on `?123`; what is typed in stays above it.
+- `Surface.Key` is the fill of a key. The strip shows 200 letters each side of the cursor (a long description on one line is wider than
+  Compose can measure). Only OK has the accent, or an edge when the accent is pale. `padShown`: the highlight and the button names hide
+  while a finger types; the first d-pad press or A only shows them.
+- After a touch, Android itself takes the first d-pad press to leave touch mode: it doesn't reach the app.
+- Tried on an Android 13 emulator with a second screen, in the four modes; not yet on a Thor (two thumbs, haptics).
 
 **Icons** (`ui/ThorIcons.kt`, 37 of them; no icon library, no emoji or sign as an icon):
 - 24 x 24 grid, 1.9 rounded strokes; "duotone" parts filled at 28 %. Layers: `s` stroke, `d` stroke +
@@ -1189,15 +1198,14 @@ Fix:
   - Approach A (system keyboard on display 4) was tried first on the Thor and fails: Android
     logs "Ignoring showSoftInput() as view=EditText ... is not served" for a window on the
     bottom screen (the IME only serves the focused top-screen app). So approach B is used.
-  - Approach B: the built-in keyboard (`BottomKeyboard`), house style: preview strip with the
-    text, caret and a Paste button; QWERTY with shift, a numbers/symbols page, backspace (hold
-    to repeat), space, cursor ◀ ▶, Done; number pad for number fields; light haptic tick.
+  - Approach B: the built-in keyboard (`BottomKeyboard`, see "Keyboard" in the look notes).
     Mode 3: shown in `TypingPresentation` on the bottom screen, which exists only while typing
     and is dismissed afterwards (bottom screen free again). Modes 1/2: shown on the bottom
-    screen's existing page instead of "Choose a book". Mode 4 (one screen): covers the lower
-    half of the library. Never while a book is open.
-  - Buttons: d-pad moves the key highlight, A types it, B = backspace (on an empty field: done),
-    Start = Done, Back = done. Physical/Bluetooth keyboards type straight in (Enter = done).
+    screen's existing page. Mode 4 (one screen): covers the lower 62 %. Also in a book: search, notes.
+  - Buttons (`ThorApp.handleTypingKey`): d-pad moves the highlight (turned in modes 1/2, book open or
+    not; the library is always in mode 3 today, so only a book shows it), A types it (held: accents), Y = accent of the last letter, X = space, B = backspace (on an
+    empty field: done), L1/R1 = cursor, L2 = capitals, R2 = symbols, Select = other layout, Start = OK,
+    Back = done. Physical/Bluetooth keyboards type straight in (Enter = done).
   - Typing ends on Done/Start/Enter, B on an empty field, Back, a tap outside the field and the
     keyboard (touch flag, `Modifier.typingArea()`; no coordinates, so it works rotated), closing
     search, or the app going to the background. Tests: TypingTest.
@@ -2305,7 +2313,9 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 - `search/BookSearch` is pure: it searches the text of a chapter's HTML, without capitals or accents. `search/Finder`
   (`session.find`) goes through the book chapter by chapter, off the engine's thread, so nothing waits for the layout.
 - `TextMatch.scan` reads the text both for the search and for the places on the pages: letters are counted alike.
-- `ui/FindPane` is a pane of the reader menu, like "Go to page". A list inside the menu uses `KeepRingInView(0, 0)`: with
+- `search/TextFold` is the one place that ignores capitals and accents: here, the library, online and reading lists.
+- `ui/FindPane` is a pane of the reader menu, like "Go to page". Its field is a `TypingField` with the app's keyboard; in Bottom mode the
+  menu shrinks above it. When the search ends, the first place found has the focus. A list inside the menu uses `KeepRingInView(0, 0)`: with
   room asked for, the menu scrolled instead of the list.
 
 ## Book info: a match that was wrong

@@ -1,5 +1,22 @@
 # Changelog
 
+## Next
+
+### A better keyboard
+- The keys follow the language of the app: AZERTY in French, QWERTZ in German, and so on. The globe, or **Settings → General →
+  Keyboard**, picks another layout. Select goes to QWERTY and back.
+- **Accents**: hold a key, slide to the letter you want, let go. With the gamepad, hold A, or press Y to change the letter just typed.
+- **Japanese**: type in romaji, it becomes hiragana or katakana. There is no kanji: paste it, or search with the part in kana.
+- Bigger keys, a digit row, a bubble over the key pressed, and two thumbs can type at once.
+- Slide on the space bar to move the cursor. Hold delete to go faster, then word by word. **Clear** can be undone.
+- Every gamepad button has a use, shown on the keys: L2 capitals, R2 symbols, X space, L1 / R1 cursor, B delete, Start OK.
+- Notes start their sentences with a capital and can have several lines.
+- **Search in a book** uses this same keyboard, and goes to the first place found.
+- In Bottom screen mode the keyboard takes a little more than half of the screen. Hold a key of the first row for its digit.
+
+### Search
+- Accents don't matter any more in the library, online and in reading lists: "etoile" finds "Étoile".
+
 ## 0.3.1-plus.24
 
 ### The language of the app
