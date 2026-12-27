@@ -58,6 +58,8 @@ class TypingSession(
     @StringRes val doneLabel: Int = R.string.key_done,
     /** "OK" does nothing with fewer letters. */
     private val least: Int = 0,
+    /** A technical field (address, account, token): Latin letters first, also in Japanese. */
+    latin: Boolean = false,
 ) {
     enum class Kind { TEXT, NUMBER, MULTILINE, SECRET }
 
@@ -99,7 +101,7 @@ class TypingSession(
 
     /** The capital a sentence starts with isn't wanted here. */
     private var noCapital by mutableStateOf(false)
-    private var kanaMode by mutableStateOf(KanaMode.HIRAGANA)
+    private var kanaMode by mutableStateOf(if (latin) KanaMode.LATIN else KanaMode.HIRAGANA)
 
     val layout: KeyboardLayout get() = setup.chosen ?: KeyboardLayout.of(setup.language)
 
@@ -239,7 +241,8 @@ class TypingSession(
             val step = Romaji.type(waiting, c)
             if (step.pending.isEmpty() && step.out.length == 1) Romaji.variants(inKana(step.out)[0]).map { it.toString() } else emptyList()
         } else Accents.of(c, language)
-        return listOfNotNull(key.hint) + others
+        // (The digit comes last: the accent is the one to take, as with a row of digits.)
+        return others + listOfNotNull(key.hint)
     }
 
     /** False if there is nothing to choose. */
@@ -436,6 +439,8 @@ fun TypingField(
     least: Int = 0,
     /** In the menu of an open book. */
     reading: Boolean = false,
+    /** A technical field: see [TypingSession]. */
+    latin: Boolean = false,
 ) {
     val app = ThorApp.instance
     val session = app.typing
@@ -450,7 +455,7 @@ fun TypingField(
                 mine.value?.let { if (it.entered) onEnter(it.text) }
             }, label,
             byPad = inputModes.inputMode == InputMode.Keyboard, tooSoon = { opened.at(SystemClock.uptimeMillis()) }, max = max,
-            doneLabel = doneLabel, least = least,
+            doneLabel = doneLabel, least = least, latin = latin,
         )
         mine.value = s
         app.startTyping(s, reading)
@@ -513,6 +518,9 @@ fun caretText(text: String, cursor: Int, pending: Int = 0): AnnotatedString = bu
  */
 internal object TypedLine {
     const val AROUND = 200
+
+    /** The height of the text shown: whole lines only, two at most, so that none shows cut at the top. */
+    fun height(room: Int, line: Int): Int = line * (room / line).coerceIn(1, 2)
 
     /** [from]: where [text] starts in the whole one. */
     data class Part(val text: String, val cursor: Int, val from: Int) {

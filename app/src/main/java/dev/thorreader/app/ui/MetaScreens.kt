@@ -83,6 +83,8 @@ internal fun Field(
     number: Boolean = false,
     modifier: Modifier = Modifier,
     setting: Boolean = false,
+    /** Not words: the keyboard starts in Latin letters, also in Japanese. */
+    latin: Boolean = false,
 ) {
     val shape = RoundedCornerShape(if (setting) Radius.Field else 10.dp)
     val view = remember { BringIntoViewRequester() }
@@ -115,6 +117,7 @@ internal fun Field(
                 else -> TypingSession.Kind.TEXT
             },
             onTyping = { typing = it },
+            latin = latin,
         )
     }
 }
@@ -323,7 +326,7 @@ private fun BookInfoRows(typedKey: MutableState<String>, typedToken: MutableStat
         stringResource(R.string.setting_sources_help),
     )
     MetronTokenBlock(typedToken)
-    Field(stringResource(R.string.key_label), key, { key = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.key_hint), setting = true)
+    Field(stringResource(R.string.key_label), key, { key = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.key_hint), setting = true, latin = true)
     message?.Show()
     fun test(k: String, then: (Boolean) -> Unit) {
         testing = true
@@ -380,7 +383,7 @@ private fun MetronTokenBlock(typed: MutableState<String>) {
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Said?>(null) }
-    Field(stringResource(R.string.token_label), token, { token = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.token_hint), setting = true)
+    Field(stringResource(R.string.token_label), token, { token = it.trim(); message = null }, hidden = !show, hint = stringResource(R.string.token_hint), setting = true, latin = true)
     message?.Show()
     ButtonRow {
         GlassButton(stringResource(if (show) R.string.hide else R.string.show)) { show = !show }
@@ -489,8 +492,8 @@ private fun SyncSection() {
             ChoiceRow(stringResource(R.string.sync_server), servers + null, known, { it?.first ?: stringResource(R.string.sync_server_own) }, start = step.start) {
                 if (it != null) server = it.second else if (known != null) server = "https://"
             }
-            Field(stringResource(R.string.sync_address), server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER, setting = true)
-            Field(stringResource(R.string.username), name, { name = it }, setting = true)
+            Field(stringResource(R.string.sync_address), server, { server = it }, hint = dev.thorreader.app.sync.ProgressSync.DEFAULT_SERVER, setting = true, latin = true)
+            Field(stringResource(R.string.username), name, { name = it }, setting = true, latin = true)
             Field(stringResource(R.string.password), password, { password = it }, hidden = true, setting = true)
             message?.let { HelpText(it.text.read(), Ink.WarningOnRow) }
             ButtonRow {
@@ -724,9 +727,9 @@ private fun CatalogsSection() {
         } else {
             BackLevel { adding = false; message = null; app.backupModel.setup = null }
             Field(stringResource(R.string.catalogs_name), name, { name = it }, hint = stringResource(R.string.catalogs_name_hint), modifier = step.start, setting = true)
-            Field(stringResource(R.string.catalogs_address), url, { url = it }, hint = "https://your-server/opds", setting = true)
+            Field(stringResource(R.string.catalogs_address), url, { url = it }, hint = "https://your-server/opds", setting = true, latin = true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_user), user, { user = it }, setting = true) }
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_user), user, { user = it }, setting = true, latin = true) }
                 Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_password), password, { password = it }, hidden = true, setting = true) }
             }
             answer()

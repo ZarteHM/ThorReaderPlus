@@ -68,7 +68,7 @@ private fun ServiceRow(s: Service, devPage: String) {
         }
         // Only needed when this build has no id of its own: create a free "app" on the site.
         if (name == null && t.builtInClientId(s).isBlank()) {
-            Field(stringResource(R.string.track_client_id, s.label), clientId, { clientId = it; t.setClientId(s, it) }, setting = true)
+            Field(stringResource(R.string.track_client_id, s.label), clientId, { clientId = it; t.setClientId(s, it) }, setting = true, latin = true)
             HelpText(stringResource(R.string.track_client_help, TrackApi.REDIRECT))
             GlassButton(stringResource(R.string.track_create_one)) { app.openWebPage(devPage) }
         }

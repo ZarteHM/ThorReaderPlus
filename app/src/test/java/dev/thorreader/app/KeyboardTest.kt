@@ -291,10 +291,21 @@ class KeyboardTest {
     fun aRowOfDigitsLessTheyAreBehindTheLetters() {
         val s = session("fr", frame = low)
         val h = Hand(s)
-        h.down(1, s.cell("e"))
+        val e = s.cell("e")
+        h.down(1, e)
         h.t.tick(300)
-        h.up(1, s.cell("e"), 350)
-        assertEquals("3", s.text)
+        assertEquals("the accent is the one to take", "é", s.bar!!.option)
+        assertEquals("3", s.bar!!.shown.last())
+        h.up(1, e, 350)
+        assertEquals("é", s.text)
+        // The digit: at the end of the same bar.
+        h.down(1, e, 1000)
+        h.t.tick(1300)
+        h.t.move(1, 1000f, e.y, 1350)
+        h.t.up(1, 1000f, e.y, 1400)
+        assertEquals("é3", s.text)
+        // A key without accents has its digit at once.
+        assertEquals(listOf("4"), s.options(s.cell("r").key))
     }
 
     @Test

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 // Everything here is drawn by the keyboard itself, in its own space: Android's pop-ups would not turn with the Book modes.
@@ -72,7 +75,10 @@ private val HintStyle = TextStyle(fontSize = 10.sp, lineHeight = 11.sp)
 private val PillStyle = TextStyle(fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
 private val BubbleStyle = TextStyle(fontSize = 30.sp, lineHeight = 34.sp)
 private val OptionStyle = TextStyle(fontSize = 24.sp, lineHeight = 28.sp)
-private val TypedStyle = TypeScale.Title.copy(fontSize = 20.sp, lineHeight = 26.sp)
+// (All lines as high as each other: the text then scrolls by whole lines.)
+private val TypedStyle = TypeScale.Title.copy(
+    fontSize = 20.sp, lineHeight = 26.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
+)
 private val LowTypedStyle = TypeScale.Title.copy(fontSize = 18.sp, lineHeight = 24.sp)
 
 private fun Modifier.at(s: Spot) = offset(s.x.dp, s.y.dp).size(s.w.dp, s.h.dp)
@@ -163,15 +169,17 @@ private fun KeyCap(s: TypingSession, cell: Cell, frame: KeyboardFrame, canPaste:
     val tool = cell.row == s.plan.rows.lastIndex && s.kind != TypingSession.Kind.NUMBER
     val at = cell.at
     val pressed by remember(s, at) { derivedStateOf { s.held == at } }
-    val here by remember(s, at) { derivedStateOf { s.padShown && s.highlighted().at == at } }
+    val here by remember(s, at) { derivedStateOf { s.padShown && s.picker == null && s.highlighted().at == at } }
     val locked = key == Key.Shift && s.shift == TypingSession.Shift.LOCKED
-    val white = here || locked
     val enabled = when (key) {
         Key.Done -> s.canFinish
         Key.Paste -> canPaste
         Key.Clear -> s.text.isNotEmpty() || s.canUndo
         else -> true
     }
+    // A key that does nothing only gets an edge under the d-pad: filled white, it would look ready.
+    val white = here && enabled || locked
+    val idle = here && !enabled
     // "OK" on a pale accent (a black and white cover) would look like the d-pad's white key: only an edge then.
     val pale = key == Key.Done && enabled && AccentRing == FocusRing.InsideLight
     val solid = key == Key.Done && enabled && !pale && !white
@@ -196,8 +204,8 @@ private fun KeyCap(s: TypingSession, cell: Cell, frame: KeyboardFrame, canPaste:
                 .background(if (white) ChipColors.On else if (solid) Color.Transparent else if (pale) Surface.Selected else if (letter) Surface.Key else Surface.Row)
                 .background(if (pressed) Surface.Pressed else Color.Transparent)
                 .border(
-                    if (pale || key == Key.Shift && s.capital) 2.dp else 1.dp,
-                    if (white || solid || letter) Color.Transparent else if (pale) Accent else if (key == Key.Shift && s.capital) Ink.Primary else Glass.Hairline, KeyShape,
+                    if (idle || pale || key == Key.Shift && s.capital) 2.dp else 1.dp,
+                    if (idle) Ink.Tertiary else if (white || solid || letter) Color.Transparent else if (pale) Accent else if (key == Key.Shift && s.capital) Ink.Primary else Glass.Hairline, KeyShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -219,7 +227,7 @@ private fun KeyCap(s: TypingSession, cell: Cell, frame: KeyboardFrame, canPaste:
                 )
             }
             if (key is Key.Char && key.hint != null && s.kind != TypingSession.Kind.SECRET) {
-                Text(key.hint, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp), color = if (here) ChipColors.OnText else Ink.Tertiary, style = HintStyle)
+                Text(key.hint, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp), color = if (white) ChipColors.OnText else Ink.Tertiary, style = HintStyle)
             }
         }
         if (s.padShown) buttonOf(key)?.let { Pill(it, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)) }
@@ -269,7 +277,9 @@ private fun TypedText(s: TypingSession, low: Boolean, modifier: Modifier) {
     // What is laid out, and the text that is.
     var laid by remember { mutableStateOf<Pair<TextLayoutResult, TypedLine.Part>?>(null) }
     val now by rememberUpdatedState(laid)
-    val room = with(LocalDensity.current) { 24.dp.toPx() }
+    val density = LocalDensity.current
+    val room = with(density) { 24.dp.toPx() }
+    val line = with(density) { ceil(TypedStyle.lineHeight.toPx()).toInt() }
     LaunchedEffect(laid, scroll.maxValue, low) {
         val (l, of) = laid ?: return@LaunchedEffect
         if (scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect // not measured yet
@@ -280,7 +290,7 @@ private fun TypedText(s: TypingSession, low: Boolean, modifier: Modifier) {
         else if (caret.top < scroll.value) caret.top else if (caret.bottom > scroll.value + view) caret.bottom - view else return@LaunchedEffect
         scroll.scrollTo(to.roundToInt())
     }
-    Box(
+    BoxWithConstraints(
         modifier.pointerInput(s, low) {
             fun put(p: Offset) {
                 val (l, of) = now ?: return
@@ -307,7 +317,10 @@ private fun TypedText(s: TypingSession, low: Boolean, modifier: Modifier) {
             caretText(part.text, part.cursor, s.pending), color = Ink.Primary, style = style, maxLines = if (low) 1 else Int.MAX_VALUE, softWrap = !low,
             onTextLayout = { laid = it to part },
             // (Only the app scrolls it: a finger moves the caret.)
-            modifier = if (low) Modifier.horizontalScroll(scroll, enabled = false) else Modifier.fillMaxWidth().verticalScroll(scroll, enabled = false),
+            modifier = if (low) Modifier.horizontalScroll(scroll, enabled = false) else {
+                val high = with(density) { TypedLine.height(constraints.maxHeight, line).toDp() }
+                Modifier.fillMaxWidth().height(high).verticalScroll(scroll, enabled = false)
+            },
         )
     }
 }

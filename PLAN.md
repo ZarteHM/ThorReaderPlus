@@ -666,6 +666,9 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
 - Romaji not finished yet ("ky") is in the text, underlined, but not given to `onChange`. `settle()` closes it ("n" gives ん).
 - Layout: `Settings.keyboardLayout` (null = by the language of the app; in backups). ThorApp gives it as `KeyboardSetup`.
 - Bottom mode: 62 % of the screen (`KeyboardFrame.SHARE`), no digit row but on `?123`; what is typed in stays above it.
+  Holding a key of the first row gives its accents first, then its digit.
+- Technical fields (address, user name, token) pass `latin = true` to `Field` / `TypingField`: in Japanese they start in ABC.
+- A disabled key under the d-pad gets a grey edge, not the white fill. The strip's text box is a whole number of lines high.
 - `Surface.Key` is the fill of a key. The strip shows 200 letters each side of the cursor (a long description on one line is wider than
   Compose can measure). Only OK has the accent, or an edge when the accent is pale. `padShown`: the highlight and the button names hide
   while a finger types; the first d-pad press or A only shows them.

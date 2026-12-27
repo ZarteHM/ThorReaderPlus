@@ -193,7 +193,8 @@ Each book remembers its own mode. Switch from the reader menu.
   the list on the top screen stays visible and filters as you type. D-pad + A to type (hold A, or Y,
   for accents), B to delete, X for a space, Start for OK; a physical or Bluetooth keyboard also works.
   Its layout follows the language of the app (Settings → General → Keyboard). In Japanese it writes
-  kana, not kanji: paste a kanji title, or search with its part in kana.
+  kana, not kanji: paste a kanji title, or search with its part in kana. Server addresses and accounts start
+  in Latin letters.
 - Bookmarks, as many as you like in a book, shown as a ribbon on the page (choose its colour; swipe it up to remove).
   Closing the lid or leaving the app bookmarks your page automatically, and the ribbon slides
   away again when you come straight back.

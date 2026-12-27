@@ -1,6 +1,7 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.ui.Cell
+import dev.thorreader.app.ui.KanaMode
 import dev.thorreader.app.ui.Key
 import dev.thorreader.app.ui.KeyboardFrame
 import dev.thorreader.app.ui.KeyboardSetup
@@ -256,6 +257,28 @@ class TypingTest {
         s.choose("ぱ")
         assertEquals("ぱ" to 0, s.text to s.pending)
         assertTrue("half a kana has none", s.options(Key.Char("k")).isEmpty())
+    }
+
+    @Test
+    fun technicalFieldsStartInLatinLettersInJapanese() {
+        val s = TypingSession("", TypingSession.Kind.TEXT, "", {}, {}, latin = true).also { it.setup = KeyboardSetup.Plain("ja") }
+        for (c in "http") s.type(c.toString())
+        assertEquals("http", s.text)
+        assertEquals(KanaMode.LATIN, s.kana)
+        // Kana is still one key away.
+        s.nextLayout()
+        assertEquals(KanaMode.HIRAGANA, s.kana)
+        // Searches and notes start in kana.
+        assertEquals(KanaMode.HIRAGANA, session(language = "ja").first.kana)
+        assertEquals(KanaMode.HIRAGANA, session(kind = TypingSession.Kind.MULTILINE, language = "ja").first.kana)
+    }
+
+    @Test
+    fun theStripShowsWholeLinesOnly() {
+        assertEquals(120, TypedLine.height(125, 60))
+        assertEquals("two at most", 120, TypedLine.height(200, 60))
+        assertEquals(60, TypedLine.height(119, 60))
+        assertEquals("one at least", 60, TypedLine.height(40, 60))
     }
 
     @Test
