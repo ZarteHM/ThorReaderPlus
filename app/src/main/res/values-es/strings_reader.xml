@@ -209,11 +209,7 @@
     </plurals>
     <string name="found_none">No se encontró nada en este libro.\nLas mayúsculas y los acentos no importan.</string>
     <string name="paste">Pegar</string>
-    <string name="key_space_name">Espacio</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint">"Las mayúsculas y los acentos no importan  ·  X borrar, Y espacio"</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint_keys">X borrar, Y espacio</string>
+    <string name="find_hint">Las mayúsculas y los acentos no importan</string>
     <string name="about_page">aprox. p. %1$d</string>
     <string name="previous_place">Lugar anterior</string>
     <string name="n_of_more">%1$d de %2$d+</string>
@@ -263,7 +259,14 @@
     <string name="key_left">Cursor a la izquierda</string>
     <string name="key_right">Cursor a la derecha</string>
     <!-- On a key of the keyboard, 6 letters at most -->
-    <string name="key_done">Listo</string>
+    <string name="key_done">OK</string>
+    <!-- Empties the field: 9 letters at most -->
+    <string name="key_clear">Vaciar</string>
+    <string name="key_shift">Mayúsculas</string>
+    <!-- The globe key, read aloud only -->
+    <string name="key_layout">Distribución del teclado</string>
+    <!-- The layout of the app's language -->
+    <string name="keyboard_auto">Automático</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Mantén pulsado en cualquier sitio %2$s segundo, o pulsa Start, para abrir el menú</item>
         <item quantity="many">Mantén pulsado en cualquier sitio %2$s segundos, o pulsa Start, para abrir el menú</item>

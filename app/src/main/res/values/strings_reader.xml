@@ -205,11 +205,7 @@
     </plurals>
     <string name="found_none">Nothing found in this book.\nCapitals and accents don’t matter.</string>
     <string name="paste">Paste</string>
-    <string name="key_space_name">Space</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint">"Capitals and accents don’t matter  ·  X delete, Y space"</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint_keys">X delete, Y space</string>
+    <string name="find_hint">Capitals and accents don’t matter</string>
     <string name="about_page">about p. %1$d</string>
     <string name="previous_place">Previous place</string>
     <string name="n_of_more">%1$d of %2$d+</string>
@@ -259,7 +255,14 @@
     <string name="key_left">Cursor left</string>
     <string name="key_right">Cursor right</string>
     <!-- On a key of the keyboard, 6 letters at most -->
-    <string name="key_done">Done</string>
+    <string name="key_done">OK</string>
+    <!-- Empties the field: 9 letters at most -->
+    <string name="key_clear">Clear</string>
+    <string name="key_shift">Shift</string>
+    <!-- The globe key, read aloud only -->
+    <string name="key_layout">Keyboard layout</string>
+    <!-- The layout of the app's language -->
+    <string name="keyboard_auto">Automatic</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Hold anywhere for %2$s second, or press Start, to open the menu</item>
         <item quantity="other">Hold anywhere for %2$s seconds, or press Start, to open the menu</item>

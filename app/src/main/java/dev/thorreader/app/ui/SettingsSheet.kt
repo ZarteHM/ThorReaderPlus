@@ -95,7 +95,7 @@ internal data class SettingsFrame(val width: Float, val height: Float) {
     val contentWidth: Float get() = width - 2 * EDGE - (if (wide) RAIL else 0f) - start - end
 
     /** The sheet's height: [typing] with the keyboard on the same screen, only what the keyboard leaves. */
-    fun sheetHeight(typing: Boolean): Float = (if (typing) height / 2 else height) - 2 * EDGE
+    fun sheetHeight(typing: Boolean): Float = (if (typing) height * (1 - KeyboardFrame.SHARE) else height) - 2 * EDGE
 
     companion object {
         const val EDGE = 12f
@@ -141,7 +141,7 @@ fun SettingsPanel() {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val frame = SettingsFrame(maxWidth.value, maxHeight.value)
-        // Bottom screen mode: the keyboard takes the lower half of this screen.
+        // Bottom screen mode: the keyboard takes the lower part of this screen.
         val typing = app.typing != null && app.settings.mode == ReadingMode.BOTTOM
         SheetPanel(Modifier.fillMaxWidth().height((frame.sheetHeight(typing) + 2 * SettingsFrame.EDGE).dp)) {
             val select = { t: SettingsTab -> app.settingsTab = t }

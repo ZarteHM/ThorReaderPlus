@@ -45,6 +45,7 @@
     <!-- The name of the language on screen -->
     <string name="language_same">Comme la console : %1$s</string>
     <string name="language_help">Les titres, auteurs et genres des livres restent tels quels.</string>
+    <string name="setting_keyboard">Clavier</string>
     <string name="settings_theme_colour">Couleur du thème</string>
     <string name="settings_new_book_mode">Mode de lecture des nouveaux livres</string>
     <string name="settings_new_book_mode_help">Le mode dans lequel les livres s’ouvrent, selon leur type. Un livre dont vous changez le mode en lisant (ou depuis ses options) garde celui-là.</string>

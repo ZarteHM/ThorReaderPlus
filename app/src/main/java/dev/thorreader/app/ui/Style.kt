@@ -121,6 +121,7 @@ object AuroraArgb {
     const val INK_WARNING = 0xFFFF8A80.toInt()
 
     const val SURFACE_ROW = 0x0DFFFFFF
+    const val SURFACE_KEY = 0x1AFFFFFF
     const val SURFACE_SELECTED = 0x2BFFFFFF
     const val SURFACE_FOCUSED = 0x1FFFFFFF
     const val SURFACE_PRESSED = 0x33FFFFFF
@@ -197,6 +198,8 @@ object Ink {
 object Surface {
     /** Rows, tiles, keys and quiet buttons at rest. */
     val Row = Color(AuroraArgb.SURFACE_ROW)
+    /** The letters of the keyboard, on black. */
+    val Key = Color(AuroraArgb.SURFACE_KEY)
     /** The chosen segment or tab. */
     val Selected = Color(AuroraArgb.SURFACE_SELECTED)
     /** A focused row or tile (with the ring). */

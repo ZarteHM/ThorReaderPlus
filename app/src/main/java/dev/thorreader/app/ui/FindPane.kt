@@ -1,16 +1,14 @@
 package dev.thorreader.app.ui
 
-import android.content.ClipboardManager
-import android.view.KeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,8 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +51,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.thorreader.app.PageTheme
 import dev.thorreader.app.R
+import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.PageUnit
@@ -78,8 +77,8 @@ internal fun foundLabel(count: Int, searching: Boolean, full: Boolean): UiText =
 }
 
 /**
- * Searching in the book, in the reader menu: small keys under the words (they turn with the console
- * like the rest of the menu), then the places found. [first]: on what takes the gamepad's focus.
+ * Searching in the book, in the reader menu: the words, typed on the keyboard like everywhere else, then the places found.
+ * [first]: on what takes the gamepad's focus.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -88,32 +87,32 @@ fun FindPane(session: ReaderSession, first: Modifier, onJump: () -> Unit) {
     val find = session.find
     var words by remember { mutableStateOf(find.query) }
     // Opened again with places found: straight to them.
-    var typing by remember { mutableStateOf(find.found.isEmpty()) }
-    val openedTyping = remember { typing }
+    val opensTyping = remember { find.found.isEmpty() }
+    // (Nothing else is typed in while the menu is open.)
+    val typing = app.typing != null
+    var typed by remember { mutableStateOf(false) }
     val list = remember { FocusRequester() }
     val field = remember { FocusRequester() }
     var inList by remember { mutableStateOf(false) }
     var onField by remember { mutableStateOf(false) }
     val inputModes = LocalInputModeManager.current
     val view = remember { BringIntoViewRequester() }
+    val shape = RoundedCornerShape(Radius.Field)
 
-    fun type(s: String) {
-        if (words.length + s.length <= MAX_WORDS) words += s
+    // The menu closes: so does the keyboard.
+    DisposableEffect(Unit) {
+        onDispose { if (app.typing != null && session.words.editing == null) app.stopTyping("search closed") }
     }
-    fun search() {
-        if (words.trim().length < 2) return
-        find.search(words)
-        typing = false
-    }
-    // X deletes and Y makes a space while the keys show.
-    DisposableEffect(typing) {
-        val keys: ((Int) -> Unit)? = if (!typing) null else { code -> if (code == KeyEvent.KEYCODE_BUTTON_X) words = words.dropLast(1) else type(" ") }
-        app.menuKeys = keys
-        onDispose { if (app.menuKeys === keys) app.menuKeys = null }
-    }
-    // The keys have gone (by a tap too): the gamepad goes to the first place, or to the words while there is none.
+    // Typing is over: the gamepad goes to the first place, or to the words while there is none.
     LaunchedEffect(typing, find.found.isNotEmpty()) {
-        if (typing) return@LaunchedEffect
+        if (typing) {
+            typed = true
+            // (The keyboard may leave the menu little room.)
+            repeat(3) { withFrameNanos {} }
+            view.bringIntoView()
+            return@LaunchedEffect
+        }
+        if (!typed) return@LaunchedEffect
         if (find.found.isNotEmpty()) grabFocus(list, inputModes) { inList } else grabFocus(field, inputModes) { onField }
         // (On a short screen the places would stay under its edge.)
         view.bringIntoView()
@@ -121,74 +120,45 @@ fun FindPane(session: ReaderSession, first: Modifier, onJump: () -> Unit) {
 
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(view), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(Radius.Field)).background(Surface.Row)
-                .focusRequester(field).onFocusChanged { onField = it.hasFocus }
-                .focusClick(RoundedCornerShape(Radius.Field)) { typing = true }
+            Modifier.fillMaxWidth().height(44.dp).auroraFocus(onField, shape, FocusRing.Inside, fill = true).clip(shape).background(Surface.Row)
+                .then(if (typing) Modifier.border(1.dp, TypingOutline, shape) else Modifier)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThorIcon(ThorIcons.Search, null, 18.dp, Ink.Icon)
-            Text(
-                // (The end of a long one, where the caret is.)
-                if (typing) words.takeLast(32).let { caretText(it, it.length) } else buildAnnotatedString { append(words) },
-                Modifier.weight(1f), color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            TypingField(
+                words, { words = it },
+                (if (opensTyping) first else Modifier).weight(1f).focusRequester(field).onFocusChanged { onField = it.hasFocus }.padding(vertical = 8.dp),
+                hint = stringResource(R.string.search), fontSize = 17, autoStart = opensTyping, ring = FocusRing.None, max = MAX_WORDS,
+                // (Left without searching: the places shown are still those of the last words.)
+                onDone = { if (find.found.isNotEmpty() && words.trim() != find.query) words = find.query },
+                onEnter = { words = it; find.search(it) }, doneLabel = R.string.search, least = 2, reading = true,
             )
-            if (!typing) Text(foundLabel(find.found.size, find.searching, find.full).read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number))
+            if (!typing && find.query.isNotEmpty()) Text(foundLabel(find.found.size, find.searching, find.full).read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number))
         }
-        if (typing) {
-            Keys(first, find.query.isEmpty(), { type(it) }, { words = words.dropLast(1) }, ::search, words.trim().length >= 2)
+        if (typing || find.query.isEmpty()) {
+            Text(stringResource(R.string.find_hint), Modifier.fillMaxWidth(), color = Ink.Tertiary, style = TypeScale.Caption, textAlign = TextAlign.Center)
         } else if (find.found.isEmpty()) {
             Text(
                 stringResource(if (find.searching) R.string.searching else R.string.found_none),
                 Modifier.fillMaxWidth().padding(vertical = 20.dp), color = Ink.Secondary, style = TypeScale.Body, textAlign = TextAlign.Center,
             )
         } else {
-            Results(session, (if (openedTyping) Modifier else first).focusRequester(list).onFocusChanged { inList = it.hasFocus }, onJump)
+            Results(session, (if (opensTyping) Modifier else first).focusRequester(list).onFocusChanged { inList = it.hasFocus }, onJump)
         }
     }
 }
 
+/**
+ * The keyboard while the words to search for are typed: over whatever the bottom screen shows, the menu too, which is there
+ * again after it. (In the Top screen mode it has its own window.)
+ */
 @Composable
-private fun Keys(first: Modifier, hint: Boolean, onType: (String) -> Unit, onDelete: () -> Unit, onSearch: () -> Unit, ready: Boolean) {
-    val app = ThorApp.instance
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (row in listOf("1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { c -> FindKey(c.toString(), if (c == 'q') first else Modifier) { onType(c.toString()) } }
-                if (row.length < 10) FindKey("⌫", weight = 2.3f, says = stringResource(R.string.key_delete), onClick = onDelete)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FindKey(stringResource(R.string.paste), weight = 2f) {
-                app.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString()
-                    ?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_WORDS)?.let(onType)
-            }
-            FindKey(stringResource(R.string.key_space_name), weight = 4f) { onType(" ") }
-            FindKey(stringResource(R.string.search), weight = 3f, main = ready, onClick = onSearch)
-        }
-        Text(
-            if (hint) stringResource(R.string.find_hint) else stringResource(R.string.find_hint_keys),
-            Modifier.fillMaxWidth(), color = Ink.Tertiary, style = TypeScale.Caption, textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun RowScope.FindKey(label: String, modifier: Modifier = Modifier, weight: Float = 1f, main: Boolean = false, says: String? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(Radius.Key)
-    Box(
-        modifier
-            .weight(weight).height(44.dp).clip(shape).accentFill(main)
-            .background(if (main) Color.Transparent else Surface.Row)
-            .border(1.dp, if (main) Color.Transparent else Glass.Hairline, shape)
-            .focusClick(shape, if (main) AccentRing else FocusRing.Inside, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label, if (says != null) Modifier.semantics { contentDescription = says } else Modifier,
-            color = if (main) OnAccent else Ink.Primary, style = if (label.length > 1) TypeScale.Label else TypeScale.TitleS, maxLines = 1, softWrap = false,
-        )
-    }
+internal fun BoxScope.FindWriting(session: ReaderSession, screen: Screen, mode: ReadingMode) {
+    val typing = ThorApp.instance.typing ?: return
+    if (session.words.editing != null || screen != Screen.BOTTOM || mode == ReadingMode.TOP) return
+    val high = if (mode == ReadingMode.BOTTOM) KeyboardFrame.SHARE else 1f
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(high).tapOnly {}) { BottomKeyboard(typing) }
 }
 
 @Composable

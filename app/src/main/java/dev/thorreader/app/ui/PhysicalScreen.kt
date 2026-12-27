@@ -128,7 +128,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
                 LibraryScreen()
                 // Mode 4 (one screen): the keyboard covers the lower part while typing.
                 if (typing != null && mode == ReadingMode.BOTTOM) {
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)) { BottomKeyboard(typing) }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(KeyboardFrame.SHARE)) { BottomKeyboard(typing) }
                 }
             } else if (typing != null) {
                 // Modes 1 and 2: the bottom screen is the keyboard while typing in the library.
@@ -176,6 +176,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
             key(session) { NextVolumeHost(session, screen, mode) }
             if (app.menuScreen == screen) ReaderMenu(session)
             NoteWriting(session, screen, mode)
+            FindWriting(session, screen, mode)
         }
         ModeToastOverlay()
     }

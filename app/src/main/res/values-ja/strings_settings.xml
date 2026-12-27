@@ -41,6 +41,7 @@
     <string name="language_system">システムの設定</string>
     <string name="language_same">本体と同じ：%1$s</string>
     <string name="language_help">本のタイトル、著者、ジャンルはそのままです。</string>
+    <string name="setting_keyboard">キーボード</string>
     <string name="settings_theme_colour">テーマカラー</string>
     <string name="settings_new_book_mode">新しい本の読書モード</string>
     <string name="settings_new_book_mode_help">種類ごとに、本を開くときのモードです。読書中（または本のメニュー）でモードを変えた本は、そのモードを保ちます。</string>

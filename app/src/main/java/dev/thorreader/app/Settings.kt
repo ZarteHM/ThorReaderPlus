@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import dev.thorreader.app.engine.BookTextStyle
 import androidx.annotation.StringRes
 import dev.thorreader.app.engine.Strength
+import dev.thorreader.app.ui.KeyboardLayout
 
 /** A physical screen of the Thor. */
 enum class Screen { TOP, BOTTOM }
@@ -646,6 +647,15 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateBookCard(show: Boolean) {
         bookCard = show
         prefs.edit().putBoolean("book_card", show).apply()
+    }
+
+    /** The letters of the built-in keyboard; null: the layout of the app's language. */
+    var keyboardLayout by mutableStateOf(prefs.getString("keyboard_layout", null)?.let { s -> KeyboardLayout.entries.firstOrNull { it.name == s } })
+        private set
+
+    fun updateKeyboardLayout(layout: KeyboardLayout?) {
+        keyboardLayout = layout
+        prefs.edit().apply { if (layout == null) remove("keyboard_layout") else putString("keyboard_layout", layout.name) }.apply()
     }
 
     /** Look for a new version of the app when it opens, once an hour at most (default on); off = only when asked. */

@@ -146,9 +146,7 @@
     </plurals>
     <string name="found_none">Nichts in diesem Buch gefunden.\nGroßschreibung und Akzente sind egal.</string>
     <string name="paste">Einfügen</string>
-    <string name="key_space_name">Leertaste</string>
-    <string name="find_hint">"Groß/klein und Akzente egal  ·  X löschen, Y Leerzeichen"</string>
-    <string name="find_hint_keys">X löschen, Y Leerzeichen</string>
+    <string name="find_hint">Groß/klein und Akzente egal</string>
     <string name="about_page">etwa S. %1$d</string>
     <string name="previous_place">Vorige Stelle</string>
     <string name="n_of_more">%1$d von %2$d+</string>
@@ -190,7 +188,11 @@
     <string name="key_space">Leertaste</string>
     <string name="key_left">Cursor nach links</string>
     <string name="key_right">Cursor nach rechts</string>
-    <string name="key_done">Fertig</string>
+    <string name="key_done">OK</string>
+    <string name="key_clear">Leeren</string>
+    <string name="key_shift">Umschalttaste</string>
+    <string name="key_layout">Tastaturbelegung</string>
+    <string name="keyboard_auto">Automatisch</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Halte irgendwo %2$s Sekunde oder drücke Start, um das Menü zu öffnen</item>
         <item quantity="other">Halte irgendwo %2$s Sekunden oder drücke Start, um das Menü zu öffnen</item>

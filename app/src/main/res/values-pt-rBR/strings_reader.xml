@@ -209,11 +209,7 @@
     </plurals>
     <string name="found_none">Nada encontrado neste livro.\nMaiúsculas e acentos não importam.</string>
     <string name="paste">Colar</string>
-    <string name="key_space_name">Espaço</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint">"Maiúsculas e acentos não importam  ·  X apagar, Y espaço"</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint_keys">X apagar, Y espaço</string>
+    <string name="find_hint">Maiúsculas e acentos não importam</string>
     <string name="about_page">cerca da p. %1$d</string>
     <string name="previous_place">Local anterior</string>
     <string name="n_of_more">%1$d de %2$d+</string>
@@ -264,6 +260,13 @@
     <string name="key_right">Cursor para a direita</string>
     <!-- On a key of the keyboard, 6 letters at most -->
     <string name="key_done">OK</string>
+    <!-- Empties the field: 9 letters at most -->
+    <string name="key_clear">Limpar</string>
+    <string name="key_shift">Maiúsculas</string>
+    <!-- The globe key, read aloud only -->
+    <string name="key_layout">Layout do teclado</string>
+    <!-- The layout of the app's language -->
+    <string name="keyboard_auto">Automático</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Segure em qualquer lugar por %2$s segundo ou pressione Start para abrir o menu</item>
         <item quantity="many">Segure em qualquer lugar por %2$s segundos ou pressione Start para abrir o menu</item>

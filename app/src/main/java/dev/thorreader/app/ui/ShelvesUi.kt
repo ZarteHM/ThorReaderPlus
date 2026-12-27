@@ -274,7 +274,8 @@ private fun NewShelfRow(modifier: Modifier, onClick: () -> Unit) {
 }
 
 /**
- * "New shelf" / "Rename shelf". It is low enough to stay whole over the keyboard in half a screen (Bottom screen mode).
+ * "New shelf" / "Rename shelf". It is low enough to stay whole over the keyboard (Bottom screen mode),
+ * where its buttons wait for the end of the typing.
  * [onSaved] is told the name once it is written; it closes this.
  */
 @Composable
@@ -293,7 +294,9 @@ internal fun ShelfNamePanel(naming: ShelfNaming, shelves: List<HeldShelf>, onSav
     }
     // (The keyboard keeps what it was given when it opened.)
     val save by rememberUpdatedState {
-        if (name != null && !taken && !saving) {
+        // (As typed now: the end of typing can still have changed it.)
+        val name = ShelfRules.clean(typed)
+        if (name != null && !saving && !ShelfRules.taken(name, shelves.map { it.shelf }, except = old?.id)) {
             saving = true
             val done = { ok: Boolean -> if (ok) onSaved(name) else saving = false }
             val add = naming.add
@@ -301,9 +304,9 @@ internal fun ShelfNamePanel(naming: ShelfNaming, shelves: List<HeldShelf>, onSav
             else app.shelves.create(name, add?.book?.id?.takeUnless { naming.whole }, seriesKey(add?.series).takeIf { naming.whole }, done)
         }
     }
-    // Bottom screen mode: the keyboard covers the lower half.
-    val half = app.typing != null && app.settings.mode == ReadingMode.BOTTOM
-    Box(Modifier.fillMaxWidth().fillMaxHeight(if (half) 0.5f else 1f)) {
+    // Bottom screen mode: the keyboard covers the lower part. (Its "OK" saves.)
+    val over = app.typing != null && app.settings.mode == ReadingMode.BOTTOM
+    Box(Modifier.fillMaxWidth().fillMaxHeight(if (over) 1 - KeyboardFrame.SHARE else 1f)) {
         PopupPanel(::close, maxWidth = 480.dp) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 PanelHeader(stringResource(if (old == null) R.string.new_shelf else R.string.rename_shelf), ::close, closeLabel = stringResource(R.string.cancel))
@@ -315,7 +318,7 @@ internal fun ShelfNamePanel(naming: ShelfNaming, shelves: List<HeldShelf>, onSav
                 InputField(typed, { typed = it }, stringResource(R.string.shelf_name), Modifier.panelStart(), autoFocus = true, max = ShelfRules.MAX_NAME, onEnter = { save() })
                 if (taken) Text(stringResource(R.string.shelf_taken), color = Ink.WarningOnRow, style = TypeScale.Caption)
             }
-            PanelFooter {
+            if (!over) PanelFooter {
                 GlassButton(stringResource(R.string.cancel)) { close() }
                 Spacer(Modifier.weight(1f))
                 PrimaryButton(stringResource(if (old == null) R.string.create else R.string.save), enabled = name != null && !taken && !saving) { save() }

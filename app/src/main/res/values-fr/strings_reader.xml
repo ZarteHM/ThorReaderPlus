@@ -209,11 +209,7 @@
     </plurals>
     <string name="found_none">Aucun résultat dans ce livre.\nMajuscules et accents sont ignorés.</string>
     <string name="paste">Coller</string>
-    <string name="key_space_name">Espace</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint">"Majuscules et accents ignorés  ·  X effacer, Y espace"</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint_keys">X effacer, Y espace</string>
+    <string name="find_hint">Majuscules et accents ignorés</string>
     <string name="about_page">vers p. %1$d</string>
     <string name="previous_place">Résultat précédent</string>
     <string name="n_of_more">%1$d sur %2$d+</string>
@@ -264,6 +260,13 @@
     <string name="key_right">Curseur à droite</string>
     <!-- On a key of the keyboard, 6 letters at most -->
     <string name="key_done">OK</string>
+    <!-- Empties the field: 9 letters at most -->
+    <string name="key_clear">Vider</string>
+    <string name="key_shift">Majuscules</string>
+    <!-- The globe key, read aloud only -->
+    <string name="key_layout">Disposition du clavier</string>
+    <!-- The layout of the app's language -->
+    <string name="keyboard_auto">Automatique</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Maintenez le doigt %2$s seconde, ou appuyez sur Start, pour ouvrir le menu</item>
         <item quantity="many">Maintenez le doigt %2$s secondes, ou appuyez sur Start, pour ouvrir le menu</item>

@@ -41,6 +41,7 @@
     <string name="language_system">Systemstandard</string>
     <string name="language_same">Wie die Konsole: %1$s</string>
     <string name="language_help">Buchtitel, Autoren und Genres bleiben, wie sie sind.</string>
+    <string name="setting_keyboard">Tastatur</string>
     <string name="settings_theme_colour">Designfarbe</string>
     <string name="settings_new_book_mode">Lesemodus für neue Bücher</string>
     <string name="settings_new_book_mode_help">Der Modus, in dem Bücher je nach Typ öffnen. Ein Buch, dessen Modus du beim Lesen (oder in seinem Menü) änderst, behält diesen.</string>

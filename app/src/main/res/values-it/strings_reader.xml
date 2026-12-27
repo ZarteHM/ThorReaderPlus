@@ -209,11 +209,7 @@
     </plurals>
     <string name="found_none">Nessun risultato in questo libro.\nMaiuscole e accenti non contano.</string>
     <string name="paste">Incolla</string>
-    <string name="key_space_name">Spazio</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint">"Maiuscole e accenti non contano  ·  X cancella, Y spazio"</string>
-    <!-- X and Y are buttons -->
-    <string name="find_hint_keys">X cancella, Y spazio</string>
+    <string name="find_hint">Maiuscole e accenti non contano</string>
     <string name="about_page">circa p. %1$d</string>
     <string name="previous_place">Risultato precedente</string>
     <string name="n_of_more">%1$d di %2$d+</string>
@@ -263,7 +259,14 @@
     <string name="key_left">Cursore a sinistra</string>
     <string name="key_right">Cursore a destra</string>
     <!-- On a key of the keyboard, 6 letters at most -->
-    <string name="key_done">Fatto</string>
+    <string name="key_done">OK</string>
+    <!-- Empties the field: 9 letters at most -->
+    <string name="key_clear">Svuota</string>
+    <string name="key_shift">Maiuscole</string>
+    <!-- The globe key, read aloud only -->
+    <string name="key_layout">Layout della tastiera</string>
+    <!-- The layout of the app's language -->
+    <string name="keyboard_auto">Automatico</string>
     <plurals name="tutorial_open_menu">
         <item quantity="one">Tieni premuto ovunque per %2$s secondo, o premi Start, per aprire il menu</item>
         <item quantity="many">Tieni premuto ovunque per %2$s secondi, o premi Start, per aprire il menu</item>

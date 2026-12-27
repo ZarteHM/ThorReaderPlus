@@ -2,65 +2,43 @@ package dev.thorreader.app.ui
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * One text field being edited. While it exists, the bottom screen shows the typing area
- * (built-in keyboard, or the system keyboard placed on the bottom screen) and the top screen
- * stays fully visible: the field there mirrors [text] live.
+ * (the built-in keyboard, [BottomKeyboard]) and the top screen stays fully visible: the field
+ * there mirrors [text] live.
  */
 class TypingSession(
     initial: String,
@@ -76,6 +54,10 @@ class TypingSession(
     private val tooSoon: () -> Boolean = { false },
     /** The longest text. */
     private val max: Int = Int.MAX_VALUE,
+    /** What "OK" says. */
+    @StringRes val doneLabel: Int = R.string.key_done,
+    /** "OK" does nothing with fewer letters. */
+    private val least: Int = 0,
 ) {
     enum class Kind { TEXT, NUMBER, MULTILINE, SECRET }
 
@@ -84,147 +66,339 @@ class TypingSession(
     var cursor by mutableIntStateOf(initial.length)
         private set
 
-    /** Ended with "Done" (or Start, or Enter), not only left. */
+    /** How many letters just before the cursor still wait to become a kana. They are in [text], but not told yet. */
+    var pending by mutableIntStateOf(0)
+        private set
+
+    /** Ended with "OK" (or Start, or Enter), not only left. */
     var entered = false
 
     /** Set when a touch lands on the field or the keyboard (so it doesn't end typing). */
     var touchedInside = false
 
-    /** Keyboard key highlighted for the d-pad: row and column on the current page. */
-    var row by mutableIntStateOf(0)
-    var col by mutableIntStateOf(0)
+    // ---- the keys ----
+
+    /** Which layout: the app's own, given as typing starts. */
+    var setup by mutableStateOf<KeyboardSetup>(KeyboardSetup.Plain())
+
+    /** The place the keyboard has. */
+    var frame by mutableStateOf(KeyboardFrame(538f, 468f))
+        private set
+
+    fun fit(now: KeyboardFrame) { if (now != frame) frame = now }
+
+    enum class Page { LETTERS, SYMBOLS }
+
+    /** [ONCE]: for one letter. */
+    enum class Shift { OFF, ONCE, LOCKED }
+
     var page by mutableStateOf(Page.LETTERS)
-    var shift by mutableStateOf(false)
+        private set
+    var shift by mutableStateOf(Shift.OFF)
+        private set
+
+    /** The capital a sentence starts with isn't wanted here. */
+    private var noCapital by mutableStateOf(false)
+    private var kanaMode by mutableStateOf(KanaMode.HIRAGANA)
+
+    val layout: KeyboardLayout get() = setup.chosen ?: KeyboardLayout.of(setup.language)
+
+    /** Null: Latin letters only. (Also for a password.) */
+    val kana: KanaMode? get() = kanaMode.takeIf { layout == KeyboardLayout.KANA && (kind == Kind.TEXT || kind == Kind.MULTILINE) }
+    private val writesKana: Boolean get() = kana.let { it != null && it != KanaMode.LATIN }
+
+    /** In a note, a sentence starts with a capital. */
+    private val sentence: Boolean
+        get() = kind == Kind.MULTILINE && !noCapital && !writesKana && (cursor == 0 || text.startsWith(". ", cursor - 2))
+    val capital: Boolean get() = shift != Shift.OFF || sentence
+
+    val plan: KeyPlan by derivedStateOf {
+        val rows = Keyboard.rows(kind, page, layout, capital, digits = !frame.low, kana = kana)
+        frame.plan(rows, tools = kind != Kind.NUMBER, even = kind == Kind.NUMBER)
+    }
+
+    /** The accents (or the language of the keys) follow the layout; QWERTY has none of its own. */
+    private val language: String get() = layout.language ?: setup.language
+
+    // ---- the text ----
+
+    /** Before "Clear": what "Undo" brings back, until the next change. */
+    private var cleared by mutableStateOf<Pair<String, Int>?>(null)
+    val canUndo: Boolean get() = cleared != null
+
+    val canFinish: Boolean get() = text.trim().length >= least
+
+    fun set(newText: String, newCursor: Int = newText.length) = write(newText, newCursor, 0)
+
+    private fun write(newText: String, newCursor: Int, waiting: Int) {
+        text = newText
+        cursor = newCursor.coerceIn(0, newText.length)
+        pending = waiting
+        cleared = null
+        noCapital = false
+        onChange(if (waiting == 0) newText else newText.removeRange(cursor - waiting, cursor))
+    }
+
+    /** [t] in the place of the [before] letters before the cursor. */
+    private fun replace(before: Int, t: String, waiting: Int = 0) {
+        val start = cursor - before
+        write(text.substring(0, start) + t + text.substring(cursor), start + t.length, waiting)
+    }
+
+    /** Puts [s] at the cursor, as it is (pasted, or from a physical keyboard). */
+    fun insert(s: String) {
+        settle()
+        val all = if (kind == Kind.NUMBER) s.filter { it.isDigit() || it == '.' } else if (kind == Kind.MULTILINE) s else s.replace("\n", " ")
+        val t = all.take((max - text.length).coerceAtLeast(0)).let { if (it.length < all.length && it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+        if (t.isEmpty()) return
+        replace(0, t)
+    }
+
+    /** A letter of the keys: in the Japanese layout, small letters become kana. (A capital stays: names and titles have some.) */
+    fun type(c: String) {
+        val waiting = text.substring(cursor - pending, cursor)
+        if (writesKana && c.length == 1 && Romaji.takes(c[0], waiting)) {
+            if (text.length >= max) return
+            val step = Romaji.type(waiting, c[0])
+            replace(pending, inKana(step.out) + step.pending, step.pending.length)
+        } else insert(c)
+        if (shift == Shift.ONCE) shift = Shift.OFF
+    }
+
+    private fun inKana(s: String) = if (kana == KanaMode.KATAKANA) Romaji.katakana(s) else s
+
+    /** No more letters come for the kana that was begun. */
+    private fun settle() {
+        if (pending == 0) return
+        replace(pending, inKana(Romaji.end(text.substring(cursor - pending, cursor))))
+    }
+
+    fun backspace() {
+        if (cursor == 0) return
+        // (A sign of two halves goes at once.)
+        val n = if (cursor > 1 && Character.isSurrogatePair(text[cursor - 2], text[cursor - 1])) 2 else 1
+        replace(n, "", (pending - n).coerceAtLeast(0))
+    }
+
+    /** The word before the cursor, and the spaces after it. */
+    fun eraseWord() {
+        val before = text.substring(0, cursor)
+        val left = before.trimEnd().dropLastWhile { !it.isWhitespace() }
+        if (left.length < before.length) replace(before.length - left.length, "")
+    }
+
+    fun moveCursor(d: Int) {
+        settle()
+        repeat(kotlin.math.abs(d)) {
+            val to = (cursor + if (d < 0) -1 else 1).coerceIn(0, text.length)
+            val half = to in 1 until text.length && Character.isSurrogatePair(text[to - 1], text[to])
+            cursor = if (half) (if (d < 0) to - 1 else to + 1) else to
+        }
+        noCapital = false
+    }
+
+    fun placeCursor(at: Int) {
+        if (pending > 0 && at == cursor) return
+        settle()
+        cursor = at.coerceIn(0, text.length)
+        if (cursor in 1 until text.length && Character.isSurrogatePair(text[cursor - 1], text[cursor])) cursor--
+        noCapital = false
+    }
+
+    fun clear() {
+        if (text.isEmpty()) return
+        val old = text to cursor
+        set("")
+        cleared = old
+    }
+
+    fun undoClear() { cleared?.let { (t, c) -> set(t, c) } }
+
+    /** Y: the next accent of the letter before the cursor, or the other forms of a kana. */
+    fun nextAccent() {
+        if (cursor == 0 || pending > 0 || kind == Kind.NUMBER) return
+        val next = Accents.next(text[cursor - 1], language) ?: return
+        replace(1, next.toString())
+    }
+
+    // ---- the accents over a key ----
+
+    var bar by mutableStateOf<OptionBar?>(null)
+        private set
+
+    /** [bar]'s key has been typed already (A types at once, a finger only when it leaves). */
+    private var barTyped = false
+
+    /** What holding [key] offers. Not for a password: its letters would show. */
+    fun options(key: Key): List<String> {
+        if (key !is Key.Char || kind == Kind.SECRET || kind == Kind.NUMBER) return emptyList()
+        val c = key.c.singleOrNull() ?: return emptyList()
+        val waiting = text.substring(cursor - pending, cursor)
+        val others = if (writesKana && Romaji.takes(c, waiting)) {
+            // The other forms of the kana it would write.
+            val step = Romaji.type(waiting, c)
+            if (step.pending.isEmpty() && step.out.length == 1) Romaji.variants(inKana(step.out)[0]).map { it.toString() } else emptyList()
+        } else Accents.of(c, language)
+        return listOfNotNull(key.hint) + others
+    }
+
+    /** False if there is nothing to choose. */
+    fun openBar(cell: Cell, options: List<String>, typed: Boolean = false): Boolean {
+        if (options.isEmpty()) return false
+        barTyped = typed
+        bar = OptionBar(cell, options, frame)
+        return true
+    }
+
+    fun closeBar() { bar = null }
+
+    /** Takes [option] of the open bar, in the place of its key's own letter. */
+    fun choose(option: String) {
+        bar = null
+        if (barTyped) replace(1.coerceAtMost(cursor), option)
+        else if (pending > 0 && option[0] in 'ぁ'..'ヶ') replace(pending, option)
+        else insert(option)
+        if (shift == Shift.ONCE) shift = Shift.OFF
+    }
+
+    // ---- the layouts ----
+
+    var picker by mutableStateOf<LayoutPicker?>(null)
+        private set
+
+    private fun openPicker() {
+        val globe = plan.rows[0].firstOrNull { it.key == Key.Globe } ?: return
+        picker = LayoutPicker(globe, frame, setup.chosen)
+    }
+
+    /** Takes choice [i] of the open list; null: closes it. */
+    fun pick(i: Int?) {
+        val p = picker ?: return
+        picker = null
+        if (i == null) return
+        settle()
+        setup.choose(p.choices[i])
+    }
+
+    /** Select: the automatic layout, then QWERTY; kana, then letters. Where QWERTY is the automatic one: the list. */
+    fun nextLayout() {
+        if (kind == Kind.NUMBER) return
+        val auto = KeyboardLayout.of(setup.language)
+        settle()
+        when {
+            layout == KeyboardLayout.KANA -> if (kana != null) kanaMode = if (kanaMode == KanaMode.LATIN) KanaMode.HIRAGANA else KanaMode.LATIN
+            layout != auto -> setup.choose(null)
+            auto != KeyboardLayout.QWERTY -> setup.choose(KeyboardLayout.QWERTY)
+            else -> openPicker()
+        }
+    }
+
+    // ---- the fingers ----
+
+    /** The key under the finger ([Cell.at]), and the letter shown over it. */
+    var held by mutableIntStateOf(-1)
+    var bubble by mutableStateOf<Cell?>(null)
+
+    // ---- the gamepad's key ----
+
+    /** Its row from the bottom, and where it is across the keyboard (0..1): it stays there when the keys change. */
+    private var padRow by mutableIntStateOf(if (kind == Kind.NUMBER) 3 else 2)
+    private var padAcross by mutableFloatStateOf(if (kind == Kind.NUMBER) 0.5f else 0.44f)
 
     /** The d-pad's key shows: while the gamepad types, not while a finger does. */
     var padShown by mutableStateOf(byPad)
         private set
 
     /** A finger types: the d-pad's key is hidden. */
-    fun touched() { padShown = false }
+    fun touched() {
+        padShown = false
+        if (barTyped) bar = null
+    }
 
     /** Before a button that uses the d-pad's key: false if it was hidden. It shows now, and this press does no more. */
     private fun showPad(): Boolean = padShown.also { padShown = true }
 
-    enum class Page { LETTERS, SYMBOLS }
-
-    fun set(newText: String, newCursor: Int = newText.length) {
-        text = newText
-        cursor = newCursor.coerceIn(0, newText.length)
-        onChange(newText)
-    }
-
-    fun insert(s: String) {
-        val all = if (kind == Kind.NUMBER) s.filter { it.isDigit() || it == '.' } else if (kind == Kind.MULTILINE) s else s.replace("\n", " ")
-        val t = all.take((max - text.length).coerceAtLeast(0)).let { if (it.length < all.length && it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
-        if (t.isEmpty()) return
-        set(text.substring(0, cursor) + t + text.substring(cursor), cursor + t.length)
-        if (shift && kind != Kind.NUMBER) shift = false
-    }
-
-    fun backspace() {
-        if (cursor == 0) return
-        set(text.substring(0, cursor - 1) + text.substring(cursor), cursor - 1)
-    }
-
-    fun moveCursor(d: Int) {
-        cursor = (cursor + d).coerceIn(0, text.length)
-    }
-
-    /** The keys of the current page (rows). */
-    fun keys(): List<List<Key>> = Keyboard.layout(kind, page, shift)
+    /** Any other button: it works at once, and the key shows. */
+    fun padUsed() { padShown = true }
 
     /** The key the d-pad highlight is on. */
-    fun highlighted(): Key? = keys().getOrNull(row)?.let { r -> r.getOrNull(col.coerceIn(0, r.lastIndex)) }
+    fun highlighted(): Cell = plan.at(padRow, padAcross)
 
     /** A: the key to press, or null if it wasn't shown yet, or only just (nothing is typed unseen). */
-    fun padKey(): Key? = if (!tooSoon() && showPad()) highlighted() else null
+    fun padKey(): Cell? = if (!tooSoon() && showPad()) highlighted() else null
 
-    /** D-pad: move the highlight. */
+    /** D-pad: move the highlight, around the edges; or in what is open over the keys. */
     fun moveHighlight(dRow: Int, dCol: Int) {
         if (!showPad()) return
-        val k = keys()
-        row = (row + dRow).coerceIn(0, k.lastIndex)
-        col = (col + dCol).coerceIn(0, k[row].lastIndex)
+        val p = picker
+        val b = bar
+        when {
+            p != null -> p.move(dRow, dCol)
+            b != null -> if (dCol != 0) b.move(dCol)
+            dCol != 0 -> {
+                val now = highlighted()
+                padAcross = plan.beside(now, dCol).middle / frame.width
+            }
+            else -> padRow = plan.below(padRow.coerceAtMost(plan.rows.lastIndex), dRow)
+        }
     }
 
-    /** A key was pressed (tap or A on the highlight). Returns false when typing should end. */
+    // ---- pressing ----
+
+    /** A key was pressed (tap or A on the highlight). Returns false when typing should end. ([Key.Paste] is ThorApp's.) */
     fun press(key: Key): Boolean {
         when (key) {
-            is Key.Char -> insert(key.c)
+            is Key.Char -> type(key.c)
             Key.Space -> insert(" ")
             Key.Back -> backspace()
             Key.Enter -> insert("\n")
-            Key.Shift -> shift = !shift
+            Key.Shift -> pressShift()
             Key.Left -> moveCursor(-1)
             Key.Right -> moveCursor(1)
             Key.ToSymbols -> page = Page.SYMBOLS
             Key.ToLetters -> page = Page.LETTERS
-            Key.Done -> {
-                entered = true
-                return false
+            Key.Globe -> openPicker()
+            is Key.Kana -> {
+                settle()
+                kanaMode = KanaMode.entries[(kanaMode.ordinal + 1) % KanaMode.entries.size]
             }
+            Key.Clear -> if (canUndo) undoClear() else clear()
+            Key.Paste -> Unit
+            Key.Done -> return !finish()
         }
-        val k = keys()
-        row = row.coerceIn(0, k.lastIndex)
-        col = col.coerceIn(0, k[row].lastIndex)
         return true
     }
-}
 
-/** A key of the built-in keyboard. [says]: its name in the language of the app, else [label] is the same in all. The two cursor keys show an icon; the name is its description. */
-sealed class Key(val label: String, val weight: Float = 1f, @StringRes val says: Int = 0) {
-    class Char(val c: String) : Key(c)
-    data object Space : Key("space", 4f, R.string.key_space)
-    data object Back : Key("⌫", 1.5f)
-    data object Enter : Key("↵", 1.5f)
-    data object Shift : Key("⇧", 1.5f)
-    data object Left : Key("left", says = R.string.key_left)
-    data object Right : Key("right", says = R.string.key_right)
-    data object ToSymbols : Key("?123", 1.5f)
-    data object ToLetters : Key("ABC", 1.5f)
-    data object Done : Key("done", 2f, R.string.key_done)
-}
+    /** One capital, then all of them, then none. */
+    fun pressShift() {
+        if (kind == Kind.NUMBER) return
+        when (shift) {
+            Shift.OFF -> if (sentence) noCapital = true else shift = Shift.ONCE
+            Shift.ONCE -> shift = Shift.LOCKED
+            Shift.LOCKED -> {
+                shift = Shift.OFF
+                noCapital = true
+            }
+        }
+    }
 
-/** Keyboard layouts: QWERTY with shift, a numbers/symbols page, and a number pad. */
-object Keyboard {
-    private fun chars(s: String, upper: Boolean) = s.map { Key.Char(if (upper) it.uppercase() else it.toString()) }
+    fun switchPage() {
+        if (kind != Kind.NUMBER) page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS
+    }
 
-    fun layout(kind: TypingSession.Kind, page: TypingSession.Page, shift: Boolean): List<List<Key>> {
-        if (kind == TypingSession.Kind.NUMBER) {
-            return listOf(
-                chars("123", false),
-                chars("456", false),
-                chars("789", false),
-                listOf(Key.Char("."), Key.Char("0"), Key.Back),
-                listOf(Key.Left, Key.Right, Key.Done),
-            )
-        }
-        val bottom = buildList {
-            add(if (page == TypingSession.Page.LETTERS) Key.ToSymbols else Key.ToLetters)
-            add(Key.Left)
-            add(Key.Space)
-            add(Key.Right)
-            if (kind == TypingSession.Kind.MULTILINE) add(Key.Enter)
-            add(Key.Done)
-        }
-        return if (page == TypingSession.Page.LETTERS) {
-            listOf(
-                chars("1234567890", false),
-                chars("qwertyuiop", shift),
-                chars("asdfghjkl'", shift),
-                listOf(Key.Shift) + chars("zxcvbnm", shift) + chars(",.", false) + listOf(Key.Back),
-                bottom,
-            )
-        } else {
-            listOf(
-                chars("1234567890", false),
-                chars("@#&_-+()/:", false),
-                chars("!?\"*;=%$€£", false),
-                chars("[]{}<>~|\\^", false) + listOf(Key.Back),
-                bottom,
-            )
-        }
+    /** "OK": false if there is too little to end with. */
+    fun finish(): Boolean {
+        if (!canFinish) return false
+        entered = true
+        return true
+    }
+
+    /** Typing ends, whatever the reason. */
+    fun end() {
+        settle()
+        bar = null
+        picker = null
+        onDone()
     }
 }
 
@@ -255,8 +429,13 @@ fun TypingField(
     label: String = hint,
     /** The longest text. */
     max: Int = Int.MAX_VALUE,
-    /** After [onDone], if it was ended with "Done". */
-    onEnter: () -> Unit = {},
+    /** After [onDone], if it was ended with "OK": what was typed. */
+    onEnter: (String) -> Unit = {},
+    /** What "OK" says, and the fewest letters it takes. */
+    @StringRes doneLabel: Int = R.string.key_done,
+    least: Int = 0,
+    /** In the menu of an open book. */
+    reading: Boolean = false,
 ) {
     val app = ThorApp.instance
     val session = app.typing
@@ -268,12 +447,13 @@ fun TypingField(
         val s = TypingSession(
             value, kind, hint, onValueChange, {
                 onDone()
-                if (mine.value?.entered == true) onEnter()
+                mine.value?.let { if (it.entered) onEnter(it.text) }
             }, label,
             byPad = inputModes.inputMode == InputMode.Keyboard, tooSoon = { opened.at(SystemClock.uptimeMillis()) }, max = max,
+            doneLabel = doneLabel, least = least,
         )
         mine.value = s
-        app.startTyping(s)
+        app.startTyping(s, reading)
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (autoStart) start() }
     val curOnTyping by androidx.compose.runtime.rememberUpdatedState(onTyping)
@@ -291,7 +471,10 @@ fun TypingField(
             Text(hint, color = Ink.Tertiary, fontSize = fontSize.sp, maxLines = 1)
         } else {
             Text(
-                caretText(if (kind == TypingSession.Kind.SECRET) "•".repeat(shown.length) else shown, if (active) session!!.cursor else -1),
+                caretText(
+                    if (kind == TypingSession.Kind.SECRET) "•".repeat(shown.length) else shown,
+                    if (active) session!!.cursor else -1, if (active) session!!.pending else 0,
+                ),
                 color = textColor,
                 fontSize = fontSize.sp,
                 maxLines = if (kind == TypingSession.Kind.MULTILINE) 8 else 1,
@@ -309,36 +492,19 @@ fun Modifier.typingArea(): Modifier = pointerInput(Unit) {
     }
 }
 
-/** [text] with a caret drawn at [cursor] (-1 = none). A still caret: no blinking (no redraws). */
-fun caretText(text: String, cursor: Int): AnnotatedString = buildAnnotatedString {
+/** [text] with a caret drawn at [cursor] (-1 = none). A still caret: no blinking (no redraws). The [pending] letters before it are underlined. */
+fun caretText(text: String, cursor: Int, pending: Int = 0): AnnotatedString = buildAnnotatedString {
     if (cursor < 0) {
         append(text)
         return@buildAnnotatedString
     }
     val c = cursor.coerceIn(0, text.length)
     append(text.substring(0, c))
+    if (pending in 1..c) addStyle(SpanStyle(textDecoration = TextDecoration.Underline), c - pending, c)
     pushStyle(SpanStyle(color = Accent, fontWeight = FontWeight.Bold))
     append("|")
     pop()
     append(text.substring(c))
-}
-
-/**
- * The keyboard's measures for the [height] it is given, in dp: 48 dp keys under a 56 dp strip. In half a
- * screen (Bottom screen mode) all of it is squeezed. Pure, unit-tested.
- */
-internal class KeyboardFrame(height: Float, rows: Int) {
-    /** Room for the design's sizes. */
-    val full = height >= 2 * EDGE + STRIP + rows * (GAP + KEY)
-    val strip = if (full) STRIP else 44f
-    val key = ((height - 2 * EDGE - strip) / rows - GAP).coerceIn(1f, KEY)
-
-    companion object {
-        const val EDGE = 10f
-        const val GAP = 6f
-        const val STRIP = 56f
-        const val KEY = 48f
-    }
 }
 
 /**
@@ -348,12 +514,22 @@ internal class KeyboardFrame(height: Float, rows: Int) {
 internal object TypedLine {
     const val AROUND = 200
 
-    /** The text (line breaks as the enter key's sign, a [secret] as dots) and the cursor in it. */
-    fun of(text: String, cursor: Int, secret: Boolean): Pair<String, Int> {
+    /** [from]: where [text] starts in the whole one. */
+    data class Part(val text: String, val cursor: Int, val from: Int) {
+        /** The place in the whole text of [offset] in the one shown, which has the caret in it as one more letter. */
+        fun at(offset: Int): Int = from + (if (offset > cursor) offset - 1 else offset).coerceIn(0, text.length)
+    }
+
+    /**
+     * The text (line breaks as the enter key's sign, a [secret] as dots) and the cursor in it: [around] letters before and after it,
+     * or a little more. (It moves on by steps: else it would shift under a finger that moves the cursor.)
+     */
+    fun of(text: String, cursor: Int, secret: Boolean, around: Int = AROUND): Part {
         val at = cursor.coerceIn(0, text.length)
-        val from = (at - AROUND).coerceAtLeast(0)
-        val part = text.substring(from, (at + AROUND).coerceAtMost(text.length))
-        return (if (secret) "•".repeat(part.length) else part.replace('\n', '↵')) to at - from
+        val step = around / 2
+        val from = (at - around).coerceAtLeast(0) / step * step
+        val part = text.substring(from, (from + 2 * around + step).coerceAtMost(text.length))
+        return Part(if (secret) "•".repeat(part.length) else part.replace('\n', '↵'), at - from, from)
     }
 
     /** Where to scroll a line shown from [now] on, [view] wide, so the cursor at [x] shows with [room] around it. */
@@ -362,158 +538,6 @@ internal object TypedLine {
         x > now + view - room -> x - view + room
         else -> now
     }.coerceAtLeast(0f)
-}
-
-/**
- * The built-in keyboard (approach B), drawn on the bottom screen: a strip with the text and the caret
- * at the top, the keys at the bottom, on plain black (it stays on for long; no aurora, nothing moves).
- * Backspace repeats while held. The d-pad's key (from ThorApp key handling) is white.
- */
-@Composable
-fun BottomKeyboard(s: TypingSession) {
-    val app = ThorApp.instance
-    val rows = s.keys()
-    BoxWithConstraints(Modifier.fillMaxSize().typingArea().background(Ink.Base).padding(KeyboardFrame.EDGE.dp)) {
-        val frame = KeyboardFrame(maxHeight.value + 2 * KeyboardFrame.EDGE, rows.size)
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            PreviewStrip(s, frame)
-            Column(verticalArrangement = Arrangement.spacedBy(KeyboardFrame.GAP.dp)) {
-                rows.forEachIndexed { r, keys ->
-                    Row(Modifier.fillMaxWidth().height(frame.key.dp), horizontalArrangement = Arrangement.spacedBy(KeyboardFrame.GAP.dp)) {
-                        keys.forEachIndexed { c, k ->
-                            KeyButton(k, highlighted = s.padShown && r == s.row && c == s.col.coerceIn(0, keys.lastIndex)) {
-                                app.tick()
-                                s.touched()
-                                if (!s.press(it)) app.stopTyping("Done key")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The field's name and the text being typed, with the caret always in view; and a Paste button (handy for API keys). */
-@Composable
-private fun PreviewStrip(s: TypingSession, frame: KeyboardFrame) {
-    val app = ThorApp.instance
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(frame.strip.dp)
-            .glassPanel(GlassKind.Opaque, RoundedCornerShape(Radius.Field), popup = false)
-            .padding(start = 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            // In half a screen there is only room for the text.
-            if (frame.full && s.label.isNotEmpty()) Text(s.label.uppercase(), style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (s.text.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(caretText("", 0), style = TypeScale.Title)
-                // (The name over it says the same.)
-                if (s.hint != s.label || !frame.full) {
-                    Text(s.hint, color = Ink.Tertiary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
-                }
-            } else TypedText(s)
-        }
-        if (s.kind != TypingSession.Kind.NUMBER) {
-            GlassButton(stringResource(R.string.paste)) {
-                val clip = app.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
-                clip?.getItemAt(0)?.coerceToText(app)?.toString()?.let { s.insert(it.trim()) }
-            }
-        }
-    }
-}
-
-/** The text on one line, scrolled to the caret (a finger can scroll it too). */
-@Composable
-private fun TypedText(s: TypingSession) {
-    val (line, cursor) = TypedLine.of(s.text, s.cursor, s.kind == TypingSession.Kind.SECRET)
-    val scroll = rememberScrollState()
-    var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val room = with(LocalDensity.current) { 24.dp.toPx() }
-    LaunchedEffect(laid, cursor, scroll.maxValue) {
-        val l = laid ?: return@LaunchedEffect
-        if (scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect // not measured yet
-        // (The caret is one more letter in the line.)
-        val x = l.getHorizontalPosition(cursor.coerceAtMost(l.layoutInput.text.length), usePrimaryDirection = true)
-        scroll.scrollTo(TypedLine.scroll(x, scroll.value.toFloat(), scroll.viewportSize.toFloat(), room).roundToInt())
-    }
-    Text(
-        caretText(line, cursor), color = Ink.Primary, style = TypeScale.Title, maxLines = 1, softWrap = false,
-        onTextLayout = { laid = it }, modifier = Modifier.horizontalScroll(scroll),
-    )
-}
-
-@Composable
-private fun RowScope.KeyButton(k: Key, highlighted: Boolean, onPress: (Key) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var pressed by remember { mutableStateOf(false) }
-    // The gesture outlives the key: a capital turns back into a small letter under the finger.
-    val curKey by rememberUpdatedState(k)
-    val curPress by rememberUpdatedState(onPress)
-    val shape = RoundedCornerShape(Radius.Key)
-    // "Done" on a pale accent (a black and white cover) would look like the d-pad's white key: only an edge then.
-    val pale = k == Key.Done && AccentRing == FocusRing.InsideLight
-    val solid = k == Key.Done && !pale && !highlighted
-    Box(
-        Modifier
-            .weight(k.weight)
-            .fillMaxSize()
-            .clip(shape)
-            .accentFill(solid)
-            .background(
-                when {
-                    highlighted -> ChipColors.On
-                    solid -> Color.Transparent
-                    pale -> Surface.Selected
-                    else -> Surface.Row
-                },
-            )
-            .background(if (pressed) Surface.Pressed else Color.Transparent)
-            .border(2.dp, if (pale && !highlighted) Accent else Color.Transparent, shape)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    val key = curKey
-                    pressed = true
-                    curPress(key)
-                    // Backspace repeats while held.
-                    val repeat = if (key == Key.Back) scope.launch {
-                        delay(450)
-                        while (true) {
-                            curPress(key)
-                            delay(70)
-                        }
-                    } else null
-                    try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        repeat?.cancel()
-                        pressed = false
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val label = if (k.says != 0) stringResource(k.says) else k.label
-        val color = if (highlighted) ChipColors.OnText else if (solid) OnAccent else Ink.Primary
-        when (k) {
-            Key.Left -> ThorIcon(ThorIcons.Back, label, 20.dp, color)
-            Key.Right -> ThorIcon(ThorIcons.Back, label, 20.dp, color, Modifier.mirrored)
-            else -> Text(
-                label, color = color, maxLines = 1, softWrap = false,
-                style = when (k) {
-                    is Key.Char -> TypeScale.TitleS
-                    Key.Back, Key.Enter, Key.Shift -> TypeScale.TitleS.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal) // the key signs stay text
-                    Key.Done -> TypeScale.Button
-                    else -> TypeScale.Label
-                },
-            )
-        }
-    }
 }
 
 /** The outline of the field being typed in: white at 40 % (not the accent). */

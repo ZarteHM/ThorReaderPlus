@@ -87,7 +87,7 @@ internal fun Field(
     val shape = RoundedCornerShape(if (setting) Radius.Field else 10.dp)
     val view = remember { BringIntoViewRequester() }
     var typing by remember { mutableStateOf(false) }
-    // The keyboard on the same screen (Bottom screen mode) leaves the sheet half its height.
+    // The keyboard on the same screen (Bottom screen mode) leaves the sheet little of its height.
     if (setting) LaunchedEffect(typing) {
         if (!typing) return@LaunchedEffect
         repeat(3) { withFrameNanos {} } // laid out in what is left
@@ -162,6 +162,11 @@ private fun LanguageSection() {
         }
     }
     HelpText(stringResource(R.string.language_help))
+    ChoiceRow(
+        stringResource(R.string.setting_keyboard), listOf<KeyboardLayout?>(null) + KeyboardLayout.entries, app.settings.keyboardLayout,
+        { it?.label ?: stringResource(R.string.keyboard_auto) },
+        note = if (app.settings.keyboardLayout == null) KeyboardLayout.of(shown.language).label else null,
+    ) { app.settings.updateKeyboardLayout(it) }
     // All texts have another length now: the row stays in view, with the gamepad on it.
     val last = remember { arrayOf(shown) }
     LaunchedEffect(shown) {

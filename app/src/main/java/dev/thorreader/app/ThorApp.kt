@@ -27,6 +27,7 @@ import dev.thorreader.app.ui.frontRect
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import dev.thorreader.app.ui.Key
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -235,9 +236,6 @@ class ThorApp : Application() {
 
     /** Set by the open reader menu: closes what is open in it (Back / B does that first); false if nothing was. */
     var menuBack: (() -> Boolean)? = null
-
-    /** Set by the reader menu while it has keys to type with: gets X and Y. */
-    var menuKeys: ((Int) -> Unit)? = null
 
     /** The last B press was used by the library (so its key-up is swallowed too). */
     private var libraryBackPending = false
@@ -1110,10 +1108,11 @@ class ThorApp : Application() {
     var typing by mutableStateOf<dev.thorreader.app.ui.TypingSession?>(null)
         private set
 
-    /** [reading]: the note of a highlight, the only text written while a book is open. */
+    /** [reading]: the note of a highlight, or the words to search for: the only texts written while a book is open. */
     fun startTyping(s: dev.thorreader.app.ui.TypingSession, reading: Boolean = false) {
         if (session != null && !reading) return
         if (typing != null) stopTyping("another field")
+        s.setup = keyboardSetup
         typing = s
         Log.i(TAG, "Typing started (${s.kind.name.lowercase()} field \"${s.hint}\")")
     }
@@ -1121,66 +1120,142 @@ class ThorApp : Application() {
     fun stopTyping(reason: String) {
         val s = typing ?: return
         typing = null
+        holdJob?.cancel()
         Log.i(TAG, "Typing ended ($reason)")
-        s.onDone()
+        s.end()
     }
 
+    /** The layout of the keyboard: chosen on it or in Settings, else the one of the app's language. */
+    private val keyboardSetup = object : dev.thorreader.app.ui.KeyboardSetup {
+        override val chosen get() = settings.keyboardLayout
+        // (Read, so that a change of language is seen.)
+        override val language: String get() = locales.let { AppLanguage.shown(resources).language }
+        override fun choose(layout: dev.thorreader.app.ui.KeyboardLayout?) = settings.updateKeyboardLayout(layout)
+    }
+
+    /** [key] of the keyboard was pressed, by a finger or with A. */
+    fun typeKey(s: dev.thorreader.app.ui.TypingSession, key: Key) {
+        if (typing !== s) return
+        if (key == Key.Paste) {
+            val clip = runCatching { getSystemService(android.content.ClipboardManager::class.java)?.primaryClip }.getOrNull()
+            clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.let { s.insert(it.trim()) }
+        } else if (!s.press(key)) stopTyping("OK")
+    }
+
+    /** A is held on a letter: its accents open after a moment. */
+    private var holdJob: Job? = null
+
     /**
-     * Keys while typing: d-pad moves the keyboard highlight, A types the highlighted key,
-     * B = backspace (on an empty field: done), Start = Done. A physical keyboard types directly.
+     * Keys while typing: the d-pad moves the keyboard's highlight, A types (held: accents), B deletes (on an empty field: done),
+     * X is a space, Y the next accent, L1 / R1 move the cursor, L2 is shift, R2 the other page, Select the other layout, Start "OK".
+     * Nothing goes to what is under the keyboard. A physical keyboard types directly.
      */
     fun handleTypingKey(e: KeyEvent): Boolean {
         val s = typing ?: return false
-        // Reading, the keyboard is turned like the page.
-        val code = if (session == null) e.keyCode else when (DPad.physical(e.keyCode, settings.mode)) {
+        // The keyboard is turned like the page in the Book modes, in the library too. (The arrows of a physical one aren't.)
+        val code = if (isPhysicalKeyboard(e)) e.keyCode else when (DPad.physical(e.keyCode, settings.mode)) {
             Dir.UP -> KeyEvent.KEYCODE_DPAD_UP
             Dir.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
             Dir.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
             Dir.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
             null -> e.keyCode
         }
+        val ok = code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER
         if (e.action != KeyEvent.ACTION_DOWN) {
-            return code in setOf(
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU,
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_ENTER,
-            ) || e.unicodeChar != 0
+            if (ok) {
+                holdJob?.cancel()
+                // Let go on an accent: it takes the place of the letter.
+                s.bar?.let { s.choose(it.option) }
+            }
+            return code in typingKeys || e.unicodeChar != 0
         }
+        val first = e.repeatCount == 0
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> s.moveHighlight(-1, 0)
             KeyEvent.KEYCODE_DPAD_DOWN -> s.moveHighlight(1, 0)
             KeyEvent.KEYCODE_DPAD_LEFT -> s.moveHighlight(0, -1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> s.moveHighlight(0, 1)
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                val k = s.padKey() ?: return true
-                tick()
-                if (!s.press(k)) stopTyping("Done (A)")
-            }
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> pressHighlighted(s, first)
             KeyEvent.KEYCODE_BUTTON_B -> {
-                Log.d(TAG, "Typing: B (code $code)")
-                if (s.text.isEmpty()) stopTyping("B on an empty field") else s.backspace()
+                s.padUsed()
+                when {
+                    s.picker != null -> if (first) s.pick(null)
+                    s.bar != null -> if (first) s.closeBar()
+                    // (Held to delete everything: it stops there.)
+                    s.text.isEmpty() -> if (first) stopTyping("B on an empty field")
+                    else -> s.backspace()
+                }
             }
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> {
-                s.entered = true
-                stopTyping("Start")
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_SELECT,
+            -> {
+                s.padUsed()
+                holdJob?.cancel()
+                s.closeBar()
+                if (s.picker != null) {
+                    if (first) s.pick(null)
+                } else when (code) {
+                    KeyEvent.KEYCODE_BUTTON_L1 -> s.moveCursor(-1)
+                    KeyEvent.KEYCODE_BUTTON_R1 -> s.moveCursor(1)
+                    KeyEvent.KEYCODE_BUTTON_X -> if (first) s.press(Key.Space)
+                    KeyEvent.KEYCODE_BUTTON_Y -> if (first) s.nextAccent()
+                    KeyEvent.KEYCODE_BUTTON_L2 -> if (first) s.pressShift()
+                    KeyEvent.KEYCODE_BUTTON_R2 -> if (first) s.switchPage()
+                    else -> if (first) s.nextLayout()
+                }
             }
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> if (first && s.finish()) stopTyping("Start")
             KeyEvent.KEYCODE_DEL -> s.backspace()
             KeyEvent.KEYCODE_FORWARD_DEL -> if (s.cursor < s.text.length) { s.moveCursor(1); s.backspace() }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                if (s.kind == dev.thorreader.app.ui.TypingSession.Kind.MULTILINE && !e.isShiftPressed) s.insert("\n") else {
-                    s.entered = true
-                    stopTyping("Enter")
-                }
-            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> stopTyping("Back")
+                if (s.kind == dev.thorreader.app.ui.TypingSession.Kind.MULTILINE && !e.isShiftPressed) s.insert("\n") else if (first && s.finish()) stopTyping("Enter")
+            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> if (s.picker != null) s.pick(null) else stopTyping("Back")
             else -> {
-                // Physical / Bluetooth keyboard: type the character.
+                // Physical / Bluetooth keyboard: type the character. (Its dead keys have no letter of their own.)
                 val ch = e.unicodeChar
                 if (ch == 0) return false
-                s.insert(String(Character.toChars(ch)))
+                if (ch and android.view.KeyCharacterMap.COMBINING_ACCENT != 0) return true
+                s.type(String(Character.toChars(ch)))
             }
         }
         return true
     }
+
+    /** A: types the key at once; held on a letter, its accents open, and letting go takes one. */
+    private fun pressHighlighted(s: dev.thorreader.app.ui.TypingSession, first: Boolean) {
+        if (!first) {
+            // Held on delete or on an arrow: again and again.
+            if (s.padShown && s.picker == null && s.highlighted().key.let { it == Key.Back || it == Key.Left || it == Key.Right }) s.padKey()?.let { s.press(it.key) }
+            return
+        }
+        holdJob?.cancel()
+        s.closeBar()
+        val cell = s.padKey() ?: return
+        tick()
+        s.picker?.let { return s.pick(it.index) }
+        val options = s.options(cell.key)
+        val before = s.text
+        typeKey(s, cell.key)
+        // (Nothing was typed in a full field.)
+        if (typing !== s || options.isEmpty() || s.text == before) return
+        holdJob = scope.launch {
+            delay(HOLD_FOR_ACCENTS_MS)
+            if (typing === s && s.openBar(cell, options, typed = true)) tick()
+        }
+    }
+
+    /** A real keyboard with letters, not the console's buttons (nor events sent by a computer). */
+    private fun isPhysicalKeyboard(e: KeyEvent): Boolean = e.device?.let {
+        !it.isVirtual && it.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC && !it.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD)
+    } == true
+
+    /** What the keyboard takes, pressed or let go. */
+    private val typingKeys = setOf(
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+        KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_ENTER,
+    )
 
     /** The words chosen are being looked up in another app: the bottom screen is left to it in the Book modes. */
     var lookUpOut by mutableStateOf(false)
@@ -1765,10 +1840,6 @@ class ThorApp : Application() {
                 // On the menu's page slider: 10 pages. Anywhere else in it they turn the page, as below.
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 ->
                     if (windows[menuScreen]?.superDispatchKeyEvent(e) == true) return true
-                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> menuKeys?.let {
-                    if (e.action == KeyEvent.ACTION_DOWN) it(code)
-                    return true
-                }
                 KeyEvent.KEYCODE_BUTTON_B -> {
                     if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                         takenB.take()
@@ -2208,6 +2279,7 @@ class ThorApp : Application() {
         /** Dimmed this long (still readable: a warning) before the screens go black. */
         const val DIM_WARNING_MS = 20_000L
         private const val REPEAT_FIRST_DELAY_MS = 450L
+        private const val HOLD_FOR_ACCENTS_MS = 400L
         private const val REPEAT_START_MS = 320L
         private const val REPEAT_FASTEST_MS = 60L
         private const val REPEAT_ACCEL = 0.85f

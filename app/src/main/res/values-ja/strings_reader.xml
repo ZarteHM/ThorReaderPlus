@@ -142,9 +142,7 @@
     </plurals>
     <string name="found_none">この本には見つかりませんでした。\n大文字・小文字やアクセント記号は区別しません。</string>
     <string name="paste">貼り付け</string>
-    <string name="key_space_name">スペース</string>
-    <string name="find_hint">"大文字・小文字やアクセント記号は区別しません  ·  X 削除、Y 空白"</string>
-    <string name="find_hint_keys">X 削除、Y 空白</string>
+    <string name="find_hint">大文字・小文字やアクセント記号は区別しません</string>
     <string name="about_page">約%1$dページ</string>
     <string name="previous_place">前の該当箇所</string>
     <string name="n_of_more">%1$d/%2$d+</string>
@@ -186,7 +184,11 @@
     <string name="key_space">空白</string>
     <string name="key_left">カーソルを左へ</string>
     <string name="key_right">カーソルを右へ</string>
-    <string name="key_done">完了</string>
+    <string name="key_done">OK</string>
+    <string name="key_clear">クリア</string>
+    <string name="key_shift">シフト</string>
+    <string name="key_layout">キーボードの配列</string>
+    <string name="keyboard_auto">自動</string>
     <plurals name="tutorial_open_menu">
         <item quantity="other">画面を%2$s秒間長押しするか、Startを押すとメニューが開きます</item>
     </plurals>

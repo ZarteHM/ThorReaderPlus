@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -165,7 +166,9 @@ fun ReaderMenu(session: ReaderSession) {
 
     // The darkened page; tapping outside the panel closes the menu.
     Box(Modifier.fillMaxSize().background(Color(readerVeil(glass))).tapOnly(leave)) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+        // The words to search for are typed on this very screen: only what the keyboard leaves.
+        val over = app.typing != null && app.settings.mode == ReadingMode.BOTTOM
+        BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(if (over) 1 - KeyboardFrame.SHARE else 1f).padding(12.dp), contentAlignment = Alignment.Center) {
             val narrow = maxWidth < 490.dp
             Box(
                 Modifier

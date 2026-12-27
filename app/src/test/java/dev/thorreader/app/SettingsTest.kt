@@ -1,6 +1,7 @@
 package dev.thorreader.app
 
 import dev.thorreader.app.ui.BackLevels
+import dev.thorreader.app.ui.KeyboardLayout
 import dev.thorreader.app.ui.FocusHolder
 import dev.thorreader.app.ui.SegmentPlan
 import dev.thorreader.app.ui.SettingsFrame
@@ -8,6 +9,7 @@ import dev.thorreader.app.ui.SettleGuard
 import dev.thorreader.app.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -36,10 +38,10 @@ class SettingsTest {
     fun theKeyboardOnTheSameScreenNeverCoversTheSheet() {
         val bottom = SettingsFrame(538f, 468f)
         assertEquals(444f, bottom.sheetHeight(typing = false), 0f)
-        // Its edge, the sheet, its edge again: the upper half.
-        assertEquals(234f, bottom.sheetHeight(typing = true) + 2 * SettingsFrame.EDGE, 0f)
+        // Its edge, the sheet, its edge again: what the keyboard leaves.
+        assertEquals(468f * 0.38f, bottom.sheetHeight(typing = true) + 2 * SettingsFrame.EDGE, 0.01f)
         // Under the line of tabs, a field with its name and room for its ring.
-        assertTrue(bottom.sheetHeight(typing = true) - 56 >= 20 + 18 + 44 + 20)
+        assertTrue(bottom.sheetHeight(typing = true) - 56 >= 12 + 18 + 44 + 20)
     }
 
     // ---- choices ---------------------------------------------------------------------------------
@@ -84,6 +86,18 @@ class SettingsTest {
         assertEquals(opened, prefs.m)
         s.updateBookCard(!s.bookCard)
         assertEquals(opened.keys + "book_card", prefs.m.keys)
+    }
+
+    @Test
+    fun theKeyboardChosenIsKeptAndAutomaticIsNothingSaved() {
+        val prefs = TypeModeTest.Prefs()
+        assertNull(Settings(prefs).keyboardLayout)
+        Settings(prefs).updateKeyboardLayout(KeyboardLayout.QWERTZ)
+        assertEquals(KeyboardLayout.QWERTZ, Settings(prefs).keyboardLayout)
+        Settings(prefs).updateKeyboardLayout(null)
+        assertFalse("keyboard_layout" in prefs.m)
+        prefs.m["keyboard_layout"] = "DVORAK"
+        assertNull("from a later version", Settings(prefs).keyboardLayout)
     }
 
     // ---- B ---------------------------------------------------------------------------------------

@@ -390,8 +390,8 @@ internal fun BoxScope.NoteWriting(session: ReaderSession, screen: Screen, mode: 
     Box(Modifier.fillMaxSize().background(Glass.PopupVeil).tapOnly {})
     when {
         mode == ReadingMode.BOTTOM -> if (screen == Screen.BOTTOM) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)) { BottomKeyboard(typing) }
-            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.5f), Alignment.Center) { NoteDraft(m.quote.orEmpty(), typing) }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(KeyboardFrame.SHARE)) { BottomKeyboard(typing) }
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(1 - KeyboardFrame.SHARE), Alignment.Center) { NoteDraft(m.quote.orEmpty(), typing, low = true) }
         }
         screen == Screen.BOTTOM -> BottomKeyboard(typing)
         mode == ReadingMode.TOP -> Box(Modifier.align(Alignment.TopCenter)) { NoteDraft(m.quote.orEmpty(), typing) }
@@ -399,9 +399,9 @@ internal fun BoxScope.NoteWriting(session: ReaderSession, screen: Screen, mode: 
     }
 }
 
-/** The words, and what is written about them so far; the caret stays in sight. */
+/** The words, and what is written about them so far; the caret stays in sight. [low]: little room, over the keyboard. */
 @Composable
-private fun NoteDraft(quote: String, typing: TypingSession) {
+private fun NoteDraft(quote: String, typing: TypingSession, low: Boolean = false) {
     val app = ThorApp.instance
     val shape = RoundedCornerShape(Radius.Panel)
     val scroll = rememberScrollState()
@@ -426,10 +426,10 @@ private fun NoteDraft(quote: String, typing: TypingSession) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(quote, color = Ink.Secondary, style = NoteStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(quote, color = Ink.Secondary, style = NoteStyle, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis)
         Box(Modifier.weight(1f, fill = false).heightIn(max = 240.dp).verticalScroll(scroll)) {
             Row {
-                Text(caretText(typing.text, typing.cursor), color = Ink.Primary, style = TypeScale.Body, onTextLayout = { laid = it })
+                Text(caretText(typing.text, typing.cursor, typing.pending), color = Ink.Primary, style = TypeScale.Body, onTextLayout = { laid = it })
                 if (typing.text.isEmpty()) Text(typing.hint, color = Ink.Tertiary, style = TypeScale.Body, modifier = Modifier.padding(start = 6.dp))
             }
         }

@@ -26,6 +26,7 @@ import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalData
+import dev.thorreader.app.ui.KeyboardLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -170,6 +171,7 @@ object BackupSettings {
         put("book_anim_speed", enum<AnimSpeed>())
         put("swap_anim_speed", enum<AnimSpeed>())
         put("book_anim_style", enum<BookAnimStyle>())
+        put("keyboard_layout", enum<KeyboardLayout>())
         put("cache_limit_mb", int(50..100_000))
         put("manga_source", enum<MangaSource>())
         put("comic_source", enum<ComicSource>())
