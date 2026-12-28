@@ -107,7 +107,8 @@ private val RingRoom = 14.dp
 fun ReaderMenu(session: ReaderSession) {
     val app = ThorApp.instance
     val glass = readerGlass(session.reflowable, app.settings.theme)
-    val panes = remember { ReaderPanes() }
+    val voice = remember { (session.listen as? VoiceListener)?.takeVoiceRequest() == true }
+    val panes = remember { ReaderPanes().apply { if (voice) toggle(ReaderPane.Voice) } }
     // What opened each pane: it gets the gamepad back when B closes the pane.
     val openers = remember { ReaderPane.entries.associateWith { FocusRequester() } }
     // Opened (Select, Start or a hold): the gamepad starts on "Return to reading".
@@ -119,9 +120,10 @@ fun ReaderMenu(session: ReaderSession) {
     val inputModes = LocalInputModeManager.current
     // Opened with Start after a touch: Android first focuses whatever it likes. The menu must not scroll
     // down to that: "Return to reading", which gets the focus next, would be out of sight.
-    var opened by remember { mutableStateOf(from != null) }
+    var opened by remember { mutableStateOf(from != null || voice) }
     LaunchedEffect(Unit) {
-        grabFocus(firstFocus, inputModes) { firstFocused }
+        if (voice) grabFocus(openers.getValue(ReaderPane.Voice), inputModes) { panes.openerFocused == ReaderPane.Voice }
+        else grabFocus(firstFocus, inputModes) { firstFocused }
         withFrameNanos {}
         opened = true
     }
@@ -203,7 +205,7 @@ fun ReaderMenu(session: ReaderSession) {
                             JumpChips(session, if (from == MarksPanel.Opener.CHIP) start else Modifier, onJump = leave)
                         }
                         QuickTiles(session, panes, openers, if (from == MarksPanel.Opener.TILE) start else Modifier, closePane, leave)
-                        ReadingRows(session, panes, openers.getValue(ReaderPane.BookmarkColour))
+                        ReadingRows(session, panes, openers)
                         FoldHeader(stringResource(R.string.more), app.menuMoreOpen) { app.menuMoreOpen = !app.menuMoreOpen }
                         if (app.menuMoreOpen) MoreRows(session)
                     }
@@ -518,7 +520,7 @@ private fun PaneBox(session: ReaderSession, panes: ReaderPanes, closePane: () ->
                         ReaderPane.GoToPage -> NumberPad(session, start, leave)
                         ReaderPane.Search -> FindPane(session, start, leave)
                         ReaderPane.Mode -> ModePane(start)
-                        ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text, ReaderPane.BookmarkColour, null -> Unit
+                        ReaderPane.Picture, ReaderPane.Theme, ReaderPane.Text, ReaderPane.BookmarkColour, ReaderPane.Voice, null -> Unit
                     }
                 }
             }
@@ -685,7 +687,7 @@ private fun ModePane(first: Modifier) {
 
 /** "Reading": listening, for the books that can be; the bookmark's colour for every book. */
 @Composable
-private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener: FocusRequester) {
+private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, openers: Map<ReaderPane, FocusRequester>) {
     val settings = ThorApp.instance.settings
     SectionTitle(stringResource(R.string.state_reading))
     if (session.listen.available) {
@@ -702,7 +704,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
                     listen.chooseLanguage(device = it)
                 }
             }
-            GlassButton(stringResource(R.string.voice_settings)) { listen.openVoiceSettings() }
+            VoiceRows(listen, panes, openers.getValue(ReaderPane.Voice))
         }
         HelpText(stringResource(R.string.listen_pad_help))
     }
@@ -713,7 +715,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, colourOpener
         Row(
             Modifier
                 .fillMaxWidth()
-                .focusRequester(colourOpener)
+                .focusRequester(openers.getValue(ReaderPane.BookmarkColour))
                 .focusClick(SettingShape) { panes.toggle(ReaderPane.BookmarkColour) }
                 .background(Surface.Row, SettingShape)
                 .heightIn(min = 52.dp)

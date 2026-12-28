@@ -21,14 +21,14 @@ import kotlin.math.roundToInt
 // The reader menu's rules (PLAN.md "Visual style", Reader menu): pure, unit-tested in ReaderMenuTest.
 
 /**
- * What opens under the tiles of the reader menu (or, for the colour, under its row): one at a time.
+ * What opens under the tiles of the reader menu (or, for colour and voice, under their rows): one at a time.
  * [docked]: alone at the bottom of the screen instead of the menu ([DockedPane]), to see the page change,
  * with its [title] (0: it has none).
  */
 enum class ReaderPane(val docked: Boolean = false, @StringRes val title: Int = 0) {
     BookmarkPage, GoToPage, Search,
     Picture(docked = true, title = R.string.tile_picture), Theme(docked = true, title = R.string.tile_theme), Text(docked = true, title = R.string.tile_text),
-    Mode, BookmarkColour,
+    Mode, BookmarkColour, Voice,
 }
 
 /** Which [ReaderPane] is open. B asks [close] first: the menu itself closes only when it gives null. */
@@ -53,7 +53,7 @@ class ReaderPanes {
     /** The pane shown in place of the menu, if one is open. */
     val docked: ReaderPane? get() = open?.takeIf { it.docked }
 
-    private val ReaderPane.isUnderTiles get() = !docked && this != ReaderPane.BookmarkColour
+    private val ReaderPane.isUnderTiles get() = !docked && this != ReaderPane.BookmarkColour && this != ReaderPane.Voice
 
     /** Opens [pane] in place of any other, or closes it if it was open. */
     fun toggle(pane: ReaderPane) {

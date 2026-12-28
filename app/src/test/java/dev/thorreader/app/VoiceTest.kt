@@ -5,6 +5,7 @@ import dev.thorreader.app.listen.ListenMessage
 import dev.thorreader.app.listen.Sentence
 import dev.thorreader.app.listen.Sentences
 import dev.thorreader.app.listen.TextMatch
+import dev.thorreader.app.listen.SpeechEngine
 import dev.thorreader.app.listen.VoiceChoice
 import dev.thorreader.app.listen.VoiceInfo
 import dev.thorreader.app.listen.VoiceLanguage
@@ -164,6 +165,51 @@ class VoiceTest {
         assertEquals(Locale.CANADA_FRENCH, VoiceLanguage.withCountry(Locale.FRENCH, mine))
         assertEquals("its own stays", Locale.US, VoiceLanguage.withCountry(Locale.US, mine))
         assertEquals("never another language", Locale.GERMAN, VoiceLanguage.withCountry(Locale.GERMAN, mine))
+    }
+
+    @Test
+    fun aStoreEngineWorksEvenWithoutAnAndroidDefault() {
+        val store = SpeechEngine("store", "Store", false)
+        val system = SpeechEngine("system", "System", true)
+        val other = SpeechEngine("other", "Other", true)
+        val all = listOf(store, system, other)
+        assertEquals(store, SpeechEngine.pick(all, "store", "other"))
+        assertEquals(other, SpeechEngine.pick(all, "gone", "other"))
+        assertEquals(system, SpeechEngine.pick(all, null, "gone"))
+        assertEquals(store, SpeechEngine.pick(listOf(store), "gone", ""))
+        assertNull(SpeechEngine.pick(emptyList(), null, null))
+    }
+
+    @Test
+    fun anOnlineVoiceCanBeChosenWhileConnected() {
+        val local = VoiceInfo("local", Locale.FRANCE, false, true)
+        val net = VoiceInfo("net", Locale.CANADA_FRENCH, true, true)
+        val english = VoiceInfo("english", Locale.US, false, true)
+        val missing = VoiceInfo("missing", Locale.FRANCE, false, false)
+        val all = listOf(local, net, english, missing)
+        fun pick(name: String?, network: Boolean = true) = VoiceChoice.preferred(name, Locale.FRANCE, all, network)
+        assertEquals(net, pick("net"))
+        assertEquals(local, pick("local", false))
+        for (name in listOf(null, "gone", "english", "missing")) assertNull(pick(name))
+        assertNull(pick("net", false))
+        assertEquals(VoiceChoice("local"), VoiceChoice.of(net, all, false))
+    }
+
+    @Test
+    fun voicesAreNumberedInTheSameOrderWhateverTheEngineSends() {
+        val voices = listOf(
+            VoiceInfo("missing", Locale.FRANCE, false, false),
+            VoiceInfo("other", Locale.CANADA_FRENCH, false, true),
+            VoiceInfo("english", Locale.US, false, true),
+            VoiceInfo("net", Locale.FRANCE, true, true, 500),
+            VoiceInfo("b", Locale.FRANCE, false, true),
+            VoiceInfo("a", Locale.FRANCE, false, true),
+            VoiceInfo("best", Locale.FRANCE, false, true, 400),
+        )
+        val list = VoiceChoice.numbered(Locale.FRANCE, voices)
+        assertEquals(list, VoiceChoice.numbered(Locale.FRANCE, voices.reversed()))
+        assertEquals(listOf("best", "a", "b", "net", "other", "missing"), list.map { it.voice.name })
+        assertEquals((1..6).toList(), list.map { it.number })
     }
 
     @Test

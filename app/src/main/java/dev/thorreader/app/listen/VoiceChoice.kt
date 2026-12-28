@@ -40,12 +40,33 @@ object VoiceLanguage {
         else mine.firstOrNull { same(it, wanted) && it.country.isNotEmpty() }?.let { Locale(it.language, it.country) } ?: wanted
 }
 
+/** Android can overlook a store engine when it has no default. */
+data class SpeechEngine(val packageName: String, val label: String, val system: Boolean) {
+    companion object {
+        fun pick(all: List<SpeechEngine>, saved: String?, default: String?): SpeechEngine? =
+            all.firstOrNull { it.packageName == saved } ?: all.firstOrNull { it.packageName == default }
+                ?: all.firstOrNull { it.system } ?: all.firstOrNull()
+    }
+}
+
+data class NumberedVoice(val number: Int, val voice: VoiceInfo)
+
 /** A voice of the speech engine. */
 class VoiceInfo(val name: String, val locale: Locale, val online: Boolean, val installed: Boolean, val quality: Int = 0)
 
 /** The voice to read with ([name]: null, the engine's own choice), or why there is none. Pure, unit-tested (VoiceTest). */
 data class VoiceChoice(val name: String?, val problem: ListenMessage? = null) {
     companion object {
+        /** A name stays saved even when it needs a connection we don't have today. */
+        fun preferred(name: String?, language: Locale, all: List<VoiceInfo>, network: Boolean): VoiceInfo? =
+            all.firstOrNull { it.name == name && VoiceLanguage.same(it.locale, language) && it.installed && (!it.online || network) }
+
+        /** Number after sorting. Engines return a set, in no particular order. */
+        fun numbered(wanted: Locale, all: List<VoiceInfo>): List<NumberedVoice> =
+            all.filter { VoiceLanguage.same(it.locale, wanted) }
+                .sortedWith(compareBy({ !it.installed }, { it.locale.country != wanted.country }, { it.online }, { -it.quality }, { it.name }))
+                .mapIndexed { i, voice -> NumberedVoice(i + 1, voice) }
+
         /**
          * [chosen]: the one chosen in Android for the language. If it needs the internet or isn't installed, one of the same
          * language that is on the device, the same country first: the text of the book then stays there. Never another language.

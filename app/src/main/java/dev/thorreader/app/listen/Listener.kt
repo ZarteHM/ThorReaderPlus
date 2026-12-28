@@ -33,7 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** What the bar says instead of its buttons. [warning]: something is wrong. [opens]: Android's settings can put it right. */
+/** What the bar says instead of its buttons. [warning]: something is wrong. [opens]: the voice menu can help. */
 enum class ListenMessage(@StringRes val text: Int, val warning: Boolean = false, val opens: Boolean = false) {
     PREPARING(R.string.listen_preparing),
     MISSING(R.string.listen_missing, warning = true),
@@ -209,7 +209,7 @@ abstract class Listener(protected val app: ThorApp, protected val session: Reade
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ThorReader:listen").apply { setReferenceCounted(false) }
 
     @android.annotation.SuppressLint("WakelockTimeout") // released by [stopPlaying], whatever ends the listening
-    protected fun willPlay() {
+    protected open fun willPlay() {
         resumeAfter = false
         playing = true
         awake.acquire()

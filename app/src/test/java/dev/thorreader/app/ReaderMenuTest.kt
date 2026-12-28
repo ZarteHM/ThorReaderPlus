@@ -63,6 +63,11 @@ class ReaderMenuTest {
         panes.toggle(ReaderPane.BookmarkColour)
         assertNull(panes.underTiles)
         assertEquals(ReaderPane.BookmarkColour, panes.close())
+        panes.toggle(ReaderPane.Voice)
+        assertNull(panes.underTiles)
+        assertNull(panes.docked)
+        assertEquals(ReaderPane.Mode, panes.lastUnderTiles)
+        assertEquals(ReaderPane.Voice, panes.close())
     }
 
     @Test

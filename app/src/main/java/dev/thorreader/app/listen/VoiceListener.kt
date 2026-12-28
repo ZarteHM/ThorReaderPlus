@@ -13,6 +13,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import dev.thorreader.app.AppLanguage
 import dev.thorreader.app.HostActivity
+import dev.thorreader.app.ReadingMode
+import dev.thorreader.app.Screen
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.engine.Anchor
@@ -24,6 +26,8 @@ import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.io.SafFile
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,10 +93,13 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
     /** The language of the console, not the one of the app: its voices are there. */
     val device: Locale = AppLanguage.ofConsole(app).first()
 
-    private val language: Locale get() = bookLanguage?.takeIf { !deviceLanguage } ?: device
+    val language: Locale get() = bookLanguage?.takeIf { !deviceLanguage } ?: device
 
     fun chooseLanguage(device: Boolean) {
         if (device == deviceLanguage) return
+        stopSample()
+        checkJob?.cancel()
+        engine.close()
         deviceLanguage = device
         prefs.edit().putBoolean(languageKey, device).apply()
         settingsChanged()
@@ -152,10 +159,10 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         go(first.first, first.second)
     }
 
-    private suspend fun firstHere(): Pair<Chapter, Int>? {
+    private suspend fun firstHere(pageOnly: Boolean = false): Pair<Chapter, Int>? {
         val p = snapshotFlow { session.pagination }.first { it != null }!!
         val units = p.views.getOrNull(session.viewIndex)?.units.orEmpty().filterIsInstance<SliceUnit>()
-        val saved = VoicePlace.parse(savedPlace())
+        val saved = if (pageOnly) null else VoicePlace.parse(savedPlace())
         if (saved != null && saved.chapter < session.chapterCount() && (untouched(p) || units.any { it.chapter == saved.chapter })) {
             val c = load(saved.chapter)
             val i = Sentences.at(c.sentences, saved.letter)
@@ -167,6 +174,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
             val word = c.text.wordsOn(u).firstOrNull() ?: continue
             Sentences.at(c.sentences, c.text.from(word)).takeIf { it >= 0 }?.let { return c to it }
         }
+        if (pageOnly) return null
         // No text on this page (a cover, a picture): the next sentence.
         val at = units.lastOrNull() ?: return loadFrom(session.book.posChapter, 1)?.let { it to 0 }
         val c = load(at.chapter)
@@ -185,7 +193,10 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
     // ---- saying ---------------------------------------------------------------------------------------
 
     private val sound = SoundShare(app, object : SoundShare.Events {
-        override fun interrupted(back: Boolean) = soundTaken(back)
+        override fun interrupted(back: Boolean) {
+            stopSample()
+            soundTaken(back)
+        }
         override fun givenBack() = soundBack()
     })
 
@@ -256,6 +267,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
     private val timeIsUp: Boolean get() = sleep.left(SystemClock.elapsedRealtime()) == 0L
 
     private fun forget() {
+        preparingVoice = false
         round++
         asked.clear()
         last = null
@@ -278,9 +290,11 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         sleep.hold(SystemClock.elapsedRealtime()) // until the voice is heard
         preparing()
         val mine = round
+        preparingVoice = true
         job = scope.launch {
             val problem = engine.prepare(language)
             if (round != mine) return@launch // paused, or another sentence meanwhile
+            preparingVoice = false
             if (problem != null) {
                 engine.close()
                 return@launch fail(problem)
@@ -370,6 +384,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
     }
 
     override fun release() {
+        stopSample()
         aheadJob?.cancel()
         pagesJob?.cancel()
         checkJob?.cancel()
@@ -444,16 +459,105 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         }
     }
 
-    // ---- Android's settings -------------------------------------------------------------------------------
+    // ---- choosing a voice -------------------------------------------------------------------------------
 
     private var settingsOpened = false
     private var checkJob: Job? = null
+    private var preparingVoice = false
+    private var sampleJob: Job? = null
+    var sampleProblem by mutableStateOf<ListenMessage?>(null)
+        private set
+    var refresh by mutableStateOf(0)
+        private set
+    var chosenEngine by mutableStateOf(prefs.getString(VoiceEngine.ENGINE, null))
+        private set
+
+    private var fromBar = false
 
     override fun openSettings() {
         touches++
-        val install = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(engine.packageName)
-        if (message == ListenMessage.NOT_INSTALLED && engine.packageName != null && show(install)) return
-        openVoiceSettings()
+        speedsOpen = false
+        fromBar = true
+        app.menuScreen = if (app.settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP
+    }
+
+    fun takeVoiceRequest(): Boolean = fromBar.also { fromBar = false }
+
+    suspend fun engines() = engine.engines()
+    suspend fun voices(name: String, locale: Locale) = engine.voices(name, locale)
+    fun savedVoice(name: String): String? = prefs.getString(VoiceEngine.voiceKey(name, language), null)
+
+    fun chooseEngine(name: String) {
+        prefs.edit().putString(VoiceEngine.ENGINE, name).apply()
+        chosenEngine = name
+        applyChoice(name)
+    }
+
+    fun chooseVoice(name: String, voice: VoiceInfo?) {
+        if (voice != null && !voice.installed) {
+            stopSample()
+            if (!show(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(name))) sampleProblem = ListenMessage.NOT_INSTALLED
+            return
+        }
+        prefs.edit().putString(VoiceEngine.voiceKey(name, language), voice?.name).apply()
+        applyChoice(name)
+    }
+
+    /** The same language can now mean a different voice. Forget the prepared engine too. */
+    private fun applyChoice(name: String) {
+        stopSample()
+        checkJob?.cancel()
+        engine.close()
+        if (playing) return settingsChanged()
+        val locale = language
+        sampleJob = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val text = sentence?.text ?: firstHere(pageOnly = true)?.let { (chapter, i) -> chapter.sentences[i].text }
+                if (text == null) {
+                    sampleProblem = ListenMessage.CANT
+                    return@launch
+                }
+                val excerpt = text.take(200).dropLastWhile { it.isHighSurrogate() }
+                sampleProblem = engine.sample(name, locale, excerpt, app.settings.listenSpeed, sound::take)
+                if (message?.opens == true && sampleProblem != ListenMessage.CANT) message = sampleProblem
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Voice: cannot play sample", e)
+                sampleProblem = ListenMessage.CANT
+            } finally {
+                if (sampleJob == coroutineContext[Job]) {
+                    sampleJob = null
+                    sound.giveBack()
+                }
+            }
+        }
+        sampleJob?.start()
+    }
+
+    fun stopSample() {
+        sampleProblem = null
+        val job = sampleJob ?: return
+        sampleJob = null
+        job.cancel()
+        sound.giveBack()
+    }
+
+    override fun willPlay() {
+        stopSample()
+        super.willPlay()
+    }
+
+    override fun close() {
+        stopSample()
+        super.close()
+    }
+
+    fun openStore() {
+        if (!show(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.tts"))) &&
+            !show(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts")))) {
+            sampleProblem = ListenMessage.NO_ENGINE
+        }
     }
 
     /** Android's page of the speech engines and their voices, or the nearest there is. */
@@ -470,7 +574,9 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
 
     override fun appBack() {
         if (!settingsOpened && message?.opens != true) return
+        if (settingsOpened) refresh++
         settingsOpened = false
+        stopSample()
         engine.close() // another engine may have been chosen
         settingsChanged()
     }
@@ -480,7 +586,7 @@ class VoiceListener(app: ThorApp, session: ReaderSession) :
         if (!on) return
         // (Between two chapters nothing is being said: the next sentence gets the new voice.)
         if (playing) {
-            if (asked.isNotEmpty()) resume()
+            if (preparingVoice || asked.isNotEmpty()) resume()
             return
         }
         val before = message?.takeIf { it.opens } ?: return
