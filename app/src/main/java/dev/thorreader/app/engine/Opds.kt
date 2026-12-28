@@ -313,6 +313,9 @@ object Opds {
         return path.substringAfterLast('/').substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
     }
 
+    /** Is the file of [l] a comic, whose name says its series to the import? (An EPUB says it itself.) */
+    fun isComic(l: Link): Boolean = l.rel == PSE_STREAM || extensionFor(l)?.let { BookFormat.fromFileName("x.$it") }?.comic == true
+
     /** The first bytes of a file [canBe] needs. */
     const val HEAD = 1024
 

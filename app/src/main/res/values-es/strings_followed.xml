@@ -40,7 +40,7 @@
     <string name="add_help">Añadirla no descarga nada: la serie ocupa su lugar en tu biblioteca y se lee página a página desde el catálogo.</string>
     <string name="filters_where">Dónde</string>
     <string name="on_this_console">En la consola</string>
-    <string name="places_forgotten">Se olvidan las páginas guardadas de este catálogo.</string>
+    <string name="places_forgotten">Se olvidan tus páginas en lo que lees en línea desde él.</string>
     <plurals name="online_series_leave">
         <item quantity="one">%1$d serie en línea sale de tu biblioteca.</item>
         <item quantity="many">%1$d series en línea salen de tu biblioteca.</item>

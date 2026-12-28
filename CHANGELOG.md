@@ -18,8 +18,9 @@
 - **Without a network**, what is online is grey and your files can still be read.
 - **Download** a chapter you began online: the file opens at the same page (an EPUB only knows if you finished it).
 - X on the series: **Remove from library**, or **Remove online chapters** if it has files. Before a catalog is removed, the app says
-  how many series leave with it.
+  how many series leave with it (one that has files stays), and that your places in what you read online are forgotten.
 - "Remove finished" never removes a file you only read online.
+- A chapter **downloaded from a catalog's window** joins its series with its number, even if the catalog only calls it "Chapter 5".
 - **Backups** have these series too, without any password.
 
 ## 0.3.1-plus.25

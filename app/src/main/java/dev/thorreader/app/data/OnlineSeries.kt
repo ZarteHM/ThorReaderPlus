@@ -164,10 +164,6 @@ interface OnlineDao {
     @Query("SELECT * FROM online_series WHERE catalogId = :catalogId")
     suspend fun ofCatalog(catalogId: String): List<OnlineSeries>
 
-    /** How many leave the library with this catalog. */
-    @Query("SELECT COUNT(*) FROM online_series WHERE catalogId = :catalogId AND followed = 1")
-    suspend fun countOf(catalogId: String): Int
-
     /** Is there a page, or a chapter read, in this catalog? */
     @Query(
         "SELECT EXISTS (SELECT 1 FROM online_series s JOIN online_chapters c ON c.seriesId = s.id " +

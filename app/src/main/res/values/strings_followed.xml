@@ -48,7 +48,7 @@
     <!-- A section of the filters: is it read from this console, or from a catalog -->
     <string name="filters_where">Where</string>
     <string name="on_this_console">On this console</string>
-    <string name="places_forgotten">The pages kept for this catalog are forgotten.</string>
+    <string name="places_forgotten">Your places in what you read online from it are forgotten.</string>
     <!-- In the question before a catalog is removed -->
     <plurals name="online_series_leave">
         <item quantity="one">%1$d online series leaves your library.</item>

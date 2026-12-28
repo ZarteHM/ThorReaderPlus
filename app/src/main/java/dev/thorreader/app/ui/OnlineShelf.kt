@@ -423,7 +423,10 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
         when {
             coming != null -> ComingPart(coming, quiet)
             i.owned || complete || (i.followed && i.series) -> InLibrary(quiet)
-            !i.series -> BookButtons(i, Modifier.settling(guard)) { guard.settling }
+            !i.series -> {
+                if (i.followed) InLibrary(quiet)
+                BookButtons(i, Modifier.settling(guard)) { guard.settling }
+            }
         }
         if (i.series) ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
         Box(

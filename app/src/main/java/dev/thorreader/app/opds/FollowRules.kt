@@ -302,6 +302,16 @@ internal object FollowRules {
         return rows.map { it.id } to (rows.mapTo(HashSet()) { it.seriesKey } - left - key)
     }
 
+    /**
+     * How many entries leave the library with the catalog [id], of [all] the series known: not those with files ([files]: the series of
+     * the library's books; [here]: a single book has its file) nor those another catalog has too.
+     */
+    fun leaving(all: List<OnlineSeries>, id: String, files: Set<String>, here: (OnlineSeries) -> Boolean): Int {
+        val (gone, others) = all.filter { it.followed }.partition { it.catalogId == id }
+        val left = files + others.map { it.seriesKey }
+        return gone.filter { it.seriesKey !in left && !(it.kind == OnlineSeries.BOOK && here(it)) }.distinctBy { it.seriesKey }.size
+    }
+
     // ---- its list ----
 
     /** A row of a list that can be read or downloaded (not a folder). */

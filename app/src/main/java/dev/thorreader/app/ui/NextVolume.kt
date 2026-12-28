@@ -305,12 +305,16 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
     val main = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     var onMain by remember { mutableStateOf(false) }
+    var onDownload by remember { mutableStateOf(false) }
+    var onOther by remember { mutableStateOf(false) }
+    // The button it was on goes away with this very change (the file has come in): by itself the focus would land on the cross.
+    val lost = remember(p.other == null, p.download == null) { p.download == null && onDownload || p.other == null && onOther }
     var started by remember { mutableStateOf(false) }
     val inputModes = LocalInputModeManager.current
     // No main button, or a greyed one: the gamepad is on "Library".
     val library = p.said || p.offline
     LaunchedEffect(p.other == null, p.download == null, library) {
-        if (started && inside && !library) return@LaunchedEffect
+        if (started && inside && !library && !lost) return@LaunchedEffect
         grabFocus(main, inputModes) { onMain }
         started = true
     }
@@ -348,8 +352,9 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                             )
                         }
                     }
-                    p.download?.let { GlassButton(it.read(), Modifier.fillMaxWidth(), ThorIcons.Download, enabled = p.downloads) { pressed(next::download) } }
-                    p.other?.let { GlassButton(it.read(), Modifier.fillMaxWidth()) { pressed(next::actOther) } }
+                    // (Down from the last of these: the main button, not "Library", which is as near.)
+                    p.download?.let { GlassButton(it.read(), (if (p.other == null) Modifier.downTo(main) else Modifier).onFocusChanged { f -> onDownload = f.hasFocus }.fillMaxWidth(), ThorIcons.Download, enabled = p.downloads) { pressed(next::download) } }
+                    p.other?.let { GlassButton(it.read(), Modifier.downTo(main).onFocusChanged { f -> onOther = f.hasFocus }.fillMaxWidth()) { pressed(next::actOther) } }
                 }
             }
             PanelFooter {

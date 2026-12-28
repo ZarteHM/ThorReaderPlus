@@ -36,7 +36,7 @@
     <string name="add_help">Beim Hinzufügen wird nichts geladen: Die Reihe kommt in deine Bibliothek und wird Seite für Seite aus dem Katalog gelesen.</string>
     <string name="filters_where">Wo</string>
     <string name="on_this_console">Auf der Konsole</string>
-    <string name="places_forgotten">Die gemerkten Seiten dieses Katalogs werden vergessen.</string>
+    <string name="places_forgotten">Deine Seiten in allem, was du daraus online liest, werden vergessen.</string>
     <plurals name="online_series_leave">
         <item quantity="one">%1$d Online-Reihe verlässt deine Bibliothek.</item>
         <item quantity="other">%1$d Online-Reihen verlassen deine Bibliothek.</item>

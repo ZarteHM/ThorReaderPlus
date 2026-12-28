@@ -214,7 +214,11 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
     data class Leaving(val series: Int, val places: Boolean)
 
     /** For the question before the catalog [id] is removed ("4 online series leave your library."). */
-    suspend fun countOf(id: String): Leaving = read { Leaving(dao.countOf(id), dao.hasPlaces(id) || app.streams.hasPages(id)) }
+    suspend fun countOf(id: String): Leaving = read {
+        val uris = db.books().all().mapTo(HashSet()) { it.uri }
+        val singles = dao.ofBooks(id).filter { app.catalogs.downloadedUri(id, it.baseId) in uris }.mapTo(HashSet()) { it.seriesId }
+        Leaving(FollowRules.leaving(dao.all(), id, db.keysOfBooks()) { it.id in singles }, dao.hasPlaces(id) || app.streams.hasPages(id))
+    }
 
     /** The catalog [id] is removed: all that was followed of it is forgotten. The files and the journal stay. */
     fun forget(id: String) = write("forget a catalog") {

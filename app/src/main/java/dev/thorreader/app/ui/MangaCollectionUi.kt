@@ -111,15 +111,15 @@ private class ShownSeries(val page: SeriesPage?, val looking: Boolean, val waiti
 
 /**
  * The page of [series] from [books] and what a catalog has ([offer]). Null until it is worked out, off the
- * screen's thread, with what is on disk about the series ([rememberKnownSeries]).
+ * screen's thread, with what is on disk about the series ([rememberKnownSeries]). [online]: [SeriesPage.withOnline].
  */
 @Composable
-private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.Offer?): ShownSeries? {
+private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.Offer?, online: Set<SeriesPage.Spot> = emptySet()): ShownSeries? {
     val known = rememberKnownSeries(series, books, offer != null)
     val ready = offer.takeIf { known?.waiting == false }
-    val shown by produceState<Pair<Boolean, SeriesPage?>?>(null, series, books, known != null, known?.map, known?.list, ready) {
+    val shown by produceState<Pair<Boolean, SeriesPage?>?>(null, series, books, known != null, known?.map, known?.list, ready, online) {
         if (known == null) return@produceState
-        value = withContext(Dispatchers.Default) { (offer != null && ready == null) to SeriesPage.of(series, books, known.map, known.list, ready) }
+        value = withContext(Dispatchers.Default) { (offer != null && ready == null) to SeriesPage.of(series, books, known.map, known.list, ready)?.withOnline(online, known.map) }
     }
     val (before, page) = shown ?: return null
     return ShownSeries(page, known?.looking == true, waiting = offer != null && (known?.waiting != false || before))
@@ -476,7 +476,9 @@ fun InspectCollectionTop(s: InspectState, series: String) {
         val screen = LibraryFrame(maxWidth.value, maxHeight.value)
         val frame = remember(screen) { panelFrame(screen) }
         // Null until the library has loaded: an empty first list would look like a series with no books.
-        val shown = all?.let { rememberSeries(series, it, null) }
+        val followed = app.card.followed
+        val online = remember(followed, series) { FollowedShelf.onlineOf(followed, series) }
+        val shown = all?.let { rememberSeries(series, it, null, online) }
         val page = shown?.page
         val guard = remember { SettleGuard() }
         var earlier by remember { mutableStateOf(false) }

@@ -2553,7 +2553,12 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   `NextWays` = what the panel's two buttons do. Nothing is asked for before a press.
 - Online shelf: `OnlineRead` (the card's main button), `FollowStore.preview` (where the reader would be in a series not followed), `FollowedShelf.find` / `keysOf`.
   Card of a file: `FollowedShelf.ofFile`, with the row of the followed series and `FollowedNextRow`. `LibraryFilter.where`: a mixed series is in both.
-- Left: the collection beside the 3D view (Inspect) still shows online chapters of a followed series as "Not in your library".
+- **Fixes before the test of 6.0.** A row of a catalog's window is saved under its series (`OnlineIndex.download`: the file's name, the source; `joinSeries`
+  if the import found none), comics only: an EPUB says its series itself. The source is recorded for every catalog, so automatic downloads, if on, count
+  that series. Beside the 3D view, what is read online says "Online" (`SeriesPage.withOnline`); followed comics have no such collection
+  (`FollowedShelf.beside3D`): the book is shown alone, and closing it goes back to the series. `FollowRules.leaving` = what the question of a catalog's removal counts.
+  Panel after the last page: `downTo` ("down" as the reader sees it, from a wide button to the main one), and the focus goes to "Read" when the button
+  it was on goes away (`lost`: by itself it landed on the cross).
 - Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 

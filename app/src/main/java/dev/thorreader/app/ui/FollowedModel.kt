@@ -6,6 +6,7 @@ import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.OnlineChapter
 import dev.thorreader.app.data.OnlineSeries
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
@@ -144,6 +145,20 @@ object FollowedShelf {
         return all.filter { i ->
             if (i.kind == OnlineLogic.Kind.SERIES) i.catalog.id + "|" + FollowRules.targetOf(i).listKey in lists else i.catalog.id + "|" + i.entry.baseId in books
         }.mapTo(HashSet()) { it.key }
+    }
+
+    /** The volumes and chapters of the series [name] that are read from a catalog. */
+    internal fun onlineOf(entries: List<FollowedEntry>?, name: String): Set<SeriesPage.Spot> {
+        val key = seriesKey(name) ?: return emptySet()
+        return entries?.firstOrNull { it.key == key }?.view?.lines.orEmpty().filterIsInstance<SeriesLine.Online>().mapNotNullTo(HashSet()) { l ->
+            l.place?.let { (kind, n) -> SeriesPage.Spot(if (kind == MangaUnits.Kind.VOLUME) SeriesPage.Sort.VOLUME else SeriesPage.Sort.CHAPTER, n) }
+        }
+    }
+
+    /** The series [name] if it has a collection to show beside a 3D book; null for followed comics, which have none (the book is then shown alone). */
+    internal fun beside3D(entries: List<FollowedEntry>?, name: String): String? {
+        val e = seriesKey(name)?.let { key -> entries?.firstOrNull { it.key == key } } ?: return name
+        return name.takeIf { SeriesPage.isManga(name, e.files) != null }
     }
 
     /** The entry whose file [book] is, and its line. */

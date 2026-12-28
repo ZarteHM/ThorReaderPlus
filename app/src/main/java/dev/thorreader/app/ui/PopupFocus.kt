@@ -166,6 +166,16 @@ fun PopupFocusAnchor() {
     )
 }
 
+/**
+ * "Down", as the reader sees it, goes to [r] from here, however the screen is turned ([LocalScreenTurn]). For a wide button over two
+ * others: by itself the focus goes to the one whose middle is nearest, whichever that is.
+ */
+@Composable
+internal fun Modifier.downTo(r: FocusRequester): Modifier {
+    val turn = LocalScreenTurn.current
+    return focusProperties { if (turn == 0f) down = r else if (turn > 0f) left = r else right = r }
+}
+
 /** How many [MenuPopup]s are open: the focus ring of the button behind hides meanwhile. */
 internal object MenuPopups {
     var open by mutableIntStateOf(0)

@@ -32,7 +32,7 @@
     <string name="add_help">追加しても何もダウンロードされません。シリーズはライブラリに入り、カタログから1ページずつ読み込まれます。</string>
     <string name="filters_where">場所</string>
     <string name="on_this_console">本体</string>
-    <string name="places_forgotten">このカタログで保存したページは忘れられます。</string>
+    <string name="places_forgotten">このカタログからオンラインで読んでいる作品のページは忘れられます。</string>
     <plurals name="online_series_leave">
         <item quantity="other">オンラインのシリーズ%1$d件がライブラリから外れます。</item>
     </plurals>

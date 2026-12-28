@@ -303,6 +303,8 @@ internal data class NextPanel(
                 }
                 return NextPanel(title, b, owned.label, status, main = read(b, owned.label.takeIf { next.missing != null }), act = Act.READ)
             }
+            // (Nothing is missing when it can be read at once.)
+            val readable = StreamLogic.readable(next.get.get.entry)
             val coming = state.active || state.ready.isEmpty() || (seen && state.failed == null)
             val failure = state.failed.takeIf { !coming && !offline }
             val status = when {
@@ -311,12 +313,12 @@ internal data class NextPanel(
                 state.waiting > 0 -> ui(R.string.waiting)
                 coming -> percent(100) // in, but the library hasn't it on its list yet
                 failure != null -> Catalogs.besideRetry(failure)
-                else -> facts(next.missing?.text, if (offline) ui(R.string.offline) else ui(R.string.on_catalog, catalog), between = " ")!!
+                else -> facts(next.missing?.text.takeUnless { readable }, if (offline) ui(R.string.offline) else ui(R.string.on_catalog, catalog), between = " ")!!
             }
-            if (StreamLogic.readable(next.get.get.entry)) {
+            if (readable) {
                 val why = (open as? StreamNext.Failed)?.why.takeIf { !offline }
                 return NextPanel(
-                    title, null, next.get.label, if (why != null) Catalogs.besideRetry(why) else status, warning = why != null || failure != null,
+                    ui(R.string.next_in_series), null, next.get.label, if (why != null) Catalogs.besideRetry(why) else status, warning = why != null || failure != null,
                     main = ui(if (open == StreamNext.Opening) R.string.opening else if (why != null) R.string.try_again else R.string.hint_read),
                     act = if (offline || open == StreamNext.Opening) Act.NONE else Act.STREAM,
                     other = owned?.let { read(it.book, it.label) }, offline = offline,

@@ -294,6 +294,30 @@ internal data class SeriesPage(
     }
 
     /**
+     * The same, once its series is followed: what its catalog has ([online]) can be read, it isn't missing. A volume is there too if
+     * all its chapters are, by [map]. A run that is so only in part is cut.
+     */
+    fun withOnline(online: Set<Spot>, map: MangaSeriesMap?): SeriesPage {
+        if (online.isEmpty()) return this
+        fun there(s: Spot) = s in online || (s.sort == Sort.VOLUME && s.number == floor(s.number) &&
+            map?.volumes?.get(s.number.toInt()).orEmpty().let { cs -> cs.isNotEmpty() && cs.all { Spot(Sort.CHAPTER, it) in online } })
+        return copy(parts = parts.flatMap { p ->
+            if (p !is Gap || p.spots.none(::there)) return@flatMap listOf(p)
+            val runs = ArrayList<MutableList<Spot>>()
+            for (s in p.spots) if (runs.isNotEmpty() && there(runs.last().last()) == there(s)) runs.last() += s else runs += mutableListOf(s)
+            runs.map { run ->
+                val why = if (there(run[0])) ui(R.string.online) else p.why
+                if (runs.size == 1) p.copy(why = why, lines = emptyList(), gets = emptyList())
+                else Gap(
+                    // (The last one keeps the key: it ends with the same number.)
+                    if (run === runs.last()) p.key else "${p.key}:${MangaUnits.fmt(run.last().number)}", range(run[0].sort, run.map { it.number }), why,
+                    if (run[0].sort == Sort.CHAPTER && run.size > 1) count(run.size, Sort.CHAPTER) else null, p.earlier, run.size, emptyList(), emptyList(), run,
+                )
+            }
+        })
+    }
+
+    /**
      * What "Download all" is about: every run on screen, but not what comes before the library's first unless that
      * is shown, nor other files with a number the library has (their row has a button).
      */

@@ -40,7 +40,7 @@
     <string name="add_help">Aggiungerla non scarica nulla: la serie prende posto nella tua libreria e si legge pagina per pagina dal catalogo.</string>
     <string name="filters_where">Dove</string>
     <string name="on_this_console">Sulla console</string>
-    <string name="places_forgotten">Le pagine conservate per questo catalogo vengono dimenticate.</string>
+    <string name="places_forgotten">Le tue pagine in ciò che leggi online da qui vengono dimenticate.</string>
     <plurals name="online_series_leave">
         <item quantity="one">%1$d serie online lascia la tua libreria.</item>
         <item quantity="many">%1$d serie online lasciano la tua libreria.</item>

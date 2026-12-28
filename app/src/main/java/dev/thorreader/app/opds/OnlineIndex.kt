@@ -151,6 +151,14 @@ class OnlineIndex(private val app: ThorApp) {
         Log.i(TAG, "Online: series info given to ${changed.size} book(s)")
     }
 
+    /** The file [uri] has just come from the online series [onlineTitle]: it is of that one, when nothing in it says which. */
+    suspend fun joinSeries(c: Catalog, onlineTitle: String, uri: String) {
+        val dao = app.db.books()
+        val book = dao.withUri(uri)?.takeIf { it.series.isNullOrBlank() } ?: return
+        val edited = (book.editedFields?.split(',').orEmpty() + "series").filter { it.isNotEmpty() }.distinct().joinToString(",")
+        dao.setSeriesAndAuthor(book.id, targetSeries(c, onlineTitle), null, edited)
+    }
+
     /**
      * The library's books that are chapters of that online series: downloaded from it (by file,
      * whatever their series is called now), or with its name, or the name it is linked to.
@@ -742,8 +750,8 @@ class OnlineIndex(private val app: ThorApp) {
     }
 
     /**
-     * Download [e] from the catalog's window; in an online series ([series]: its name there), it gets the name chosen in
-     * Series info. [of]: the name of the list it is in, when that is the list of a series. Goes on when the window closes.
+     * Download [e] from the catalog's window; in an online series ([series]: its name there, or [of]: that of the list of a
+     * series it is in), it joins it, under the name chosen in Series info. Goes on when the window closes.
      */
     fun download(c: Catalog, e: Opds.Entry, series: String?, of: String? = null) {
         val link = e.best ?: e.stream ?: return
@@ -751,13 +759,14 @@ class OnlineIndex(private val app: ThorApp) {
         if (queued[k] == true || (progress[k] ?: DONE) != DONE) return
         failed.remove(k)
         progress[k] = 0f
-        // A Suwayomi chapter names only itself: the series is the folder it was opened from, and its info is applied once in.
+        // Many chapters name only themselves ("Chapter 12"): the series is the list it is in, and its info is applied once in.
+        val own = series ?: of
         val after: suspend () -> Unit = {
-            series?.let { applyLink(c, it) }
+            own?.let { applyLink(c, it) }
             withContext(Dispatchers.Main) { progress.remove(k) }
         }
         app.scope.launch {
-            val err = app.catalogs.download(c, e, link, series?.takeIf { e.isSuwayomiChapter }?.let { targetSeries(c, it) }, after, source = series, of = of) { p -> progress[k] = p }
+            val err = app.catalogs.download(c, e, link, own?.takeIf { Opds.isComic(link) }?.let { targetSeries(c, it) }, after, source = own) { p -> progress[k] = p }
             if (err == null) progress[k] = DONE else {
                 progress.remove(k)
                 failure(err)?.let { failed[k] = it }

@@ -13,6 +13,9 @@ import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.Catalog
+import dev.thorreader.app.importer.ExtractedMeta
+import dev.thorreader.app.importer.withFileMeta
+import dev.thorreader.app.opds.FollowRules
 import dev.thorreader.app.opds.FollowStore
 import dev.thorreader.app.opds.OnlineIndex
 import dev.thorreader.app.opds.StreamNext
@@ -176,6 +179,12 @@ class ReadFromCatalogTest {
         assertTrue(p.downloads)
         assertEquals("the one past it stays", "Read Vol. 5", p.other!!.en)
         assertEquals("On NAS", p.status)
+        val gap = NextPanel.of(
+            NextVolume(null, NextVolume.Got(get(3, cbz, pages), ui(R.string.number_volume, "3")), NextVolume.Missing(SeriesPage.Sort.VOLUME, listOf(3f))), "NAS",
+            GetState.of(listOf(get(3, cbz, pages)), { null }, { false }, { null }), offline = false, seen = false,
+        )!!
+        assertEquals("it can be read: nothing is missing", "Next in series", gap.title.en)
+        assertEquals("On NAS", gap.status)
         val only = panel(get(3, epub))
         assertEquals("no pages: as before", "Download", only.main!!.en)
         assertEquals(NextPanel.Act.DOWNLOAD, only.act)
@@ -249,7 +258,74 @@ class ReadFromCatalogTest {
         val before = ui(R.string.catalogs_remove_detail).en
         assertEquals(before, FollowedTexts.leaves(null))
         assertEquals(before, FollowedTexts.leaves(FollowStore.Leaving(0, false)))
-        assertEquals("$before 4 online series leave your library. The pages kept for this catalog are forgotten.", FollowedTexts.leaves(FollowStore.Leaving(4, true)))
+        assertEquals("$before 4 online series leave your library. Your places in what you read online from it are forgotten.", FollowedTexts.leaves(FollowStore.Leaving(4, true)))
         assertEquals("$before 1 online series leaves your library.", FollowedTexts.leaves(FollowStore.Leaving(1, false)))
+    }
+
+    @Test
+    fun aSeriesWithFilesDoesntLeave() {
+        fun s(id: Long, name: String, catalog: String = "k", followed: Boolean = true, kind: String = OnlineSeries.SERIES) =
+            series.copy(id = id, title = name, series = name, seriesKey = seriesKey(name)!!, catalogId = catalog, followed = followed, kind = kind)
+        val harbour = seriesKey(name)!!
+        val all = listOf(s(1, name), s(2, "Small Gods of Rain"), s(3, "Taken out", followed = false), s(4, "Elsewhere", "z"))
+        fun leaving(all: List<OnlineSeries>, files: Set<String> = emptySet(), here: Set<Long> = emptySet()) = FollowRules.leaving(all, "k", files) { it.id in here }
+        assertEquals(2, leaving(all))
+        assertEquals("it stays with its files", 1, leaving(all, setOf(harbour)))
+        assertEquals("another catalog has it too", 1, leaving(all + s(5, name, "z")))
+        assertEquals("two lists, one entry", 2, leaving(all + s(6, name)))
+        val single = s(7, "The Lamp Diver", kind = OnlineSeries.BOOK)
+        assertEquals(1, leaving(listOf(single)))
+        assertEquals("a single book with its file", 0, leaving(listOf(single), here = setOf(7)))
+    }
+
+    // ---- beside the 3D book ----
+
+    @Test
+    fun whatCanBeReadOnlineIsNotMissingBesideThe3DBook() {
+        val files = listOf(file(102, "$name - Chapter 2"), file(107, "$name - Chapter 7"))
+        val e = entry(listOf(1, 3, 4, 6).map { ch(it.toLong(), "Chapter $it") }, files)
+        val online = FollowedShelf.onlineOf(listOf(e), name)
+        fun gaps(p: SeriesPage) = p.parts.filterIsInstance<SeriesPage.Gap>().map { it.range.en + ": " + it.why.en }
+        val page = SeriesPage.of(name, files)!!
+        assertEquals(listOf("Ch. 1: Not in your library", "Ch. 3–6: Not in your library"), gaps(page))
+        val with = page.withOnline(online, null)
+        assertEquals(listOf("Ch. 1: Online", "Ch. 3–4: Online", "Ch. 5: Not in your library", "Ch. 6: Online"), gaps(with))
+        assertEquals("a key for each", with.parts.size, with.parts.map { it.key }.toSet().size)
+        assertEquals("not followed: as before", page, page.withOnline(FollowedShelf.onlineOf(listOf(e), "Small Gods of Rain"), null))
+    }
+
+    @Test
+    fun aVolumeWhoseChaptersAreOnlineIsNotMissingEither() {
+        val map = MangaSeriesMap(mapOf(1 to listOf(1f, 2f), 2 to listOf(3f, 4f), 3 to listOf(5f, 6f)), emptyList(), null, 6, "test")
+        val files = listOf(file(101, "$name v01"))
+        val online = FollowedShelf.onlineOf(listOf(entry((3..5L).map { ch(it, "Chapter $it") }, files)), name)
+        val gaps = SeriesPage.of(name, files, map)!!.withOnline(online, map).parts.filterIsInstance<SeriesPage.Gap>()
+        assertEquals(listOf("Vol. 2: Online", "Vol. 3: Not in your library"), gaps.map { it.range.en + ": " + it.why.en })
+    }
+
+    @Test
+    fun followedComicsHaveNoCollectionBesideThe3DBook() {
+        val rows = listOf(ch(1, "Chapter 1"), ch(2, "Chapter 2"))
+        val manga = entry(rows, listOf(file(101, "$name - Chapter 1")))
+        assertEquals(name, FollowedShelf.beside3D(listOf(manga), name))
+        val comics = entry(rows, listOf(file(101, "$name - Chapter 1").copy(isManga = false)))
+        assertNull("the book alone, not an empty list", FollowedShelf.beside3D(listOf(comics), name))
+        assertEquals("not followed: as before", "Small Gods of Rain", FollowedShelf.beside3D(listOf(comics), "Small Gods of Rain"))
+        assertEquals("not loaded yet", name, FollowedShelf.beside3D(null, name))
+    }
+
+    // ---- from the catalog's window ----
+
+    @Test
+    fun aChapterThatOnlyNamesItselfComesUnderItsSeries() {
+        val e = row("3x4", "Chapter 4", cbz, pages)
+        assertTrue(Opds.isComic(cbz) && Opds.isComic(e.best!!))
+        assertFalse("an EPUB says its series itself", Opds.isComic(epub))
+        val b = withFileMeta(Book(uri = "u", fileName = Opds.fileName(e, e.best!!, name), format = "CBZ", sizeBytes = 1, title = "x"), ExtractedMeta())
+        assertEquals("$name - Chapter 4.cbz", b.fileName)
+        assertEquals(name, b.series)
+        assertEquals(4f, b.seriesNumber)
+        val alone = withFileMeta(b.copy(fileName = Opds.fileName(e, e.best!!), series = null, seriesNumber = null), ExtractedMeta())
+        assertNull("what happened before", alone.series)
     }
 }

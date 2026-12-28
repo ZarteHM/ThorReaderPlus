@@ -846,8 +846,9 @@ class ThorApp : Application() {
     /** Inspect [book]; [series]: it belongs to this series; [back]: the collection to go back to. */
     fun startInspect(book: Book, series: String? = null, back: String? = null) {
         if (inspecting != null || session != null || bookAnim != null) return
-        Log.i(TAG, "Inspect book '${book.title}'${series?.let { " (collection '$it')" } ?: ""}")
-        inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, series, back)
+        val beside = series?.let { dev.thorreader.app.ui.FollowedShelf.beside3D(card.followed, it) }
+        Log.i(TAG, "Inspect book '${book.title}'${beside?.let { " (collection '$it')" } ?: ""}")
+        inspecting = dev.thorreader.app.ui.InspectState(book, coverBounds[book.id]?.let { android.graphics.RectF(it) }, beside, back)
         ambient.show(book)
         card.show(book.id)
     }
