@@ -39,6 +39,8 @@ data class LibraryQuery(
     val about: SeriesAbout = SeriesAbout(),
     /** The reader's shelves, when they are what is shown. */
     val shelves: List<HeldShelf> = emptyList(),
+    /** The series read from their catalog, each in the place of its books among [books]. */
+    val followed: List<FollowedEntry> = emptyList(),
 ) {
     /** Only some of the library's books are looked at. */
     val narrowed: Boolean get() = completedOnly || reviewOnly || filter.count > 0 || text.isNotBlank()
@@ -68,6 +70,8 @@ data class ShelfItem(
     val now: Book = books.first(),
     /** A single book: the series whose collection its menu opens; null: it has none. */
     val collection: String? = null,
+    /** It is read from its catalog, all of it or a part; null: only files. */
+    val followed: FollowedEntry? = null,
 ) {
     /** Whose cover it shows. */
     val cover: Book get() = books.first()
@@ -85,7 +89,13 @@ object ShelfItems {
     /** [books] in their order; with [stack], a series with 2+ books is one item. [known]: the whole library's manga series. */
     fun of(
         books: List<Book>, stack: Boolean, about: SeriesAbout = SeriesAbout(), known: Set<String> = MangaShelf.mangaSeriesIn(books),
+        followed: Map<Long, FollowedEntry> = emptyMap(),
     ): List<ShelfItem> {
+        if (followed.isNotEmpty()) {
+            val at = books.withIndex().associate { (i, b) -> b.id to i }
+            val local = of(books.filter { it.id !in followed }, stack, about, known)
+            return (local + books.mapNotNull { followed[it.id] }.map(FollowedShelf::item)).sortedBy { i -> i.books.minOf { at[it.id] ?: Int.MAX_VALUE } }
+        }
         fun one(b: Book) = ShelfItems.one(b).copy(collection = CardContent.seriesOf(b, known))
         return if (!stack) books.map { one(it) } else MangaShelf.group(books).map {
             when (it) {
@@ -202,36 +212,53 @@ data class ShelfContent(
     /** How many books [items] holds. */
     val inItems: Int,
     val groups: List<Pair<String, Int>>,
+    /** What the filters choose from: the library's books, with one for each series read from its catalog ([FollowedShelf.merged]). */
+    val all: List<Book> = query.books,
 ) {
     companion object {
         fun of(q: LibraryQuery): ShelfContent {
-            val completed = q.books.count { it.completed }
-            val onShelf = if (q.completedOnly) q.books.filter { it.completed } else q.books
+            val entries = q.followed.associateBy { it.book.id }
+            val all = FollowedShelf.merged(q.books, q.followed)
+            fun size(books: List<Book>) = if (entries.isEmpty()) books.size else books.sumOf { entries[it.id]?.weight ?: 1 }
+            val completed = size(all.filter { it.completed })
+            val onShelf = if (q.completedOnly) all.filter { it.completed } else all
             val t = q.text.trim()
             val wanted = TextFold.of(t)
+            fun says(b: Book) = TextFold.has(b.title, wanted) || TextFold.has(b.author, wanted) || TextFold.has(b.series, wanted)
             val searched = (if (t.isEmpty()) onShelf else onShelf.filter { b ->
-                TextFold.has(b.title, wanted) || TextFold.has(b.author, wanted) || TextFold.has(b.series, wanted)
+                says(b) || entries[b.id]?.let { e -> e.files.any(::says) || e.series.any { TextFold.has(it.title, wanted) } } == true
             }).filter { q.filter.matches(it) }
             val review = searched.filter { it.needsReview }
             val matching = if (q.reviewOnly && review.isNotEmpty()) review else searched
             val known = MangaShelf.mangaSeriesIn(q.books)
+            // A shelf has a series whole, or some of its books by themselves: then only those are on it.
+            fun booksOn(shelf: HeldShelf): List<Book> {
+                if (entries.isEmpty()) return ShelfLogic.booksOn(shelf, matching, known)
+                val alone = q.followed.filter { it.key !in shelf.series }.flatMap { it.files }.filter { b ->
+                    b.id in shelf.books && (!q.completedOnly || b.completed) && (t.isEmpty() || says(b)) && q.filter.matches(b) && (!q.reviewOnly || review.isEmpty() || b.needsReview)
+                }
+                val (whole, others) = matching.partition { it.id in entries }
+                return ShelfLogic.booksOn(shelf, others, known) + whole.filter { entries.getValue(it.id).key in shelf.series } + alone
+            }
             val shown = when {
                 q.view == LibraryView.ALL -> LibraryLogic.sort(matching, q.sort, q.ascending)
                 q.category != null && q.view == LibraryView.SHELVES ->
                     q.shelves.firstOrNull { LibraryLogic.sameName(it.shelf.name, q.category) }
-                        ?.let { LibraryLogic.sort(ShelfLogic.booksOn(it, matching, known), q.sort, q.ascending) }.orEmpty()
+                        ?.let { LibraryLogic.sort(booksOn(it), q.sort, q.ascending) }.orEmpty()
                 q.category != null -> LibraryLogic.booksIn(matching, q.view, q.category, q.sort, q.ascending)
                 else -> emptyList()
             }
             return ShelfContent(
-                query = q, total = q.books.size, completed = completed, onShelf = onShelf.size, found = matching.size,
-                review = review.map { it.id },
+                query = q, total = size(all), completed = completed, onShelf = size(onShelf), found = size(matching),
+                review = review.flatMap { b -> entries[b.id]?.files?.filter { it.needsReview }?.map { it.id } ?: listOf(b.id) },
                 // Inside a series, its books one by one.
-                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about, known),
-                inItems = shown.size,
+                items = ShelfItems.of(shown, stack = q.view != LibraryView.SERIES, q.about, known, entries),
+                inItems = size(shown),
                 groups = if (q.view == LibraryView.ALL || q.category != null) emptyList()
+                else if (q.view == LibraryView.SHELVES && entries.isNotEmpty()) ShelfLogic.groups(q.shelves, q.groupAscending, empty = !q.narrowed) { size(booksOn(it)) }
                 else if (q.view == LibraryView.SHELVES) ShelfLogic.groups(q.shelves, matching, known, q.groupAscending, empty = !q.narrowed)
-                else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden),
+                else LibraryLogic.categories(matching, q.view, q.groupAscending, q.hidden) { entries[it.id]?.weight ?: 1 },
+                all = all,
             )
         }
     }

@@ -43,6 +43,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -238,7 +239,7 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
 
     /**
      * The list of a series came from its catalog, for whatever reason: the followed one takes it. [whole]: to its end. An empty
-     * list, or none, changes nothing; nor does the one of another series that has its number now. [said]: what the list calls itself.
+     * list, or none, changes nothing; the one of another series that has its number now only marks it ([OnlineSeries.changed]). [said]: what the list calls itself.
      */
     fun listCame(c: Catalog, url: String, title: String, said: String?, list: List<Opds.Entry>, whole: Boolean, cover: String?) {
         if (list.isEmpty()) return
@@ -247,8 +248,16 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
         write("list", { ok -> if (ok) app.streams.moved(c, moved) }) {
             val here = dao.ofCatalog(c.id).filter { it.listKey == target.listKey || it.listKey == OnlineAddress.titleKey(target.title) }.map { dao.held(it) }
             if (here.isEmpty()) return@write
-            val (before, after) = FollowRules.listCame(target, inOrder(url, title, list), whole, said, System.currentTimeMillis(), here) { app.streams.keptPage(c, it.baseId) }
-                ?: return@write Unit.also { Log.i(TAG, "Followed series: nothing taken from the list '$said' of '${c.host}'") }
+            val rows = inOrder(url, title, list)
+            val taken = FollowRules.listCame(target, rows, whole, said, System.currentTimeMillis(), here) { app.streams.keptPage(c, it.baseId) }
+            if (taken == null) {
+                FollowRules.changed(target, rows, said, here)?.let {
+                    Log.i(TAG, "Followed series: '${it.title}' isn't at ${it.listKey} of '${c.host}' any more, '$said' is; its places are kept")
+                    dao.update(it)
+                }
+                return@write
+            }
+            val (before, after) = taken
             dao.write(before, after.copy(series = after.series.copy(server = server(c), catalogName = c.name)))
             moved += after.chapters.map { it.baseId }
         }
@@ -462,7 +471,9 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
     suspend fun read(id: Long): UiText? {
         var c = read { dao.chapter(id) } ?: return ui(R.string.cant_be_reached)
         val s = read { dao.get(c.seriesId) } ?: return ui(R.string.cant_be_reached)
-        val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return ui(R.string.cant_be_reached)
+        val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return ui(R.string.catalog_not_set_up)
+        // (What has its number there now is another series: its chapters would open under this one's name.)
+        if (s.changed) return ui(R.string.series_changed)
         val title = Opds.cleanTitle(c.title)
         try {
             if (c.links == null) {
@@ -485,7 +496,83 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
             app.streams.read(catalog, e, StreamPlace(rows, at, s.title.takeIf { s.kind == OnlineSeries.SERIES }, s.listKey) {})
             return null
         } catch (e: IOException) {
-            return e.said ?: ui(R.string.cant_be_reached)
+            return failed(s, e)
         }
+    }
+
+    /** What it says to the reader; the screens then show its catalog out of reach. Main thread. */
+    private fun failed(s: OnlineSeries, e: IOException): UiText {
+        lost(s.catalogId, e)
+        return e.said ?: ui(R.string.cant_be_reached)
+    }
+
+    private fun lost(catalog: String, e: IOException) {
+        // (Android says a moment later that there is no network: that isn't the server's fault.)
+        if (!app.online.offline) app.online.unreached.failed(catalog, "$catalog|", e)
+    }
+
+    /** A page of [c] came, or didn't ([why]): the library knows whether what is there can be read. Main thread. */
+    fun answered(c: Catalog, why: IOException?) = if (why == null) app.online.unreached.worked(c.id, "${c.id}|") else lost(c.id, why)
+
+    /** What "Download" gets for a chapter: [entry] of [catalog], in the list of [item] (null: a single book, or its list isn't known); or [why] it can't. */
+    class Wanted(val catalog: Catalog?, val entry: Opds.Entry?, val item: OnlineIndex.Item?, val series: String?, val why: UiText?)
+
+    /** For "Download" of the chapter [id] of the library ([ThorApp.downloadChapter]): nothing is downloaded from here. */
+    suspend fun wanted(id: Long): Wanted {
+        fun no(why: UiText) = Wanted(null, null, null, null, why)
+        var c = read { dao.chapter(id) } ?: return no(ui(R.string.cant_be_reached))
+        val s = read { dao.get(c.seriesId) } ?: return no(ui(R.string.cant_be_reached))
+        val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return no(ui(R.string.catalog_not_set_up))
+        if (s.changed) return no(ui(R.string.series_changed))
+        try {
+            if (c.links == null) {
+                refresh(s)
+                c = read { dao.chapter(id) } ?: return no(ui(R.string.chapter_not_yet, Opds.cleanTitle(c.title)))
+            }
+        } catch (e: IOException) {
+            return no(failed(s, e))
+        }
+        val e = OnlineChapters.entryOf(c, s.author)
+        val item = itemOf(s)
+        if (item == null && e.best == null && e.stream == null) return no(ui(R.string.chapter_not_yet, Opds.cleanTitle(c.title)))
+        return Wanted(catalog, e, item, s.title.takeIf { s.kind == OnlineSeries.SERIES }, null)
+    }
+
+    /** The picture the catalog's list gives for the chapter [id], or null. */
+    suspend fun thumbnailOf(id: Long): String? = read { dao.chapter(id) }?.let { withContext(Dispatchers.Default) { OnlineChapters.thumbnail(it) } }
+
+    /** "Try again": its catalog may be asked again, and is, for the list of [s]. */
+    suspend fun tryAgain(s: OnlineSeries) {
+        app.online.unreached.clear(s.catalogId)
+        coversAsked.clear()
+        val item = itemOf(s) ?: return
+        try {
+            app.online.chaptersOf(item)
+        } catch (e: IOException) {
+            Log.i(TAG, "Followed series: the list of '${s.title}' didn't come: ${e.message}")
+        }
+    }
+
+    private val coversAsked = HashSet<Long>()
+
+    /** Gets the picture of [s] from its catalog and keeps it, once for each start of the app. For when it is on screen without one. */
+    suspend fun loadCover(s: OnlineSeries) {
+        val c = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return
+        if (s.coverPath != null || s.changed || app.online.offline || app.online.unreached.of(c.id, "") != null || !coversAsked.add(s.id)) return
+        var done = false
+        try {
+            val item = withContext(Dispatchers.Default) { itemOf(s) }
+            val picture = s.coverUrl?.let { app.catalogs.thumbnail(c, it, COVER_PX) } ?: item?.let { app.catalogs.cover(c, it.entry, COVER_PX) } ?: return
+            keepCover(s, picture)
+            done = true
+        } finally {
+            // (Scrolled away before it came: asked again the next time.)
+            if (!done && !kotlin.coroutines.coroutineContext.isActive) coversAsked.remove(s.id)
+        }
+    }
+
+    private companion object {
+        /** Wide enough for the largest place it has: Cover Flow. */
+        const val COVER_PX = 400
     }
 }

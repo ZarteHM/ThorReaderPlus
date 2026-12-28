@@ -237,13 +237,17 @@ internal class LibraryFocus {
 
 /** The kinds of places in the library, as far as A and X differ on them. */
 internal enum class FocusOn {
-    BOOK, SERIES, GROUP, BAR;
+    BOOK, SERIES, GROUP, BAR,
+
+    /** A single book of a catalog: there is no 3D one to inspect, A reads it. */
+    ONLINE;
 
     companion object {
         fun of(key: String): FocusOn = when {
             key.startsWith(LibraryFocus.BAR) -> BAR
             key.startsWith("series:") -> SERIES
             key.startsWith("group:") -> GROUP
+            key.startsWith(FollowedShelf.SINGLE) -> ONLINE
             else -> BOOK
         }
     }

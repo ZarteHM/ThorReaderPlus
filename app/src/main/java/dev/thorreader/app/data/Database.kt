@@ -355,7 +355,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "`server` TEXT NOT NULL, `catalogName` TEXT NOT NULL, `kind` TEXT NOT NULL, `listKey` TEXT NOT NULL, `listRef` TEXT, " +
                 "`title` TEXT NOT NULL, `series` TEXT, `seriesKey` TEXT NOT NULL, `author` TEXT, `coverUrl` TEXT, `coverPath` TEXT, " +
                 "`type` TEXT NOT NULL, `genres` TEXT, `lookupState` TEXT, `feedTitle` TEXT, `rtl` INTEGER, `addedAt` INTEGER NOT NULL, " +
-                "`lastReadAt` INTEGER NOT NULL, `listedAt` INTEGER NOT NULL, `followed` INTEGER NOT NULL)",
+                "`lastReadAt` INTEGER NOT NULL, `listedAt` INTEGER NOT NULL, `followed` INTEGER NOT NULL, `changed` INTEGER NOT NULL)",
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_series_catalogId_listKey` ON `online_series` (`catalogId`, `listKey`)",
             "CREATE INDEX IF NOT EXISTS `index_online_series_seriesKey` ON `online_series` (`seriesKey`)",
             "CREATE TABLE IF NOT EXISTS `online_chapters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `seriesId` INTEGER NOT NULL, " +

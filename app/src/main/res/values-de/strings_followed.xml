@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_not_set_up">Dieser Katalog ist nicht eingerichtet.</string>
+    <string name="series_changed">Diese Serie hat sich auf dem Server geändert. Öffne sie erneut unter Online.</string>
+    <string name="place_kept">Deine Seite bleibt gemerkt.</string>
+    <string name="cant_reach">%1$s ist nicht erreichbar.</string>
+    <string name="fold_chapters">Kapitel %1$s–%2$s · gelesen</string>
+    <string name="fold_volumes">Bände %1$s–%2$s · gelesen</string>
+    <string name="fold_show">Anzeigen</string>
+    <string name="mark_read">Als gelesen markieren</string>
+    <string name="remove_online">Online-Kapitel entfernen</string>
+    <string name="remove_library_ask">„%1$s“ aus deiner Bibliothek entfernen?</string>
+    <string name="remove_online_ask">Die Online-Kapitel von „%1$s“ entfernen?</string>
+    <string name="remove_online_detail">Die Dateien bleiben. Deine Seite bleibt gemerkt.</string>
+    <string name="remove_series_detail">Sie verschwindet auch aus deinen Regalen. Deine Seite bleibt gemerkt.</string>
+    <plurals name="n_new">
+        <item quantity="one">%1$d neu</item>
+        <item quantity="other">%1$d neu</item>
+    </plurals>
+    <plurals name="on_console">
+        <item quantity="one">%1$d auf der Konsole</item>
+        <item quantity="other">%1$d auf der Konsole</item>
+    </plurals>
+    <plurals name="console_readable">
+        <item quantity="one">%1$d auf der Konsole ist lesbar.</item>
+        <item quantity="other">%1$d auf der Konsole sind lesbar.</item>
+    </plurals>
+    <plurals name="fold_others">
+        <item quantity="one">%1$d weiteres · gelesen</item>
+        <item quantity="other">%1$d weitere · gelesen</item>
+    </plurals>
+</resources>

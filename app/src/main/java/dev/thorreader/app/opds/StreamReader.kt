@@ -58,7 +58,9 @@ internal class StreamReading(
     var nextState by mutableStateOf<StreamNext>(StreamNext.Offered)
 
     /** Remembers the page; written before the job ends. */
-    fun keep(page: Int, atEnd: Boolean): Job = reader.keep(catalog, seen, page, atEnd)
+    fun keep(page: Int, atEnd: Boolean): Job =
+        // (Opened, and nothing came: the reader is still where he was, in this chapter and in the series.)
+        if (pages.read) reader.keep(catalog, seen, page, atEnd) else Job().apply { complete() }
     fun keepDirection(rtl: Boolean) = reader.keepDirection(catalog, seen, directionKey, rtl)
 
     private val seen = SeenChapter(entry, place)
@@ -153,6 +155,7 @@ internal class StreamReader(private val app: ThorApp) {
         Log.i(TAG, "Online reading: '${book.title}' from '${c.host}', ${book.pageCount} pages, from page ${book.posChapter + 1}")
         val pages = StreamPages(app.catalogs, c, link, app, app.scope)
         pages.opened = { app.follows.opened(c, e, place, asked) }
+        pages.answered = { why -> app.follows.answered(c, why) }
         app.openStream(StreamReading(c, e, place, pages, book, this, directionKey))
     }
 

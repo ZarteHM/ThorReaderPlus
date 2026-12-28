@@ -303,7 +303,7 @@ class FollowTest {
     // ---- backups ----
 
     private val held = HeldSeries(
-        series().copy(coverUrl = "$kavita/cover?apiKey=SECRET", coverPath = "/data/x.jpg", rtl = true, author = "Kishimoto", lastReadAt = 77),
+        series().copy(coverUrl = "$kavita/cover?apiKey=SECRET", coverPath = "/data/x.jpg", rtl = true, author = "Kishimoto", lastReadAt = 77, changed = true),
         listOf(FollowRules.chapterOf(page("5", "Vol. 5"), 0).copy(id = 3, seriesId = 1, page = 7, openedAt = 8), FollowRules.chapterOf(page("$kavita/file/6", "Vol. 6"), 1).copy(id = 4, seriesId = 1, readAt = 9, fresh = true)),
     )
     private val data = BackupData(appVersion = "6.0", madeAt = 1, books = listOf(BackupBook(Book(uri = "", fileName = "a.cbz", format = "CBZ", sizeBytes = 1, title = "a"))), online = listOf(held))

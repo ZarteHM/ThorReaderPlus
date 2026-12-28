@@ -15,6 +15,8 @@
 >   are split over two views. Kept for the whole series.
 > - **Next in series**: going past the last page of a manga, comic or book offers the next one, from the library or your catalog.
 >   Nothing opens or downloads without a press.
+> - **Series read online in the library**: they sit among your files, one entry per series, with a cloud, their new
+>   chapters and your place in each; they stay visible without a network.
 > - **Read a catalog's chapter without downloading it** (Suwayomi, Komga, Kavita, page by page): "Read" in the catalog window. The
 >   library stays as it is, and the next chapter follows.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,

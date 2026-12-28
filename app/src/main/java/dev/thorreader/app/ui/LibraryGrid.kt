@@ -150,7 +150,13 @@ private fun Modifier.clickOrHold(source: MutableInteractionSource, hold: (() -> 
 /** Tap / A on [item] in the cover flow and the grid: Inspect the book, or open the series' collection. */
 internal fun inspectItem(item: ShelfItem) {
     val app = ThorApp.instance
-    if (item.series != null) app.collection = item.series else app.startInspect(item.cover)
+    if (item.followed?.single == true) readSingle(item.followed)
+    else if (item.series != null) app.collection = item.series else app.startInspect(item.cover)
+}
+
+/** A single book of a catalog is read at once: it has no 3D one. */
+internal fun readSingle(e: FollowedEntry) {
+    e.action(::reachOf)?.takeIf { it.enabled }?.let { ThorApp.instance.readLine(it.line, e.book.id) }
 }
 
 /** The menu of a book or a series, beside what this is placed in. */
@@ -158,7 +164,8 @@ internal fun inspectItem(item: ShelfItem) {
 internal fun ItemMenu(item: ShelfItem, open: Boolean, close: () -> Unit) {
     if (!open) return
     MenuPopup(besideAnchor(), onDismiss = close) {
-        if (item.series != null) SeriesPopup(item.series, close)
+        if (item.followed != null) FollowedPopup(item.followed, close)
+        else if (item.series != null) SeriesPopup(item.series, close)
         else BookPopup(item.cover, item.collection, ThorApp.instance.settings.modeFor(item.cover), close)
     }
 }
@@ -274,7 +281,10 @@ internal fun GridCell(
         // The whole cover (or stack) grows; the ring is on the front one.
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).auroraFocus(focused, CoverShape, FocusRing.None, scale = true)) {
             // A stack: the back covers peek out up and to the right, the first volume / chapter in front.
-            val stack = if (item.series == null) 1 else minOf(item.books.size, 3)
+            val e = item.followed
+            val away = e?.away(::reachOf) == true
+            if (e != null) KeepCover(e)
+            val stack = if (item.series == null) 1 else minOf(e?.view?.lines?.size?.coerceAtLeast(1) ?: item.books.size, 3)
             for (depth in stack - 1 downTo 0) {
                 val out = (depth * 6).dp
                 val room = ((stack - 1 - depth) * 6).dp
@@ -287,7 +297,7 @@ internal fun GridCell(
                         .then(if (marked) Modifier.accentEdge(Radius.Cover) else Modifier)
                         .clip(CoverShape),
                 ) {
-                    CellCover(item.books[depth], cellPx)
+                    Box(Modifier.fillMaxSize().awayCover(away, over = true)) { CellCover(item.books.getOrNull(depth) ?: item.cover, cellPx) }
                     if (depth > 0) Box(Modifier.fillMaxSize().background(Color(0x55000000)))
                 }
             }
@@ -297,10 +307,11 @@ internal fun GridCell(
             }
             if (item.series == null) ModeDisc(item.cover, Modifier.align(Alignment.BottomEnd).padding(4.dp))
             if (more) MoreDisc(Modifier.align(Alignment.TopStart)) { menuOpen = true }
+            if (e?.online == true) CloudDisc(Modifier.align(Alignment.BottomStart).padding(4.dp))
             ItemMenu(item, menuOpen) { menuOpen = false }
         }
         Text(
-            label, color = if (marked || focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
+            label, color = if (item.followed?.away(::reachOf) == true) Ink.Tertiary else if (marked || focusShown(focused)) Ink.Primary else Ink.Secondary, style = TypeScale.LabelS,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             // (Clear of the ring of a cover that has grown.)
             modifier = Modifier.padding(top = 12.dp),
@@ -332,7 +343,7 @@ internal fun MoreDisc(modifier: Modifier, open: () -> Unit) {
 
 /** [book]'s cover filling its 2:3 cell, or the generated one. */
 @Composable
-private fun CellCover(book: Book, cellPx: Int) {
+internal fun CellCover(book: Book, cellPx: Int) {
     val heightPx = cellPx * 3 / 2
     val path = dev.thorreader.app.io.CustomCovers.frontPath(book) // the user's own picture first
     val thumb by produceState<ImageBitmap?>(path?.let { CoverThumbs.cached(it, cellPx, heightPx) }?.asImageBitmap(), path, cellPx) {

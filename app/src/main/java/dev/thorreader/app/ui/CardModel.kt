@@ -14,6 +14,7 @@ import dev.thorreader.app.engine.Book3D
 import dev.thorreader.app.engine.BookSeriesList
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.facts
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.importer.formatNumber
@@ -234,6 +235,9 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     /** The whole library, as the library screen last had it. */
     var books by mutableStateOf<List<Book>>(emptyList())
 
+    /** The series read from their catalog, as the library last worked them out; null: not yet. */
+    var followed by mutableStateOf<List<FollowedEntry>?>(null)
+
     /** The Online shelf is showing: the card is about its items ([online]), not about a book of the library. */
     var away by mutableStateOf(false)
 
@@ -253,24 +257,33 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     internal fun coverOf(key: String): android.graphics.Bitmap? = item?.takeIf { it.item.key == key }?.cover
 
     private var bookId by mutableStateOf<Long?>(null)
+
+    /** Of a followed series: the chapter the focus is on ([dev.thorreader.app.engine.SeriesLine.key]); null: where the series is at. */
+    private var line by mutableStateOf<String?>(null)
     private var job: Job? = null
 
     /** The book to show, or null: none yet, removed, or [away]. */
     val book: Book? get() = if (away) null else bookId?.let { id -> books.firstOrNull { it.id == id } }
 
+    /** The same for what is read from its catalog. Only one of the two is there. */
+    val entry: Pair<FollowedEntry, SeriesLine.Online?>? get() {
+        val e = if (away) null else bookId?.takeIf { it < 0 }?.let { id -> followed?.firstOrNull { it.book.id == id } }
+        return e?.let { it to ((it.line(line) ?: it.view.current) as? SeriesLine.Online) }
+    }
+
     /** A panel with things to fill in is open (Settings, Edit info...): the card's buttons are off, a book opened now would lose them. */
     var locked by mutableStateOf(false)
 
     /** There is something to have a card window for. */
-    val ready: Boolean get() = (bookId != null && books.isNotEmpty()) || online != null
+    val ready: Boolean get() = (bookId != null && (books.isNotEmpty() || !followed.isNullOrEmpty())) || online != null
 
-    /** The focus is on [id]. */
-    fun follow(id: Long) {
+    /** The focus is on [id]; for a followed series ([FollowedEntry.book]), on its [chapter] if it is known which. */
+    fun follow(id: Long, chapter: String? = null) {
         job?.cancel()
-        if (id == bookId) return
+        if (id == bookId && chapter == line) return
         job = scope.launch {
             delay(Motion.FocusDebounce.toLong())
-            if (!busy()) bookId = id
+            if (!busy()) show(id, chapter)
         }
     }
 
@@ -296,9 +309,10 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     }
 
     /** At once: [id] is inspected or opened. */
-    fun show(id: Long) {
+    fun show(id: Long, chapter: String? = null) {
         job?.cancel()
         bookId = id
+        line = chapter
     }
 }
 

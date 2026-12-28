@@ -65,8 +65,8 @@ import dev.thorreader.app.io.NaturalOrder
 
 // The reader's own shelves (T31): their rows in the library ("Group by" -> "Shelf"), "Add to shelf", their names.
 
-/** What "Add to shelf" is about: [book] (and its [series], if it has one), or a whole [series]. */
-class ShelfTarget(val book: Book?, val series: String?) {
+/** What "Add to shelf" is about: [book] (and its [series], if it has one), or a whole [series]. [title]: what the panel says it is, if not that. */
+class ShelfTarget(val book: Book?, val series: String?, val title: String? = null) {
     /** The shelf just made from the panel: the gamepad goes to it. */
     var made by mutableStateOf<String?>(null)
 }
@@ -194,7 +194,7 @@ internal fun ShelvesPanel(target: ShelfTarget, all: List<HeldShelf>) {
     OverlayPanel(
         stringResource(R.string.shelves), onClose = ::close, maxWidth = 480.dp,
         header = {
-            Text(book?.title ?: target.series.orEmpty(), color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(target.title ?: book?.title ?: target.series.orEmpty(), color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (book != null && seriesKey != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.shelf_this_book), !whole) { whole = false }
                 Chip(stringResource(R.string.shelf_whole_series), whole) { whole = true }

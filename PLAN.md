@@ -2499,7 +2499,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - Not checked on real servers: whether Kavita or Komga note the pages asked for as read. The app sends no such request itself, and
   puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.
 
-## Series read from their catalog, in the library (T37, 6.0; data and rules only, no screen yet)
+## Series read from their catalog, in the library (T37, 6.0)
 - **Tables** (database 8 -> 9, `MIGRATION_8_9`: two new tables, and `books.fromOnline`): `online_series` and `online_chapters`
   (`data/OnlineSeries.kt`, `OnlineDao`). `kind` BOOK = a single book, a series of one chapter with a `seriesKey` of its own. `followed` =
   in the library; taken out, the row and the places stay. `listKey` = the number the server gives the series (`series/12`), else its
@@ -2532,8 +2532,22 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **Backups**: `BackupData.online`, format still 1 (an older version reads the rest and leaves these out; saving again there loses them). Ids
   that are addresses are only a print (`OnlineAddress.safeId`), enough to find the chapter when its list comes. Without its catalog a
   series waits with the id it had. Each series is restored by itself, after the books: a bad one is left out; `Catalogs.add` gives it back by address (`FollowStore.catalogAdded`).
-- For the screens, not called yet: `add`, `remove`, `mark`, `seen`, `view`, `read`, `refresh`, `refreshDue`, `countOf`, `keepCover`.
-- Never run on a device or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
+- Not called yet: `add` ("Add to library") and `countOf` (question before a catalog is removed): lot 3b.
+- **Screens, lot 3a.** `ui/FollowedModel.kt` (pure, `FollowedModelTest`): `FollowedEntry` = what is followed under one series key + its files;
+  its `book` is a stand-in with an id < 0, so that sorting, search, filters and groups treat it as any book (never write it to the database).
+  `ShelfContent.of` puts it in the place of its files; no followed series = the old path. `Reach` = can it be read now. `FollowedCell` = the
+  collection's cells; their key is the chapter's row, not its file, so a download moves neither the grid nor the focus. `FollowedCard` = the card.
+  `ui/FollowedUi.kt`: cloud, grey covers, menus, card. `ui/FollowedCollection.kt`: the collection; `CollectionHeader` is shared with `CollectionScreen`.
+- `LibraryScreen` works the entries out off the main thread and leaves them in `app.card.followed`. It is only composed without a book open:
+  `chapters` is never observed behind the reader.
+- `ThorApp.readLine` / `downloadChapter`: the only ways in from these screens. `closeBook` gives back the collection (`collectionBack`) and
+  the chapter (`collectionAtChapter`, `collectionAt` for a file).
+- `OnlineSeries.changed` (in 8 -> 9): the server has another series at this number; nothing is read until the right list comes again.
+  The first list of a series is taken whatever its name, unless the chapters known say otherwise. Rows known only by title stay guarded.
+- A page that fails marks the catalog out of reach (`StreamPages.answered`); a chapter that never showed a page keeps nothing (`StreamReading.keep`).
+- Left for 3b: Online shelf and its card, "Added to your library", "Next" and the row of a file's card (files only, "1-47" as missing), panel after the
+  last page, "Where" filter, removal of a catalog, looking up genres for what has no file.
+- Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 
 ## Languages

@@ -67,7 +67,10 @@ class OnlineReadTest {
         }
 
         fun came(n: Int, said: String?, list: List<Opds.Entry>, whole: Boolean = true, label: String = said ?: "Naruto"): Boolean {
-            val (a, b) = FollowRules.listCame(target(n, label), list, whole, said, now, rows) { kept[it.baseId] } ?: return false
+            val (a, b) = FollowRules.listCame(target(n, label), list, whole, said, now, rows) { kept[it.baseId] } ?: run {
+                FollowRules.changed(target(n, label), list, said, rows)?.let { s -> rows = rows.map { if (it.series.id == s.id) it.copy(series = s) else it } }
+                return false
+            }
             put(a, b)
             return true
         }
@@ -115,7 +118,8 @@ class OnlineReadTest {
         val s = naruto()
         val before = s.rows
         assertFalse("its list", s.came(7, "Bleach", list(1..8), label = "Naruto"))
-        assertEquals("nothing written", before, s.rows)
+        assertTrue("it is known", s.of("Naruto").series.changed)
+        assertEquals("nothing else written", before, s.rows.map { it.copy(series = it.series.copy(changed = false)) })
         // Read there all the same: a series of its own, from its first page.
         assertNull("not its chapter", s.find(entry(2, "Chapter 2"), listOf("Bleach")))
         assertNull("nor known by 'Chapter 2' alone", s.find(entry(2, "Chapter 2"), emptyList()))
@@ -132,6 +136,44 @@ class OnlineReadTest {
         assertEquals("series/12", s.of("Naruto").series.listKey)
         assertEquals("102", s.of("Naruto").chapters.single { it.title == "Chapter 2" }.baseId)
         assertEquals(6, s.of("Naruto").chapters.count { it.listed })
+    }
+
+    /** Many servers give the list another name than the row that leads to it. */
+    @Test
+    fun theFirstListIsTakenWhateverItsName() {
+        val s = Shelf()
+        s.follow(target(7, "Naruto"), emptyList(), whole = false)
+        assertTrue(s.came(7, "All chapters", list(1..5), label = "Naruto"))
+        assertEquals("All chapters", s.of("Naruto").series.feedTitle)
+        assertTrue("known by it from now on", s.came(7, "All chapters", list(1..6), label = "Naruto"))
+        assertFalse(s.came(7, "Bleach", list(1..8), label = "Naruto"))
+        assertTrue(s.of("Naruto").series.changed)
+        // The server is itself again.
+        assertTrue(s.came(7, "All chapters", list(1..6), label = "Naruto"))
+        assertFalse(s.of("Naruto").series.changed)
+    }
+
+    @Test
+    fun butNotOverChaptersThatSayOtherwise() {
+        val s = Shelf()
+        s.follow(target(7, "Naruto"), listOf(entry(2, "Chapter 2")), entry(2, "Chapter 2"), whole = false)
+        s.leave(entry(2, "Chapter 2"), listOf("Naruto"), 11)
+        assertFalse(s.came(7, "Bleach", list(1..5) { "Chapter ${it + 40}" }, label = "Naruto"))
+        assertTrue(s.of("Naruto").series.changed)
+        val t = Shelf()
+        t.follow(target(7, "Naruto"), listOf(entry(2, "Naruto - Chapter 2")), entry(2, "Naruto - Chapter 2"), whole = false)
+        t.leave(entry(2, "Naruto - Chapter 2"), listOf("Naruto"), 11)
+        assertTrue("the same number", t.came(7, "All chapters", list(1..5), label = "Naruto"))
+        assertEquals(mapOf("Chapter 2" to 11), t.pages("Naruto"))
+    }
+
+    @Test
+    fun anEmptyOrPartialListMarksNothing() {
+        val s = naruto()
+        assertFalse(s.came(7, "Bleach", emptyList(), label = "Naruto"))
+        assertFalse(s.of("Naruto").series.changed)
+        assertTrue(s.came(7, "Naruto", list(1..2), whole = false))
+        assertFalse(s.of("Naruto").series.changed)
     }
 
     @Test

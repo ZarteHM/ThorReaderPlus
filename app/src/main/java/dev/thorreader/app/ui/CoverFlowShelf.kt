@@ -322,8 +322,12 @@ private fun FlowBook(item: ShelfItem, hPx: Int, isCurrent: () -> Boolean, onCurr
                 .coverPlace(item.books)
                 .auroraFocus(focused, RectangleShape, FocusRing.Outside, pressed = pressed, pressOver = true),
         ) {
-            if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else BookPlaceholder(book, Modifier.fillMaxSize())
+            val e = item.followed
+            if (e != null) KeepCover(e)
+            Box(Modifier.fillMaxSize().awayCover(e?.away(::reachOf) == true, over = true)) {
+                if (img != null) Image(img.asImageBitmap(), book.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else BookPlaceholder(book, Modifier.fillMaxSize())
+            }
             // Light from the front: the far edge a little darker.
             Box(
                 Modifier.fillMaxSize().background(
@@ -335,6 +339,7 @@ private fun FlowBook(item: ShelfItem, hPx: Int, isCurrent: () -> Boolean, onCurr
                 item.finished -> FinishedDisc(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
             if (item.series == null) ModeDisc(book, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            if (item.followed?.online == true) CloudDisc(Modifier.align(Alignment.BottomStart).padding(4.dp))
         }
         ItemMenu(item, menu) { menu = false }
     }

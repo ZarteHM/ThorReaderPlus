@@ -48,6 +48,13 @@ object ThorIcons {
         }
     }
 
+    /** On a cover: read from its catalog, not on the console. */
+    val Cloud: ImageVector by lazy {
+        icon("Cloud") {
+            d("M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z")
+        }
+    }
+
     /** Downloads screen and badge. */
     val Downloads: ImageVector by lazy {
         icon("Downloads") {

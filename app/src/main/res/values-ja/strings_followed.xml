@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_not_set_up">このカタログは設定されていません。</string>
+    <string name="series_changed">サーバー上でこのシリーズが変わりました。オンラインから開き直してください。</string>
+    <string name="place_kept">読んでいたページは保存されています。</string>
+    <string name="cant_reach">%1$sに接続できません。</string>
+    <string name="fold_chapters">第%1$s～%2$s話 · 既読</string>
+    <string name="fold_volumes">第%1$s～%2$s巻 · 既読</string>
+    <string name="fold_show">表示</string>
+    <string name="mark_read">既読にする</string>
+    <string name="remove_online">オンラインの話を削除</string>
+    <string name="remove_library_ask">「%1$s」をライブラリから削除しますか？</string>
+    <string name="remove_online_ask">「%1$s」のオンラインの話を削除しますか？</string>
+    <string name="remove_online_detail">ファイルは残ります。読んでいたページも保存されます。</string>
+    <string name="remove_series_detail">本棚からも削除されます。読んでいたページは保存されます。</string>
+    <plurals name="n_new">
+        <item quantity="other">新着%1$d件</item>
+    </plurals>
+    <plurals name="on_console">
+        <item quantity="other">本体に%1$d件</item>
+    </plurals>
+    <plurals name="console_readable">
+        <item quantity="other">本体の%1$d件は読めます。</item>
+    </plurals>
+    <plurals name="fold_others">
+        <item quantity="other">ほか%1$d件 · 既読</item>
+    </plurals>
+</resources>

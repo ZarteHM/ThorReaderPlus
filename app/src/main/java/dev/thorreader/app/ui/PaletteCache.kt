@@ -66,9 +66,11 @@ class PaletteCache(context: Context) {
             val stamp = File(path).lastModified()
             val key = "$path@$stamp"
             memory.get(key) ?: slots.withPermit {
-                memory.get(key) ?: (store.read(book.id, stamp) ?: compute(book.title) {
+                // (Below 0: a series read from its catalog, which nothing would take off the disk.)
+                val own = book.id >= 0
+                memory.get(key) ?: ((if (own) store.read(book.id, stamp) else null) ?: compute(book.title) {
                     SafeImages.decodeFile(path, DECODE_SIDE)
-                }?.also { store.write(book.id, stamp, it) } ?: CoverPalette.NEUTRAL).also { memory.put(key, it) }
+                }?.also { if (own) store.write(book.id, stamp, it) } ?: CoverPalette.NEUTRAL).also { memory.put(key, it) }
             }
         }
     }

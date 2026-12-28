@@ -121,6 +121,73 @@ class ThorApp : Application() {
     /** The book the collection about to open starts on (Inspect goes back to it, "Open series"), else where the series is at. */
     var collectionAt: Long? = null
 
+    /** The same for the collection of a followed series: the chapter just read ([dev.thorreader.app.data.OnlineChapter.baseId]). */
+    var collectionAtChapter: String? = null
+
+    /** Where a chapter or book of a followed series was opened from; closing the book goes back there. */
+    private class ReadFrom(val entry: Long, val collection: String?)
+    private var readFrom: ReadFrom? = null
+
+    /** [collectionBack], with where it starts. */
+    private fun comeBackTo(name: String?, s: ReaderSession) {
+        collectionBack = name ?: return
+        if (s.stream != null) collectionAtChapter = s.stream.entry.baseId else collectionAt = s.book.id
+    }
+
+    /** The collection to open again now that the book is closed, once the library is there. */
+    var collectionBack by mutableStateOf<String?>(null)
+
+    /** The chapter being opened from its catalog ([dev.thorreader.app.data.OnlineChapter.id]): it can take a few seconds. */
+    var openingChapter by mutableStateOf<Long?>(null)
+        private set
+
+    /** The last thing asked for a chapter of the library that didn't work, and why. */
+    var chapterTrouble by mutableStateOf<Pair<Long, UiText>?>(null)
+
+    /**
+     * "Read" for [line], of the library's entry [entry] ([dev.thorreader.app.ui.FollowedEntry.book]): its file, or its pages from its
+     * catalog. [from]: the collection it was pressed in.
+     */
+    internal fun readLine(line: dev.thorreader.app.engine.SeriesLine, entry: Long, from: String? = null) {
+        if (openingChapter != null || session != null || bookAnim != null || bookAnimStarting) return
+        chapterTrouble = null
+        when (line) {
+            is dev.thorreader.app.engine.SeriesLine.File -> {
+                collection = null
+                readFrom = ReadFrom(entry, from)
+                openBookAnimated(line.book.id, again = line.finished)
+            }
+            is dev.thorreader.app.engine.SeriesLine.Online -> {
+                val id = line.chapter.id
+                openingChapter = id
+                scope.launch {
+                    try {
+                        val why = follows.read(id)
+                        if (why != null) chapterTrouble = id to why
+                        // (Another book may have been opened meanwhile: this one doesn't come.)
+                        else if (session == null) readFrom = ReadFrom(entry, from)
+                    } finally {
+                        openingChapter = null
+                    }
+                }
+            }
+        }
+    }
+
+    /** "Download" for a chapter of the library that is online. */
+    internal fun downloadChapter(id: Long) {
+        chapterTrouble = null
+        scope.launch {
+            val w = follows.wanted(id)
+            w.why?.let { chapterTrouble = id to it }
+            val catalog = w.catalog ?: return@launch
+            val entry = w.entry ?: return@launch
+            // (Downloaded before, and removed since.)
+            online.chapterKey(catalog, entry).let { if (online.progress[it] == dev.thorreader.app.opds.OnlineIndex.DONE) online.progress.remove(it) }
+            if (w.item != null) online.downloadChapters(w.item, listOf(entry)) else online.download(catalog, entry, w.series)
+        }
+    }
+
     val scope = MainScope()
 
     /** Covers' colours (background and accent), kept in memory and on disk. */
@@ -655,6 +722,7 @@ class ThorApp : Application() {
         scope.launch {
             val book = db.books().get(id)
             if (book == null) {
+                readFrom = null
                 bookAnimStarting = false
                 return@launch
             }
@@ -1042,6 +1110,7 @@ class ThorApp : Application() {
         closeBook("opening another book", returnToLibrary = false)
         session = ReaderSession(this, s.book.copy(mode = mode.name), s).also { it.scroll = scroll }
         ambient.showNone() // no cover, and not the last book's colours
+        collection = null // (it was read from there)
         userActive()
         setMode(mode)
         tutorialDone(TutorialStep.OPEN_BOOK)
@@ -1576,6 +1645,13 @@ class ThorApp : Application() {
         Log.i(TAG, "Closed '${s.book.title}' (reason: $reason)")
         autoBookmarkBook = null // a closed book keeps the mark of the page left
         if (s.stream == null) closedBookId = s.book.id
+        if (returnToLibrary) {
+            readFrom?.let {
+                if (s.stream != null) closedBookId = it.entry
+                comeBackTo(it.collection, s)
+            }
+            readFrom = null
+        }
         returnJob?.cancel()
         s.close()
         journal.left() // after it: closing also ends the listening, and counts its last pages

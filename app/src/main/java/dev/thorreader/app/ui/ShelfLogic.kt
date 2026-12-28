@@ -17,10 +17,14 @@ object ShelfLogic {
     /** The shelves by name, and how many of [books] each has. [empty]: those with none of them too. */
     fun groups(shelves: List<HeldShelf>, books: List<Book>, known: Set<String>, ascending: Boolean, empty: Boolean): List<Pair<String, Int>> {
         val series = books.map { it.id to seriesOf(it, known) }
-        return shelves.map { s -> s.shelf.name to series.count { (id, key) -> id in s.books || key != null && key in s.series } }
+        return groups(shelves, ascending, empty) { s -> series.count { (id, key) -> id in s.books || key != null && key in s.series } }
+    }
+
+    /** The same with what each has given by [count]. */
+    fun groups(shelves: List<HeldShelf>, ascending: Boolean, empty: Boolean, count: (HeldShelf) -> Int): List<Pair<String, Int>> =
+        shelves.map { s -> s.shelf.name to count(s) }
             .filter { empty || it.second > 0 }
             .sortedWith { a, b -> NaturalOrder.compare(a.first, b.first) * if (ascending) 1 else -1 }
-    }
 
     /**
      * Series (by key) that have no book any more, all of those they had being in one same other series now. [before] and

@@ -61,6 +61,8 @@ data class OnlineSeries(
     val listedAt: Long = 0,
     /** In the library. False: the reader took it out. */
     val followed: Boolean = true,
+    /** Another series has its place on the server (set up again): nothing of it can be read from there until it is found again. */
+    val changed: Boolean = false,
 ) {
     companion object {
         const val SERIES = "SERIES"

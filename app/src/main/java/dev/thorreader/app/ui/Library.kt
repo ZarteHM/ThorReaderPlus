@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thorreader.app.LibraryChip
 import dev.thorreader.app.LibraryLayout
@@ -81,12 +82,16 @@ import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.HeldShelf
+import dev.thorreader.app.data.OnlineChapter
+import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.read
 import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +134,14 @@ fun LibraryScreen() {
             notice = null
         }
     }
+    // A chapter that didn't open, or couldn't be downloaded. (Its collection says it itself.)
+    LaunchedEffect(app.chapterTrouble) {
+        val why = app.chapterTrouble?.second ?: return@LaunchedEffect
+        if (app.collection == null) {
+            notice = why to null
+            noticeSeq++
+        }
+    }
     LaunchedEffect(settings.libraryChip, category) { revealed = null }
     val places = remember { LibraryFocus() }
     val scope = rememberCoroutineScope()
@@ -159,6 +172,18 @@ fun LibraryScreen() {
             }
         }
         onDispose { app.libraryBack = null }
+    }
+    // Back in the collection the closed book was read from.
+    val back = app.collectionBack
+    LaunchedEffect(back, app.bookAnim == null) {
+        if (back == null || app.bookAnim != null) return@LaunchedEffect
+        app.collection = back
+        app.collectionBack = null
+    }
+    // The lists of what is followed, at most once a day.
+    LifecycleResumeEffect(app.online.offline) {
+        app.follows.refreshDue()
+        onPauseOrDispose {}
     }
     // The card on the bottom screen is about one of these.
     LaunchedEffect(loaded) { loaded?.let { app.card.books = it } }
@@ -191,12 +216,13 @@ fun LibraryScreen() {
     LaunchedEffect(app.catalogs.list.size) { if (app.catalogs.list.isNotEmpty()) app.online.refresh(fetch = false) }
     // Library shows every book (completed ones too, with their check); Completed only the finished ones.
     // Filtered, sorted and stacked off the screen's thread; what was there stays until the new is ready.
-    val wanted = loaded?.takeIf { view != LibraryView.SHELVES || shelves != null }?.let {
+    val entries = rememberFollowed(loaded, about.maps)
+    val wanted = loaded?.takeIf { entries != null && (view != LibraryView.SHELVES || shelves != null) }?.let {
         LibraryQuery(
             it, shelf == Shelf.COMPLETED, app.libraryFilter, query, reviewOnly, view,
             // The flat list and the books inside a group use the last flat sort chosen.
             settings.flatSort, settings.flatAsc, settings.groupAsc, settings.hiddenFor(view), category.takeIf { view != LibraryView.ALL }, about,
-            shelves.orEmpty().takeIf { view == LibraryView.SHELVES }.orEmpty(),
+            shelves.orEmpty().takeIf { view == LibraryView.SHELVES }.orEmpty(), entries.orEmpty(),
         )
     }
     val content by produceState<ShelfContent?>(null, wanted) {
@@ -261,7 +287,7 @@ fun LibraryScreen() {
     val frame = LibraryFrame(maxWidth.value, maxHeight.value)
     AmbientBackground()
     val c = content
-    if (loaded != null && books.isEmpty()) {
+    if (loaded != null && books.isEmpty() && entries?.isEmpty() == true) {
         // First start: the ways to add books, in the centre; "+" and Settings stay at the top right.
         EmptyLibrary()
         Row(
@@ -348,12 +374,16 @@ fun LibraryScreen() {
                         else -> null
                     },
                     shelves = q.shelves,
-                ) { category = it }
+                ) { name ->
+                    // (A series read from its catalog has one entry there: its collection opens at once.)
+                    val own = entries?.takeIf { q.view == LibraryView.SERIES }?.firstOrNull { !it.single && it.key == seriesKey(name) }
+                    if (own != null) app.collection = own.name else category = name
+                }
             }
         }
     }
     // (Not behind a pop-up in the centre: these buttons do something else there.)
-    if (c != null && books.isNotEmpty() && !popupOver) LibraryHints(
+    if (c != null && (books.isNotEmpty() || !entries.isNullOrEmpty()) && !popupOver) LibraryHints(
         places, shelf, settings.libraryLayout, groups = view != LibraryView.ALL && category == null, inGroup = category != null,
         canHide = view != LibraryView.TYPE, searching = searchOpen, revealed = revealed, shelves = view == LibraryView.SHELVES,
         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
@@ -374,9 +404,12 @@ fun LibraryScreen() {
     if (app.settingsOpen) SettingsPanel()
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     if (app.downloads.screenOpen) DownloadsPanel()
-    if (app.filtersOpen) FiltersPanel(shelf, books)
+    if (app.filtersOpen) FiltersPanel(shelf, c?.all ?: books)
     if (app.updateOpen) UpdatePopup(updateBanner)
-    app.collection?.let { s -> androidx.compose.runtime.key(s) { CollectionScreen(s, books, frame) } }
+    if (entries != null) app.collection?.let { s ->
+        val own = entries.firstOrNull { !it.single && it.key == seriesKey(s) }
+        androidx.compose.runtime.key(s) { if (own != null) FollowedCollection(own, frame) else CollectionScreen(s, books, frame) }
+    }
     // After the collection: it can open from there too.
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
     app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
@@ -403,6 +436,23 @@ fun LibraryScreen() {
     app.lookup.reviewing?.let { ids -> androidx.compose.runtime.key(ids) { ReviewPanel(ids) } }
     }
     }
+}
+
+/** What is followed, with the library's books. Null: not worked out yet; what was there stays until the new is ready. */
+@Composable
+private fun rememberFollowed(books: List<Book>?, maps: Map<String, MangaSeriesMap?>): List<FollowedEntry>? {
+    val app = ThorApp.instance
+    val flow = remember { combine(app.follows.series, app.follows.chapters) { s, c -> s to c } }
+    val rows by flow.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(rows, books, maps) {
+        val (series, chapters) = rows ?: return@LaunchedEffect
+        val all = books ?: return@LaunchedEffect
+        // (One change is told by several tables, one after the other.)
+        if (series.isNotEmpty() && app.card.followed != null) delay(40)
+        app.card.followed = if (series.isEmpty()) emptyList()
+        else withContext(Dispatchers.Default) { FollowedShelf.entries(series, chapters, all, maps, app.follows::view) }
+    }
+    return app.card.followed
 }
 
 /** Under the books: the gamepad's help line. */
@@ -558,7 +608,7 @@ private fun BookRow(item: ShelfItem) {
         Modifier
             .fillMaxWidth()
             .shelfItem(item, source, { focused = it }, options = { menu = true }) {
-                if (item.series != null) app.collection = item.series else app.openBookAnimated(item.cover.id)
+                if (item.followed?.single == true) readSingle(item.followed) else if (item.series != null) app.collection = item.series else app.openBookAnimated(item.cover.id)
             }
             .background(Surface.Row, shape)
             .auroraFocus(focused, shape, fill = true, pressed = pressed)
@@ -567,9 +617,11 @@ private fun BookRow(item: ShelfItem) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BookCover(item.cover, Modifier.size(36.dp, 54.dp).coverPlace(item.books))
+        val away = item.followed?.away(::reachOf) == true
+        item.followed?.let { KeepCover(it) }
+        BookCover(item.cover, Modifier.size(36.dp, 54.dp).coverPlace(item.books).awayCover(away))
         Column(Modifier.weight(1f)) {
-            Text(item.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = if (away) Ink.Tertiary else Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.byline != null) Text(item.byline.read(), color = quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (item.finished) ThorIcon(ThorIcons.Check, stringResource(R.string.finished), 18.dp)
@@ -747,11 +799,12 @@ internal fun MenuRow(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     warning: Boolean = false,
+    enabled: Boolean = true,
     trailing: @Composable () -> Unit = {},
     onClick: () -> Unit,
-) = PopupItem(modifier, focusRequester, onClick = onClick) { focused ->
-    val color = if (!warning) Ink.Primary else if (focused) Ink.WarningOnFocus else Ink.WarningOnRow
-    ThorIcon(icon, null, 20.dp, if (warning || focused) color else Ink.Icon)
+) = PopupItem(modifier, focusRequester, onClick = { if (enabled) onClick() }) { focused ->
+    val color = if (!enabled) Ink.Disabled else if (!warning) Ink.Primary else if (focused) Ink.WarningOnFocus else Ink.WarningOnRow
+    ThorIcon(icon, null, 20.dp, if (warning || focused || !enabled) color else Ink.Icon)
     Text(label, color = color, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     trailing()
 }

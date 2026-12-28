@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_not_set_up">Ce catalogue n’est pas configuré.</string>
+    <string name="series_changed">Cette série a changé sur le serveur. Rouvrez-la depuis En ligne.</string>
+    <string name="place_kept">Votre page est gardée.</string>
+    <string name="cant_reach">Impossible de joindre %1$s.</string>
+    <string name="fold_chapters">Chapitres %1$s à %2$s · lus</string>
+    <string name="fold_volumes">Tomes %1$s à %2$s · lus</string>
+    <string name="fold_show">Afficher</string>
+    <string name="mark_read">Marquer comme lu</string>
+    <string name="remove_online">Retirer les chapitres en ligne</string>
+    <string name="remove_library_ask">Retirer « %1$s » de votre bibliothèque ?</string>
+    <string name="remove_online_ask">Retirer les chapitres en ligne de « %1$s » ?</string>
+    <string name="remove_online_detail">Les fichiers restent. Votre page est gardée.</string>
+    <string name="remove_series_detail">Elle quitte aussi vos étagères. Votre page est gardée.</string>
+    <plurals name="n_new">
+        <item quantity="one">%1$d nouveau</item>
+        <item quantity="many">%1$d nouveaux</item>
+        <item quantity="other">%1$d nouveaux</item>
+    </plurals>
+    <plurals name="on_console">
+        <item quantity="one">%1$d sur la console</item>
+        <item quantity="many">%1$d sur la console</item>
+        <item quantity="other">%1$d sur la console</item>
+    </plurals>
+    <plurals name="console_readable">
+        <item quantity="one">%1$d sur la console se lit.</item>
+        <item quantity="many">%1$d sur la console se lisent.</item>
+        <item quantity="other">%1$d sur la console se lisent.</item>
+    </plurals>
+    <plurals name="fold_others">
+        <item quantity="one">%1$d autre · lu</item>
+        <item quantity="many">%1$d autres · lus</item>
+        <item quantity="other">%1$d autres · lus</item>
+    </plurals>
+</resources>

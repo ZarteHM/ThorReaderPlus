@@ -183,7 +183,11 @@ fun LiveCardPanel() {
     val online = rememberOnlineCard()
     // Online: never black for want of something new to show. The card before stays until there is.
     val before = remember { arrayOfNulls<Any>(1) }
-    val card: Any? = if (app.card.away) online ?: app.card.note?.let(::ShownNote) ?: before[0] else book
+    val (w, h) = coverPx()
+    val followed = rememberFollowedCard(w, h)
+    // (From a book to a series that is online: the card before stays until the next is ready.)
+    val card: Any? = if (app.card.away) online ?: app.card.note?.let(::ShownNote) ?: before[0]
+    else book ?: followed ?: before[0].takeIf { app.card.book != null || app.card.entry != null }
     SideEffect { before[0] = card }
     val light = animateFloatAsState(if (dark) 0f else 1f, tween(if (dark) CardLight.FADE_OUT_MS else CardLight.FADE_IN_MS), label = "card light")
     val lit by remember { derivedStateOf { light.value > 0f } }
@@ -192,11 +196,12 @@ fun LiveCardPanel() {
         if (lit) updateTransition(card, label = "card").Crossfade(
             Modifier.fillMaxSize().graphicsLayer { alpha = light.value },
             animationSpec = tween(Motion.Content, easing = Motion.ContentEasing),
-            contentKey = { if (it is ShownOnline) it.item.key else if (it is ShownNote) it else (it as? ShownCard)?.content?.book?.id },
+            contentKey = { if (it is ShownOnline) it.item.key else if (it is ShownFollowed) it.key else if (it is ShownNote) it else (it as? ShownCard)?.content?.book?.id },
         ) { shown ->
             when (shown) {
                 is ShownCard -> BookCard(shown.content, shown.art, active = false, shown.next)
                 is ShownOnline -> OnlineCard(shown.item, shown.art)
+                is ShownFollowed -> FollowedCardPanel(shown)
                 is ShownNote -> Column(
                     Modifier.fillMaxSize().padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
@@ -397,17 +402,27 @@ internal fun CardCover(cover: Bitmap?, title: String, w: Dp, h: Dp, none: @Compo
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun Heading(overline: UiText, title: String, subtitle: String?, author: String?, facts: List<UiText>, tall: Boolean) {
+/** [online]: "Online · NAS", for what is read from there. */
+internal fun Heading(overline: UiText, title: String, subtitle: String?, author: String?, facts: List<UiText>, tall: Boolean, online: UiText? = null) {
     Text(overline.read().uppercase(appLocale()), style = TypeScale.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
         title, color = Ink.Primary, style = if (tall) TypeScale.Title else TypeScale.TitleL,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
     )
-    subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    subtitle?.let { Text(it, color = Ink.OnFocus, style = TypeScale.Body.copy(fontSize = 15.sp), maxLines = if (online != null) 2 else 1, overflow = TextOverflow.Ellipsis) }
     author?.let { Text(it, color = Ink.Secondary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (facts.isNotEmpty()) FlowRow(
+    if (facts.isNotEmpty() || online != null) FlowRow(
         Modifier.padding(top = if (tall) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        online?.let {
+            Row(
+                Modifier.height(24.dp).background(Surface.Row, Radius.Pill).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                ThorIcon(ThorIcons.Cloud, null, 14.dp, Ink.Primary)
+                Text(it.read(), color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         facts.forEach {
             Box(Modifier.height(24.dp).background(Surface.Row, Radius.Pill).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(it.read(), color = Ink.Primary, style = TypeScale.Caption, maxLines = 1, softWrap = false)
@@ -491,7 +506,7 @@ internal fun Description(text: String?, scrolls: Boolean, modifier: Modifier) {
 // ---- the series ----------------------------------------------------------------------------------
 
 /** Around the volume shown when the row opens: about as many before as after. */
-private const val VOLUMES_BEFORE = 3
+internal const val VOLUMES_BEFORE = 3
 
 /** The row with 56 dp covers (134 dp) and 8 dp under it. */
 private val VOLUMES_MIN = 142.dp
@@ -577,7 +592,7 @@ internal fun Modifier.offWhen(off: () -> Boolean): Modifier = this
     }
 
 /** A tap for the finger only: the gamepad never stops here. */
-private fun Modifier.cardTap(shape: Shape, onClick: () -> Unit): Modifier = composed {
+internal fun Modifier.cardTap(shape: Shape, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     this

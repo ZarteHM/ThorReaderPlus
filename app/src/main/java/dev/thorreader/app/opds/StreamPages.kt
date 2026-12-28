@@ -45,6 +45,13 @@ internal class StreamPages(
     /** Told once, when a first page is on screen: the chapter is really being read. */
     var opened: (() -> Unit)? = null
 
+    /** False: no page of it has been on screen yet, so there is no place to keep. */
+    val read: Boolean get() = opened == null
+
+    /** Told how the server answers: null when a page came, else why it didn't. */
+    var answered: (IOException?) -> Unit = {}
+    @Volatile private var lost: IOException? = null
+
     private fun check() {
         val tell = opened ?: return
         if (queue.shown.none(queue::has)) return
@@ -109,6 +116,7 @@ internal class StreamPages(
             if (current) running = null
             // (One no longer waited for that came all the same is kept.)
             if (why == null) queue.came(page) else if (current) queue.failed(page, why)
+            if (why == null) answered(null) else if (current) lost?.let(answered)
             if (why == null) {
                 came()
                 check()
@@ -121,7 +129,12 @@ internal class StreamPages(
 
     /** Null once [page] is in the cache, else why it isn't. */
     private fun fetch(page: Int, call: Catalogs.PageCall): UiText? = try {
-        val bytes = catalogs.streamedPage(catalog, Opds.pageUrl(link.href, page), call)
+        lost = null
+        val bytes = try {
+            catalogs.streamedPage(catalog, Opds.pageUrl(link.href, page), call)
+        } catch (e: IOException) {
+            throw e.also { if (!call.cancelled) lost = it }
+        }
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         // (Size-checked: no image bombs from a catalog.)

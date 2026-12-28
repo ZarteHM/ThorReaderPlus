@@ -548,7 +548,7 @@ internal fun libraryHints(
             add(PadHint(PadButton.X, R.string.hint_options))
         }
         else -> {
-            add(PadHint(PadButton.A, if (layout == LibraryLayout.LIST) R.string.hint_read else R.string.hint_inspect))
+            add(PadHint(PadButton.A, if (layout == LibraryLayout.LIST || on == FocusOn.ONLINE) R.string.hint_read else R.string.hint_inspect))
             add(PadHint(PadButton.X, R.string.hint_options))
         }
     }

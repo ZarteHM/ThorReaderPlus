@@ -149,7 +149,7 @@ internal object FollowRules {
     fun apart(held: HeldSeries): HeldSeries {
         val used = held.chapters.mapTo(HashSet()) { it.baseId }
         return HeldSeries(
-            held.series.copy(listKey = apartKey(held.series), listRef = null),
+            held.series.copy(listKey = apartKey(held.series), listRef = null, changed = true),
             held.chapters.map { if (it.baseId.startsWith(GONE)) it.copy(links = null) else it.copy(baseId = goneId(it.baseId, used), links = null) },
         )
     }
@@ -214,6 +214,8 @@ internal object FollowRules {
             listedAt = if (whole && own) now else base.listedAt,
             lastReadAt = if (opened != null) now else base.lastReadAt,
             followed = true,
+            // (Read by a chapter that has its own id still: its list isn't back for that.)
+            changed = if (row === known || learnt) false else base.changed,
         )
         return Followed(row, HeldSeries(after, chapters), apart, singles)
     }
@@ -225,16 +227,37 @@ internal object FollowRules {
     fun listCame(target: FollowTarget, rows: List<Opds.Entry>, whole: Boolean, said: String?, now: Long, here: List<HeldSeries>, kept: (Opds.Entry) -> Int?): Pair<HeldSeries, HeldSeries>? {
         val names = listOfNotNull(said)
         val row = (here.firstOrNull { it.series.listKey == target.listKey } ?: here.firstOrNull { it.series.listKey == OnlineAddress.titleKey(target.title) })
-            ?.takeIf { it.series.kind == OnlineSeries.SERIES && isSame(it, names, titles(rows)) } ?: return null
+            ?.takeIf { it.series.kind == OnlineSeries.SERIES && (isFirst(it, target, rows) || isSame(it, names, titles(rows))) } ?: return null
         val chapters = listed(row.chapters, rows, whole, first = row.series.listedAt <= 0, kept)
         if (chapters === row.chapters) return null
         return row to HeldSeries(
             row.series.copy(
                 listKey = target.listKey, listRef = target.listRef, title = target.title, feedTitle = said ?: row.series.feedTitle,
                 coverUrl = target.coverUrl ?: row.series.coverUrl, listedAt = if (whole) now else row.series.listedAt,
+                changed = false,
             ),
             chapters,
         )
+    }
+
+    /**
+     * [rows] is the first list ever seen of [held], known by its number: there is no other name to compare with, and many lists don't
+     * call themselves what the catalog does. Only chapters known under the same ids and by other numbers say it is another series.
+     */
+    private fun isFirst(held: HeldSeries, target: FollowTarget, rows: List<Opds.Entry>): Boolean {
+        val s = held.series
+        if (s.listKey != target.listKey || s.feedTitle != null || s.listedAt > 0) return false
+        val titles = rows.associate { OnlineAddress.safeId(it.baseId) to it.title }
+        val both = held.chapters.mapNotNull { c -> titles[OnlineAddress.safeId(c.baseId)]?.let { c.title to it } }
+        return both.count { (a, b) -> sameChapter(a, b) } * 2 >= both.size
+    }
+
+    /** [listCame] took nothing: the one of [here] whose number is another series' now, marked so; null: none, or it was already. */
+    fun changed(target: FollowTarget, rows: List<Opds.Entry>, said: String?, here: List<HeldSeries>): OnlineSeries? {
+        if (rows.none(::isChapter)) return null
+        val row = here.firstOrNull { it.series.listKey == target.listKey && it.series.kind == OnlineSeries.SERIES } ?: return null
+        if (row.series.changed || isFirst(row, target, rows) || isSame(row, listOfNotNull(said), titles(rows))) return null
+        return row.series.copy(changed = true)
     }
 
     /** [c] left at [page]; [atEnd]: it is read, and starts again from its first page. */

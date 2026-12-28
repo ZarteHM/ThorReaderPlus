@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Series read from their catalog, in the library. -->
+    <string name="catalog_not_set_up">This catalog isn\'t set up.</string>
+    <string name="series_changed">This series changed on the server. Open it again from Online.</string>
+    <string name="place_kept">Your place is kept.</string>
+    <!-- %1$s: a catalog's name -->
+    <string name="cant_reach">Can\'t reach %1$s.</string>
+    <!-- One row for the chapters before the one being read: "Chapters 1–43 · read" -->
+    <string name="fold_chapters">Chapters %1$s–%2$s · read</string>
+    <string name="fold_volumes">Volumes %1$s–%2$s · read</string>
+    <!-- Beside it: shows them one by one -->
+    <string name="fold_show">Show</string>
+    <string name="mark_read">Mark as read</string>
+    <!-- The files stay, only what is read from the catalog leaves -->
+    <string name="remove_online">Remove online chapters</string>
+    <string name="remove_library_ask">Remove \"%1$s\" from your library?</string>
+    <string name="remove_online_ask">Remove the online chapters of \"%1$s\"?</string>
+    <string name="remove_online_detail">The files stay. Your place is kept.</string>
+    <string name="remove_series_detail">It leaves your shelves too. Your place is kept.</string>
+    <!-- New chapters since the series was last opened -->
+    <plurals name="n_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <!-- Chapters that are files here, not read from a catalog -->
+    <plurals name="on_console">
+        <item quantity="one">%1$d on this console</item>
+        <item quantity="other">%1$d on this console</item>
+    </plurals>
+    <!-- After "You're offline." -->
+    <plurals name="console_readable">
+        <item quantity="one">%1$d on this console can be read.</item>
+        <item quantity="other">%1$d on this console can be read.</item>
+    </plurals>
+    <plurals name="fold_others">
+        <item quantity="one">%1$d more · read</item>
+        <item quantity="other">%1$d more · read</item>
+    </plurals>
+</resources>

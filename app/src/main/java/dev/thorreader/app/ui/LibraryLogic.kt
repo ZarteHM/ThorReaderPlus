@@ -121,9 +121,11 @@ object LibraryLogic {
      * Group names with book counts. Names are matched ignoring case/spaces; shown as first seen.
      * [ascending]: A→Z (↓ = Z→A). Type keeps its own order Books, Manga, Comics (reversed on ↓).
      */
-    fun categories(books: List<Book>, view: LibraryView, ascending: Boolean = true, hidden: Set<String> = emptySet()): List<Pair<String, Int>> {
+    fun categories(
+        books: List<Book>, view: LibraryView, ascending: Boolean = true, hidden: Set<String> = emptySet(), counts: (Book) -> Int = { 1 },
+    ): List<Pair<String, Int>> {
         val hiddenKeys = hidden.map(::key).toSet()
-        return allCategories(books, view, ascending).filter { key(it.first) !in hiddenKeys }
+        return allCategories(books, view, ascending, counts).filter { key(it.first) !in hiddenKeys }
     }
 
     /** Hidden names are compared like group names: ignoring case and extra spaces. */
@@ -153,13 +155,13 @@ object LibraryLogic {
     private fun addEdited(fields: String?, f: String): String =
         ((fields?.split(',').orEmpty()) + f).filter { it.isNotEmpty() }.distinct().joinToString(",")
 
-    private fun allCategories(books: List<Book>, view: LibraryView, ascending: Boolean): List<Pair<String, Int>> {
+    private fun allCategories(books: List<Book>, view: LibraryView, ascending: Boolean, of: (Book) -> Int = { 1 }): List<Pair<String, Int>> {
         val names = LinkedHashMap<String, String>()
         val counts = HashMap<String, Int>()
         for (b in books) for (c in categoriesOf(b, view).distinctBy(::key)) {
             val k = key(c)
             names.putIfAbsent(k, c)
-            counts[k] = (counts[k] ?: 0) + 1
+            counts[k] = (counts[k] ?: 0) + of(b)
         }
         val list = names.map { (k, n) -> n to (counts[k] ?: 0) }
         val ordered = if (view == LibraryView.TYPE) {

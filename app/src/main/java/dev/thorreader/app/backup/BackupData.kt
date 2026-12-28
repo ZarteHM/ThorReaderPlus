@@ -273,7 +273,7 @@ object BackupJson {
             .put("catalog", s.catalogId).put("server", s.server).put("catalogName", s.catalogName).put("kind", s.kind).put("key", s.listKey)
             .putOpt("list", s.listRef).put("title", s.title).putOpt("series", s.series).putOpt("author", s.author).put("type", s.type)
             .putOpt("genres", s.genres).putOpt("lookupState", s.lookupState).putOpt("feedTitle", s.feedTitle).putOpt("rtl", s.rtl).put("addedAt", s.addedAt)
-            .put("lastReadAt", s.lastReadAt).put("whole", s.listedAt > 0).put("followed", s.followed)
+            .put("lastReadAt", s.lastReadAt).put("whole", s.listedAt > 0).put("followed", s.followed).putOpt("changed", s.changed.takeIf { it })
             .put("chapters", JSONArray().also { a -> h.chapters.forEach { a.put(chapter(it)) } })
     }
 
@@ -402,6 +402,7 @@ object BackupJson {
             lastReadAt = o.count("lastReadAt"),
             listedAt = if (o.opt("whole") == true) 1 else 0,
             followed = o.opt("followed") != false,
+            changed = o.opt("changed") == true,
         )
     }
 

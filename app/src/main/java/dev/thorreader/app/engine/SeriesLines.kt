@@ -28,6 +28,12 @@ sealed interface SeriesLine {
     /** 0..1, for its bar. */
     val progress: Float
 
+    /** It is, or stands for, the chapter [baseId] of the catalog. */
+    fun isOf(baseId: String): Boolean = when (this) {
+        is File -> chapter?.baseId == baseId
+        is Online -> chapter.baseId == baseId || copies.any { it.baseId == baseId }
+    }
+
     /** [chapter]: the row of the catalog that this file stands for. */
     data class File(val book: Book, val chapter: OnlineChapter? = null, override val place: Pair<MangaUnits.Kind, Float>? = OnlineLogic.unitOfBook(book)) : SeriesLine {
         override val key get() = "book:${book.id}"

@@ -129,22 +129,37 @@ private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.
  * buttons. [late] ones come when the catalog has answered: on the left of [main] (after it when narrow), so
  * that it never moves under a finger. [info] comes late too.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFrame, info: @Composable () -> Unit = {}, late: @Composable () -> Unit = {}, rounds: @Composable () -> Unit, main: @Composable () -> Unit) {
     val page = shown?.page
+    CollectionHeader(
+        series, page?.overline ?: ui(R.string.one_series), frame, info, late, rounds,
+        words = {
+            // (Both lines keep their place while they are looked up.)
+            Text(
+                page?.span?.read() ?: if (shown?.looking == true) stringResource(R.string.looking_it_up) else "", color = Ink.Secondary, style = TypeScale.Body,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(page?.library?.read() ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        main,
+    )
+}
+
+/** The header of any collection: [words] under the [title] say what there is of it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CollectionHeader(
+    title: String, overline: UiText, frame: LibraryFrame, info: @Composable () -> Unit, late: @Composable () -> Unit, rounds: @Composable () -> Unit,
+    words: @Composable () -> Unit, main: @Composable () -> Unit,
+) {
     Column(Modifier.padding(start = frame.margin.dp, end = frame.margin.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 if (LocalPanelFocus.current != null) PopupFocusAnchor()
-                Text((page?.overline ?: ui(R.string.one_series)).read().uppercase(appLocale()), style = TypeScale.Overline, maxLines = 1)
-                Text(series, color = Ink.Primary, style = TypeScale.TitleL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                // (Both lines keep their place while they are looked up.)
-                Text(
-                    page?.span?.read() ?: if (shown?.looking == true) stringResource(R.string.looking_it_up) else "", color = Ink.Secondary, style = TypeScale.Body,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text(page?.library?.read() ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(overline.read().uppercase(appLocale()), style = TypeScale.Overline, maxLines = 1)
+                Text(title, color = Ink.Primary, style = TypeScale.TitleL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                words()
             }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (frame.wide) late()
@@ -344,7 +359,7 @@ private fun DownloadAll(catalog: CatalogSeries, late: SeriesButtons.Late, gets: 
 // ---- over the library --------------------------------------------------------------------------------
 
 /** The panel's own measures: the library's columns, a little narrower. */
-private fun panelFrame(library: LibraryFrame) = library.copy(width = library.width - 2 * PANEL_EDGE, height = library.height - 2 * PANEL_EDGE, columnsAs = library.columns)
+internal fun panelFrame(library: LibraryFrame) = library.copy(width = library.width - 2 * PANEL_EDGE, height = library.height - 2 * PANEL_EDGE, columnsAs = library.columns)
 
 private const val PANEL_EDGE = 12f
 
