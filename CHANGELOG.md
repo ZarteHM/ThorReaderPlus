@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.4.3
+
+- A series of a catalog is in order also when Calibre gives the same number to all its books: then by their titles.
+
 ## 6.4.2
 
 - On the Online shelf, the books of one series of a catalog (Calibre) now make one series: the "Series" filter shows them, and opening one lists its books by number.

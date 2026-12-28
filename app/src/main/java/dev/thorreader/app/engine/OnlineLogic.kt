@@ -1,6 +1,7 @@
 package dev.thorreader.app.engine
 
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.io.NaturalOrder
 
 /**
  * The library's Online shelf, pure part (unit-tested): which feed of a catalog lists everything
@@ -77,6 +78,16 @@ object OnlineLogic {
             )
             Row(series, books.map { it.title })
         }
+    }
+
+    /**
+     * The books of one series of a catalog, first to last: by their numbers in the series. When these don't tell them apart
+     * (Calibre gives 1 to each book whose series was typed without a number), by their titles, "#2" before "#10".
+     */
+    fun inSeriesOrder(books: List<Opds.Entry>): List<Opds.Entry> {
+        val byTitle = Comparator<Opds.Entry> { a, b -> NaturalOrder.compare(a.title, b.title) }
+        val numbered = books.mapNotNull { it.seriesNumber }.let { it.size == books.size && it.toSet().size == it.size }
+        return books.sortedWith(if (numbered) compareBy<Opds.Entry> { it.seriesNumber }.then(byTitle) else byTitle)
     }
 
     /** Letters and digits only, lower case: "Witch Hat Atelier, Vol. 1" ≈ "witch hat atelier vol 1". */

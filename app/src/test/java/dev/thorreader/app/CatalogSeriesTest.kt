@@ -15,6 +15,13 @@ class CatalogSeriesTest {
         series, number,
     )
 
+    @Test fun inTheOrderOfTheNumbersElseOfTheTitles() {
+        fun ids(vararg b: Opds.Entry) = OnlineLogic.inSeriesOrder(b.toList()).map { it.id }
+        assertEquals(listOf("c", "a"), ids(book("a", "S", 3f), book("c", "S", 1f)))
+        assertEquals(listOf("#2", "#10"), ids(book("#10", "S", 1f), book("#2", "S", 1f)))
+        assertEquals(listOf("#2", "#10"), ids(book("#10", "S", null), book("#2", "S", null)))
+    }
+
     @Test fun booksOfOneSeriesMakeOneRow() {
         val rows = OnlineLogic.stacked(listOf(book("a", "Donjon Zénith", 3f), book("b", null, null), book("c", "Donjon Zénith", 1f), book("d", "Alone", 1f)))
         assertEquals(listOf("Donjon Zénith", "Book b", "Book d"), rows.map { it.entry.title })

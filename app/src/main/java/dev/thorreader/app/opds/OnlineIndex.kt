@@ -270,9 +270,7 @@ class OnlineIndex(private val app: ThorApp) {
     fun booksOf(catalog: String, id: String, name: String, library: List<Book>): List<Opds.Entry> {
         val key = id.removePrefix(OnlineLogic.BOOK_SERIES)
         val manga = dev.thorreader.app.ui.SeriesPage.isManga(name, library) == true
-        return entries[catalog].orEmpty()
-            .filter { OnlineLogic.compact(it.series) == key }
-            .sortedBy { it.seriesNumber }
+        return OnlineLogic.inSeriesOrder(entries[catalog].orEmpty().filter { OnlineLogic.compact(it.series) == key })
             // Manga and comics are matched by the number in the title: it is added where there is none.
             .map { e ->
                 val n = e.seriesNumber
