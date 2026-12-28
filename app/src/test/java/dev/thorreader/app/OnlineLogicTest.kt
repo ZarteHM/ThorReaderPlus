@@ -108,4 +108,15 @@ class OnlineLogicTest {
         assertEquals(mapOf("src_1" to "new|paperharbour", "src_3" to "new|a|b"), OnlineLogic.movedSources(kept, setOf("old", "older"), "new"))
         assertEquals(emptyMap<String, String>(), OnlineLogic.movedSources(kept, emptySet(), "new"))
     }
+
+    @Test
+    fun aCatalogAddedAgainFindsItsFiles() {
+        val saved = mapOf("file_old_urn:uuid:1" to "u1", "file_old_a_b" to "u2", "file_other_9" to "u9", "got_old_1" to "x", "file_old_3" to 7)
+        val left = OnlineLogic.leftRows(saved, "old")
+        assertEquals(mapOf("old_old_urn:uuid:1" to "u1", "old_old_a_b" to "u2"), left)
+        assertTrue("nothing takes them for downloads", left.keys.none { it.startsWith("file_") })
+        val back = OnlineLogic.backRows(left + mapOf("old_gone_1" to "z", "file_new_a_b" to "u3"), setOf("old"), "new")
+        assertEquals(mapOf("old_old_urn:uuid:1" to ("file_new_urn:uuid:1" to "u1"), "old_old_a_b" to null), back)
+        assertEquals("the same id again (a restored catalog)", "file_old_urn:uuid:1" to "u1", OnlineLogic.backRows(left, setOf("old"), "old")["old_old_urn:uuid:1"])
+    }
 }

@@ -26,6 +26,9 @@ import dev.thorreader.app.opds.ServerUpdate
 import dev.thorreader.app.read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 // "Update from server" on screen (PLAN.md "Book info from the servers"). What is said and where: ServerModel.kt.
@@ -129,9 +132,10 @@ internal fun rememberCatalogsWithBooks(): Set<String> {
     val app = ThorApp.instance
     val ids = app.catalogs.list.map { it.id }
     val with by produceState(emptySet<String>(), ids) {
-        value = withContext(Dispatchers.Default) {
-            ServerModel.catalogsWith(app.db.books().all().map { it.uri }, app.catalogs.downloads().mapValues { (_, from) -> from.map { (c, entry) -> c.id to entry } })
-        }
+        // (Books come and go while the tab is open.)
+        app.db.books().observeAll().map { books -> books.mapTo(HashSet()) { it.uri } }.distinctUntilChanged().map { uris ->
+            ServerModel.catalogsWith(uris, app.catalogs.downloads().mapValues { (_, from) -> from.map { (c, entry) -> c.id to entry } })
+        }.flowOn(Dispatchers.Default).collect { value = it }
     }
     // The buttons of the rows move: not under a press.
     val guard = LocalSettleGuard.current

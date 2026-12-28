@@ -507,6 +507,22 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("contrast", writeContrast(contrastBy.filterKeys { !isPassing(it) })).apply()
     }
 
+    fun anySeries(): Boolean = shoulderSwapOff.isNotEmpty() || firstAloneOn.isNotEmpty() || trimOn.isNotEmpty() || contrastBy.isNotEmpty()
+    fun hasSeries(key: String): Boolean = key in shoulderSwapOff || key in firstAloneOn || key in trimOn || key in contrastBy
+
+    /** These series (or books that had none, "book:<id>") are called otherwise now: their settings are copied. Main thread. */
+    fun carrySeries(keys: Map<String, String>) {
+        if (keys.keys.none(::hasSeries)) return
+        // (A new name that has settings of its own keeps them.)
+        val moves = keys.filterValues { !hasSeries(it) }
+        shoulderSwapOff = carried(shoulderSwapOff, moves)
+        firstAloneOn = carried(firstAloneOn, moves)
+        trimOn = carried(trimOn, moves)
+        contrastBy = contrastBy + moves.mapNotNull { (from, to) -> contrastBy[from]?.let { to to it } }
+        prefs.edit().putStringSet("shoulder_swap_off", ofLibrary(shoulderSwapOff)).putStringSet("first_page_alone", ofLibrary(firstAloneOn))
+            .putStringSet("trim_borders", trimOn).putStringSet("contrast", writeContrast(contrastBy.filterKeys { !isPassing(it) })).apply()
+    }
+
     /** "Warm filter": less blue on every page read, whatever the book. */
     var warmFilter by mutableStateOf(Strength.entries.getOrElse(prefs.getInt("warm_filter", 0)) { Strength.OFF })
         private set
@@ -898,6 +914,9 @@ class Settings(private val prefs: SharedPreferences) {
             val level = Strength.entries.firstOrNull { it != Strength.OFF && it.name == e.substringBefore('|') } ?: return@mapNotNull null
             e.substringAfter('|', "").takeIf { it.isNotEmpty() }?.let { it to level }
         }.toMap()
+
+        /** [on] with the new names of those in it. */
+        internal fun carried(on: Set<String>, moves: Map<String, String>): Set<String> = on + moves.filterKeys { it in on }.values
 
         /** A key by the id of a chapter read from a catalog (below 0): it counts while the app runs, and isn't saved. */
         internal fun isPassing(key: String): Boolean = key.removePrefix("book:").let { it.startsWith("-") && it.toLongOrNull() != null }

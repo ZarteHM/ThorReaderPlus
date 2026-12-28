@@ -54,6 +54,9 @@ import org.json.JSONObject
 /** The server is there, but not with what was asked for. [gone]: it has nothing at that address. */
 internal class Refused(said: UiText, val gone: Boolean = false) : SaidException(said)
 
+/** A gateway answers for a server that doesn't. */
+internal class Unanswered(said: UiText) : SaidException(said)
+
 /** The server wants a sign-in, or another one. */
 internal class SignInRefused(said: UiText) : SaidException(said)
 
@@ -159,6 +162,10 @@ class Catalogs(private val app: ThorApp) {
         if (before.isEmpty()) return
         prefs.edit().apply {
             OnlineLogic.movedSources(all.filterKeys { it.startsWith("src_") }, before, c.id).forEach { (k, v) -> putString(k, v) }
+            OnlineLogic.backRows(all, before, c.id).forEach { (old, line) ->
+                line?.let { putString(it.first, it.second) }
+                remove(old)
+            }
             before.forEach { remove(GONE + it) }
         }.apply()
         app.online.moved(before, c.id)
@@ -173,8 +180,9 @@ class Catalogs(private val app: ThorApp) {
         app.online.forget(c.id)
         app.streams.forget(c.id)
         app.follows.forget(c.id)
-        // Its remembered downloads go too (the books stay in the library).
+        // Its remembered downloads go too (the books stay in the library): put aside, in case it is added again.
         prefs.edit().apply {
+            OnlineLogic.leftRows(prefs.all, c.id).forEach { (k, v) -> putString(k, v) }
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
             putString(GONE + c.id, printOf(c))
         }.apply()
@@ -203,7 +211,10 @@ class Catalogs(private val app: ThorApp) {
     /** Asks [c] about its books, one request at a time by whoever holds it. */
     internal fun asking(c: Catalog): CatalogAsk = object : CatalogAsk {
         override suspend fun feed(url: String) = givenUp { readFeed(c, url, it) }
-        override suspend fun template(root: Opds.Feed) = searchTemplate(c, root)
+        override suspend fun template(root: Opds.Feed) = root.searchTemplate ?: root.searchDescription?.let { d ->
+            val (body, url) = givenUp { get(c, d, MAX_FEED, "application/opensearchdescription+xml, */*;q=0.5", it) }
+            runCatching { Opds.searchTemplate(body, url) }.getOrNull()
+        }
         override suspend fun text(url: String) = givenUp { String(get(c, url, MAX_FEED, "application/json, */*;q=0.5", it).first, Charsets.UTF_8) }
         override suspend fun picture(url: String) = givenUp { get(c, url, MAX_COVER, "image/*", it).first }
     }
@@ -715,7 +726,7 @@ class Catalogs(private val app: ThorApp) {
                         else -> ui(R.string.http_answered, c.host, code)
                     }
                     // 502 to 504: a gateway, the server behind it doesn't answer.
-                    throw if (code in 502..504) SaidException(said) else Refused(said, gone = code == 404 || code == 410)
+                    throw if (code in 502..504) Unanswered(said) else Refused(said, gone = code == 404 || code == 410)
                 }
                 else -> return Open(conn, conn.inputStream)
             }

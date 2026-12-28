@@ -27,7 +27,10 @@ internal class Wanted(val baseId: String, val titles: List<String>, val comic: B
 internal class ServerLookup(private val address: String, private val ask: ServerAsk) {
     private var root: Opds.Feed? = null
     private var places: List<CalibreServer.Place> = emptyList()
+
+    /** Where to search; asked for when it is first needed. */
     private var template: String? = null
+    private var templateAsked = false
 
     /** Its "/ajax" isn't let through (some proxies only know "/opds"). */
     private var searchOnly = false
@@ -39,8 +42,21 @@ internal class ServerLookup(private val address: String, private val ask: Server
         if (root != null) return
         val feed = ask.feed(address)
         places = CalibreServer.placesIn(feed).take(MAX_LIBRARIES)
-        template = ask.template(feed)
         root = feed
+    }
+
+    private suspend fun template(): String? {
+        if (!templateAsked) {
+            // (No answer: thrown, and asked for again. An error for an answer: there is no search.)
+            template = try {
+                ask.template(root!!)
+            } catch (e: IOException) {
+                if (!answered(e)) throw e
+                null
+            }
+            templateAsked = true
+        }
+        return template
     }
 
     /** How many books to ask for at once. */
@@ -57,6 +73,8 @@ internal class ServerLookup(private val address: String, private val ask: Server
         if (byUuid.isNotEmpty()) byId(byUuid, out)
         for (w in wanted) {
             if (w in byUuid && !searchOnly || w.baseId in out) continue
+            // (Nowhere to search: it isn't known if the server has it.)
+            if (w.baseId !in seen && !MADE_ID.containsMatchIn(w.baseId) && template() == null) continue
             try {
                 out[w.baseId] = search(w)?.let { ServerInfo.of(it, w.comic) ?: ServerInfo() }
             } catch (e: IOException) {
@@ -95,7 +113,7 @@ internal class ServerLookup(private val address: String, private val ask: Server
         // (An id made here from the place of a row says nothing.)
         if (MADE_ID.containsMatchIn(w.baseId)) return null
         if (w.baseId in seen) return seen[w.baseId]
-        val t = template ?: return null
+        val t = template() ?: return null
         for (term in terms(w.titles)) {
             // (Calibre reads "or", "not" and the like as words of its own, but not between quotes.)
             var url: String? = Opds.searchUrl(t, if (places.isEmpty()) term else "\"$term\"")
@@ -125,6 +143,13 @@ internal class ServerLookup(private val address: String, private val ask: Server
         private const val MAX_TERMS = 3
         private const val MAX_PAGES = 3
         private val MADE_ID = Regex("""^(entry|nav|group)\d+:""")
+
+        /**
+         * The [rows] (catalog, id there) of a file that surely say which book it is there: not a chapter of Suwayomi, which has no info of its
+         * own, nor those of a catalog that knows the file by two ids.
+         */
+        fun <C> sure(rows: List<Pair<C, String>>): List<Pair<C, String>> =
+            rows.filter { !it.second.startsWith("urn:suwayomi:") }.distinct().groupBy { it.first }.values.mapNotNull { it.singleOrNull() }
 
         /** Did the server answer, though not with what was asked for? Else it can't be reached, or wants another sign-in. */
         fun answered(e: IOException): Boolean = e is Refused || e is TooLargeException

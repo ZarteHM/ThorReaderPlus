@@ -310,6 +310,21 @@ object OnlineLogic {
         (v as? String)?.takeIf { it.substringBefore('|') in before }?.let { k to id + "|" + it.substringAfter('|') }
     }.toMap()
 
+    /** Of all the lines [saved], those to write for the downloads of the catalog [id], which is removed: kept apart, nothing else sees them ([backRows]). */
+    fun leftRows(saved: Map<String, *>, id: String): Map<String, String> = saved.mapNotNull { (k, v) ->
+        (v as? String)?.takeIf { k.startsWith("file_${id}_") }?.let { "old_" + k.removePrefix("file_") to it }
+    }.toMap()
+
+    /** The catalogs [before] are the one with the id [id] now: what [leftRows] kept of them -> the line to write; null: there is one already. */
+    fun backRows(saved: Map<String, *>, before: Set<String>, id: String): Map<String, Pair<String, String>?> = buildMap {
+        for ((k, v) in saved) {
+            if (v !is String) continue
+            val was = before.firstOrNull { k.startsWith("old_${it}_") } ?: continue
+            val line = "file_${id}_" + k.removePrefix("old_${was}_")
+            put(k, (line to v).takeIf { line !in saved })
+        }
+    }
+
     /**
      * Series info links (key "catalog id|key(online title)" -> the library series name chosen)
      * turned into: compact library series name -> the online series' [sourceKey].
@@ -335,8 +350,15 @@ object OnlineLogic {
             ?: books.firstNotNullOfOrNull { linked[compact(it.series)] }
 
     /**
+     * Is [b] a chapter downloaded for the online series [series] ([autoSource]), as far as "Remove finished" goes? [source]: the series it was
+     * downloaded from; null: by itself, or not at all. In a series its server gave it, that must be the one it was downloaded from.
+     */
+    fun isChapterOf(b: Book, source: String?, series: String): Boolean = 
+        source != null && (!b.fromServer("series") || source == series || compact(b.series) == source.substringAfter('|'))
+
+    /**
      * May "Remove finished" delete this book's file (its series being linked, [autoSource])?
-     * A catalog download always; a watched folder's file only when the user chose "and watched
+     * A catalog download ([isChapterOf]) always; a watched folder's file only when the user chose "and watched
      * folders"; anything else (a file picked by hand) never.
      */
     fun mayRemove(isCatalogFile: Boolean, inWatchedFolder: Boolean, foldersAllowed: Boolean): Boolean =

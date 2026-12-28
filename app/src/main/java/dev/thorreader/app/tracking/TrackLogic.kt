@@ -1,5 +1,6 @@
 package dev.thorreader.app.tracking
 
+import dev.thorreader.app.data.SeriesRename
 import dev.thorreader.app.R
 import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.MangaUnits
@@ -85,6 +86,18 @@ data class BookUpdate(val pages: Int, val finished: Boolean)
  * old volume, or reading out of order, never lowers what the site says.
  */
 object TrackLogic {
+    /**
+     * The lines to add to those [saved] for the series that changed their name: the link of the old one, or its "Not tracked", where the
+     * new one has none. The old ones stay.
+     */
+    fun carried(saved: Map<String, *>, renamed: List<SeriesRename>): Map<String, String> = buildMap {
+        for (r in renamed) {
+            val links = Service.entries.mapNotNull { s -> (saved["link_${s.name}_m:${r.from}"] as? String)?.let { "link_${s.name}_m:${r.to}" to it } }.filter { it.first !in saved }
+            putAll(links)
+            if (links.isNotEmpty() && "name_m:${r.to}" !in saved) put("name_m:${r.to}", r.name)
+        }
+    }
+
     /** Read to here counts as finished, even if the very last page wasn't turned to. */
     const val DONE_AT = 0.97f
 

@@ -99,15 +99,19 @@ fun mergeBook(here: Book, hereMarked: Boolean, from: BackupBook, how: Restore): 
         // What the server says here stays, unless the backup's was typed by hand, or came from the server too (then as [how] says).
         val server = here.serverFields.fields().filter { it !in ServerRules.FIELDS }.toMutableList()
         fun <T : Any> take(field: String, mine: T?, theirs: T?): T? {
-            val keep = theirs == null || here.fromServer(field) && !backup.edited(field) && (how == Restore.KEEP_HERE || !backup.fromServer(field))
+            if (mine == null && theirs == null) return null
+            val keep = theirs == null || mine != null && here.fromServer(field) && !backup.edited(field) && (how == Restore.KEEP_HERE || !backup.fromServer(field))
             if (field in (if (keep) here else backup).serverFields.fields()) server += field
             return if (keep) mine else theirs
         }
+        val series = take("series", here.series, backup.series)
+        // (A number says nothing in another series than its own.)
+        fun Book.numberIn(): Float? = seriesNumber.takeIf { this.series.isNullOrBlank() || seriesKey(this.series) == seriesKey(series) }
         b = b.copy(
             title = take("title", here.title, backup.title.ifBlank { null }) ?: here.title,
             author = take("authors", here.author, backup.author),
-            series = take("series", here.series, backup.series),
-            seriesNumber = take("number", here.seriesNumber, backup.seriesNumber),
+            series = series,
+            seriesNumber = take("number", here.numberIn(), backup.numberIn()),
             genres = take("genres", here.genres, backup.genres),
             description = take("description", here.description, backup.description),
             rating = take("rating", here.rating, backup.rating),

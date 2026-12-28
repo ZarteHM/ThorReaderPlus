@@ -18,6 +18,7 @@ import dev.thorreader.app.data.forgetSeries
 import dev.thorreader.app.data.held
 import dev.thorreader.app.data.join
 import dev.thorreader.app.data.keysOfBooks
+import dev.thorreader.app.data.saveMeta
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.data.write
 import dev.thorreader.app.engine.MangaSeriesMap
@@ -30,6 +31,7 @@ import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.engine.SeriesView
 import dev.thorreader.app.engine.StreamLogic
+import dev.thorreader.app.metadata.ServerRules
 import dev.thorreader.app.said
 import dev.thorreader.app.ui
 import dev.thorreader.app.ui.LibraryLogic
@@ -401,8 +403,7 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
                 } else if (seriesKey(book.series) != s.seriesKey) {
                     // The name the series has in the library, which the catalog doesn't know. (Not by followingSeries: a book that has
                     // only just come takes no series along.)
-                    val edited = (book.editedFields?.split(',').orEmpty() + "series").filter { it.isNotEmpty() }.distinct().joinToString(",")
-                    db.books().setSeriesAndAuthor(book.id, name, null, edited)
+                    db.books().saveMeta(ServerRules.inSeries(book, name, chosen = app.online.isChosen(c, name)))
                 }
             }
         }.join()

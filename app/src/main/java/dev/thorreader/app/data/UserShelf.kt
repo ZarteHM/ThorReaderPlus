@@ -17,6 +17,7 @@ import dev.thorreader.app.TAG
 import dev.thorreader.app.backup.BackupStore
 import dev.thorreader.app.ui.MangaShelf
 import dev.thorreader.app.ui.ShelfLogic
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -169,7 +170,7 @@ object ShelfRules {
  * The reader's shelves. Writes are done one after the other, in the order asked, each whole or not at all. None of them
  * touches the books: not their file, place or marks.
  */
-class ShelfStore(private val db: AppDatabase, private val scope: CoroutineScope, private val backup: BackupStore) {
+class ShelfStore(private val db: AppDatabase, private val scope: CoroutineScope, private val backup: BackupStore, private val things: SeriesThings) {
     private var last: Job? = null
 
     val all: Flow<List<HeldShelf>> get() = db.shelves().observe().map { rows -> rows.map { HeldShelf(it.shelf, it.books.toSet(), it.series.toSet()) } }
@@ -231,37 +232,75 @@ class ShelfStore(private val db: AppDatabase, private val scope: CoroutineScope,
     /** Was this book put on a shelf by itself (not only with its series)? */
     suspend fun hasAlone(bookId: Long): Boolean = db.shelves().countAlone(bookId) > 0
 
-    /** See [AppDatabase.followingSeries]. */
-    suspend fun followingSeries(edit: suspend () -> Unit) = db.followingSeries(edit)
+    /** Books that came, since the app started, in a series that was already on a shelf, read online or set up; and that series. */
+    private val arrived = ConcurrentHashMap<Long, String>()
+
+    /** The series each book was in before its last change, since the app started. */
+    private val origin = ConcurrentHashMap<Long, String>()
+
+    /** The books [ids] have just been added, and nothing has changed them yet. */
+    suspend fun justCame(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val series = seriesOfBooks(db.books().all())
+        val held = db.shelves().all().flatMapTo(HashSet()) { it.series }
+        db.online().all().mapTo(held) { it.seriesKey }
+        ids.forEach { id -> series[id]?.takeIf { it in held || things.has(it) }?.let { arrived[id] = it } }
+    }
+
+    /**
+     * See [AppDatabase.followingSeries]; what is kept by the name of a series follows too, when it is only its name that changed.
+     * [byHand]: the reader changes it, so a book that has just come counts like the others.
+     */
+    suspend fun followingSeries(byHand: Boolean = false, edit: suspend () -> Unit) {
+        db.withTransaction {
+            val c = db.followingSeries(if (byHand) emptyMap() else arrived, things.any(), edit) ?: return@withTransaction
+            val renamed = ShelfLogic.renamed(c.moved, c.before, c.after, origin)
+            c.after.forEach { (id, key) -> c.before[id]?.let { if (it != key) origin[id] = it } }
+            val named = ShelfLogic.named(c.ownBefore, c.ownAfter)
+            if (renamed.isNotEmpty() || named.isNotEmpty()) things.carry(renamed.map { (from, to) -> SeriesRename(from, to, c.names[to] ?: to) }, named)
+        }
+    }
 }
+
+/** The series (keys) of the books before and after a change; [ownBefore], [ownAfter]: without what their file names say. [names]: to show, of the new ones in [moved]. */
+class SeriesChange(
+    val before: Map<Long, String?>, val after: Map<Long, String?>, val ownBefore: Map<Long, String?>, val ownAfter: Map<Long, String?>,
+    val moved: Map<String, String>, val names: Map<String, String>,
+)
 
 /**
  * Everything that can change the series of a book already here goes through this. [edit] changes the info of books, in one
  * transaction (nothing slow in it). A series all of whose books went to the same other one takes its shelves with it, and what is
- * read of it from a catalog.
+ * read of it from a catalog; but not for the books in [arrived] ([ShelfLogic.moved]). Null: nothing depends on the series, and
+ * [always] is false.
  */
-suspend fun AppDatabase.followingSeries(edit: suspend () -> Unit) = withTransaction {
+suspend fun AppDatabase.followingSeries(arrived: Map<Long, String> = emptyMap(), always: Boolean = false, edit: suspend () -> Unit): SeriesChange? = withTransaction {
     val dao = shelves()
-    if (dao.seriesCount() == 0 && online().count() == 0) {
+    if (!always && dao.seriesCount() == 0 && online().count() == 0) {
         edit()
-        return@withTransaction
+        return@withTransaction null
     }
-    val before = seriesOfBooks()
+    val old = books().all()
+    val before = seriesOfBooks(old)
     edit()
-    val after = seriesOfBooks()
-    ShelfLogic.moved(before, after).forEach { (from, to) ->
+    val new = books().all()
+    val after = seriesOfBooks(new)
+    val moved = ShelfLogic.moved(before, after, arrived)
+    val names = moved.values.associateWith { to ->
+        new.firstOrNull { after[it.id] == to }?.let { it.series?.trim()?.ifEmpty { null } ?: MangaShelf.seriesOf(it) } ?: to
+    }
+    moved.forEach { (from, to) ->
         dao.copySeries(from, to)
         dao.removeSeries(from)
-        val name = after.entries.firstOrNull { it.value == to }?.let { books().get(it.key) }?.let { it.series?.trim()?.ifEmpty { null } ?: MangaShelf.seriesOf(it) }
-        online().moveSeries(from, to, name ?: to)
+        online().moveSeries(from, to, names.getValue(to))
     }
+    SeriesChange(before, after, old.associate { it.id to seriesKey(it.series) }, new.associate { it.id to seriesKey(it.series) }, moved, names)
 }
 
 /** The series that have a book in the library. */
-internal suspend fun AppDatabase.keysOfBooks(): Set<String> = seriesOfBooks().values.filterNotNullTo(HashSet())
+internal suspend fun AppDatabase.keysOfBooks(): Set<String> = seriesOfBooks(books().all()).values.filterNotNullTo(HashSet())
 
-private suspend fun AppDatabase.seriesOfBooks(): Map<Long, String?> {
-    val books = books().all()
+private fun seriesOfBooks(books: List<Book>): Map<Long, String?> {
     val known = MangaShelf.mangaSeriesIn(books)
     return books.associate { it.id to ShelfLogic.seriesOf(it, known) }
 }

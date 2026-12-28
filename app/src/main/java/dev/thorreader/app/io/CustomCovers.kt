@@ -48,6 +48,23 @@ object CustomCovers {
     private fun seriesId(series: String?): String? =
         dev.thorreader.app.data.seriesKey(series)?.let { dev.thorreader.app.metadata.Http.sha1(it).take(16) }
 
+    fun anySeries(): Boolean = seriesFiles.isNotEmpty()
+    fun hasSeries(key: String): Boolean = seriesId(key)?.let { id -> Part.entries.any { (id to it) in seriesFiles } } ?: false
+
+    /** These series (keys) have another name now: their pictures are copied, not over one it has. */
+    suspend fun carrySeries(context: Context, moves: Map<String, String>) {
+        for ((from, to) in moves) for (part in Part.entries) {
+            val old = seriesId(from)?.let { seriesFiles[it to part] } ?: continue
+            val id = seriesId(to) ?: continue
+            if ((id to part) in seriesFiles) continue
+            val copy = File(seriesDir(context), "$id-${part.file}-${System.currentTimeMillis()}.jpg")
+            val ok = withContext(Dispatchers.IO) { runCatching { old.copyTo(copy) }.onFailure { copy.delete() }.isSuccess }
+            if (!ok) continue
+            // (One may have been chosen meanwhile.)
+            withContext(Dispatchers.Main) { if ((id to part) in seriesFiles) copy.delete() else seriesFiles[id to part] = copy }
+        }
+    }
+
     /** Read what is on disk, once. File names: "<book id>-<part>-<time>.jpg". */
     fun load(context: Context) {
         if (loaded) return

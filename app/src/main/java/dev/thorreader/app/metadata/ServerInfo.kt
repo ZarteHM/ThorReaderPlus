@@ -132,21 +132,37 @@ object ServerRules {
     fun keep(now: Book, wanted: Book): Book =
         (FIELDS + "type").filter { now.held(it) }.fold(wanted) { b, f -> b.with(f, now) }.copy(editedFields = now.editedFields, serverFields = now.serverFields)
 
-    /** [final], saved by hand from an older copy of [now]: only the fields [changed] in it, the others are as they are now. */
-    fun byHand(now: Book, final: Book, changed: Collection<String>): Book =
-        FIELDS.filter { it !in changed }.fold(final) { b, f -> b.with(f, now) }
-            .copy(editedFields = join(split(now.editedFields) + split(final.editedFields)), serverFields = now.serverFields, coverPath = now.coverPath)
+    /**
+     * [now] with the fields [changed] by hand in [typed], an older copy of it: all the rest is as it is now. [done]: the lookup has nothing
+     * more to find.
+     */
+    fun byHand(now: Book, typed: Book, changed: Collection<String>, done: Boolean): Book =
+        changed.fold(now) { b, f -> b.with(f, typed) }
+            .copy(editedFields = join(split(now.editedFields) + changed), needsReview = false, lookupState = if (done) "done" else now.lookupState)
+
+    /** [b], which has just come, in the series [name] the app gives it. [chosen]: the reader typed that name (Series info); else it is the catalog's. */
+    fun inSeries(b: Book, name: String, chosen: Boolean): Book =
+        if (chosen) b.copy(series = name, editedFields = join(split(b.editedFields) + "series"))
+        else b.copy(series = name, serverFields = join(split(b.serverFields) + "series"))
+
+    /** [s] for a book in the series [b] has, that must stay in it: without another one, nor its number there. */
+    fun leavingSeries(b: Book, s: ServerInfo): ServerInfo = if (seriesKey(s.series) == seriesKey(b.series)) s else s.copy(series = null, number = null)
 
     // ---- cover ----
 
     /** Lower than this, a cover is only a thumbnail. (Those of files are kept 480 px high.) */
     private const val SMALL = 300
 
-    /** Is the server's cover worth asking for? [height]: of the one here, null if there is none. [made]: that one is only the first page of a text. */
-    fun wantsCover(b: Book, height: Int?, made: Boolean): Boolean = !hasServerCover(b) && (height == null || made || height < SMALL)
+    /**
+     * Is the server's cover worth asking for? [height]: of the one here, null if there is none, or its file is gone. [made]: that one is only
+     * the first page of a text. [again]: this very book is updated, so a cover that came from the server is asked for again.
+     */
+    fun wantsCover(b: Book, height: Int?, made: Boolean, again: Boolean): Boolean =
+        height == null || if (hasServerCover(b)) again else made || height < SMALL
 
-    /** And better than it? [server]: its height. */
-    fun takesCover(height: Int?, made: Boolean, server: Int): Boolean = height == null || (made && server >= SMALL) || server > height
+    /** And is it to be taken? [server]: its height. [other]: it isn't the same picture. */
+    fun takesCover(b: Book, height: Int?, made: Boolean, server: Int, other: Boolean): Boolean =
+        height == null || if (hasServerCover(b)) other else (made && server >= SMALL) || server > height
 
     fun hasServerCover(b: Book): Boolean = b.fromServer(COVER)
     fun withCover(b: Book, path: String): Book = b.copy(coverPath = path, serverFields = join(split(b.serverFields) + COVER))

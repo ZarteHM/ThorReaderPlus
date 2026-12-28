@@ -460,7 +460,7 @@ fun AddGroupFlow(view: LibraryView, books: List<Book>, onDone: (UiText?) -> Unit
                         }
                         // (The app's scope: closing this window must not stop the save.)
                         app.scope.launch(Dispatchers.IO) {
-                            app.shelves.followingSeries { updated.forEach { app.db.books().saveMeta(it) } }
+                            app.shelves.followingSeries(byHand = true) { updated.forEach { app.db.books().saveMeta(it) } }
                             Log.i(TAG, "Add $what '$target' (${if (merged != null) "merged into existing" else "new"}): ${updated.size} book(s)")
                         }
                         val n = updated.size

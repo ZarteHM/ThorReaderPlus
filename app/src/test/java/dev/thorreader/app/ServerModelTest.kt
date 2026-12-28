@@ -79,6 +79,13 @@ class ServerModelTest {
     }
 
     @Test
+    fun theServerAnswersWithAnError() {
+        val why = ui(R.string.http_problem_later, "nas", 500)
+        assertEquals("nas had a problem (HTTP 500). Try again later. · Updated: 12 · Not checked: 40", said(many, 52, End.TROUBLE, 12, why = why, catalog = "Calibre"))
+        assertEquals("one book", why, said(one, 1, End.TROUBLE, why = why, catalog = "Calibre"))
+    }
+
+    @Test
     fun offlineOnlySaysSo() {
         assertEquals("You're offline.", said(many, 210, End.OFFLINE, why = ui(R.string.offline)))
     }
@@ -92,7 +99,7 @@ class ServerModelTest {
 
     @Test
     fun onlyTroubleWithTheCatalogIsInTheWarningColour() {
-        assertEquals(listOf(End.UNREACHED, End.SIGN_IN), End.entries.filter { ServerModel.warns(Progress(many, 1, end = it)) })
+        assertEquals(listOf(End.UNREACHED, End.TROUBLE, End.SIGN_IN), End.entries.filter { ServerModel.warns(Progress(many, 1, end = it)) })
         assertFalse(ServerModel.warns(Progress(many, 1)))
     }
 

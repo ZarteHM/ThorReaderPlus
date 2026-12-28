@@ -336,23 +336,72 @@ class ServerInfoTest {
     @Test
     fun aHandEditOnlyWritesWhatItChanged() {
         val now = ServerRules.apply(book, said).copy(coverPath = "new")
-        val b = ServerRules.byHand(now, book.copy(title = "Mine", editedFields = "title"), listOf("title"))
+        val b = ServerRules.byHand(now, book.copy(title = "Mine"), listOf("title"), done = true)
         assertEquals(listOf("Mine", "Foundation", "title", "new"), listOf(b.title, b.series, b.editedFields, b.coverPath))
         assertFalse(b.fromServer("title"))
         assertTrue(b.fromServer("series"))
     }
 
     @Test
+    fun aHandEditKeepsWhatTheLookupFoundMeanwhile() {
+        val now = book.copy(isManga = true, mangaRtl = true, country = "JP", isbn = "1", storyArc = "A", lookupState = "done")
+        val b = ServerRules.byHand(now, book.copy(title = "Mine", typeOverride = "BOOKS", lookupState = "pending"), listOf("title"), done = true)
+        assertEquals(now.copy(title = "Mine", editedFields = "title"), b)
+        assertEquals("nothing changed: nothing marked", now, ServerRules.byHand(now, book, emptyList(), done = false))
+        assertEquals("BOOKS", ServerRules.byHand(now, book.copy(typeOverride = "BOOKS"), listOf("type"), done = true).typeOverride)
+    }
+
+    @Test
+    fun aNameGivenByTheAppIsNotTypedByHand() {
+        val b = ServerRules.inSeries(book, "Foundation", chosen = false)
+        assertEquals("Foundation" to null, b.series to b.editedFields)
+        assertTrue("the lookup leaves it", b.held("series"))
+        assertEquals("the server can rename it", "Cycle", ServerRules.apply(b, ServerInfo(series = "Cycle")).series)
+        val chosen = ServerRules.inSeries(book, "Mine", chosen = true)
+        assertTrue(chosen.edited("series"))
+        assertEquals("Mine", ServerRules.apply(chosen, ServerInfo(series = "Cycle")).series)
+    }
+
+    @Test
+    fun aBookInAFollowedSeriesStaysThereAsItComes() {
+        val b = ServerRules.inSeries(book, "Berserk", chosen = false)
+        val other = ServerInfo(title = "T", series = "Berserk Deluxe", number = 2f)
+        assertEquals(ServerInfo(title = "T"), ServerRules.leavingSeries(b, other))
+        assertEquals(other.copy(series = "berserk"), ServerRules.leavingSeries(b, other.copy(series = "berserk")))
+    }
+
+    @Test
+    fun aNumberStaysWithItsSeries() {
+        val here = ServerRules.apply(book, said) // Foundation 1
+        val typed = book.copy(series = "Robots", seriesNumber = null, editedFields = "series")
+        val b = mergeBook(here, false, BackupBook(typed), Restore.USE_BACKUP)
+        assertEquals("Robots" to null, b.series to b.seriesNumber)
+        assertFalse(b.fromServer("number"))
+        assertEquals(4f, mergeBook(here, false, BackupBook(typed.copy(seriesNumber = 4f)), Restore.USE_BACKUP).seriesNumber)
+        // The server's series stays, and with it its number.
+        val old = book.copy(series = "Robots", seriesNumber = 9f)
+        assertEquals("Foundation" to 1f, mergeBook(here, false, BackupBook(old), Restore.USE_BACKUP).let { it.series to it.seriesNumber })
+        // A backup without a series still gives its number.
+        assertEquals(9f, mergeBook(book, false, BackupBook(old.copy(series = null)), Restore.USE_BACKUP).seriesNumber)
+    }
+
+    @Test
     fun covers() {
-        assertTrue(ServerRules.wantsCover(book, null, false))
-        assertTrue("only the first page of the text", ServerRules.wantsCover(book, 480, true))
-        assertTrue("a thumbnail", ServerRules.wantsCover(book, 120, false))
-        assertFalse(ServerRules.wantsCover(book, 480, false))
-        assertFalse("has it", ServerRules.wantsCover(ServerRules.withCover(book, "p"), 120, false))
-        assertTrue(ServerRules.takesCover(120, false, 121))
-        assertFalse(ServerRules.takesCover(120, false, 120))
-        assertFalse(ServerRules.takesCover(480, true, 80))
-        assertTrue(ServerRules.takesCover(480, true, 400))
+        assertTrue(ServerRules.wantsCover(book, null, false, again = false))
+        assertTrue("only the first page of the text", ServerRules.wantsCover(book, 480, true, again = false))
+        assertTrue("a thumbnail", ServerRules.wantsCover(book, 120, false, again = false))
+        assertFalse("the file's own, asked again or not", ServerRules.wantsCover(book, 480, false, again = true))
+        val had = ServerRules.withCover(book, "p")
+        assertFalse("has it", ServerRules.wantsCover(had, 120, false, again = false))
+        assertTrue("changed on the server?", ServerRules.wantsCover(had, 480, false, again = true))
+        assertTrue("its file is gone", ServerRules.wantsCover(had, null, false, again = false))
+        assertTrue(ServerRules.takesCover(had, null, false, 100, other = true))
+        assertTrue("another one, even lower", ServerRules.takesCover(had, 480, false, 400, other = true))
+        assertFalse("the same", ServerRules.takesCover(had, 480, false, 480, other = false))
+        assertTrue(ServerRules.takesCover(book, 120, false, 121, true))
+        assertFalse(ServerRules.takesCover(book, 120, false, 120, true))
+        assertFalse(ServerRules.takesCover(book, 480, true, 80, true))
+        assertTrue(ServerRules.takesCover(book, 480, true, 400, true))
     }
 
     // ---- database and backup ----

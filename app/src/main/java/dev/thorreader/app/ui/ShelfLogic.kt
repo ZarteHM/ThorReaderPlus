@@ -28,12 +28,29 @@ object ShelfLogic {
 
     /**
      * Series (by key) that have no book any more, all of those they had being in one same other series now. [before] and
-     * [after]: the series of each book.
+     * [after]: the series of each book. [arrived]: books that came while their series was here without them, and that series:
+     * they take nothing of it along.
      */
-    fun moved(before: Map<Long, String?>, after: Map<Long, String?>): Map<String, String> {
+    fun moved(before: Map<Long, String?>, after: Map<Long, String?>, arrived: Map<Long, String> = emptyMap()): Map<String, String> {
         val now = after.values.toHashSet()
-        val had = before.entries.filter { it.value != null && it.value !in now }.groupBy({ it.value!! }, { after[it.key] })
+        val had = before.entries.filter { it.value != null && it.value !in now && arrived[it.key] != it.value }.groupBy({ it.value!! }, { after[it.key] })
         return buildMap { had.forEach { (key, to) -> to.distinct().singleOrNull()?.let { put(key, it) } } }
+    }
+
+    /**
+     * Those of [moved] that only changed their name: all the books of the new one come from the old one, and none went elsewhere.
+     * (A book put right joins another series, which has its own settings.) [origin]: the series each book was in before, for those
+     * whose books were changed one after the other.
+     */
+    fun renamed(moved: Map<String, String>, before: Map<Long, String?>, after: Map<Long, String?>, origin: Map<Long, String>): Map<String, String> =
+        moved.filter { (from, to) ->
+            after.all { (id, key) -> if (key == to) before[id] == from || before[id] == to && origin[id] == from else origin[id] != from || key == from }
+        }
+
+    /** The books that had no series and are alone in theirs now. [before], [after]: the key of each one's own series. */
+    fun named(before: Map<Long, String?>, after: Map<Long, String?>): Map<Long, String> {
+        val count = after.values.groupingBy { it }.eachCount()
+        return buildMap { after.forEach { (id, key) -> if (key != null && id in before && before[id] == null && count[key] == 1) put(id, key) } }
     }
 
     /** A shelf's line in the "Shelves" panel. */

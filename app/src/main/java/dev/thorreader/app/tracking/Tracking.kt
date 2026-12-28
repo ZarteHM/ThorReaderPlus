@@ -281,6 +281,20 @@ class Tracking(private val app: ThorApp) {
     /** No exact match found: waits for the user under "To link". */
     fun missing(s: Service, key: String) = prefs.getBoolean("missing_${s.name}_$key", false)
 
+    private fun isLink(key: String) = key.startsWith("link_") && "_m:" in key
+    fun anySeries(): Boolean = prefs.all.keys.any(::isLink)
+    fun hasSeries(key: String): Boolean = Service.entries.any { prefs.contains("link_${it.name}_m:$key") }
+
+    /** These series have another name now: see [TrackLogic.carried]. */
+    fun carry(renamed: List<dev.thorreader.app.data.SeriesRename>) {
+        val more = TrackLogic.carried(prefs.all, renamed).ifEmpty { return }
+        prefs.edit().apply { more.forEach { (k, v) -> putString(k, v) } }.apply()
+        app.scope.launch(Dispatchers.Main) {
+            more.forEach { (k, v) -> if (k.startsWith("name_")) known[k.removePrefix("name_")] = v }
+            linksVersion++
+        }
+    }
+
     private fun remember(key: String, name: String) {
         if (known[key] == name) return
         prefs.edit().putString("name_$key", name).apply()

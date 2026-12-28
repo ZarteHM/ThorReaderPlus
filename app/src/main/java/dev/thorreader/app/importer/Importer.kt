@@ -438,6 +438,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 failed++
             }
         }
+        runCatching { ThorApp.instance.shelves.justCame(newIds) }.onFailure { Log.w(TAG, "The series of the new books weren't looked at", it) }
         // Online info for the new books (in the background, one at a time).
         // Books a restored backup was waiting for get their place and details back (no lookup then).
         val restored = runCatching { ThorApp.instance.backup.adopt(newIds) }

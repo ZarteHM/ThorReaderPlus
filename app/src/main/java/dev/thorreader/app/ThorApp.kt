@@ -559,7 +559,7 @@ class ThorApp : Application() {
             .build()
         marks = dev.thorreader.app.data.MarkStore(db, scope)
         backup = dev.thorreader.app.backup.BackupStore(this, db)
-        shelves = dev.thorreader.app.data.ShelfStore(db, scope, backup)
+        shelves = dev.thorreader.app.data.ShelfStore(db, scope, backup, dev.thorreader.app.data.SeriesThings(this))
         // A confirmed restore is put back before anything reads the preferences or the books
         // (only at the one start that follows it).
         runCatching { runBlocking(Dispatchers.IO) { backup.applyDecision() } }
@@ -577,9 +577,10 @@ class ThorApp : Application() {
             val ids = withContext(Dispatchers.IO) { runCatching { db.books().all().filter { it.mode != null }.map { it.id } }.getOrNull() }
             if (ids != null) settings.migrateModesChosen(ids)
         }
-        lookup = dev.thorreader.app.metadata.MetadataLookup(this).also { it.start() }
+        lookup = dev.thorreader.app.metadata.MetadataLookup(this)
         progressSync = dev.thorreader.app.sync.ProgressSync(this)
         tracking = dev.thorreader.app.tracking.Tracking(this)
+        lookup.start() // (once there is all that follows a series it renames)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
         online = dev.thorreader.app.opds.OnlineIndex(this)
         serverInfo = dev.thorreader.app.opds.ServerUpdate(this)

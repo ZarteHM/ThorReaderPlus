@@ -2583,10 +2583,21 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   of a download: `Importer.importFiles(server = …)` runs it before the online lookup, one minute at most, and its failure changes nothing for the book.
 - **A new series**: `followingSeries` when all its books move; else the book is put on the shelves its old series was on (taken off again if the whole series followed)
   and the direction is copied.
+- **A series that changes its name** goes through `ShelfStore.followingSeries` (never `AppDatabase.followingSeries`, but for a restore). `ShelfLogic.moved`: shelves and online series.
+  `ShelfLogic.renamed` (all the books of the new name come from the old one, also one after the other since the app started): `SeriesThings.carry` copies the reading lists' link, the
+  page settings and the pictures, never over what is there. `justCame`: a book added to a series already on a shelf, read online or set up takes nothing of it along
+  (kept in memory: not after a restart). `byHand`: the reader's own change, where that doesn't count.
+- **A name the app gives** to a book that comes (`ServerRules.inSeries`) is in `serverFields`, not `editedFields`, unless it was chosen in Series info. Books of 6.0 keep their mark.
+- **A catalog removed**: its `file_` lines become `old_` (`OnlineLogic.leftRows`), which nothing reads until `cameBack` (`backRows`). As `file_`, they would let files be deleted.
+- **"Remove finished"** needs the file's own `src_`; in a series its server gave it, the one it was downloaded from (`OnlineLogic.isChapterOf`).
+- `End.UNREACHED`: no answer. `End.TROUBLE`: an error for an answer, said in its own words. Nowhere to search: "not checked", never "not found".
+- **Limits**: a cover being saved when the minute is over, or whose book is removed during the lookup, stays in `covers/` (some dozens of KB, nothing cleans it). The sign-in goes to
+  the catalog's host whatever the port (already so in 6.0). A book restored on a new installation has its `serverFields` but not its `file_` line: only Edit info changes those fields,
+  until it is downloaded again. Catalogs removed before 6.1, or added again at another address, don't find their files.
 - Not done: the series of Calibre-Web 0.6.25 and older (its catalog doesn't name them), custom columns. Never tried with a real server or on a Thor.
 - **On screen**: `ui/ServerModel.kt` (pure: where it is offered, the texts of the count and the result, which row has "Cancel") and `ui/ServerUi.kt`: `ServerUpdateRow` (menus
   of a book, a stack and a followed series that has files), `ServerBadge` (`LibraryStatus`), `ServerResult` (gives the result to the library's notice), `ServerLineOr` (header of a
-  collection), `CatalogUpdateButton`. The books and the known downloads are read once, when a menu or the tab opens, off the screen's thread.
+  collection), `CatalogUpdateButton`. The books and the known downloads are read off the screen's thread: once when a menu opens, and again in the tab when books come or go.
 - `now` changes with every book: only the badge, the busy catalog's row and the header of a collection read it; the rest goes through `derivedStateOf`.
 - The result waits in `now` until the library, or the collection it is about, is shown with nothing over it; whoever says it calls `clear()`. A whole catalog's also stays in
   `results`, for its row.

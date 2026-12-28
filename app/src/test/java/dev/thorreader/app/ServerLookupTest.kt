@@ -6,8 +6,11 @@ import dev.thorreader.app.metadata.ServerInfo
 import dev.thorreader.app.opds.Refused
 import dev.thorreader.app.opds.ServerAsk
 import dev.thorreader.app.opds.ServerLookup
+import dev.thorreader.app.opds.ServerUpdate.End
 import dev.thorreader.app.opds.SignInRefused
+import dev.thorreader.app.opds.Unanswered
 import dev.thorreader.app.opds.Wanted
+import dev.thorreader.app.opds.endOf
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -150,6 +153,43 @@ class ServerLookupTest {
         assertTrue(ServerLookup.terms(listOf("word ".repeat(50))).all { it.length <= 80 })
         assertEquals("Dune", ServerLookup.titleOfFile("Dune - Frank Herbert (1).epub"))
         assertEquals("Dune", ServerLookup.titleOfFile("Dune.epub"))
+    }
+
+    /** [template]: what asking for the way to search gives. */
+    private class NoSearch(val template: () -> String?) : ServerAsk {
+        var asked = 0
+        override suspend fun feed(url: String) = Opds.Feed("w", emptyList(), null, null, null)
+        override suspend fun template(root: Opds.Feed): String? = template().also { asked++ }
+        override suspend fun text(url: String): String = throw AssertionError()
+    }
+
+    @Test
+    fun withoutASearchNothingIsSaidToBeMissing() {
+        val books = listOf(Wanted("7", listOf("Dune"), false), Wanted("8", listOf("Emma"), false))
+        val none = NoSearch { null }
+        assertTrue("not checked", ServerLookup("https://b/opds", none).get(books).isEmpty())
+        assertEquals("asked for once", 1, none.asked)
+        assertTrue("an error for an answer", ServerLookup("https://b/opds", NoSearch { throw Refused(plain("500")) }).get(books).isEmpty())
+        try {
+            ServerLookup("https://b/opds", NoSearch { throw IOException("timeout") }).get(books)
+            fail()
+        } catch (e: IOException) {
+            assertEquals(End.UNREACHED, endOf(e))
+        }
+    }
+
+    @Test
+    fun whyAnUpdateStops() {
+        assertEquals(End.TROUBLE, endOf(Refused(plain("500"))))
+        assertEquals(End.TROUBLE, endOf(Unanswered(plain("503"))))
+        assertEquals(End.SIGN_IN, endOf(SignInRefused(plain("no"))))
+        assertEquals(End.UNREACHED, endOf(SaidException(plain("timeout"))))
+    }
+
+    @Test
+    fun aFileKnownByTwoIdsIsNotSure() {
+        val rows = listOf("a" to "1", "a" to "2", "b" to "3", "c" to "urn:suwayomi:chapter:3", "d" to "4", "d" to "4")
+        assertEquals(listOf("b" to "3", "d" to "4"), ServerLookup.sure(rows))
     }
 
     @Test

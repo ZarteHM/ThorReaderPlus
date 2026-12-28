@@ -13,7 +13,6 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.SeriesDirection
-import dev.thorreader.app.data.followingSeries
 import dev.thorreader.app.data.saveMeta
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.CalibreServer
@@ -50,12 +49,12 @@ class ServerUpdate(private val app: ThorApp) {
         data class OfCatalog(val id: String) : Target
     }
 
-    /** How an update ended. */
-    enum class End { DONE, CANCELLED, OFFLINE, UNREACHED, SIGN_IN }
+    /** How an update ended. [TROUBLE]: the server answered, with an error. */
+    enum class End { DONE, CANCELLED, OFFLINE, UNREACHED, TROUBLE, SIGN_IN }
 
     /**
      * An update under way ([end] null), or its result. [same]: up to date already. [missing]: not found on the server.
-     * [why]: what to say for [End.OFFLINE], [End.UNREACHED] and [End.SIGN_IN]; [catalog]: the name of the catalog that stopped it.
+     * [why]: what to say for [End.OFFLINE], [End.UNREACHED], [End.TROUBLE] and [End.SIGN_IN]; [catalog]: the name of the catalog that stopped it.
      */
     data class Progress(
         val target: Target, val total: Int, val updated: Int = 0, val same: Int = 0, val missing: Int = 0,
@@ -101,8 +100,7 @@ class ServerUpdate(private val app: ThorApp) {
     private fun rowsOf(books: List<Book>, first: String? = null): Map<Long, Pair<Catalog, String>> {
         val rows = app.catalogs.downloads()
         return books.mapNotNull { b ->
-            // (A chapter of Suwayomi: it has no info of its own there.)
-            val own = rows[b.uri]?.filter { !it.second.startsWith("urn:suwayomi:") }.orEmpty()
+            val own = ServerLookup.sure(rows[b.uri].orEmpty())
             (own.firstOrNull { it.first.id == first } ?: own.firstOrNull())?.let { b.id to it }
         }.toMap()
     }
@@ -154,13 +152,15 @@ class ServerUpdate(private val app: ThorApp) {
                 is Target.OfCatalog -> rows.getValue(b.id).first.id == target.id
             }
         }
+            // (Series after series: stopped on the way, at most one is left half changed.)
+            .sortedBy { ShelfLogic.seriesOf(it, emptySet()).orEmpty() }
         tell { it.copy(total = books.size) }
         if (app.online.offline) return End.OFFLINE to ui(R.string.offline)
         var end: Pair<End, UiText?> = End.DONE to null
         val lent = ArrayList<Lent>()
         try {
             for ((catalog, some) in books.groupBy { rows.getValue(it.id).first }) {
-                val r = ofOne(catalog, some.map { it to rows.getValue(it.id).second }, lent)
+                val r = ofOne(catalog, some.map { it to rows.getValue(it.id).second }, lent, coverAgain = target is Target.One)
                 if (r == null && target is Target.OfCatalog) return null
                 if (r != null && end.first == End.DONE && r.first != End.DONE) {
                     end = r
@@ -173,7 +173,8 @@ class ServerUpdate(private val app: ThorApp) {
         return end
     }
 
-    private suspend fun ofOne(c: Catalog, books: List<Pair<Book, String>>, lent: MutableList<Lent>): Pair<End, UiText?>? {
+    /** [coverAgain]: see [ServerRules.wantsCover]. */
+    private suspend fun ofOne(c: Catalog, books: List<Pair<Book, String>>, lent: MutableList<Lent>, coverAgain: Boolean): Pair<End, UiText?>? {
         val ask = app.catalogs.asking(c)
         val server = ServerLookup(c.url, ask)
         val names = app.online.entries[c.id].orEmpty().associate { it.baseId to it.title }
@@ -202,7 +203,7 @@ class ServerUpdate(private val app: ThorApp) {
                     tell { it.copy(total = it.total - 1) }
                     continue
                 }
-                val cover = info != null && got != null && cover(ask, got.book, info, made = false)
+                val cover = info != null && got != null && cover(ask, got.book, info, made = false, again = coverAgain)
                 tell {
                     when {
                         info == null -> it.copy(missing = it.missing + 1)
@@ -217,7 +218,7 @@ class ServerUpdate(private val app: ThorApp) {
 
     private suspend fun stopped(e: IOException): Pair<End, UiText?> {
         currentCoroutineContext().ensureActive()
-        return (if (e is SignInRefused) End.SIGN_IN else End.UNREACHED) to (e.said ?: ui(R.string.cant_be_reached))
+        return endOf(e) to (e.said ?: ui(R.string.cant_be_reached))
     }
 
     /** [block], and once more if the server didn't answer. */
@@ -249,7 +250,7 @@ class ServerUpdate(private val app: ThorApp) {
                 val b = app.db.books().get(book.id) ?: return@withTimeoutOrNull
                 val asking = app.catalogs.asking(c)
                 val uuid = CalibreServer.uuidOf(entry.id)
-                val own = ServerInfo.of(entry, comic(b))
+                val own = ServerInfo.of(entry, comic(b))?.let { if (place != null) it.copy(genres = null) else it } // (as in [known])
                 val more = try {
                     when {
                         place != null && uuid != null -> ServerLookup.details(asking, place, listOf(uuid), HashSet())[uuid]
@@ -261,9 +262,12 @@ class ServerUpdate(private val app: ThorApp) {
                     Log.w(TAG, "Catalogs: no details for a downloaded book (${e.javaClass.simpleName})")
                     null
                 }
-                val info = more ?: own ?: return@withTimeoutOrNull
+                val said = more ?: own ?: return@withTimeoutOrNull
+                // (It has just taken its place in a series read online, under the name that one has here.)
+                val followed = b.fromServer("series") && seriesKey(b.series)?.let { key -> app.db.online().withKey(key).any { it.followed } } == true
+                val info = if (followed) ServerRules.leavingSeries(b, said) else said
                 val now = give(mapOf(b.id to info), null)[b.id]?.book ?: return@withTimeoutOrNull
-                cover(asking, now, info, book.madeCover)
+                cover(asking, now, info, book.madeCover, again = false)
             }
         }
     }
@@ -277,7 +281,8 @@ class ServerUpdate(private val app: ThorApp) {
 
     /**
      * Writes what the server says ([infos], by book), all in one step. A book whose series changes keeps its shelves, its place and
-     * its direction; a series that changes as a whole takes its shelves with it ([followingSeries]).
+     * its direction; a series that changes as a whole takes its shelves with it ([dev.thorreader.app.data.ShelfStore.followingSeries]).
+     * [lent] null: a book that has just come. It takes nothing along from the series its file names, and only gets the direction of its new one.
      */
     private suspend fun give(infos: Map<Long, ServerInfo>, lent: MutableList<Lent>?): Map<Long, Given> {
         if (infos.isEmpty()) return emptyMap()
@@ -296,15 +301,19 @@ class ServerUpdate(private val app: ThorApp) {
                 val to = seriesKey(after.series)
                 if (to != null && to != from) moved += Triple(after, from, to)
             }
-            if (moved.isEmpty()) writes.forEach { dao.saveMeta(it) } else app.db.followingSeries { writes.forEach { dao.saveMeta(it) } }
-            if (moved.isEmpty()) return@withTransaction
+            if (moved.isEmpty() || lent == null) {
+                writes.forEach { dao.saveMeta(it) }
+                moved.forEach { (book, _, to) -> if (book.rtlOverride == null) dao.seriesRtl(to)?.let { dao.setRtlOverride(book.id, it) } }
+                return@withTransaction
+            }
+            app.shelves.followingSeries { writes.forEach { dao.saveMeta(it) } }
             val shelves = app.db.shelves().all().filter { it.series.isNotEmpty() }
             for ((book, from, to) in moved) {
                 val rtl = dao.seriesRtl(to) ?: from?.let { dao.seriesRtl(it) }?.also { dao.setSeriesDirection(SeriesDirection(to, it)) }
                 if (rtl != null && book.rtlOverride == null) dao.setRtlOverride(book.id, rtl)
                 shelves.filter { from in it.series && to !in it.series && book.id !in it.books }.forEach {
                     app.db.shelves().addBook(it.shelf.id, book.id)
-                    lent?.add(Lent(it.shelf.id, book.id, to))
+                    lent.add(Lent(it.shelf.id, book.id, to))
                 }
             }
         }
@@ -324,10 +333,10 @@ class ServerUpdate(private val app: ThorApp) {
      * The server's cover for [b], if it has none, only the first page of its text ([made]), or a thumbnail. (One chosen by hand is apart,
      * and always shown first.) True: it has it now.
      */
-    private suspend fun cover(ask: CatalogAsk, b: Book, info: ServerInfo, made: Boolean): Boolean {
+    private suspend fun cover(ask: CatalogAsk, b: Book, info: ServerInfo, made: Boolean, again: Boolean): Boolean {
         val url = info.cover ?: return false
         val height = withContext(Dispatchers.IO) { heightOf(b.coverPath) }
-        if (!ServerRules.wantsCover(b, height, made)) return false
+        if (!ServerRules.wantsCover(b, height, made, again)) return false
         val kept = try {
             val bytes = ask.picture(url)
             withContext(Dispatchers.IO) { app.lookup.keepCover(bytes) }
@@ -337,7 +346,8 @@ class ServerUpdate(private val app: ThorApp) {
         } ?: return false
         return withContext(NonCancellable + Dispatchers.IO) {
             val (path, high) = kept
-            val done = ServerRules.takesCover(height, made, high) && app.db.withTransaction {
+            val other = b.coverPath?.let { old -> runCatching { !File(old).readBytes().contentEquals(File(path).readBytes()) }.getOrNull() } ?: true
+            val done = ServerRules.takesCover(b, height, made, high, other) && app.db.withTransaction {
                 val now = app.db.books().get(b.id)?.takeIf { it.coverPath == b.coverPath } ?: return@withTransaction false
                 app.db.books().saveMeta(ServerRules.withCover(now, path))
                 true
@@ -363,4 +373,11 @@ class ServerUpdate(private val app: ThorApp) {
         /** A downloaded book waits this long at most for its server, before the online lookup. */
         const val MAX_WAIT_MS = 60_000L
     }
+}
+
+/** Why an update stops at [e]. */
+internal fun endOf(e: IOException): ServerUpdate.End = when {
+    e is SignInRefused -> ServerUpdate.End.SIGN_IN
+    e is Unanswered || ServerLookup.answered(e) -> ServerUpdate.End.TROUBLE
+    else -> ServerUpdate.End.UNREACHED
 }

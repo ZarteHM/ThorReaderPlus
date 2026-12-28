@@ -51,6 +51,19 @@ class OnlineFixesTest {
         assertFalse(OnlineLogic.mayRemove(isCatalogFile = false, inWatchedFolder = false, foldersAllowed = true))
     }
 
+    @Test
+    fun onlyChaptersOfTheSeriesAreRemoved() {
+        fun book(series: String, server: String? = null) =
+            dev.thorreader.app.data.Book(uri = "u", fileName = "a.epub", format = "EPUB", sizeBytes = 1, title = "a", series = series, serverFields = server)
+        assertTrue("downloaded in its series", OnlineLogic.isChapterOf(book("Dune"), "cat|dune", "cat|dune"))
+        assertTrue("of two catalogs", OnlineLogic.isChapterOf(book("Dune"), "two|duna", "cat|dune"))
+        assertFalse("downloaded by itself", OnlineLogic.isChapterOf(book("Dune", "series"), null, "cat|dune"))
+        assertFalse(OnlineLogic.isChapterOf(book("Dune"), null, "cat|dune"))
+        assertFalse("its server put it in another series", OnlineLogic.isChapterOf(book("Dune", "series"), "cat|scifi", "cat|dune"))
+        assertTrue("renamed with all the others", OnlineLogic.isChapterOf(book("Dune (VF)", "series"), "cat|dune", "cat|dune"))
+        assertTrue("named by its own list", OnlineLogic.isChapterOf(book("Dune", "series"), "two|dune", "cat|dune"))
+    }
+
     // ---- 3: never downloaded twice, failures once a day ---------------------------------------------
 
     @Test

@@ -6,6 +6,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.facts
 import dev.thorreader.app.metadata.ServerRules
+import dev.thorreader.app.opds.ServerLookup
 import dev.thorreader.app.opds.ServerUpdate.End
 import dev.thorreader.app.opds.ServerUpdate.Progress
 import dev.thorreader.app.opds.ServerUpdate.Target
@@ -25,7 +26,7 @@ internal object ServerModel {
 
     /** The ids of the catalogs that at least one of the library's files ([uris]) comes from. [rows]: the catalog and entry of each known download. */
     fun catalogsWith(uris: Collection<String>, rows: Map<String, List<Pair<String, String>>>): Set<String> =
-        uris.flatMapTo(HashSet()) { uri -> rows[uri].orEmpty().filter { !it.second.startsWith("urn:suwayomi:") }.map { it.first } }
+        uris.flatMapTo(HashSet()) { uri -> ServerLookup.sure(rows[uri].orEmpty()).map { it.first } }
 
     /** The row with "Cancel" while [target] is updated: its catalog, or the first of [order] its books come from ([from]). */
     fun busyCatalog(target: Target, order: List<String>, from: Set<String>): String? =
@@ -60,6 +61,8 @@ internal object ServerModel {
             End.CANCELLED -> facts(ui(R.string.server_stopped), counts.takeIf { !one })
             End.OFFLINE -> ui(R.string.offline)
             End.UNREACHED -> facts(p.catalog?.let { ui(R.string.catalog_unreached, it) } ?: p.why ?: ui(R.string.cant_be_reached), counts.takeIf { !one })
+            // (It answered: its own words, "nas had a problem (HTTP 500)".)
+            End.TROUBLE -> facts(p.why ?: ui(R.string.cant_be_reached), counts.takeIf { !one })
             End.SIGN_IN -> facts(p.why ?: ui(R.string.catalog_needs_sign_in), counts.takeIf { !one && p.done > 0 })
         }
     }
@@ -67,7 +70,7 @@ internal object ServerModel {
     private fun count(text: Int, n: Int): UiText? = if (n > 0) ui(text, n) else null
 
     /** Something is wrong with the catalog: its row says it in the warning colour. */
-    fun warns(p: Progress): Boolean = p.end == End.UNREACHED || p.end == End.SIGN_IN
+    fun warns(p: Progress): Boolean = p.end == End.UNREACHED || p.end == End.TROUBLE || p.end == End.SIGN_IN
 
     /** Edit info names the server: it gave some of what is there. ("Needs review" goes first.) */
     fun namesServer(b: Book): Boolean = !b.needsReview && ServerRules.FIELDS.any(b::fromServer)

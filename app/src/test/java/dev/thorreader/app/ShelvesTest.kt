@@ -12,15 +12,19 @@ import dev.thorreader.app.backup.worthKeeping
 import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.HeldShelf
+import dev.thorreader.app.data.SeriesRename
 import dev.thorreader.app.data.ShelfBook
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.ShelfSeries
 import dev.thorreader.app.data.UserShelf
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.tracking.TrackLogic
 import dev.thorreader.app.ui.LibraryQuery
 import dev.thorreader.app.ui.ShelfContent
 import dev.thorreader.app.ui.ShelfLogic
 import dev.thorreader.app.ui.TypingSession
+import java.lang.reflect.Modifier
+import java.lang.reflect.Proxy
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -28,8 +32,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Modifier
-import java.lang.reflect.Proxy
 
 /** T31: the reader's own shelves. Their tables, names, what is on them, backups. */
 class ShelvesTest {
@@ -164,6 +166,54 @@ class ShelvesTest {
         // The lookup does one book after the other: the shelf goes with the last one.
         val half = before + mapOf(1L to "arrakis")
         assertEquals(mapOf("dune" to "arrakis"), ShelfLogic.moved(half, half + mapOf(2L to "arrakis")))
+    }
+
+    @Test
+    fun aBookThatHasJustComeTakesNothingAlong() {
+        val before = mapOf(1L to "berserk", 2L to "emma")
+        val after = before + mapOf(1L to "berserk deluxe")
+        assertEquals("a book of the library", mapOf("berserk" to "berserk deluxe"), ShelfLogic.moved(before, after))
+        assertTrue(ShelfLogic.moved(before, after, arrived = mapOf(1L to "berserk")).isEmpty())
+        assertEquals("the reader's since: it was in another one", 1, ShelfLogic.moved(before, after, arrived = mapOf(1L to "emma")).size)
+        val two = before + mapOf(3L to "berserk")
+        assertEquals("with the old ones", 1, ShelfLogic.moved(two, two + mapOf(1L to "x", 3L to "x"), arrived = mapOf(1L to "berserk")).size)
+    }
+
+    @Test
+    fun onlyAnotherNameTakesTheSettingsAlong() {
+        fun renamed(before: Map<Long, String?>, after: Map<Long, String?>, origin: Map<Long, String> = emptyMap()) =
+            ShelfLogic.renamed(ShelfLogic.moved(before, after), before, after, origin)
+        val before = mapOf(1L to "dune", 2L to "dune", 3L to "emma")
+        assertEquals(mapOf("dune" to "arrakis"), renamed(before, before + mapOf(1L to "arrakis", 2L to "arrakis")))
+        assertTrue("one book", renamed(before, before + mapOf(1L to "arrakis")).isEmpty())
+        val alone = mapOf(1L to "dune", 3L to "emma")
+        assertTrue("put in a series that has books", renamed(alone, alone + mapOf(1L to "emma")).isEmpty())
+        // One after the other.
+        val half = before + mapOf(1L to "arrakis")
+        val done = half + mapOf(2L to "arrakis")
+        assertEquals(mapOf("dune" to "arrakis"), renamed(half, done, origin = mapOf(1L to "dune")))
+        assertTrue("not known where the first came from", renamed(half, done).isEmpty())
+        val split = before + mapOf(1L to "messiah")
+        assertTrue("two ways", renamed(split, split + mapOf(2L to "arrakis"), origin = mapOf(1L to "dune")).isEmpty())
+    }
+
+    @Test
+    fun aBookThatGetsASeriesIsAloneInIt() {
+        val before = mapOf(1L to null, 2L to null, 3L to "emma", 4L to null)
+        assertEquals(mapOf(1L to "dune"), ShelfLogic.named(before, mapOf(1L to "dune", 2L to "emma", 3L to "emma", 4L to null, 5L to "new")))
+    }
+
+    @Test
+    fun theLinkAndTheSettingsAreCopiedNotReplaced() {
+        val moves = listOf(SeriesRename("blue period", "blue period (vf)", "Blue Period (VF)"))
+        val saved = mapOf("link_ANILIST_m:blue period" to "-1|Not tracked", "link_MAL_m:blue period" to "5|Blue Period", "name_m:blue period" to "Blue Period", "user_MAL" to "x")
+        assertEquals(
+            mapOf("link_ANILIST_m:blue period (vf)" to "-1|Not tracked", "link_MAL_m:blue period (vf)" to "5|Blue Period", "name_m:blue period (vf)" to "Blue Period (VF)"),
+            TrackLogic.carried(saved, moves),
+        )
+        assertEquals(setOf("link_ANILIST_m:blue period (vf)"), TrackLogic.carried(saved + mapOf("link_MAL_m:blue period (vf)" to "9|Other", "name_m:blue period (vf)" to "N"), moves).keys)
+        assertTrue("no link, no name", TrackLogic.carried(mapOf("name_m:blue period" to "Blue Period"), moves).isEmpty())
+        assertEquals(setOf("a", "b", "z"), Settings.carried(setOf("a", "z"), mapOf("a" to "b", "c" to "d")))
     }
 
     @Test

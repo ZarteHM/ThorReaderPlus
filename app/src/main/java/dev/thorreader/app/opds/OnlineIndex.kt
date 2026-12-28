@@ -10,15 +10,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.room.withTransaction
 import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.saveMeta
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.engine.StreamLogic
+import dev.thorreader.app.metadata.ServerRules
 import dev.thorreader.app.said
 import dev.thorreader.app.ui
 import java.io.File
@@ -153,11 +157,14 @@ class OnlineIndex(private val app: ThorApp) {
 
     /** The file [uri] has just come from the online series [onlineTitle]: it is of that one, when nothing in it says which. */
     suspend fun joinSeries(c: Catalog, onlineTitle: String, uri: String) {
-        val dao = app.db.books()
-        val book = dao.withUri(uri)?.takeIf { it.series.isNullOrBlank() } ?: return
-        val edited = (book.editedFields?.split(',').orEmpty() + "series").filter { it.isNotEmpty() }.distinct().joinToString(",")
-        dao.setSeriesAndAuthor(book.id, targetSeries(c, onlineTitle), null, edited)
+        app.db.withTransaction {
+            val book = app.db.books().withUri(uri)?.takeIf { it.series.isNullOrBlank() } ?: return@withTransaction
+            app.db.books().saveMeta(ServerRules.inSeries(book, targetSeries(c, onlineTitle), chosen = linkOf(c, onlineTitle) != null))
+        }
     }
+
+    /** Did the reader choose the name [series] in Series info, for a series of [c]? */
+    fun isChosen(c: Catalog, series: String): Boolean = links.any { (k, l) -> k.startsWith(c.id + "|") && seriesKey(l.series) == seriesKey(series) }
 
     /**
      * The library's books that are chapters of that online series: downloaded from it (by file,
@@ -645,7 +652,7 @@ class OnlineIndex(private val app: ThorApp) {
             val source = OnlineLogic.autoSource(books, { app.catalogs.sourceOf(it) }, linked) ?: return@withContext null
             val plan = OnlineLogic.plan(books, ahead, keep, open)
             val remove = plan.remove.mapNotNull { b ->
-                val fromCatalog = app.catalogs.isDownload(b.uri)
+                val fromCatalog = OnlineLogic.isChapterOf(b, app.catalogs.sourceOf(b.uri), source)
                 val inFolder = watched.any { b.uri.startsWith(it) }
                 if (OnlineLogic.mayRemove(fromCatalog, inFolder, folders)) b to fromCatalog else null
             }
