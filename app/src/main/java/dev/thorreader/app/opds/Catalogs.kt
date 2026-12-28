@@ -339,9 +339,9 @@ class Catalogs(private val app: ThorApp) {
         }
         var result: UiText? = ui(R.string.download_failed)
         try {
-            val name = Opds.fileName(entry, link, series)
+            val name = Opds.downloadName(entry, link, series)
             // On the Downloads screen, the badge and the notification, from start to end.
-            val job = app.downloads.start(key, name.substringBeforeLast('.'), c.name, Downloads.Picture.of(c, entry), waiting) { row ->
+            val job = app.downloads.start(key, name.fileName.substringBeforeLast('.'), c.name, Downloads.Picture.of(c, entry), waiting) { row ->
                 app.scope.launch {
                     val again = download(c, entry, link, series, after, source, row, progress)
                     app.downloads.retried(key, again.takeIf { it != ALREADY })
@@ -369,9 +369,10 @@ class Catalogs(private val app: ThorApp) {
     private val startLock = Mutex()
 
     private suspend fun fetch(
-        c: Catalog, entry: Opds.Entry, link: Opds.Link, name: String,
+        c: Catalog, entry: Opds.Entry, link: Opds.Link, download: Opds.DownloadName,
         after: (suspend () -> Unit)?, source: String?, job: Downloads.Job, bytes: (Long, Long) -> Unit,
     ): UiText? = withContext(Dispatchers.IO) {
+        val name = download.fileName
         val resolver = app.contentResolver
         var target: Uri? = null
         try {
@@ -380,7 +381,7 @@ class Catalogs(private val app: ThorApp) {
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
                 prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
                 source?.let { recordSource(c, saved.toString(), it) }
-                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source, after), app.serverInfo.stepFor(c, entry))
+                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source, after), app.serverInfo.stepFor(c, entry), download.comic)
                 return@withContext null
             }
             var hops = 0
@@ -435,7 +436,7 @@ class Catalogs(private val app: ThorApp) {
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
             prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
             source?.let { recordSource(c, target.toString(), it) }
-            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source, after), app.serverInfo.stepFor(c, entry))
+            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source, after), app.serverInfo.stepFor(c, entry), download.comic)
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }

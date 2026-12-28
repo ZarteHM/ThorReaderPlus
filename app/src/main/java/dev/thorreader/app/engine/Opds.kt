@@ -454,14 +454,20 @@ object Opds {
      * A safe file name for a downloaded book: "Title - Author.epub". A chapter with its [series]
      * known (Suwayomi) is "Series - Chapter 12.cbz", so the import finds the series and number.
      */
-    fun fileName(entry: Entry, l: Link, series: String? = null): String {
+    fun fileName(entry: Entry, l: Link, series: String? = null): String = downloadName(entry, l, series).fileName
+
+    class DownloadName(val fileName: String, val comic: Entry?)
+
+    fun downloadName(entry: Entry, l: Link, series: String? = null): DownloadName {
         val ext = if (l.rel == PSE_STREAM) "cbz" else extensionFor(l) ?: "epub"
         val title = cleanTitle(entry.title)
         val s = (series ?: if (entry.isSuwayomiChapter) seriesFromSummary(entry.summary) else null)?.let(::cleanTitle)?.takeIf { it.isNotBlank() && !title.startsWith(it, ignoreCase = true) }
-        val parts = if (s != null) listOf(s, title) else if (entry.isSuwayomiChapter) listOf(title) else listOfNotNull(title, entry.authors.firstOrNull())
+        val author = if (s == null && !entry.isSuwayomiChapter) entry.authors.firstOrNull() else null
+        val parts = listOfNotNull(s, title, author)
         val base = parts.joinToString(" - ")
             .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ").replace(Regex("\\s+"), " ").trim().take(120).ifEmpty { "book" }
-        return "$base.$ext"
+        // Only we know when the last dash separates the author from a comic's title.
+        return DownloadName("$base.$ext", entry.takeIf { author != null && (ext == "cbz" || ext == "cbr") })
     }
 
     // ---- XML helpers -----------------------------------------------------------------------------

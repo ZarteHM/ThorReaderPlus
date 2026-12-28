@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New CBZ and CBR downloads from OPDS catalogs keep the author separate from the library title when the file has no title.
+
 ## 6.1
 
 ### Book info from your server

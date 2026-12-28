@@ -247,6 +247,64 @@ class ServerInfoTest {
     }
 
     @Test
+    fun downloadedComicsKeepTheAuthorOutOfTheTitle() {
+        for (ext in listOf("cbz", "cbr")) {
+            val e = entry(
+                """<title>Batman - Year One</title><id>55</id><author><name>Frank Miller</name></author>
+                   <link rel="http://opds-spec.org/acquisition" href="/book.$ext" type="application/x-$ext"/>""",
+                "https://books.example/opds",
+            )
+            val download = Opds.downloadName(e, e.best!!)
+            assertEquals("Batman - Year One - Frank Miller.$ext", download.fileName)
+            val file = book.copy(fileName = download.fileName, format = ext.uppercase(), author = null)
+            val imported = withFileMeta(file, ExtractedMeta(), download.comic)
+            val saved = ServerRules.apply(imported, ServerInfo.of(e, comic = true)!!)
+            assertEquals("Batman - Year One" to "Frank Miller", saved.title to saved.author)
+            assertEquals(download.fileName, saved.fileName)
+            assertEquals("Batman - Year One - Frank Miller", withFileMeta(file, ExtractedMeta()).title)
+
+            val inside = ExtractedMeta().apply { title = "Year One"; authors += "From the file" }
+            val tagged = withFileMeta(file, inside, download.comic)
+            assertEquals("Year One" to "From the file", tagged.title to tagged.author)
+        }
+    }
+
+    @Test
+    fun downloadedComicsCleanCatalogAuthorsOnImport() {
+        fun imported(vararg authors: String): Book {
+            val e = Opds.Entry("55", "Year One", authors.toList(), null, emptyList())
+            val download = Opds.downloadName(e, Opds.Link("https://books.example/book.cbz", null, null, null))
+            val file = book.copy(fileName = download.fileName, format = "CBZ", author = null)
+            return withFileMeta(file, ExtractedMeta(), download.comic)
+        }
+
+        val unknown = imported("Unknown")
+        assertNull(unknown.author)
+        assertEquals("Year One", unknown.title)
+        assertEquals("Frank Miller, David Mazzucchelli", imported("Frank Miller", "David Mazzucchelli").author)
+        assertEquals("Smith, John", imported("Smith| John").author)
+    }
+
+    @Test
+    fun onlyAComicNamedWithItsAuthorNeedsTheCatalogTitle() {
+        val e = Opds.Entry("55", "Chapter 12", listOf("Writer"), null, emptyList())
+        val stream = Opds.Link("x", Opds.PSE_STREAM, "image/jpeg", null, 12)
+        val download = Opds.downloadName(e, stream)
+        val file = book.copy(fileName = "Chapter 12 - Writer (1).cbz", format = "CBZ")
+        val b = withFileMeta(file, ExtractedMeta(), download.comic)
+        assertEquals("Chapter 12" to "Writer", b.title to b.author)
+        val chapter = Opds.downloadName(e.copy(id = "urn:suwayomi:chapter:12"), stream, "Series")
+        assertEquals("Series - Chapter 12.cbz", chapter.fileName)
+        assertNull(chapter.comic)
+        assertNull(Opds.downloadName(e, stream, "Series").comic)
+        for (ext in listOf("epub", "pdf")) {
+            val other = Opds.downloadName(e, Opds.Link("https://books.example/book.$ext", null, null, null))
+            assertEquals("Chapter 12 - Writer.$ext", other.fileName)
+            assertNull(other.comic)
+        }
+    }
+
+    @Test
     fun suwayomiStaysAsItWas() {
         val e = entry(
             """<title>⭕ Volume 6</title><id>urn:suwayomi:chapter:5:metadata</id><summary>Series: Naruto | Volume 6| Progress: 0 of 9</summary>

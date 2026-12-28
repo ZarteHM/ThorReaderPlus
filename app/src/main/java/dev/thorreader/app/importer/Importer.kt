@@ -20,6 +20,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookDao
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MuPdf
+import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.facts
 import dev.thorreader.app.io.ComicArchives
 import dev.thorreader.app.io.ImageArchive
@@ -28,6 +29,7 @@ import dev.thorreader.app.io.SafFile
 import dev.thorreader.app.io.SafFolderImageArchive
 import dev.thorreader.app.io.SingleImageArchive
 import dev.thorreader.app.io.TarImageArchive
+import dev.thorreader.app.metadata.ServerInfo
 import dev.thorreader.app.io.ZipImageArchive
 import dev.thorreader.app.io.queryFileInfo
 import dev.thorreader.app.ui
@@ -108,7 +110,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     }
 
     /** [after]: run once they are in the library (an online series' info applied to them). [server]: before and after that. */
-    fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null, server: ServerStep? = null) {
+    fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null, server: ServerStep? = null, comicEntry: Opds.Entry? = null) {
         if (uris.isEmpty()) return
         scope.launch(dev.thorreader.app.Background.dispatcher) {
             allowAgain(uris.map { it.toString() })
@@ -116,7 +118,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             mutex.withLock {
                 guarded {
                     val cands = uris.mapNotNull { u -> queryFileInfo(context, u)?.let { Candidate(u, it.name, it.size) } }
-                    run(cands, hold = added)
+                    run(cands, hold = added, comicEntry = comicEntry)
                 }
             }
             added?.forEach { b -> runCatching { server?.known(b) }.onFailure { e -> Log.w(TAG, "The catalog's info wasn't kept (${e.javaClass.simpleName})") } }
@@ -354,6 +356,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
     /** Imports [cands]; returns how many were added. [report] = false: no final status. [hold]: gets them, and the online lookup isn't asked yet. */
     private suspend fun run(
         cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null, lockedOut: IntArray? = null, hold: MutableList<Added>? = null,
+        comicEntry: Opds.Entry? = null,
     ): Int {
         val existing = ImportIndex()
         dao.importKeys().forEach { k -> existing.add(k.uri, docKey(Uri.parse(k.uri)), k.fileName, k.sizeBytes) }
@@ -412,7 +415,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                         mode = ThorApp.instance.settings.lastBookMode.name,
                         lookupState = "pending",
                     ),
-                    meta,
+                    meta, comicEntry,
                 )
                 // A direction chosen earlier for this series applies to new volumes too.
                 val book = withFolder(filled, c.folder)
@@ -699,20 +702,21 @@ class ImportIndex {
  * rules: genres are clean short tags, long text is the description, writers then artists are the
  * authors. Fields edited by hand or said by the book's server are kept. Used on import and by the one-time re-scan.
  */
-fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
+fun withFileMeta(b: Book, meta: ExtractedMeta, comicEntry: Opds.Entry? = null): Book {
     val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
     val comic = format?.comic == true
     fun mangaUnit(name: String) = dev.thorreader.app.engine.MangaUnits.fromFileName(name)
     // A picture folder has no extension: don't let "Vol. 2" lose its number to the "." rule.
     val parsed = FilenameParser.parse(if (format == BookFormat.IMAGES) "${b.fileName}.dir" else b.fileName, comic)
+    val entry = comicEntry?.takeIf { format == BookFormat.CBZ || format == BookFormat.CBR }
     val seriesFromName = comic && format != BookFormat.IMAGE
     val genres = dev.thorreader.app.metadata.Genres.normalize(meta.genres, trusted = meta.trustedGenres)
     val description = meta.description?.takeIf { it.isNotBlank() } ?: dev.thorreader.app.metadata.Genres.descriptionFrom(meta.genres)
     val people = (meta.authors + meta.artists).distinct().joinToString(", ").ifEmpty { null }
     fun <T> keep(field: String, old: T, new: T): T = if (b.held(field)) old else new
     return b.copy(
-        title = keep("title", b.title, meta.title ?: parsed.title),
-        author = keep("authors", b.author, people ?: parsed.author),
+        title = keep("title", b.title, meta.title ?: entry?.let { Opds.cleanTitle(it.title) } ?: parsed.title),
+        author = keep("authors", b.author, people ?: if (entry != null) ServerInfo.clean(authors = entry.authors).authors else parsed.author),
         // Manga chapter / volume names the general parser misses ("Blue Period - c047"): the
         // manga recogniser fills in the series (so the series' reading direction applies too).
         series = keep("series", b.series, meta.series ?: if (seriesFromName) (parsed.series ?: mangaUnit(b.fileName)?.series) else null),
