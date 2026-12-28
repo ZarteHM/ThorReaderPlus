@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-internal data class Copy(val uri: String, val date: Long, val books: Int)
+internal data class Copy(val uri: String, val date: Long, val books: Int, val size: Long)
 
 internal object AutomaticRules {
     data class Picture(val length: Long, val lastModified: Long)
@@ -50,7 +50,7 @@ internal object AutomaticRules {
     }
 
     fun encode(copies: List<Copy>) = JSONArray().also { a ->
-        copies.forEach { a.put(JSONObject().put("uri", it.uri).put("date", it.date).put("books", it.books)) }
+        copies.forEach { a.put(JSONObject().put("uri", it.uri).put("date", it.date).put("books", it.books).put("size", it.size)) }
     }.toString()
 
     /** All or nothing: a damaged record must never lead to a deletion. */
@@ -64,15 +64,16 @@ internal object AutomaticRules {
             val uri = o.get("uri") as String
             val date = o.get("date")
             val books = o.get("books") as Int
-            require(o.length() == 3 && uri.startsWith("content://") && seen.add(uri) && books >= 0 && uri.length > "content://".length)
+            val size = (o.get("size") as Number).toLong().also { require(it > 0) }
+            require(o.length() == 4 && uri.startsWith("content://") && seen.add(uri) && books >= 0 && uri.length > "content://".length)
             require(date is Long || date is Int)
-            Copy(uri, (date as Number).toLong().also { require(it >= 0) }, books)
+            Copy(uri, (date as Number).toLong().also { require(it >= 0) }, books, size)
         }
     }.getOrDefault(emptyList())
 
     /** Newest first by write order, even after a clock change. Missing files take no slots. */
     fun rotate(copies: List<Copy>, missing: Set<String>): List<Copy> {
         val live = copies.filterNot { it.uri in missing }
-        return live.drop(5).filter { it.books <= 2L * live.first().books }
+        return live.drop(5).filter { it.books < 2L * live.first().books }
     }
 }

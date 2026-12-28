@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.3
+
+### Automatic backup
+- **Settings → Backup → Automatic backup**: choose a folder, and the app saves a backup there by itself, at most once a day, while the app
+  is open and no book is. Nothing is written when nothing has changed.
+- The 5 latest copies are kept. The app only ever deletes copies it wrote itself, and never one with at least twice as many books as the new one.
+- When it can't be done (card removed, no space left), Settings and the library say so. The copies already there stay.
+- The file is not encrypted. After reinstalling the app, choose the folder again: the older copies are still in it.
+
+### The voice that reads
+- **Choose the speech engine and the voice in the app**: in the reader menu, **Voice**. Choosing one lets you hear it. Voices that need the
+  internet say so.
+- Fixed: "No speech engine" although one was installed from the Play Store. Android ignored it when no default engine was set.
+- Without any engine, the app says what to install and opens the Play Store.
+
 ## 6.2
 
 - **Send to Calibre** lets you send changes you made in Edit info back to the Calibre content server you downloaded the book from.

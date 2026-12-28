@@ -100,15 +100,17 @@ class BackupModel(private val app: ThorApp) {
         busy = ui(R.string.backup_saving) to ui(R.string.backup_moment)
         said = null
         app.scope.launch {
-            val result = withContext(Dispatchers.IO) { BackupWriter.exclusive { write(uri) } }
+            val result = withContext(Dispatchers.IO) {
+                // Still there at the next start: the app stopped while writing (or waiting to).
+                prefs.edit().putBoolean("writing", true).commit()
+                BackupWriter.exclusive { write(uri) }
+            }
             busy = null
             said = result
         }
     }
 
     private suspend fun write(uri: Uri): Triple<UiText, UiText, Boolean> {
-        // Still there at the next start: the app stopped while writing.
-        prefs.edit().putBoolean("writing", true).commit()
         return try {
             val (data, length) = BackupWriter.write(app) { uri }!!
             val name = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)

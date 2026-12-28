@@ -16,12 +16,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutomaticBackupTest {
-    private val copies = (1..8).map { Copy("content://tree/$it", it.toLong(), 10) }
+    private val copies = (1..8).map { Copy("content://tree/$it", it.toLong(), 10, 1000) }
     private val book = Book(uri = "", fileName = "a", format = "CBZ", sizeBytes = 1, title = "A", addedAt = 1)
     private val data = BackupData(appVersion = "1", madeAt = 1, books = listOf(BackupBook(book)))
 
     @Test fun keepFiveAndTheBigOldCopy() {
-        val history = copies.take(5) + copies[5].copy(books = 21) + copies[6].copy(books = 20) + copies[7]
+        val history = copies.take(5) + copies[5].copy(books = 20) + copies[6].copy(books = 19) + copies[7]
         assertEquals(history.takeLast(2), AutomaticRules.rotate(history, emptySet()))
         assertEquals(history, AutomaticRules.decode(AutomaticRules.encode(history)))
     }
@@ -33,7 +33,7 @@ class AutomaticBackupTest {
 
     @Test fun corruptHistoryCannotAuthorizeDeletion() {
         val text = AutomaticRules.encode(copies)
-        for (bad in listOf("broken", text + "broken", text.dropLast(1) + ",{}]", AutomaticRules.encode(copies + copies))) {
+        for (bad in listOf("broken", text + "broken", text.replace(",\"size\":1000", ""), text.dropLast(1) + ",{}]", AutomaticRules.encode(copies + copies))) {
             assertTrue(AutomaticRules.decode(bad).isEmpty())
         }
     }

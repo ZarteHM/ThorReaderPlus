@@ -24,7 +24,7 @@
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
 > - **Listening to any other book** (EPUB, MOBI, FB2, TXT, DOCX…): Android's voice reads it, in the book's language, with the same bar,
->   marks and buttons.
+>   marks and buttons. The speech engine and the voice are chosen in the reader menu.
 > - **Highlights, notes and look up** in books: hold a word or press Y, then mark it, write a note, or give it to a dictionary or
 >   translation app you pick.
 > - **Your own shelves**: lists of books and whole series that you name (sort menu → Group by → Shelf; "Add to shelf" in the menu of
@@ -40,6 +40,7 @@
 >   with that panel marked on the bottom one.
 > - **Backup and restore** (Settings → Backup): your places, bookmarks, book info, covers and
 >   settings in one file, without your books, passwords or sign-ins. The file is not encrypted.
+>   **Automatic backup** does it once a day at most in a folder you choose, and keeps the 5 latest copies.
 > - **Watched folders**: folders added with "Add folder" are re-scanned when the app comes back
 >   and every 15 minutes: new books are added, deleted files leave the library, changed files are
 >   read again (Settings → Library → Watched folders).

@@ -2261,7 +2261,17 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
   before anything changes), `BackupRules.kt` (which book is which, who wins), `BackupStore.kt` (gather, stage,
   apply at the next start, books still waiting in `files/restore/`). Screen: `ui/BackupUi.kt`.
 - Applied synchronously in `ThorApp.onCreate`, before anything reads the preferences.
-- Unit-tested: the file and the rules. The save / restore round trip has not been run on a device.
+- Unit-tested: the file and the rules.
+
+### Automatic backup (T38, 6.3)
+
+- `backup/AutomaticBackup.kt` (when, where, what went wrong), `AutomaticRules.kt` (pure, `AutomaticBackupTest`: due, changed, which copies go),
+  `BackupWriter.kt` (gather, write, read back: one at a time, shared with "Save a backup"). State in the preferences `backup` (`auto_*`), not in backups.
+- No alarm: looked at 20 s after the app shows or a book closes (`ThorApp.canBackUp`), one success per local day, an hour between two failures.
+- Only the exact addresses in `auto_copies` are ever deleted, after the new copy is read back and recorded; never by name. A damaged list deletes
+  nothing. `auto_partial` is the file being written: a process killed meanwhile leaves it to the next run.
+- The last copy counts as there only if its size is still the one written. A waiting list that can't be read stops the deletions.
+- The access to a folder is given back only if it was taken for this, and no book is read through it.
 
 ## Panel by panel (T17)
 
@@ -2309,6 +2319,9 @@ Not in the folder: step1, 2, 4-9, 15 and 23 (the bookshelf spec still has to be 
 - **Headphone buttons**: Android gives them to the app heard last, and the voice is heard from the engine's app. `SoundShare.claimButtons`
   plays 0.2 s of silence of our own when the voice starts; without it they do nothing.
 - Back from Android's settings (`HostActivity.onTopResumedActivityChanged` -> `Listener.appBack`) the engine is started again: it may be another.
+- **Engine and voice** (T39, 6.3; `ui/VoiceRows.kt`, `SpeechEngine.pick`): without a default engine Android only takes a system one and ignores
+  those of a store, so the app always names the engine. Choices are in the preferences `listen` (`voice_engine`, `voice_of_<engine>_<language>`), not in
+  backups. The list and the sample have their own connections to the engine. The bar's message opens the menu there (`takeVoiceRequest`).
 - The manifest needs `TTS_SERVICE` in `<queries>`. `Voice language` is in the preferences `listen` (`voice_device_<id>`), not in backups.
 - Known limits: another app's short sound doesn't lower the voice (Android can't change it while it speaks); books converted from
   a file without a language say `en`; FB2 and old MOBI don't give theirs, so the console's is used.

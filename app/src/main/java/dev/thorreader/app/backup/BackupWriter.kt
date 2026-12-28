@@ -5,6 +5,7 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import dev.thorreader.app.ThorApp
 import java.io.File
+import java.io.FileOutputStream
 import java.util.zip.CRC32
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,7 +32,11 @@ internal object BackupWriter {
             currentCoroutineContext().ensureActive()
             val uri = destination(data)
             val out = app.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
-            out.use { o -> temp.inputStream().use { it.copyTo(o) } }
+            out.use { o ->
+                temp.inputStream().use { it.copyTo(o) }
+                // Onto the card itself, as far as it can: it may be pulled out right after.
+                (o as? FileOutputStream)?.let { f -> runCatching { f.fd.sync() } }
+            }
             // Read back: "saved" is only said of a file that is really there.
             check(checksum(app.contentResolver.openInputStream(uri) ?: error("no stream")) == checksum(temp.inputStream())) {
                 "the copy differs"

@@ -68,8 +68,14 @@ class AutomaticBackup(private val app: ThorApp) {
         stopWaiting()
         waiting = app.scope.launch {
             delay(20_000)
+            whenFree()
             startCheck(false)
         }
+    }
+
+    /** Books are often still being looked for: a while is given to that, rather than losing the turn. */
+    private suspend fun whenFree() {
+        withTimeoutOrNull(FREE_WAIT_MS) { while (!app.canBackUp()) delay(500) }
     }
 
     private suspend fun startCheck(force: Boolean) {
@@ -123,8 +129,7 @@ class AutomaticBackup(private val app: ThorApp) {
             denied = !ok
             if (ok && uri != null) {
                 waiting = launch {
-                    // Back from Android's picker, the watched folders are often being looked at.
-                    withTimeoutOrNull(FIRST_WAIT_MS) { while (!app.canBackUp()) delay(500) }
+                    whenFree()
                     startCheck(true)
                 }
             }
@@ -135,21 +140,24 @@ class AutomaticBackup(private val app: ThorApp) {
         it.uri == tree && it.isReadPermission && it.isWritePermission
     }
 
-    private fun release(tree: Uri) {
-        if (tree.toString() !in app.settings.watchedFolders) {
-            runCatching { resolver.releasePersistableUriPermission(tree, access) }
-        }
+    /** Only what was taken for the backups: books may be read through the same access, even once their folder isn't watched. */
+    private suspend fun release(tree: Uri) {
+        if (tree.toString() in app.settings.watchedFolders) return
+        if (app.db.books().all().any { it.uri.startsWith("$tree/document/") }) return
+        runCatching { resolver.releasePersistableUriPermission(tree, access) }
     }
 
-    private fun changeFolder(tree: Uri?) {
+    private suspend fun changeFolder(tree: Uri?) {
         val old = folder?.let(Uri::parse)
+        val had = tree != null && resolver.persistedUriPermissions.any { it.uri == tree }
+        val taken = prefs.getBoolean("auto_taken", false)
         if (tree != null) {
             try {
                 resolver.takePersistableUriPermission(tree, access)
                 check(granted(tree))
             } catch (e: Exception) {
                 // (The folder used until now goes on.)
-                if (tree != old) release(tree)
+                if (tree != old && !had) release(tree)
                 throw e
             }
         }
@@ -157,14 +165,14 @@ class AutomaticBackup(private val app: ThorApp) {
         if (old != null) runCatching { cleanPartial(old) }
         val label = tree?.let { DocumentsContract.getTreeDocumentId(it).substringAfterLast('/').substringAfter(':') }.orEmpty()
         check(prefs.edit().putString("auto_folder", tree?.toString()).putString("auto_name", label)
-            .remove("auto_hash").remove("auto_copies").remove("auto_partial").remove("auto_saved")
+            .putBoolean("auto_taken", tree != null && !had).remove("auto_hash").remove("auto_copies").remove("auto_partial").remove("auto_saved")
             .remove("auto_checked").remove("auto_day").remove("auto_failed").remove("auto_error").commit())
         folder = tree?.toString()
         name = label
         saved = 0
         checked = 0
         failure = null
-        if (old != null) release(old)
+        if (old != null && taken) release(old)
     }
 
     private class FolderUnavailable(cause: Throwable) : Exception(cause)
@@ -205,6 +213,9 @@ class AutomaticBackup(private val app: ThorApp) {
         false
     }
 
+    /** Its length, or -1: a card pulled out too early can leave a copy cut short. */
+    private fun length(uri: Uri): Long = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1
+
     private fun remove(uri: Uri): Boolean =
         runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false) || runCatching { !exists(uri) }.getOrDefault(false)
 
@@ -228,10 +239,10 @@ class AutomaticBackup(private val app: ThorApp) {
                 hash = AutomaticRules.fingerprint(data, pictures)
                 val last = old.firstOrNull()
                 // (In doubt, one copy more.)
-                val present = hash == previous && last != null && runCatching { exists(Uri.parse(last.uri)) }.getOrDefault(false)
+                val present = hash == previous && last != null && length(Uri.parse(last.uri)) == last.size
                 AutomaticRules.needed(data, hash, previous, present)
             }) { data ->
-                val stamp = SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date(data.madeAt))
+                val stamp = SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date(data.madeAt))
                 val file = "Thor Reader+ auto $stamp.${BackupZip.EXTENSION}"
                 val uri = DocumentsContract.createDocument(resolver, root, "application/octet-stream", file)
                     ?: error("No document")
@@ -246,7 +257,7 @@ class AutomaticBackup(private val app: ThorApp) {
                 .remove("auto_failed").remove("auto_error")
             val copies = if (result != null) {
                 val data = result.first
-                val copy = Copy(checkNotNull(partial).toString(), data.madeAt, data.books.size)
+                val copy = Copy(checkNotNull(partial).toString(), data.madeAt, data.books.size, result.second)
                 val all = listOf(copy) + old
                 edit.putLong("auto_saved", copy.date).putString("auto_hash", hash)
                     .putString("auto_copies", AutomaticRules.encode(all)).remove("auto_partial")
@@ -264,7 +275,8 @@ class AutomaticBackup(private val app: ThorApp) {
             failure = null
             if (result != null) {
                 saved = result.first.madeAt
-                runCatching { rotate(copies) }.onFailure { Log.w(TAG, "Could not trim backups", it) }
+                // (Without the books that wait, this copy isn't as good as those before it: they all stay.)
+                if (!app.backup.waitingUnreadable) runCatching { rotate(copies) }.onFailure { Log.w(TAG, "Could not trim backups", it) }
             }
         } finally {
             partial?.let { if (remove(it)) prefs.edit().remove("auto_partial").commit() }
@@ -283,6 +295,6 @@ class AutomaticBackup(private val app: ThorApp) {
     }
 
     private companion object {
-        const val FIRST_WAIT_MS = 120_000L
+        const val FREE_WAIT_MS = 120_000L
     }
 }

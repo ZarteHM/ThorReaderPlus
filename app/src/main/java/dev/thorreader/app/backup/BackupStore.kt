@@ -119,7 +119,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             // (Written over, all that waits in it would be lost: the books stay in the library for now.)
             if (before == null && pendingFile.isFile) throw IOException("The waiting list can't be read")
             val old = before?.books.orEmpty()
-            val (data, images) = collect()
+            val (data, images) = gather()
             // (What waits already comes last in it.)
             val gone = data.books.dropLast(old.size).filter { it.book.id in ids && worthKeeping(it) }
             if (gone.isEmpty()) return@withLock
@@ -148,8 +148,14 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
 
     // ---- gathering -------------------------------------------------------------------------------
 
-    /** Everything to save, and the pictures (entry name -> file). */
-    suspend fun collect(): Pair<BackupData, Map<String, File>> {
+    /** Something waits, but what can't be read: a backup made now goes without it. */
+    val waitingUnreadable: Boolean get() = pendingFile.isFile && pending() == null
+
+    /** Everything to save, and the pictures (entry name -> file). No book finds its file meanwhile: it would be in neither list. */
+    suspend fun collect(): Pair<BackupData, Map<String, File>> = waitingLock.withLock { gather() }
+
+    /** [collect], for who holds [waitingLock]. */
+    private suspend fun gather(): Pair<BackupData, Map<String, File>> {
         val images = LinkedHashMap<String, File>()
         val main = prefs("thor_reader")
         val all = main.all
