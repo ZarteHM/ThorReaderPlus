@@ -27,14 +27,26 @@ object MangaShelf {
 
     fun seriesOf(b: Book): String? = unitOf(b)?.series
 
-    /** The series of a book (not manga or comics) - Dune, Harry Potter - or null. */
-    fun bookSeriesOf(b: Book): String? =
-        b.series?.trim()?.takeIf { it.isNotEmpty() && LibraryLogic.typeOf(b) == LibraryLogic.BOOKS && unitOf(b) == null }
+    /** The series of a book or a comic that is not a manga - Dune, Donjon Zénith - or null. */
+    fun bookSeriesOf(b: Book): String? = b.series?.trim()?.takeIf {
+        it.isNotEmpty() && LibraryLogic.typeOf(b).let { t -> t == LibraryLogic.BOOKS || t == LibraryLogic.COMICS } && unitOf(b) == null
+    }
+
+    /**
+     * A series of comics only. It stacks and has its collection like a book series, but nothing is looked up for it: no list of
+     * novels of the same name, and no catalog rows guessed from it.
+     */
+    fun isComicSeries(series: String, books: List<Book>): Boolean {
+        val key = seriesKey(series) ?: return false
+        val mine = books.filter { b -> bookSeriesOf(b)?.let(::seriesKey) == key }
+        return mine.isNotEmpty() && mine.none { LibraryLogic.typeOf(it) == LibraryLogic.BOOKS } && key !in mangaSeriesIn(books)
+    }
 
     /** Book series keys in [books] -> their names (for looking their lists up). */
     fun bookSeriesIn(books: List<Book>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        books.forEach { b -> bookSeriesOf(b)?.let { s -> seriesKey(s)?.let { out.putIfAbsent(it, s) } } }
+        books.filter { LibraryLogic.typeOf(it) == LibraryLogic.BOOKS }
+            .forEach { b -> bookSeriesOf(b)?.let { s -> seriesKey(s)?.let { out.putIfAbsent(it, s) } } }
         return out
     }
 

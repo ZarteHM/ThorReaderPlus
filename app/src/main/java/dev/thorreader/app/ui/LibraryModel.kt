@@ -117,7 +117,7 @@ object ShelfItems {
         val vols = units.count { it.kind == MangaUnits.Kind.VOLUME }
         // At the same volume as its collection and its card.
         val key = seriesKey(name).orEmpty()
-        val now = (if (units.isEmpty()) SeriesNow.novels(books, about.lists[key])
+        val now = (if (units.isEmpty()) SeriesNow.novels(books, about.lists[key].takeUnless { MangaShelf.isComicSeries(name, books) })
         else SeriesNow.manga(known.mapNotNull { (b, u) -> (u ?: MangaShelf.unitOf(b, setOf(key)))?.let { b to it } }, about.maps[key])) ?: current(books)
         return ShelfItem(
             key = "series:$name", books = books, series = name, title = name,

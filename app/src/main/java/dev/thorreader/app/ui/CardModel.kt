@@ -76,7 +76,8 @@ data class Frieze(
         fun of(b: Book, series: String, books: List<Book>, map: MangaSeriesMap?, list: BookSeriesList?, known: Set<String> = MangaShelf.mangaSeriesIn(books)): Frieze? {
             val key = seriesKey(series) ?: return null
             val manga = MangaShelf.unitOf(b, known) != null
-            val s = SeriesStock.of(key, manga, books, map, list, known, prefer = b)
+            val comics = !manga && MangaShelf.isComicSeries(series, books)
+            val s = SeriesStock.of(key, manga, books, map, list.takeUnless { comics }, known, prefer = b)
             val now = s.now ?: b
             fun owned(x: Book, label: UiText) = Owned(
                 x, label, x.completed, ShelfItems.progressOf(x)?.takeIf { !x.completed },
@@ -96,7 +97,7 @@ data class Frieze(
             val chapters = map?.lastChapter?.toInt()
             val (title, count, items) = when {
                 !manga -> Triple(
-                    ui(R.string.type_books), count(s.volumes.keys, s.total, s.loose.size),
+                    ui(if (comics) R.string.type_comics else R.string.type_books), count(s.volumes.keys, s.total, s.loose.size),
                     row(s.volumes, s.total) + s.loose.map { owned(it, plain(it.seriesNumber?.let(::formatNumber) ?: "")) },
                 )
                 s.volumes.isEmpty() -> Triple(ui(R.string.row_chapters), count(s.chapters.keys, chapters), row(s.chapters, chapters))
@@ -169,7 +170,7 @@ data class CardContent(
             )
         }
 
-        /** The manga or novel series [b] is in (comics have no collection), or null. */
+        /** The manga, novel or comic series [b] is in, or null. */
         fun seriesOf(b: Book, known: Set<String>): String? = MangaShelf.unitOf(b, known)?.series ?: MangaShelf.bookSeriesOf(b)
 
         private fun place(b: Book): UiText? = when {
@@ -203,7 +204,7 @@ data class CardContent(
         }
 
         private fun subtitle(b: Book, title: String, known: Set<String>): String? {
-            if (MangaShelf.bookSeriesOf(b) != null) return null // the overline has it
+            if (LibraryLogic.typeOf(b) == LibraryLogic.BOOKS && MangaShelf.bookSeriesOf(b) != null) return null // the overline has it
             val unit = MangaShelf.unitOf(b, known)
             val series = (unit?.series ?: b.series)?.trim()?.ifEmpty { null } ?: return null
             val number = b.seriesNumber?.takeIf { unit == null }?.let(::formatNumber)

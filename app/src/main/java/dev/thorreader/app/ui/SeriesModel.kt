@@ -347,9 +347,11 @@ internal data class SeriesPage(
         fun of(series: String, books: List<Book>, map: MangaSeriesMap? = null, list: BookSeriesList? = null, offer: Offer? = null): SeriesPage? {
             val key = seriesKey(series) ?: return null
             val manga = isManga(series, books) ?: return null
-            val stock = SeriesStock.of(key, manga, books, map, list)
+            val comics = !manga && MangaShelf.isComicSeries(series, books)
+            val novelList = list.takeUnless { comics }
+            val stock = SeriesStock.of(key, manga, books, map, novelList)
             val now = stock.now ?: return null
-            return if (manga) MangaPage(stock, now, map, offer).page(now) else novels(stock, now, list, offer)
+            return if (manga) MangaPage(stock, now, map, offer).page(now) else novels(stock, now, novelList, offer.takeUnless { comics }, comics)
         }
 
         /**
@@ -435,7 +437,7 @@ internal data class SeriesPage(
 
         private fun more(n: Int): UiText = uiCount(R.plurals.gap_more, n)
 
-        private fun novels(s: SeriesStock, now: Book, list: BookSeriesList?, offer: Offer?): SeriesPage {
+        private fun novels(s: SeriesStock, now: Book, list: BookSeriesList?, offer: Offer?, comics: Boolean): SeriesPage {
             val gets = HashMap<Float, MutableList<Get>>()
             val twins = HashSet<Float>()
             val others = ArrayList<Get>()
@@ -466,7 +468,7 @@ internal data class SeriesPage(
                 s.volumes.keys, SeriesRuns.absent(s.volumes.keys, s.total) + gets.keys, twins, parts,
                 at = { n ->
                     val b = s.volumes.getValue(n)
-                    Sort.BOOK.at(n).let { listOf(volume(b, now, it, it, title(list, n) ?: b.title, Spot(Sort.BOOK, n))) }
+                    (if (comics) Sort.VOLUME else Sort.BOOK).at(n).let { listOf(volume(b, now, it, it, title(list, n) ?: b.title, Spot(Sort.BOOK, n))) }
                 },
             ) { n, more ->
                 val titles = n.mapNotNull { title(list, it) }
@@ -480,7 +482,7 @@ internal data class SeriesPage(
             }
             s.loose.forEach { parts += volume(it, now, plain(it.title), null, "") }
             return SeriesPage(
-                ui(R.string.book_series), s.total?.let { if (it > 1) ui(Sort.BOOK.many, "1–$it") else null },
+                ui(if (comics) R.string.type_comics else R.string.book_series), s.total?.let { if (it > 1) ui(Sort.BOOK.many, "1–$it") else null },
                 inLibrary(counted(SeriesCount.of(s.volumes.keys, s.total, s.loose.size), Sort.BOOK)), now, parts + rest(others, held),
             )
         }

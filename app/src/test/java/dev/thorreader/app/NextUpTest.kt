@@ -339,7 +339,7 @@ class NextUpTest {
     fun theCollectionOfABookOnItsOwn() {
         val comic = Book(id = 90, uri = "c", fileName = "Saga 01.cbz", format = "CBZ", sizeBytes = 1, title = "Saga 1", series = "Saga", isManga = false, genres = "Comics")
         val items = ShelfItems.of(listOf(vol(1), novel("Dune", 1f), novel("Emma", 1f).copy(series = null), comic), stack = true)
-        assertEquals(listOf("Blue Period", "Dune", null, null), items.map { it.collection })
+        assertEquals(listOf("Blue Period", "Dune", null, "Saga"), items.map { it.collection })
         // Not in the collection itself, nor on a series' tile.
         assertNull(ShelfItems.one(vol(1)).collection)
         assertNull(ShelfItems.of(listOf(vol(1), vol(2)), stack = true).single().collection)

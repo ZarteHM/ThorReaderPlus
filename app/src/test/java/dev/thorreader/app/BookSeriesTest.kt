@@ -173,7 +173,8 @@ class BookSeriesTest {
         // The series' name in any case.
         assertEquals(2, SeriesPage.of("dune", listOf(messiah, other, dune1))!!.parts.count { it is SeriesPage.Volume })
         assertEquals(mapOf("dune" to "Dune", "harry potter" to "Harry Potter").keys.size, MangaShelf.bookSeriesIn(listOf(messiah, dune1, hp)).size)
-        // A comic's series isn't a book series.
-        assertNull(MangaShelf.bookSeriesOf(book("Saga #1", "Saga", 1f, format = "CBZ")))
+        // A comic's series stacks too, but no list of novels is looked up for it.
+        assertEquals("Saga", MangaShelf.bookSeriesOf(book("Saga #1", "Saga", 1f, format = "CBZ")))
+        assertEquals(emptyMap<String, String>(), MangaShelf.bookSeriesIn(listOf(book("Saga #1", "Saga", 1f, format = "CBZ"))))
     }
 }

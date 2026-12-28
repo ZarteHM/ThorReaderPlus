@@ -165,14 +165,13 @@ class NextVolumeTest {
         assertEquals("Vol. 2", next(books, books[0])!!.owned!!.label)
     }
 
-    // ---- comics, which have no collection ----
+    // ---- comics, which go by their issue number after the last page ----
 
     private fun comic(name: String, n: Float?, series: String = "Saga") = Book(
         id = ++ids, uri = "u$ids", fileName = "$name.cbz", format = "CBZ", sizeBytes = 1, title = name, series = series, seriesNumber = n,
     )
     private fun issue(n: Int) = comic("Saga %03d (2012) (Digital)".format(n), n.toFloat())
     private fun nextIssue(books: List<Book>, open: Book, online: List<Opds.Entry> = emptyList()): NextVolume? {
-        assertNull("no collection", SeriesPage.of(open.series!!, books))
         val missing = OnlineLogic.missing(online, listOf(open.series), books) { null }
         return NextVolume.ofIssue(open, books, SeriesPage.Offer(missing, emptySet(), OnlineLogic.shared(online)) { "c|" + it.baseId })
     }

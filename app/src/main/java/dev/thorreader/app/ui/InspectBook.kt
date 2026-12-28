@@ -99,6 +99,7 @@ class InspectState(
      * keeps its description.
      */
     val collection: String? = series ?: MangaShelf.seriesOf(book) ?: MangaShelf.bookSeriesOf(book)?.takeIf { s ->
+        LibraryLogic.typeOf(book) == LibraryLogic.BOOKS &&
         runCatching { ThorApp.instance.bookSeries.lists[dev.thorreader.app.data.seriesKey(s)] }.getOrNull()?.books?.isNotEmpty() == true
     }
     private val reflowable = runCatching { BookFormat.valueOf(book.format).reflowable }.getOrDefault(true)

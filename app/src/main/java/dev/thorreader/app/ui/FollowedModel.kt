@@ -158,7 +158,7 @@ object FollowedShelf {
     /** The series [name] if it has a collection to show beside a 3D book; null for followed comics, which have none (the book is then shown alone). */
     internal fun beside3D(entries: List<FollowedEntry>?, name: String): String? {
         val e = seriesKey(name)?.let { key -> entries?.firstOrNull { it.key == key } } ?: return name
-        return name.takeIf { SeriesPage.isManga(name, e.files) != null }
+        return name.takeIf { SeriesPage.isManga(name, e.files) != null && !MangaShelf.isComicSeries(name, e.files) }
     }
 
     /** The entry whose file [book] is, and its line. */

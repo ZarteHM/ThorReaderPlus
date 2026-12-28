@@ -201,7 +201,7 @@ internal class OnlinePick(
          */
         fun of(owned: List<Book>, books: List<Book>, known: KnownSeries?, offer: SeriesPage.Offer?): OnlinePick {
             val name = nameOf(owned)
-            val page = name?.let { SeriesPage.of(it, books, known?.map, known?.list, offer) }
+            val page = name?.takeUnless { MangaShelf.isComicSeries(it, books) }?.let { SeriesPage.of(it, books, known?.map, known?.list, offer) }
             val at = if (page != null || owned.isEmpty()) null else ShelfItems.current(owned.sortedWith(MangaShelf.readingOrder))
             val gets = when {
                 offer == null -> emptyList()

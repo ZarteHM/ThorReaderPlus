@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.4.1
+
+- **Comic series are stacked**: comics that have the same series name are one tile, as manga and books are. It opens the series'
+  collection, in the order of their numbers. Nothing is looked up online for them.
+
 ## 6.4
 
 ### Notebook

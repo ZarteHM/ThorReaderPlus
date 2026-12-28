@@ -218,10 +218,11 @@ internal fun rememberKnownSeries(series: String, books: List<Book>, offered: Boo
         value = withContext(Dispatchers.Default) { listOf(SeriesPage.isManga(series, books)) }
     }
     val manga = kind?.first()
+    val comics = remember(series, books) { MangaShelf.isComicSeries(series, books) }
     if (lookUp) LaunchedEffect(key, manga) {
         when (manga) {
             true -> app.mangaSeries.map(series)
-            false -> app.bookSeries.list(series)
+            false -> if (!comics) app.bookSeries.list(series)
             null -> Unit
         }
     }
@@ -229,7 +230,7 @@ internal fun rememberKnownSeries(series: String, books: List<Book>, offered: Boo
     val saved by produceState<List<MangaSeriesMap?>?>(null, series) { value = listOf(app.mangaSeries.known(series)) }
     val savedList by produceState<List<BookSeriesList?>?>(null, series, lookUp) { if (!lookUp) value = listOf(app.bookSeries.known(series)) }
     val looked = if (manga == true) app.mangaSeries.maps.containsKey(key) else app.bookSeries.lists.containsKey(key)
-    val looking = lookUp && key != null && !looked && app.settings.lookupOnline
+    val looking = lookUp && !comics && key != null && !looked && app.settings.lookupOnline
     var late by remember(series) { mutableStateOf(false) }
     if (looking && offered) LaunchedEffect(series) {
         delay(LOOK_UP_MS)
@@ -237,7 +238,7 @@ internal fun rememberKnownSeries(series: String, books: List<Book>, offered: Boo
     }
     if (kind == null || saved == null || !lookUp && savedList == null) return null
     val map = key?.let { if (app.mangaSeries.maps.containsKey(it)) app.mangaSeries.maps[it] else saved?.first() }
-    val list = key?.let { app.bookSeries.lists[it] } ?: savedList?.first()
+    val list = (key?.let { app.bookSeries.lists[it] } ?: savedList?.first()).takeUnless { comics }
     val listed = when (manga) {
         // How many volumes there are says nothing of their chapters.
         true -> map != null && (map.volumes.isNotEmpty() || map.status != null)

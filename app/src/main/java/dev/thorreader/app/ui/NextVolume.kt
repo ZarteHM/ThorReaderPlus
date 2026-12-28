@@ -201,7 +201,7 @@ private fun StreamNextLookup(session: ReaderSession, stream: StreamReading) {
     SideEffect { next.publish(owner, panel, null, null, ways) }
 }
 
-/** The open book's series; [comic]: the book, if it is a comic, which has no collection. */
+/** The open book's series; [comic]: the book, if it is a comic, which goes by its issue number. */
 private data class SeriesOf(val name: String, val comic: Book?)
 
 /**
@@ -226,7 +226,9 @@ private fun NextVolumeLookup(session: ReaderSession) {
     val of = produceState<SeriesOf?>(null, books, id) {
         value = withContext(Dispatchers.Default) {
             val b = books.firstOrNull { it.id == id } ?: return@withContext null
-            CardContent.seriesOf(b, MangaShelf.mangaSeriesIn(books))?.let { SeriesOf(it, null) }
+            val known = MangaShelf.mangaSeriesIn(books)
+            val comic = LibraryLogic.typeOf(b) == LibraryLogic.COMICS && MangaShelf.unitOf(b, known) == null
+            CardContent.seriesOf(b, known)?.takeUnless { comic }?.let { SeriesOf(it, null) }
                 ?: b.series?.takeIf { NextVolume.Issue.of(b)?.plain == true }?.let { SeriesOf(it, b) }
         }
     }.value
