@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.4.2
+
+- On the Online shelf, the books of one series of a catalog (Calibre) now make one series: the "Series" filter shows them, and opening one lists its books by number.
+
 ## 6.4.1
 
 - **Comic series are stacked**: comics that have the same series name are one tile, as manga and books are. It opens the series'

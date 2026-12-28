@@ -63,6 +63,7 @@ import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.coverLater
@@ -357,8 +358,9 @@ private fun open(i: OnlineItem, coming: Coming?, books: List<Book>, menu: () -> 
 /** Opens a series in the catalog's window, at its own page (Back closes it). */
 internal fun browseSeries(i: OnlineItem) {
     val app = ThorApp.instance
-    val nav = i.item.entry.navigation ?: return
-    app.browsingStart = nav.href to i.title
+    // (A series made of a catalog's books has no feed: the window lists those books.)
+    val url = i.item.entry.id.takeIf { it.startsWith(OnlineLogic.BOOK_SERIES) } ?: i.item.entry.navigation?.href ?: return
+    app.browsingStart = url to i.title
     app.browsing = i.item.catalog
 }
 

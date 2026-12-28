@@ -5,6 +5,7 @@ import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -39,7 +40,7 @@ import org.json.JSONObject
  * shelf shows at once, and fetched again when older than [STALE_MS] or on Refresh.
  */
 class OnlineIndex(private val app: ThorApp) {
-    data class Item(val catalog: Catalog, val entry: Opds.Entry, val kind: OnlineLogic.Kind) {
+    data class Item(val catalog: Catalog, val entry: Opds.Entry, val kind: OnlineLogic.Kind, val also: List<String> = emptyList()) {
         /** Its key in [progress] and [failed], and on the shelf. */
         val key: String get() = catalog.id + "|" + entry.id
     }
@@ -243,7 +244,8 @@ class OnlineIndex(private val app: ThorApp) {
     fun seriesFor(name: String, books: List<Book>, all: List<Item> = items()): Item? {
         val k = OnlineLogic.compact(name).ifEmpty { return null }
         val sources = books.filter { OnlineLogic.compact(it.series) == k }.mapNotNull { app.catalogs.sourceOf(it.uri) }.toSet()
-        val series = all.filter { it.kind == OnlineLogic.Kind.SERIES }
+        // A catalog's own series come before those made of its books.
+        val series = all.filter { it.kind == OnlineLogic.Kind.SERIES }.sortedBy { it.entry.id.startsWith(OnlineLogic.BOOK_SERIES) }
         return series.firstOrNull { i -> sourceKey(i) in sources }
             ?: series.firstOrNull { i ->
                 OnlineLogic.compact(Opds.cleanTitle(i.entry.title)) == k || OnlineLogic.compact(linkOf(i.catalog, i.entry.title)?.series) == k
@@ -261,14 +263,14 @@ class OnlineIndex(private val app: ThorApp) {
      */
     private fun bookSeries(name: String, key: String, all: List<Item>): Item? {
         val first = all.firstOrNull { OnlineLogic.compact(it.entry.series) == key } ?: return null
-        return Item(first.catalog, Opds.Entry(BOOK_SERIES + key, name, emptyList(), null, emptyList()), OnlineLogic.Kind.SERIES)
+        return Item(first.catalog, Opds.Entry(OnlineLogic.BOOK_SERIES + key, name, emptyList(), null, emptyList()), OnlineLogic.Kind.SERIES)
     }
 
-    /** The books of [item] ([bookSeries]) in the catalog's list, by number. */
-    private fun booksOf(item: Item, library: List<Book>): List<Opds.Entry> {
-        val key = item.entry.id.removePrefix(BOOK_SERIES)
-        val manga = dev.thorreader.app.ui.SeriesPage.isManga(item.entry.title, library) == true
-        return entries[item.catalog.id].orEmpty()
+    /** The books of a series made of books ([id]: of its row; [name]: its name) in the list of [catalog], by number. */
+    fun booksOf(catalog: String, id: String, name: String, library: List<Book>): List<Opds.Entry> {
+        val key = id.removePrefix(OnlineLogic.BOOK_SERIES)
+        val manga = dev.thorreader.app.ui.SeriesPage.isManga(name, library) == true
+        return entries[catalog].orEmpty()
             .filter { OnlineLogic.compact(it.series) == key }
             .sortedBy { it.seriesNumber }
             // Manga and comics are matched by the number in the title: it is added where there is none.
@@ -295,9 +297,9 @@ class OnlineIndex(private val app: ThorApp) {
     }
 
     private suspend fun askChapters(item: Item): List<Opds.Entry> {
-        if (item.entry.id.startsWith(BOOK_SERIES)) {
+        if (item.entry.id.startsWith(OnlineLogic.BOOK_SERIES)) {
             // Already in the catalog's list: nothing more to ask.
-            return booksOf(item, app.db.books().all()).also { listed[item.key] = Listed(System.currentTimeMillis(), it, whole = true, null) }
+            return booksOf(item.catalog.id, item.entry.id, item.entry.title, app.db.books().all()).also { listed[item.key] = Listed(System.currentTimeMillis(), it, whole = true, null) }
         }
         val got = ArrayList<Opds.Entry>()
         var url: String? = item.entry.navigation?.href ?: return emptyList()
@@ -333,6 +335,8 @@ class OnlineIndex(private val app: ThorApp) {
      * null: nothing tells.
      */
     fun readable(item: Item): Boolean? {
+        // (All its books are in the catalog's list: it can be told at once.)
+        if (item.entry.id.startsWith(OnlineLogic.BOOK_SERIES)) return booksOf(item.catalog.id, item.entry.id, item.entry.title, emptyList()).any(StreamLogic::readable)
         listKnown(item)?.let { l -> return l.list.any(StreamLogic::readable) }
         val others = listed.filterKeys { it.startsWith(item.catalog.id + "|") }.values.flatMap { it.list }
         return if (others.isEmpty()) null else others.any(StreamLogic::readable)
@@ -454,11 +458,19 @@ class OnlineIndex(private val app: ThorApp) {
     private val dir get() = File(app.filesDir, "online").apply { mkdirs() }
 
     /** All items of all catalogs, in catalog order. */
-    fun items(): List<Item> = app.catalogs.list.flatMap { c ->
-        entries[c.id].orEmpty().mapNotNull { e -> OnlineLogic.kindOf(e)?.let { Item(c, e, it) } }
+    fun items(): List<Item> = shelved
+
+    /** (Worked out again only when a list changes.) */
+    private val shelved by derivedStateOf {
+        app.catalogs.list.flatMap { c ->
+            OnlineLogic.stacked(entries[c.id].orEmpty()).mapNotNull { r ->
+                val kind = if (r.entry.id.startsWith(OnlineLogic.BOOK_SERIES)) OnlineLogic.Kind.SERIES else OnlineLogic.kindOf(r.entry)
+                kind?.let { Item(c, r.entry, it, r.also) }
+            }
+        }
     }
 
-    fun count(): Int = app.catalogs.list.sumOf { c -> entries[c.id].orEmpty().count { OnlineLogic.kindOf(it) != null } }
+    fun count(): Int = shelved.size
 
     /**
      * Show what was saved, then fetch the catalogs not fetched lately (all with [force]; none
@@ -881,8 +893,6 @@ class OnlineIndex(private val app: ThorApp) {
         /** In [errors]: it answers, but only has shelves. */
         val NO_LIST = ui(R.string.no_list)
         private const val MAX_LISTED = 24
-        /** The id of a series made of a catalog's books ([bookSeries]). */
-        private const val BOOK_SERIES = "book-series:"
         private const val STALE_MS = 60L * 60 * 1000
         private const val MAX_PAGES = 80
         private const val MAX_ITEMS = 5000

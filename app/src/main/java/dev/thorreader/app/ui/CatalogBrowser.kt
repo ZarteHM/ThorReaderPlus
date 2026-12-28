@@ -51,6 +51,7 @@ import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.OnlineAddress
+import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.engine.StreamLogic
@@ -199,6 +200,15 @@ fun CatalogBrowser(c: Catalog) {
         page.soFar = 0
         page.error = null
         page.moves = app.padMoves
+        if (page.url.startsWith(OnlineLogic.BOOK_SERIES)) {
+            page.job = scope.launch {
+                page.entries = app.online.booksOf(c.id, page.url, page.title, app.db.books().all())
+                page.loaded = true
+                page.loading = false
+                guard.moved()
+            }
+            return
+        }
         page.job = scope.launch {
             // A series is read to its end before it shows: its first numbers can be in its last part.
             val series = SeriesFeed.isSeries(page.url)

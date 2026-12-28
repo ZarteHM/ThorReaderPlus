@@ -52,6 +52,33 @@ object OnlineLogic {
         else -> null
     }
 
+    /** The id of a series made of a catalog's books (Calibre lists books one by one and says the series of each). */
+    const val BOOK_SERIES = "book-series:"
+
+    /** A row of the Online shelf; [also]: the titles of the books a series stands for, so that a search finds it by them. */
+    class Row(val entry: Opds.Entry, val also: List<String> = emptyList())
+
+    /**
+     * [entries], a catalog's list, with the books of one series as a single row, where the first of them was: its name, their
+     * authors and the cover of its lowest number. A book alone in its series stays a book.
+     */
+    fun stacked(entries: List<Opds.Entry>): List<Row> {
+        fun keyOf(e: Opds.Entry) = if (e.isBook && !e.isSuwayomiChapter) compact(e.series) else ""
+        val groups = entries.groupBy(::keyOf).filter { (k, v) -> k.isNotEmpty() && v.size > 1 }
+        val done = HashSet<String>()
+        return entries.mapNotNull { e ->
+            val k = keyOf(e)
+            val books = groups[k] ?: return@mapNotNull Row(e)
+            if (!done.add(k)) return@mapNotNull null
+            val first = books.minBy { it.seriesNumber ?: Float.MAX_VALUE }
+            val series = Opds.Entry(
+                BOOK_SERIES + k, first.series.orEmpty().trim(), books.flatMap { it.authors }.distinct().take(2), null,
+                first.links.filter { it.rel?.startsWith("http://opds-spec.org/image") == true || it.rel?.endsWith("/thumbnail") == true || it.rel?.endsWith("/cover") == true },
+            )
+            Row(series, books.map { it.title })
+        }
+    }
+
     /** Letters and digits only, lower case: "Witch Hat Atelier, Vol. 1" ≈ "witch hat atelier vol 1". */
     fun key(s: String?): String = s.orEmpty().lowercase().replace(NOT_WORD, " ").trim()
 

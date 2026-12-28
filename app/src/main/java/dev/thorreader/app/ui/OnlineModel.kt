@@ -83,7 +83,8 @@ internal data class OnlineContent(
                 (f.catalogs.isEmpty() || i.catalog.id in f.catalogs) &&
                     (chosen.isEmpty() || chosen.any { (id, ids) -> i.catalog.id == id && i.entry.id in ids }) &&
                     (f.kinds.isEmpty() || i.kind in f.kinds) &&
-                    (t.isEmpty() || TextFold.has(i.entry.title, wanted) || i.entry.authors.any { TextFold.has(it, wanted) })
+                    (t.isEmpty() || TextFold.has(i.entry.title, wanted) || i.entry.authors.any { TextFold.has(it, wanted) } ||
+                        i.also.any { TextFold.has(it, wanted) })
             }.distinctBy { it.key }.map { item(it, q) }.filter { f.inLibrary == null || it.inLibrary == f.inLibrary }
             return OnlineContent(q.all.size, q.all.groupingBy { it.catalog.id }.eachCount(), items, items.map { it.place }, t, f.count)
         }
