@@ -161,6 +161,9 @@
     <string name="checking">確認中…</string>
     <string name="add">追加</string>
     <string name="catalogs_added">カタログを追加しました。</string>
+    <string name="catalogs_edit">編集</string>
+    <string name="catalogs_password_keep">パスワードを空のままにすると、保存済みのものを使います。ユーザー名を空にすると、サインインしなくなります。</string>
+    <string name="catalogs_password_again">別のサーバーのアドレスです。パスワードをもう一度入力してください。保存済みのパスワードがそこへ送られることはありません。</string>
     <string name="catalogs_address_help">Calibre：環境設定→ネットで共有を開き、ネットワーク内のアドレスを入力します（例：http://192.168.1.20:8080。/opdsは自動で追加します）。Calibre-Web：https://&lt;アドレス&gt;/opds。Kavita：ユーザー設定のOPDSリンク。Komga：https://&lt;アドレス&gt;/opds/v1.2/catalog。Suwayomi：ネットワーク内のアドレス（例：192.168.1.20:4567。OPDSのパスは自動で追加します）。httpは自分のネットワーク内のサーバーだけで使えます。それ以外はhttpsが必要です。</string>
     <string name="remove_named_ask">「%1$s」を削除しますか？</string>
     <string name="catalogs_remove_detail">アドレスとサインイン情報は消去されます。ダウンロードした本はライブラリに残ります。</string>

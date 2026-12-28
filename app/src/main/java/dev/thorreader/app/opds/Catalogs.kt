@@ -71,6 +71,9 @@ internal interface CatalogAsk : ServerAsk, SendAsk {
 /** One saved OPDS catalog. The password is kept encrypted (Android Keystore), never in the clear. */
 data class Catalog(val id: String, val name: String, val url: String, val user: String?, val password: String?) {
     val host: String get() = runCatching { URL(url).host }.getOrDefault(url)
+
+    /** The same address and sign-in: what [other] was answered is still true. */
+    internal fun asks(other: Catalog): Boolean = id == other.id && url == other.url && user == other.user && password == other.password
 }
 
 /**
@@ -113,22 +116,82 @@ class Catalogs(private val app: ThorApp) {
      * message, or null when added.
      */
     suspend fun add(name: String, url: String, user: String?, password: String?, id: String? = null): UiText? {
+        val (c, feed) = try {
+            val (u, urlUser, urlPassword) = address(url)
+            check(
+                Catalog(
+                    id?.takeIf { wanted -> list.none { it.id == wanted } } ?: UUID.randomUUID().toString(), name.trim(), u,
+                    user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
+                ),
+            )
+        } catch (e: IOException) {
+            return e.said ?: ui(R.string.catalog_not_opened)
+        }
+        withContext(Dispatchers.Main) {
+            list += c
+            save()
+            cameBack(list.last())
+            app.follows.catalogAdded(list.last())
+            app.online.added(list.last())
+        }
+        Log.i(TAG, "Catalogs: added '${c.host}' (${feed.entries.size} entries on its first page)")
+        return null
+    }
+
+    /**
+     * Check what the form of [was] says like [add], and put it in its place, with the same id: its downloads, its series and their
+     * places stay. [password] empty: the saved one, see [CatalogEdit.signIn]. Returns an error message (nothing has changed then),
+     * or null when saved.
+     */
+    suspend fun update(was: Catalog, name: String, url: String, user: String, password: String): UiText? {
+        val (now, _) = try {
+            val (u, urlUser, urlPassword) = address(url)
+            val signIn = CatalogEdit.signIn(was, u, user, password, urlUser, urlPassword)
+            if (signIn.again) return ui(R.string.catalogs_password_again)
+            check(Catalog(was.id, name.trim(), u, signIn.user, signIn.password))
+        } catch (e: IOException) {
+            return e.said ?: ui(R.string.catalog_not_opened)
+        }
+        withContext(Dispatchers.Main) {
+            val at = list.indexOfFirst { it.id == was.id }
+            if (at < 0) return@withContext // removed meanwhile
+            val before = list[at]
+            list[at] = now
+            save()
+            if (!now.asks(before)) {
+                // What the old address, or the old sign-in, was answered.
+                digests.remove(digestKey(before))
+                thumbs.clear()
+                app.serverInfo.results.remove(now.id)
+                if (app.catalogVisit?.catalog == now.id) app.catalogVisit = null
+                app.online.changed(now)
+            }
+            app.follows.catalogChanged(before, now)
+        }
+        Log.i(TAG, "Catalogs: changed '${now.host}'")
+        return null
+    }
+
+    /** The address [url] as typed, without the sign-in it may have, and that sign-in. Throws what is wrong with it. */
+    private fun address(url: String): Triple<String, String?, String?> {
         // Plain http:// only for a catalog on the home network (Suwayomi, Kavita, Komga…).
         val trimmed = url.trim()
         if (trimmed.startsWith("http://", ignoreCase = true) &&
             !Opds.isLocalHost(runCatching { URL(trimmed).host }.getOrNull())
-        ) return HTTPS_ONLY
-        val typed = normalize(url) ?: return ui(R.string.catalog_enter_address)
+        ) throw SaidException(HTTPS_ONLY)
+        val typed = normalize(url) ?: throw said(R.string.catalog_enter_address)
         // "https://name:password@server/opds": the sign-in is kept like the fields' (the password
         // encrypted), and the saved address is without it.
-        val (u, urlUser, urlPassword) = Opds.splitSignIn(typed)
-        var c = Catalog(
-            id?.takeIf { wanted -> list.none { it.id == wanted } } ?: UUID.randomUUID().toString(), name.trim().ifEmpty { URL(u).host.removePrefix("www.") }, u,
-            user?.trim()?.ifEmpty { null } ?: urlUser, password?.ifEmpty { null } ?: urlPassword,
-        )
+        return Opds.splitSignIn(typed)
+    }
+
+    /** Opens [asked]: the catalog to save, with its OPDS address and a name, and its first page. Throws when there is none. */
+    private suspend fun check(asked: Catalog): Pair<Catalog, Opds.Feed> {
+        val u = asked.url
+        var c = asked.copy(name = asked.name.ifEmpty { URL(u).host.removePrefix("www.") })
         // Over plain http the sign-in only goes to an IP address (never sent in the clear to a
         // name the network in use could point anywhere): say so instead of saving it unused.
-        if (c.user != null && c.password != null && !signInAllowed(u)) return HTTP_SIGN_IN
+        if (c.user != null && c.password != null && !signInAllowed(u)) throw SaidException(HTTP_SIGN_IN)
         val feed = try {
             feed(c, u)
         } catch (e: IOException) {
@@ -140,20 +203,15 @@ class Catalogs(private val app: ThorApp) {
                 found = runCatching { a to feed(c.copy(url = a), a) }.getOrNull()
                 if (found != null) break
             }
-            val (alt, f) = found ?: return e.said ?: ui(R.string.catalog_not_opened)
+            val (alt, f) = found ?: throw e
             c = c.copy(url = alt)
             f
         }
-        withContext(Dispatchers.Main) {
-            list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
-            save()
-            cameBack(list.last())
-            app.follows.catalogAdded(list.last())
-            app.online.added(list.last())
-        }
-        Log.i(TAG, "Catalogs: added '${c.host}' (${feed.entries.size} entries on its first page)")
-        return null
+        return c.copy(name = asked.name.ifEmpty { feed.title.ifBlank { c.name } }) to feed
     }
+
+    /** Is [c] still saved with the same address and sign-in? Else an answer to it comes too late. */
+    internal fun isCurrent(c: Catalog): Boolean = list.any { it.asks(c) }
 
     /**
      * [c] was removed before, and is added again: what was downloaded from it is its own again (its automatic downloads would never
@@ -195,8 +253,10 @@ class Catalogs(private val app: ThorApp) {
 
     // ---- network ---------------------------------------------------------------------------------
 
-    /** The last Digest challenge of each catalog that asks for one. */
+    /** The last Digest challenge of each catalog that asks for one, by its [digestKey]: never one of another address it had. */
     private val digests = java.util.concurrent.ConcurrentHashMap<String, DigestAuth>()
+
+    private fun digestKey(c: Catalog) = c.id + "|" + c.url
 
     /** One feed page (OPDS 1 or 2). */
     suspend fun feed(c: Catalog, url: String): Opds.Feed = withContext(Dispatchers.IO) { readFeed(c, url) }
@@ -236,8 +296,8 @@ class Catalogs(private val app: ThorApp) {
             val signed = c.user != null && c.password != null && signInAllowed(u)
             postJson(bytes, signed) { challenge ->
                 if (call.cancelled) throw IOException()
-                if (challenge != null) digests[c.id] = challenge
-                connection(c, u, "application/json", call, signed, "POST", challenge ?: digests[c.id])
+                if (challenge != null) digests[digestKey(c)] = challenge
+                connection(c, u, "application/json", call, signed, "POST", challenge ?: digests[digestKey(c)])
             }
         }
     }
@@ -363,7 +423,10 @@ class Catalogs(private val app: ThorApp) {
             // On the Downloads screen, the badge and the notification, from start to end.
             val job = app.downloads.start(key, name.fileName.substringBeforeLast('.'), c.name, Downloads.Picture.of(c, entry), waiting) { row ->
                 app.scope.launch {
-                    val again = download(c, entry, link, series, after, source, row, progress)
+                    // (Its catalog may have another address since.)
+                    val now = list.toList().firstOrNull { it.id == c.id } ?: c
+                    val move = CatalogMove(c.url, now.url)
+                    val again = download(now, move.entry(entry), move.link(link), series, after, source, row, progress)
                     app.downloads.retried(key, again.takeIf { it != ALREADY })
                 }
             }
@@ -666,7 +729,7 @@ class Catalogs(private val app: ThorApp) {
         open(c, url, accept, call).use { o -> dev.thorreader.app.io.Limits.readCapped(o.stream, cap, "a catalog answer") to o.conn.url.toString() }
 
     private fun connection(
-        c: Catalog, u: String, accept: String, call: PageCall?, signed: Boolean, method: String, digest: DigestAuth? = digests[c.id],
+        c: Catalog, u: String, accept: String, call: PageCall?, signed: Boolean, method: String, digest: DigestAuth? = digests[digestKey(c)],
     ) = (URL(u).openConnection() as HttpURLConnection).apply {
         call?.on(this)
         instanceFollowRedirects = false
@@ -697,8 +760,8 @@ class Catalogs(private val app: ThorApp) {
                 val own = c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)
                 val signed = own && signInAllowed(u)
                 if (own && !signed) withheld = true
-                basic = signed && !bare && digests[c.id] == null
-                connection(c, u, accept, call, signed && !(bare && digests[c.id] == null), "GET").apply {
+                basic = signed && !bare && digests[digestKey(c)] == null
+                connection(c, u, accept, call, signed && !(bare && digests[digestKey(c)] == null), "GET").apply {
                     if (fresh) {
                         useCaches = false
                         setRequestProperty("Cache-Control", "no-cache")
@@ -744,7 +807,7 @@ class Catalogs(private val app: ThorApp) {
                     } else null
                     conn.disconnect()
                     if (challenge != null) {
-                        digests[c.id] = challenge
+                        digests[digestKey(c)] = challenge
                         answered = true
                         return@repeat
                     }

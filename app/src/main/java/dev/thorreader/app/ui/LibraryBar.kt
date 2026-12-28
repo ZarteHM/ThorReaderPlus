@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -85,6 +86,7 @@ internal const val PLACE_FIELD = LibraryFocus.BAR + "field"
 internal const val PLACE_CLOSE_SEARCH = LibraryFocus.BAR + "close-search"
 internal const val PLACE_BACK = LibraryFocus.BAR + "back"
 internal const val PLACE_SETTINGS = LibraryFocus.BAR + "settings"
+internal const val PLACE_NOTEBOOK = LibraryFocus.BAR + "notebook"
 internal const val PLACE_SORT = LibraryFocus.BAR + "sort"
 internal const val PLACE_CARD = LibraryFocus.BAR + "card"
 internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
@@ -100,7 +102,8 @@ internal fun LibraryBar(s: LibraryBarState) {
         Row(Modifier.fillMaxWidth().padding(horizontal = margin).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.frame.wide) {
                 if (s.searchOpen) Spacer(Modifier.weight(1f)) else {
-                    ShelfTabs(s, 0)
+                    // (Six buttons and the spaces between their groups.)
+                    ShelfTabs(s, if (recall) 7 else 6)
                     Spacer(Modifier.weight(1f))
                 }
                 // First of the buttons, against the free space: the others stay where they are.
@@ -110,10 +113,12 @@ internal fun LibraryBar(s: LibraryBarState) {
                 ViewButtons(s)
                 Spacer(Modifier.width(6.dp))
             } else {
-                ShelfTabs(s, if (recall) 2 else 1)
+                ShelfTabs(s, if (recall) 3 else 2)
                 Spacer(Modifier.weight(1f))
                 if (recall) CardButton()
             }
+            NotebookButton()
+            Spacer(Modifier.width(6.dp))
             SettingsButton()
         }
         // --- line 2 ---
@@ -178,15 +183,24 @@ private fun LibraryStatus(shelf: Shelf, count: String?) {
     }
 }
 
-/** "Library | Completed [| Online]", in one glass pill. On a narrow screen: no counts, and only icons but for the chosen one. */
+/** "Library | Completed [| Online]", in one glass pill. On a narrow screen: no counts. Without the room beside [buttons]: only icons but for the chosen one. */
 @Composable
 private fun ShelfTabs(s: LibraryBarState, buttons: Int) {
     val tabs = Shelf.entries.filter { it != Shelf.ONLINE || s.online != null }
     val labels = tabs.map { stringResource(it.label) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val allNamed = s.frame.wide || remember(labels, density, buttons, s.frame) {
-        s.frame.tabNamesFit(labels.map { with(density) { measurer.measure(it, TypeScale.Label, maxLines = 1).size.width.toDp().value } }, buttons)
+    fun count(tab: Shelf) = when (tab) {
+        Shelf.LIBRARY -> s.content.total
+        Shelf.COMPLETED -> s.content.completed
+        Shelf.ONLINE -> s.online ?: 0
+    }
+    val counts = if (s.frame.wide) tabs.map { "${count(it)}" } else emptyList()
+    val allNamed = remember(labels, counts, density, buttons, s.frame) {
+        fun width(text: String, style: TextStyle) = with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp().value }
+        s.frame.tabNamesFit(
+            labels.mapIndexed { i, l -> width(l, TypeScale.Label) + (counts.getOrNull(i)?.let { 6 + width(it, TypeScale.Caption.merge(TypeScale.Number)) } ?: 0f) }, buttons,
+        )
     }
     Row(
         Modifier.glassPanel(GlassKind.Frosted, Radius.Pill, popup = false).height(44.dp).padding(horizontal = 4.dp),
@@ -194,11 +208,7 @@ private fun ShelfTabs(s: LibraryBarState, buttons: Int) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         tabs.forEach { tab ->
-            val count = when (tab) {
-                Shelf.LIBRARY -> s.content.total
-                Shelf.COMPLETED -> s.content.completed
-                Shelf.ONLINE -> s.online ?: 0
-            }
+            val count = count(tab)
             val icon = when (tab) {
                 Shelf.LIBRARY -> ThorIcons.Library
                 Shelf.COMPLETED -> ThorIcons.Completed
@@ -248,6 +258,10 @@ private fun cardCanComeBack(): Boolean {
 @Composable
 private fun CardButton() =
     RoundIconButton(ThorIcons.Info, stringResource(R.string.show_book_details), Modifier.padding(end = 6.dp).libraryPlace(PLACE_CARD)) { ThorApp.instance.cardYield.recall() }
+
+@Composable
+internal fun NotebookButton() =
+    RoundIconButton(ThorIcons.Notebook, stringResource(R.string.notebook), Modifier.libraryPlace(PLACE_NOTEBOOK)) { ThorApp.instance.notebook.show() }
 
 @Composable
 internal fun SettingsButton() =

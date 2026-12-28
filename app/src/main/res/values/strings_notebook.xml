@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notebook: the highlights, notes and bookmarks of all books. -->
+    <string name="notebook">Notebook</string>
+    <string name="notebook_export">Export</string>
+    <!-- %1$s: the name of the folder. -->
+    <string name="notebook_folder">Export folder: %1$s</string>
+    <string name="notebook_search">Search notes</string>
+    <string name="notebook_show_all">Show all</string>
+    <string name="notebook_show_less">Show less</string>
+    <!-- On a badge beside the title of a book: short. -->
+    <string name="notebook_file_missing">File not found</string>
+    <string name="notebook_file_kept">File not found. Your notes are kept.</string>
+    <string name="notebook_empty">Nothing here yet.</string>
+    <string name="notebook_empty_help">Hold a word in a book to highlight it.</string>
+    <string name="notebook_no_highlights">No highlights.</string>
+    <string name="notebook_no_bookmarks">No bookmarks.</string>
+    <string name="notebook_no_match">No match.</string>
+    <string name="notebook_unreadable">Notes of missing files can’t be read.</string>
+    <string name="notebook_exporting">Exporting…</string>
+    <string name="notebook_no_write">Can’t write to that folder. Choose it again.</string>
+    <!-- %1$d: how many failed; %2$d: of how many. -->
+    <string name="notebook_partial">Couldn’t export %1$d of %2$d books.</string>
+    <!-- What a button of the gamepad does: one word. Changes the filter; goes to the book before or after. -->
+    <string name="notebook_hint_filter">Filter</string>
+    <string name="notebook_hint_book">Book</string>
+    <plurals name="notebook_exported">
+        <item quantity="one">Exported %1$d book</item>
+        <item quantity="other">Exported %1$d books</item>
+    </plurals>
+</resources>

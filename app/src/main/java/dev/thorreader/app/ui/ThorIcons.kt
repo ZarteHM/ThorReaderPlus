@@ -347,6 +347,15 @@ object ThorIcons {
         }
     }
 
+    /** The notebook: a spiral-bound one, with its lines. */
+    val Notebook: ImageVector by lazy {
+        icon("Notebook") {
+            d("M8,3.5H17.3A2.2,2.2 0 0 1 19.5,5.7V18.3A2.2,2.2 0 0 1 17.3,20.5H8A2.2,2.2 0 0 1 5.8,18.3V5.7A2.2,2.2 0 0 1 8,3.5Z")
+            s("M4 8h3.4M4 12h3.4M4 16h3.4")
+            s("M11 9h5M11 13h3.5")
+        }
+    }
+
     /** The battery's outline; [BatteryIcon] adds the charge. */
     val Battery: ImageVector by lazy {
         icon("Battery") {

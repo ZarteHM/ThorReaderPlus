@@ -310,6 +310,7 @@ class OnlineIndex(private val app: ThorApp) {
             url = f.next?.takeIf { it != url }
             pages++
         }
+        if (!app.catalogs.isCurrent(item.catalog)) return got // another address meanwhile, or removed
         listed[item.key] = Listed(System.currentTimeMillis(), got, whole = url == null, said)
         if (listed.size > MAX_LISTED) listed.minByOrNull { it.value.at }?.let { listed.remove(it.key) }
         app.follows.listCame(item.catalog, item.entry.navigation!!.href, item.entry.title, said, got, whole = url == null, cover = item.entry.thumbnail)
@@ -490,6 +491,14 @@ class OnlineIndex(private val app: ThorApp) {
         app.scope.launch { fetch(c) }
     }
 
+    /** [c] has another address or sign-in: its old list goes, and is asked for again. What was linked or downloaded stays. */
+    internal fun changed(c: Catalog) {
+        forget(c.id)
+        failed.keys.filter { it.startsWith(c.id + "|") }.forEach { failed.remove(it) }
+        loading.remove(c.id) // (one under way is for the old address: it stops by itself)
+        if (!offline) app.scope.launch { fetch(c) }
+    }
+
     /** "Try again" for one catalog. */
     fun retry(c: Catalog) {
         if (loading[c.id] == true) return
@@ -499,10 +508,11 @@ class OnlineIndex(private val app: ThorApp) {
 
     private suspend fun fetch(c: Catalog) {
         if (loading[c.id] == true) return // just added, with the Online shelf open: both ask
-        fun gone() = app.catalogs.list.none { it.id == c.id }
+        fun gone() = !app.catalogs.isCurrent(c)
         loading[c.id] = true
         try {
             val root = app.catalogs.feed(c, c.url)
+            if (gone()) return
             val all = OnlineLogic.allFeed(c.url, root)
             if (all == null) {
                 entries[c.id] = emptyList()
@@ -517,7 +527,7 @@ class OnlineIndex(private val app: ThorApp) {
             val first = entries[c.id].isNullOrEmpty()
             while (url != null && pages < MAX_PAGES && got.size < MAX_ITEMS) {
                 val f = if (url == c.url) root else app.catalogs.feed(c, url)
-                if (gone()) return // removed meanwhile: [forget] has dropped its list
+                if (gone()) return // removed or changed meanwhile: [forget] has dropped its list
                 f.entries.forEach { e -> if (OnlineLogic.kindOf(e) != null && seen.add(e.id + "|" + e.title)) got += e }
                 // The first time, the shelf fills while the rest comes; else what was there stays until all of it has.
                 if (first) entries[c.id] = got.toList()
@@ -528,21 +538,23 @@ class OnlineIndex(private val app: ThorApp) {
             // Its categories too (a failure there doesn't lose the list).
             OnlineLogic.categoriesFeed(root)?.let { href ->
                 runCatching { fetchCategories(c, href) }
-                    .onSuccess { categories[c.id] = it }
+                    .onSuccess { if (!gone()) categories[c.id] = it }
                     .onFailure { Log.w(TAG, "Online: categories of '${c.host}' not read: ${it.message}") }
             }
-            if (gone()) return forget(c.id)
+            if (gone()) return
             fetchedAt[c.id] = System.currentTimeMillis()
             errors.remove(c.id)
             unreached.clear(c.id)
             withContext(Dispatchers.IO) { writeCache(c, got) }
             Log.i(TAG, "Online: '${c.host}': ${got.size} items in $pages page(s), ${categories[c.id]?.size ?: 0} categories")
         } catch (e: IOException) {
+            if (gone()) return
             errors[c.id] = e.said ?: ui(R.string.cant_be_reached)
             unreached.failed(c.id, null, e)
             Log.w(TAG, "Online: '${c.host}' failed: ${e.message}")
         } finally {
-            loading[c.id] = false
+            // (Changed meanwhile: another fetch may be under way. Removed: nothing is left to load.)
+            if (!gone()) loading[c.id] = false else if (app.catalogs.list.none { it.id == c.id }) loading.remove(c.id)
         }
     }
 

@@ -2473,6 +2473,33 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   TRANSLATE and DEFINE only (TTS_SERVICE is for the voice). In the Book modes and in Top the other app opens on the bottom screen, and our window there comes back
   when our screen is touched.
 
+## Editing a catalog (6.4)
+- `opds/CatalogEdit.kt` (pure, `CatalogEditTest`): `CatalogEdit.signIn` (which sign-in is saved; the saved password only for the same scheme, host
+  and port) and `CatalogMove` (what an address the catalog gave before is now). `Catalogs.update` checks like `add`, then replaces the row, same id.
+- After a new address or sign-in: the Digest challenge, the covers in memory, the Online list and its file, the open folder and the last update's result
+  go. `Catalogs.isCurrent` drops an answer to the old address that comes late.
+- `FollowStore.catalogChanged` moves the list, cover and chapter addresses of the followed series.
+- Doesn't follow: entries without an id of their own (their address is their id), a download already waiting (Retry uses the new address), and the
+  link between a book and its catalog in backups made before the change.
+- Not tried on a Thor yet.
+
+## Notebook (T40, 6.4)
+- `ui/NotebookModel.kt`: `NotebookList` (pure, `NotebookModelTest`: gathering, filters, search, where the gamepad goes) and `Notebook`
+  (`ThorApp.notebook`: open, filter, search, going to a passage). `ui/NotebookUi.kt`: the sheet over the library, as Settings.
+- **Missing files**: their marks come from `BackupStore.pending()`. `matchBackup` and `MarkRules.restore` put a book that is in both only once.
+  Marks that aren't in the table get ids below 0, for this list only.
+- **Gamepad**: `ThorApp.handleNotebookKey`. In the list the d-pad doesn't go through Compose's focus search (`Notebook.Pad.move`): in the turned
+  modes that only finds rows already laid out, and a text shown in full can be higher than the list.
+- **Going to a passage**: the file is opened once to check it, then `openFromNotebook` → `ReaderSession.openAt`, which waits for the opening animation and
+  for the page, then does as the panel of marks. `WordReader.goTo` waits for its layout. If progress sync answers meanwhile, the passage stays and "Back" leads
+  to the synced place. `closeBook` sets `comeBack`; the library then opens the notebook again.
+- **Export**: `notebook/NotesMarkdown.kt` (pure, `NotesMarkdownTest`: text, names, which file may be replaced), `notebook/NotesExport.kt` (SAF).
+  Ours = `source`, the same `book_file` and the end line. Written as `….thor-new` and read back; the old one is renamed `….thor-old`, the new
+  one takes its name, then the old one is deleted. A run cut short is put right by the next one. A folder whose provider can't rename doesn't work.
+- The folder is `Settings.notebookFolder`, not in backups. `AutomaticBackup.release` never gives its access back.
+- `Importer` skips Markdown files with our `source`: when a folder is looked at, and when they are picked by hand.
+- Not tried on a Thor yet.
+
 ## Shelves (the reader's own lists)
 - Not the tabs: those are the enum `Shelf` (Library, Completed, Online). A reader's list is a `UserShelf` (`data/UserShelf.kt`),
   shown as one more grouping: `LibraryChip.SHELF`, `LibraryView.SHELVES`.

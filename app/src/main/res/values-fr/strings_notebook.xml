@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notebook">Carnet</string>
+    <string name="notebook_export">Exporter</string>
+    <string name="notebook_folder">Dossier d’export : %1$s</string>
+    <string name="notebook_search">Chercher dans les notes</string>
+    <string name="notebook_show_all">Tout voir</string>
+    <string name="notebook_show_less">Réduire</string>
+    <string name="notebook_file_missing">Fichier introuvable</string>
+    <string name="notebook_file_kept">Fichier introuvable. Vos notes sont conservées.</string>
+    <string name="notebook_empty">Rien pour l’instant.</string>
+    <string name="notebook_empty_help">Maintenez un mot dans un livre pour le surligner.</string>
+    <string name="notebook_no_highlights">Aucun surlignage.</string>
+    <string name="notebook_no_bookmarks">Aucun marque-page.</string>
+    <string name="notebook_no_match">Aucun résultat.</string>
+    <string name="notebook_unreadable">Les notes des fichiers absents sont illisibles.</string>
+    <string name="notebook_exporting">Export en cours…</string>
+    <string name="notebook_no_write">Impossible d’écrire dans ce dossier. Choisissez-le à nouveau.</string>
+    <string name="notebook_partial">%1$d livres sur %2$d n’ont pas pu être exportés.</string>
+    <string name="notebook_hint_filter">Filtrer</string>
+    <string name="notebook_hint_book">Livre</string>
+    <plurals name="notebook_exported">
+        <item quantity="one">%1$d livre exporté</item>
+        <item quantity="many">%1$d livres exportés</item>
+        <item quantity="other">%1$d livres exportés</item>
+    </plurals>
+</resources>

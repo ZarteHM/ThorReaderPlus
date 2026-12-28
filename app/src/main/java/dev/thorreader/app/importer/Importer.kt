@@ -32,6 +32,7 @@ import dev.thorreader.app.io.TarImageArchive
 import dev.thorreader.app.metadata.ServerInfo
 import dev.thorreader.app.io.ZipImageArchive
 import dev.thorreader.app.io.queryFileInfo
+import dev.thorreader.app.notebook.NotesMarkdown
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 import dev.thorreader.app.why
@@ -137,7 +138,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 guarded {
                     postStatus(ui(R.string.import_scanning))
                     val found = ArrayList<Candidate>()
-                    runCatching { scanTree(tree, found) }
+                    val known = dao.importKeys().mapTo(HashSet()) { it.uri }
+                    runCatching { scanTree(tree, found, known) }
                         .onFailure { Log.e(TAG, "Folder scan failed", it) }
                     Log.i(TAG, "Folder scan found ${found.size} supported files")
                     run(found)
@@ -146,12 +148,12 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         }
     }
 
-    /** Every book below the root of [tree] into [out]. Throws if a folder can't be read. */
-    private fun scanTree(tree: Uri, out: MutableList<Candidate>) {
+    /** Every book below the root of [tree] into [out]. Throws if a folder can't be read. [known]: the addresses of the library's books. */
+    private fun scanTree(tree: Uri, out: MutableList<Candidate>, known: Set<String>) {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val rootName = queryFileInfo(context, DocumentsContract.buildDocumentUriUsingTree(tree, rootId))?.name
             ?: rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Pictures" }
-        scan(tree, rootId, rootName, out, 0, null)
+        scan(tree, rootId, rootName, out, 0, null, known)
     }
 
     /** Uptime of the last automatic refresh (they are at most one a minute). */
@@ -200,7 +202,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                             continue
                         }
                         val here = ArrayList<Candidate>()
-                        val ok = runCatching { scanTree(Uri.parse(f), here) }
+                        val ok = runCatching { scanTree(Uri.parse(f), here, known) }
                             .onFailure { Log.w(TAG, "Watched folder scan failed: ${it.message}") }
                             .isSuccess
                         fresh += here.filter { it.uri.toString() !in known }
@@ -309,11 +311,29 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         return true
     }
 
+    /** The notebook's files found so far, and their size: a watched folder is looked at often, and each would be opened every time. */
+    private val exports = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** A Markdown file of a folder that the notebook wrote. One that can't be read now isn't added either: the next look will tell. */
+    private fun isExportHere(uri: Uri, size: Long, known: Set<String>): Boolean {
+        val key = uri.toString()
+        if (key in known) return false
+        if (size >= 0 && exports[key] == size) return true
+        val ours = isExport(uri) ?: return true
+        if (ours) exports[key] = size else exports.remove(key)
+        return ours
+    }
+
+    /** Null: can't be read. */
+    private fun isExport(uri: Uri): Boolean? = runCatching {
+        SafFile.open(context, uri).use { NotesMarkdown.isExport(it.readHead(NotesMarkdown.HEAD).toString(Charsets.UTF_8)) }
+    }.getOrNull()
+
     /**
      * Book files anywhere below [docId]. A folder that holds pictures but no books becomes one
      * comic (pictures next to books, like covers, are ignored).
      */
-    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int, parentName: String?) {
+    private fun scan(tree: Uri, docId: String, dirName: String, out: MutableList<Candidate>, depth: Int, parentName: String?, known: Set<String>) {
         if (depth > 12) return
         var images = 0
         var imageBytes = 0L
@@ -335,12 +355,14 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 val size = if (c.isNull(3)) -1 else c.getLong(3)
                 val format = BookFormat.fromFileName(name)
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1, dirName)
+                    if (!name.startsWith(".") && name != "__MACOSX") scan(tree, id, name, out, depth + 1, dirName, known)
                 } else if (format == BookFormat.IMAGE) {
                     if (!name.startsWith(".")) {
                         images++
                         imageBytes += size.coerceAtLeast(0)
                     }
+                } else if (format == BookFormat.MARKDOWN && isExportHere(DocumentsContract.buildDocumentUriUsingTree(tree, id), size, known)) {
+                    // The notebook's own files are no books (nor a reason not to see the pictures beside them).
                 } else if (format != null) {
                     books++
                     out += Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, folder = dirName)
@@ -373,6 +395,12 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             // The same file picked once on its own and once in a folder has two different uris.
             val doc = docKey(c.uri)
             if (named == null || existing.contains(c.uri.toString(), doc, c.name, c.size)) {
+                skipped++
+                return@forEachIndexed
+            }
+            // (Picked by hand: those of a folder were looked at already.)
+            if (named == BookFormat.MARKDOWN && c.folder == null && isExport(c.uri) == true) {
+                Log.i(TAG, "Not imported: '${c.name}' was written by the notebook")
                 skipped++
                 return@forEachIndexed
             }

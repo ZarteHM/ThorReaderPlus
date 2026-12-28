@@ -682,10 +682,7 @@ private fun CatalogsSection() {
     val catalogs = app.catalogs
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("https://") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf(CatalogDraft()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Said?>(null) }
 
@@ -693,8 +690,8 @@ private fun CatalogsSection() {
     androidx.compose.runtime.LaunchedEffect(setup) {
         if (setup != null) {
             adding = true
-            name = setup.name
-            url = setup.url
+            draft.name = setup.name
+            draft.url = setup.url
             message = Said(ui(R.string.catalogs_complete))
         }
     }
@@ -727,49 +724,82 @@ private fun CatalogsSection() {
                 }
             }
         }
-        val answer = @Composable { message?.Show() }
+        val answer: @Composable () -> Unit = { message?.Show() }
         if (!adding) {
             GlassButton(stringResource(R.string.catalogs_add), step.start, ThorIcons.Add) { adding = true }
             answer()
         } else {
-            BackLevel { adding = false; message = null; app.backupModel.setup = null }
-            Field(stringResource(R.string.catalogs_name), name, { name = it }, hint = stringResource(R.string.catalogs_name_hint), modifier = step.start, setting = true)
-            Field(stringResource(R.string.catalogs_address), url, { url = it }, hint = "https://your-server/opds", setting = true, latin = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_user), user, { user = it }, setting = true, latin = true) }
-                Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_password), password, { password = it }, hidden = true, setting = true) }
-            }
-            answer()
-            ButtonRow {
-                GlassButton(stringResource(R.string.cancel)) { adding = false; message = null; app.backupModel.setup = null }
-                PrimaryButton(stringResource(if (busy) R.string.checking else R.string.add)) {
-                    if (busy) return@PrimaryButton
-                    busy = true
-                    message = null
-                    scope.launch {
-                        // A restored catalog keeps its id, and with it its series links.
-                        val restored = app.backupModel.setup?.id
-                        val err = catalogs.add(name, url, user, password, restored)
-                        busy = false
-                        if (err == null) {
-                            adding = false
-                            name = ""; url = "https://"; user = ""; password = ""
-                            message = Said(ui(R.string.catalogs_added), good = true)
-                            restored?.let(app.backupModel::catalogDone)
-                        } else {
-                            message = Said(err)
-                        }
+            CatalogForm(draft, step.start, R.string.add, busy, answer, onCancel = { adding = false; message = null; app.backupModel.setup = null }) {
+                busy = true
+                message = null
+                scope.launch {
+                    // A restored catalog keeps its id, and with it its series links.
+                    val restored = app.backupModel.setup?.id
+                    val err = catalogs.add(draft.name, draft.url, draft.user, draft.password, restored)
+                    busy = false
+                    if (err == null) {
+                        adding = false
+                        draft = CatalogDraft()
+                        message = Said(ui(R.string.catalogs_added), good = true)
+                        restored?.let(app.backupModel::catalogDone)
+                    } else {
+                        message = Said(err)
                     }
                 }
             }
-            HelpText(
-                stringResource(R.string.catalogs_address_help),
-            )
         }
     }
 }
 
-/** A saved catalog. "Remove" asks first, in its place. [updates]: it has books here. [busy]: "Cancel" is here, for the update under way. */
+/** What is typed in a [CatalogForm]. */
+private class CatalogDraft(name: String = "", url: String = "https://", user: String = "") {
+    var name by mutableStateOf(name)
+    var url by mutableStateOf(url)
+    var user by mutableStateOf(user)
+    var password by mutableStateOf("")
+}
+
+/** A catalog's name, address and sign-in, to add it or to change it. B does [onCancel]. [keeps]: it has a saved password, that stays when none is typed. */
+@Composable
+private fun CatalogForm(
+    draft: CatalogDraft, start: Modifier, ok: Int, busy: Boolean, answer: @Composable () -> Unit, keeps: Boolean = false, onCancel: () -> Unit, onOk: () -> Unit,
+) {
+    BackLevel(onCancel)
+    Field(stringResource(R.string.catalogs_name), draft.name, { draft.name = it }, hint = stringResource(R.string.catalogs_name_hint), modifier = start, setting = true)
+    Field(stringResource(R.string.catalogs_address), draft.url, { draft.url = it }, hint = "https://your-server/opds", setting = true, latin = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_user), draft.user, { draft.user = it }, setting = true, latin = true) }
+        Box(Modifier.weight(1f)) { Field(stringResource(R.string.catalogs_password), draft.password, { draft.password = it }, hidden = true, setting = true) }
+    }
+    if (keeps) HelpText(stringResource(R.string.catalogs_password_keep))
+    answer()
+    ButtonRow {
+        GlassButton(stringResource(R.string.cancel), onClick = onCancel)
+        PrimaryButton(stringResource(if (busy) R.string.checking else ok)) { if (!busy) onOk() }
+    }
+    HelpText(stringResource(R.string.catalogs_address_help))
+}
+
+/** The form of a saved catalog, in the place of its row. [done]: saved, or left as it was; a check under way is then given up. */
+@Composable
+private fun CatalogEditForm(c: dev.thorreader.app.opds.Catalog, start: Modifier, done: () -> Unit) {
+    val app = ThorApp.instance
+    val scope = rememberCoroutineScope()
+    val draft = remember { CatalogDraft(c.name, c.url, c.user.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Said?>(null) }
+    CatalogForm(draft, start, R.string.save, busy, { message?.Show() }, keeps = c.password != null, onCancel = done) {
+        busy = true
+        message = null
+        scope.launch {
+            val err = app.catalogs.update(c, draft.name, draft.url, draft.user, draft.password)
+            busy = false
+            if (err == null) done() else message = Said(err)
+        }
+    }
+}
+
+/** A saved catalog. "Remove" asks first, in its place; "Edit" opens its form there. [updates]: it has books here. [busy]: "Cancel" is here, for the update under way. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogRow(c: dev.thorreader.app.opds.Catalog, updates: Boolean, busy: Boolean) {
@@ -791,20 +821,27 @@ private fun CatalogRow(c: dev.thorreader.app.opds.Catalog, updates: Boolean, bus
         }
     }
     val leaving by androidx.compose.runtime.produceState<dev.thorreader.app.opds.FollowStore.Leaving?>(null, c.id) { value = app.follows.countOf(c.id) }
-    AskFirst(
-        stringResource(R.string.remove_named_ask, c.name), FollowedTexts.leaves(leaving).read(), stringResource(R.string.remove),
-        onYes = { app.catalogs.remove(c) },
-    ) { button, ask ->
-        EntryRow(
-            c.name, (now?.let(ServerModel::status) ?: last?.let(ServerModel::result) ?: facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) }))?.read(),
-            subColor = if (last != null && ServerModel.warns(last)) Ink.WarningOnRow else Ink.Secondary, under = updates || busy,
-        ) {
-            GlassButton(stringResource(R.string.open)) {
-                app.settingsOpen = false
-                app.browsing = c
+    var editing by remember { mutableStateOf(false) }
+    val step = rememberStep(editing)
+    StepColumn(step) {
+        if (editing) CatalogEditForm(c, step.start) { editing = false }
+        else AskFirst(
+            stringResource(R.string.remove_named_ask, c.name), FollowedTexts.leaves(leaving).read(), stringResource(R.string.remove),
+            onYes = { app.catalogs.remove(c) },
+        ) { button, ask ->
+            EntryRow(
+                c.name, (now?.let(ServerModel::status) ?: last?.let(ServerModel::result) ?: facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) }))?.read(),
+                subColor = if (last != null && ServerModel.warns(last)) Ink.WarningOnRow else Ink.Secondary, under = true,
+            ) {
+                GlassButton(stringResource(R.string.open)) {
+                    app.settingsOpen = false
+                    app.browsing = c
+                }
+                if (updates || busy) CatalogUpdateButton(c.id, busy, Modifier.bringIntoViewRequester(view).focusRequester(place).onFocusChanged { there = it.isFocused })
+                // (Not during an update: it is for the old address.)
+                if (!busy) GlassButton(stringResource(R.string.catalogs_edit), step.start) { editing = true }
+                GlassButton(stringResource(R.string.remove), button, onClick = ask)
             }
-            if (updates || busy) CatalogUpdateButton(c.id, busy, Modifier.bringIntoViewRequester(view).focusRequester(place).onFocusChanged { there = it.isFocused })
-            GlassButton(stringResource(R.string.remove), button, onClick = ask)
         }
     }
 }

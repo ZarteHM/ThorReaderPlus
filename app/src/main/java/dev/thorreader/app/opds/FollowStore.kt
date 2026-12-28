@@ -131,7 +131,7 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
         c: Catalog, target: FollowTarget, rows: List<Opds.Entry>, whole: Boolean, names: List<String>, said: String?, opened: Opds.Entry?, asked: Boolean,
         listed: Boolean = true, done: (Boolean) -> Unit = {}, added: (Boolean) -> Unit = {},
     ) {
-        if (app.catalogs.list.none { it.id == c.id }) return done(false)
+        if (!app.catalogs.isCurrent(c)) return done(false)
         val online = app.online
         val moved = HashSet<String>()
         var new = false
@@ -241,6 +241,21 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
                 if (s.catalogId in here || FollowRules.catalogFor(s.catalogId, s.server, mine) == null) continue
                 // (What waited was in the library: it still is.)
                 if (!dao.join(dao.held(s).let { it.copy(series = it.series.copy(catalogId = c.id, catalogName = c.name)) }, use = false, stays = true)) dropCover(s)
+            }
+        }
+    }
+
+    /** The catalog [was] is [now], with the same id: its series follow it to its new address, with their places. Main thread. */
+    fun catalogChanged(was: Catalog, now: Catalog) {
+        triedAt.clear()
+        coversAsked.clear()
+        if (was.url == now.url && was.name == now.name) return
+        val move = CatalogMove(was.url, now.url)
+        write("a catalog changed") {
+            for (s in dao.ofCatalog(now.id)) {
+                val held = dao.held(s)
+                val moved = if (was.url == now.url) held else move.held(held)
+                dao.write(held, moved.copy(series = moved.series.copy(server = server(now), catalogName = now.name)))
             }
         }
     }

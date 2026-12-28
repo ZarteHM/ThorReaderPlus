@@ -170,6 +170,9 @@
     <string name="checking">Verificando…</string>
     <string name="add">Adicionar</string>
     <string name="catalogs_added">Catálogo adicionado.</string>
+    <string name="catalogs_edit">Editar</string>
+    <string name="catalogs_password_keep">Deixe a senha vazia para manter a que está salva. Esvazie o usuário para não fazer mais login.</string>
+    <string name="catalogs_password_again">É o endereço de outro servidor: digite a senha de novo. A que está salva nunca é enviada para lá.</string>
     <string name="catalogs_address_help">Calibre: Preferências → Compartilhamento pela rede, depois o endereço dele na sua rede, ex.: http://192.168.1.20:8080 (/opds é adicionado para você). Calibre-Web: https://&lt;endereço&gt;/opds. Kavita: o link OPDS nos ajustes do usuário. Komga: https://&lt;endereço&gt;/opds/v1.2/catalog. Suwayomi: o endereço dele na sua rede, ex.: 192.168.1.20:4567 (o caminho OPDS é adicionado para você). O http simples só funciona para servidores na sua própria rede; o resto exige https.</string>
     <string name="remove_named_ask">Remover \"%1$s\"?</string>
     <string name="catalogs_remove_detail">O endereço e o login são esquecidos. Os livros baixados continuam na biblioteca.</string>

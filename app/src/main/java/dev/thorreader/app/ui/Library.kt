@@ -81,6 +81,7 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.TutorialStep
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.data.HeldShelf
 import dev.thorreader.app.data.OnlineChapter
 import dev.thorreader.app.data.OnlineSeries
@@ -168,6 +169,7 @@ fun LibraryScreen() {
         app.libraryBack = {
             when {
                 app.bookInfoOpen -> { app.closeBookInfo(); true }
+                app.notebook.open -> { app.notebook.back(); true }
                 revealed != null -> { revealed = null; true }
                 app.settingsOpen -> { app.backInSettings(); true }
                 reviewOnly -> { reviewOnly = false; true }
@@ -186,6 +188,17 @@ fun LibraryScreen() {
         if (back == null || app.bookAnim != null) return@LaunchedEffect
         app.collection = back
         app.collectionBack = null
+    }
+    // The same for the notebook.
+    val toNotebook = app.notebook.comeBack
+    LaunchedEffect(toNotebook, app.bookAnim == null) {
+        if (!toNotebook || app.bookAnim != null) return@LaunchedEffect
+        places.mark(PLACE_NOTEBOOK) // where the gamepad goes once it is closed
+        app.notebook.showAgain()
+    }
+    LaunchedEffect(app.notebook.said) {
+        app.notebook.said?.let(::bookNotice)
+        app.notebook.said = null
     }
     // The lists of what is followed, at most once a day.
     LifecycleResumeEffect(app.online.offline) {
@@ -237,7 +250,7 @@ fun LibraryScreen() {
     }
     // Another pop-up is open (app-wide panels, or this screen's own: "+" menu, Add author /
     // series, the sort menu, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
-    fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.bookInfoOpen ||
+    fun otherPopupOpen() = app.settingsOpen || app.notebook.open || app.browsing != null || app.collection != null || app.bookInfoOpen ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.updateOpen ||
         app.shelfFor != null || app.namingShelf != null || addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
@@ -272,12 +285,12 @@ fun LibraryScreen() {
     // Leaving a group: the gamepad goes back to its name in the list.
     var left by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(category) { category?.let { left = it } }
-    val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.bookInfoOpen ||
+    val popupOver = app.settingsOpen || app.notebook.open || app.browsing != null || app.collection != null || app.bookInfoOpen ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
 
     // Things to fill in are open: the card's buttons are off meanwhile.
-    val filling = app.settingsOpen || app.bookInfoOpen || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
+    val filling = app.settingsOpen || app.notebook.open || app.bookInfoOpen || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
     DisposableEffect(filling) {
         app.card.locked = filling
@@ -286,6 +299,11 @@ fun LibraryScreen() {
 
     val updateBanner = rememberUpdateBanner(noBooks = loaded?.isEmpty() == true)
     AnnounceUpdate(free = loaded?.isNotEmpty() == true && !popupOver && !otherPopupOpen() && app.bookAnim == null)
+    // No book here, but the notes of some whose file is gone.
+    val waitingNotes by produceState(false, loaded?.isEmpty()) {
+        value = loaded?.isEmpty() == true &&
+            withContext(Dispatchers.IO) { app.backup.pending()?.books?.any { b -> b.marks.any { it.kind != BookMark.AUTO } } == true }
+    }
     val onlineShelf = if (shelf == Shelf.ONLINE) rememberOnlineShelf(query, books) else null
 
     CompositionLocalProvider(LocalLibraryFocus provides places) {
@@ -302,6 +320,7 @@ fun LibraryScreen() {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AddButton(addOpen) { addOpen = it }
+            if (waitingNotes) NotebookButton()
             SettingsButton()
         }
     } else if (c != null) Column(Modifier.fillMaxSize()) {
@@ -414,6 +433,7 @@ fun LibraryScreen() {
         }
     }
     if (app.settingsOpen) SettingsPanel()
+    if (app.notebook.open) NotebookPanel(books)
     app.browsing?.let { c -> androidx.compose.runtime.key(c.id) { CatalogBrowser(c) } }
     if (app.downloads.screenOpen) DownloadsPanel()
     if (app.filtersOpen) FiltersPanel(shelf, c?.all ?: books)

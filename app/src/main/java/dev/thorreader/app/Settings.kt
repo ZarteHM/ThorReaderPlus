@@ -249,6 +249,15 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("watched_folders", watchedFolders).apply()
     }
 
+    /** The folder the notebook is exported to (SAF tree URI), or null: none chosen yet. Not in backups: the access isn't. */
+    var notebookFolder by mutableStateOf(prefs.getString("notebook_folder", null))
+        private set
+
+    fun updateNotebookFolder(uri: String) {
+        notebookFolder = uri
+        prefs.edit().putString("notebook_folder", uri).apply()
+    }
+
     fun updateAutoRefreshFolders(on: Boolean) {
         autoRefreshFolders = on
         prefs.edit().putBoolean("auto_refresh_folders", on).apply()

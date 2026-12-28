@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notebook">Notizbuch</string>
+    <string name="notebook_export">Exportieren</string>
+    <string name="notebook_folder">Exportordner: %1$s</string>
+    <string name="notebook_search">Notizen durchsuchen</string>
+    <string name="notebook_show_all">Alles zeigen</string>
+    <string name="notebook_show_less">Weniger zeigen</string>
+    <string name="notebook_file_missing">Datei nicht gefunden</string>
+    <string name="notebook_file_kept">Datei nicht gefunden. Deine Notizen bleiben erhalten.</string>
+    <string name="notebook_empty">Noch nichts hier.</string>
+    <string name="notebook_empty_help">Halte in einem Buch ein Wort gedrückt, um es zu markieren.</string>
+    <string name="notebook_no_highlights">Keine Markierungen.</string>
+    <string name="notebook_no_bookmarks">Keine Lesezeichen.</string>
+    <string name="notebook_no_match">Keine Treffer.</string>
+    <string name="notebook_unreadable">Die Notizen fehlender Dateien sind nicht lesbar.</string>
+    <string name="notebook_exporting">Wird exportiert …</string>
+    <string name="notebook_no_write">In diesen Ordner kann nicht geschrieben werden. Wähle ihn erneut aus.</string>
+    <string name="notebook_partial">%1$d von %2$d Büchern konnten nicht exportiert werden.</string>
+    <string name="notebook_hint_filter">Filtern</string>
+    <string name="notebook_hint_book">Buch</string>
+    <plurals name="notebook_exported">
+        <item quantity="one">%1$d Buch exportiert</item>
+        <item quantity="other">%1$d Bücher exportiert</item>
+    </plurals>
+</resources>

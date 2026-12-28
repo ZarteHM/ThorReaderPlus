@@ -78,6 +78,9 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         if (uri != null) app.automatic.choose(uri)
     }
 
+    private val notebookFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { app.notebook.export.chosen(it) }
+
+    override fun pickNotebookFolder() = notebookFolder.launch(null)
     override fun pickAutomaticFolder() = automaticFolder.launch(null)
     override fun pickBackupToWrite(name: String) = saveBackup.launch(name)
     override fun pickBackupToRead() = openBackup.launch(arrayOf("*/*"))

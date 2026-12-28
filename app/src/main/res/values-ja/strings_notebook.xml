@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notebook">ノート</string>
+    <string name="notebook_export">書き出す</string>
+    <string name="notebook_folder">書き出し先：%1$s</string>
+    <string name="notebook_search">メモを検索</string>
+    <string name="notebook_show_all">すべて表示</string>
+    <string name="notebook_show_less">折りたたむ</string>
+    <string name="notebook_file_missing">ファイルなし</string>
+    <string name="notebook_file_kept">ファイルが見つかりません。メモは残っています。</string>
+    <string name="notebook_empty">まだ何もありません。</string>
+    <string name="notebook_empty_help">本の中の単語を長押しすると、ハイライトできます。</string>
+    <string name="notebook_no_highlights">ハイライトはありません。</string>
+    <string name="notebook_no_bookmarks">しおりはありません。</string>
+    <string name="notebook_no_match">見つかりませんでした。</string>
+    <string name="notebook_unreadable">見つからないファイルのメモを読み込めません。</string>
+    <string name="notebook_exporting">書き出し中…</string>
+    <string name="notebook_no_write">このフォルダに書き込めません。もう一度選んでください。</string>
+    <string name="notebook_partial">%2$d冊中%1$d冊を書き出せませんでした。</string>
+    <string name="notebook_hint_filter">絞込</string>
+    <string name="notebook_hint_book">本</string>
+    <plurals name="notebook_exported">
+        <item quantity="other">%1$d冊を書き出しました</item>
+    </plurals>
+</resources>

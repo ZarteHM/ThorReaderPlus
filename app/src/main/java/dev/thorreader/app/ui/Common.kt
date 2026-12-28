@@ -56,6 +56,9 @@ interface HostActions {
 
     /** Settings → Backup: where to save it, which one to read, and a folder to give access to again. */
     fun pickAutomaticFolder()
+
+    /** Where the notebook's files go. */
+    fun pickNotebookFolder()
     fun pickBackupToWrite(name: String)
     fun pickBackupToRead()
     fun pickRestoreFolder(source: String, start: android.net.Uri?)

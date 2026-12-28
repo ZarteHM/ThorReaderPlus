@@ -142,7 +142,7 @@ class AutomaticBackup(private val app: ThorApp) {
 
     /** Only what was taken for the backups: books may be read through the same access, even once their folder isn't watched. */
     private suspend fun release(tree: Uri) {
-        if (tree.toString() in app.settings.watchedFolders) return
+        if (tree.toString() in app.settings.watchedFolders || tree.toString() == app.settings.notebookFolder) return
         if (app.db.books().all().any { it.uri.startsWith("$tree/document/") }) return
         runCatching { resolver.releasePersistableUriPermission(tree, access) }
     }

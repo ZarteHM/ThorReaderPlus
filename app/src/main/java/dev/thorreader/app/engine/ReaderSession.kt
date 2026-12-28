@@ -621,6 +621,18 @@ class ReaderSession internal constructor(
     fun syncJump(a: Anchor, device: UiText): Boolean {
         val p = pagination ?: return false
         val target = p.findView(a).coerceIn(0, p.views.size - 1)
+        // Opened from the notebook: the passage stays on screen, and "Back" leads to that place.
+        if (openedFrom != null) {
+            openedFrom = p.anchorOf(target)
+            syncJumpAnchor = openedFrom
+            goTo(target, animate = false)
+            return true
+        }
+        if (notebookMark != null && (landing != null || p.findView(notebookMark!!) == viewIndex)) {
+            backTarget = null
+            recordJump(a)
+            return true
+        }
         if (target == viewIndex) return false
         syncJumpAnchor = p.anchorOf(target)
         jumpTo(target)
@@ -1502,6 +1514,33 @@ class ReaderSession internal constructor(
         awaitJob = scope.launch {
             val p = snapshotFlow { pagination }.first { it != null && there(it) } ?: return@launch
             if (p.findView(from) == viewIndex) jumpToChosen(p.findView(a))
+        }
+    }
+
+    /** The mark of the notebook this book was opened on. */
+    private var notebookMark: Anchor? = null
+
+    /** The place the book opened at, while the page of [notebookMark] is waited for. */
+    private var openedFrom: Anchor? = null
+
+    /** Opened from the notebook: on to [m] once its page is laid out, as from the panel of marks, if the reader hasn't gone elsewhere. */
+    fun openAt(m: BookMark) {
+        notebookMark = m.anchor
+        awaitJob?.cancel()
+        awaitJob = scope.launch {
+            try {
+                snapshotFlow { pagination }.first { it != null }
+                openedFrom = currentAnchor()
+                // (Not under the cover that opens: the pages would turn behind it.)
+                snapshotFlow { app.bookAnim == null && pagination?.let { p -> p.complete || p.views.any { v -> v.units.any { unitHolds(it, m.anchor) } } } == true }.first { it }
+                val stayed = openedFrom?.let { pagination?.findView(it) } == viewIndex
+                openedFrom = null
+                if (!stayed) notebookMark = null
+                else if (m.ribbon) jumpToMark(m.anchor)
+                else words.goTo(m)
+            } finally {
+                openedFrom = null
+            }
         }
     }
 

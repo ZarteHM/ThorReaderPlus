@@ -143,6 +143,21 @@ class ThorApp : Application() {
         if (s.stream != null) collectionAtChapter = s.stream.entry.baseId else collectionAt = s.book.id
     }
 
+    /** The highlights, notes and bookmarks of all books, over the library. */
+    internal val notebook by lazy { dev.thorreader.app.ui.Notebook(this) }
+
+    /** The book being opened from the notebook, and the mark it opens on. */
+    private var notebookMark: Pair<Long, dev.thorreader.app.data.BookMark>? = null
+
+    /** The book open, or one read after it, was opened from the notebook: closing it goes back there. */
+    private var fromNotebook = false
+
+    internal fun openFromNotebook(id: Long, m: dev.thorreader.app.data.BookMark) {
+        readFrom = null
+        notebookMark = id to m
+        openBookAnimated(id)
+    }
+
     /** The collection to open again now that the book is closed, once the library is there. */
     var collectionBack by mutableStateOf<String?>(null)
 
@@ -1216,6 +1231,8 @@ class ThorApp : Application() {
     /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: by "Read again", a finished one starts from its first page. */
     fun openBook(id: Long, again: Boolean = false) {
         opening = id
+        val mark = notebookMark?.takeIf { it.first == id }?.second
+        notebookMark = null
         scope.launch {
             val book = try {
                 val b = db.books().get(id)
@@ -1234,6 +1251,10 @@ class ThorApp : Application() {
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
             session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
+            if (mark != null) {
+                fromNotebook = true
+                session?.openAt(mark)
+            }
             ambient.show(book)
             card.show(book.id)
             userActive()
@@ -1796,6 +1817,8 @@ class ThorApp : Application() {
             if (s.stream != null) closedBookId = readFrom?.entry ?: dev.thorreader.app.data.seriesKey(s.book.series)?.let(dev.thorreader.app.ui.FollowedShelf::idOf)
             readFrom?.let { comeBackTo(it.collection, s) }
             readFrom = null
+            if (fromNotebook) notebook.comeBack = true
+            fromNotebook = false
         }
         returnJob?.cancel()
         s.close()
@@ -2093,6 +2116,7 @@ class ThorApp : Application() {
         if (s != null && menuScreen == null && handlePanelKey(s, e)) return true
         if (s != null && menuScreen == null && handleFindKey(s, e)) return true
         if (s != null && menuScreen == null && handleListenKey(s, e)) return true
+        if (s == null && notebook.open && !settingsOpen && !popupOverSettings() && handleNotebookKey(e)) return true
         // Settings: LB / RB go to the previous / next tab - not while a pop-up is open on top of
         // it (a catalog, Series info, Downloads…): the tab behind must not change unseen.
         if (s == null && settingsOpen && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
@@ -2276,6 +2300,25 @@ class ThorApp : Application() {
             KeyEvent.KEYCODE_BUTTON_Y -> if (pressed) panel.nextFilter()
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_SELECT -> if (pressed) panel.close()
             else -> return false
+        }
+        return true
+    }
+
+    /**
+     * The notebook, over the library: L1 / R1 go to the book before / after, L2 / R2 a screen of the list, X shows a text in full, Y changes
+     * the filter. In the list the d-pad is its own ([dev.thorreader.app.ui.Notebook.Pad]); A, and B ([libraryBack]), are as anywhere.
+     */
+    private fun handleNotebookKey(e: KeyEvent): Boolean {
+        val pad = notebook.pad ?: return false
+        val down = e.action == KeyEvent.ACTION_DOWN
+        val pressed = down && e.repeatCount == 0
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (pressed) pad.book(down = e.keyCode == KeyEvent.KEYCODE_BUTTON_R1)
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_PAGE_UP -> if (down) pad.screen(down = false)
+            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_PAGE_DOWN -> if (down) pad.screen(down = true)
+            KeyEvent.KEYCODE_BUTTON_X -> if (pressed) pad.unfold()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (pressed) notebook.nextFilter()
+            else -> return down && DPad.physical(e.keyCode, settings.mode)?.let(pad::move) == true
         }
         return true
     }

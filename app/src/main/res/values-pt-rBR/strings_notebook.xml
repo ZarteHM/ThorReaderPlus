@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notebook">Caderno</string>
+    <string name="notebook_export">Exportar</string>
+    <string name="notebook_folder">Pasta de exportação: %1$s</string>
+    <string name="notebook_search">Buscar nas notas</string>
+    <string name="notebook_show_all">Mostrar tudo</string>
+    <string name="notebook_show_less">Mostrar menos</string>
+    <string name="notebook_file_missing">Arquivo não encontrado</string>
+    <string name="notebook_file_kept">Arquivo não encontrado. Suas notas foram mantidas.</string>
+    <string name="notebook_empty">Nada aqui ainda.</string>
+    <string name="notebook_empty_help">Segure uma palavra em um livro para destacá-la.</string>
+    <string name="notebook_no_highlights">Nenhum destaque.</string>
+    <string name="notebook_no_bookmarks">Nenhum marcador.</string>
+    <string name="notebook_no_match">Nenhum resultado.</string>
+    <string name="notebook_unreadable">Não foi possível ler as notas dos arquivos ausentes.</string>
+    <string name="notebook_exporting">Exportando…</string>
+    <string name="notebook_no_write">Não é possível gravar nessa pasta. Escolha-a de novo.</string>
+    <string name="notebook_partial">Não foi possível exportar %1$d de %2$d livros.</string>
+    <string name="notebook_hint_filter">Filtrar</string>
+    <string name="notebook_hint_book">Livro</string>
+    <plurals name="notebook_exported">
+        <item quantity="one">%1$d livro exportado</item>
+        <item quantity="many">%1$d livros exportados</item>
+        <item quantity="other">%1$d livros exportados</item>
+    </plurals>
+</resources>

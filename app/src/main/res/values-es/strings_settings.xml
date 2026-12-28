@@ -170,6 +170,9 @@
     <string name="checking">Comprobando…</string>
     <string name="add">Añadir</string>
     <string name="catalogs_added">Catálogo añadido.</string>
+    <string name="catalogs_edit">Editar</string>
+    <string name="catalogs_password_keep">Deja la contraseña vacía para conservar la guardada. Vacía el usuario para dejar de iniciar sesión.</string>
+    <string name="catalogs_password_again">Es la dirección de otro servidor: vuelve a escribir la contraseña. La guardada nunca se envía allí.</string>
     <string name="catalogs_address_help">Calibre: Preferencias → Compartir por la red, y luego su dirección en tu red, p. ej. http://192.168.1.20:8080 (/opds se añade solo). Calibre-Web: https://&lt;dirección&gt;/opds. Kavita: el enlace OPDS en tus ajustes de usuario. Komga: https://&lt;dirección&gt;/opds/v1.2/catalog. Suwayomi: su dirección en tu red, p. ej. 192.168.1.20:4567 (la ruta OPDS se añade sola). El http sin cifrar solo funciona con servidores de tu propia red; para lo demás hace falta https.</string>
     <string name="remove_named_ask">¿Quitar «%1$s»?</string>
     <string name="catalogs_remove_detail">Se olvidan su dirección y su inicio de sesión. Los libros que descargaste se quedan en la biblioteca.</string>

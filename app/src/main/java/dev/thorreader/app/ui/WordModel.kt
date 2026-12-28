@@ -45,8 +45,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A word on the pages: the [word]th of [chapter], on the [page]th page shown, in points of it. */
 internal class WordBox(
@@ -281,6 +283,8 @@ internal class WordReader(private val app: ThorApp, private val session: ReaderS
     /** To the page of a highlight, exactly. */
     fun goTo(m: BookMark) {
         scope.launch {
+            // (A book opened on it: this layout is a moment old, and [watch] hasn't seen it yet.)
+            withTimeoutOrNull(2000) { snapshotFlow { version; layout == session.pagination?.layoutId }.first { it } }
             val text = textOf(m.chapter)
             val line = text?.let { t -> rangeOf(m, t)?.let { t.lines(it.first, it.last + 1).firstOrNull() } }
             val view = session.pagination?.takeIf { it.layoutId == layout }?.let { p -> line?.let { LinkPick.viewOf(p, m.chapter, it) } }

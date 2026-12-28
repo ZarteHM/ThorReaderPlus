@@ -1,5 +1,25 @@
 # Changelog
 
+## 6.4
+
+### Notebook
+- **The highlights, notes and bookmarks of all your books in one place**: the new **Notebook** button of the library, beside Settings.
+  They are grouped by book, the one you marked last first. Choose Highlights, Bookmarks or All, and search the words, the notes, the titles
+  and the authors, without minding accents.
+- **A** goes to the passage, even far into a long book. **B** first goes back to where you were reading. When you close the book, the
+  notebook is as you left it.
+- A long text is cut after 3 lines: **X**, "Show all" or a long press shows the rest.
+- The notes of a book whose file has gone stay in the notebook.
+- **Export** writes one Markdown file per book in a folder you choose, for Obsidian for example. Export again and the app only
+  replaces its own files. What you add below their last line is kept. No file is ever deleted.
+- These files are not added to the library as books, even in a watched folder.
+
+### Catalogs
+- **Edit a catalog**: Settings → Catalogs → **Edit** changes its name, its address or its sign-in, without removing it. Downloaded books,
+  followed series, places and automatic downloads stay. It is checked first; if that fails, nothing changes.
+- An empty password keeps the saved one. If the server, its port or http / https changes, the password must be typed again:
+  the saved one is never sent to another server.
+
 ## 6.3
 
 ### Automatic backup
