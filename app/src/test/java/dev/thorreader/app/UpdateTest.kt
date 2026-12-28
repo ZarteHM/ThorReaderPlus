@@ -42,6 +42,38 @@ class UpdateTest {
         assertEquals(v("0.3.1-plus.4"), v("v0.3.1-plus.4"))
     }
 
+    /** From 6.0 on, our versions are plain numbers. The first one is published as "6.0.0-plus.1", for the versions that read nothing else. */
+    @Test
+    fun plainNumbersFromSixOn() {
+        val order = listOf("0.3.1-plus.25", "6.0.0-plus.1", "6.0.0-plus.2", "6.0", "6.0.1", "6.1", "6.2", "6.10", "7.0")
+        assertEquals(order, order.shuffled(java.util.Random(4)).sortedBy(::v))
+        assertEquals(v("6.0"), v("6.0.0"))
+        assertEquals(v("6.1"), v("v6.1"))
+        assertEquals(0, v("6.0").compareTo(v("6.0.0")))
+        for (t in listOf("0.3", "0.4.0", "1.0", "5.9.9", "6", "6.0.0.1", "6.0-rc1", "6.0-", "6.0\n", "6.0-plus")) assertNull(t, AppVersion.parse(t))
+    }
+
+    @Test
+    fun sixIsReachedOnceAndDoesntOfferItself() {
+        val six = entry("6.0.0-plus.1", asset("ThorReaderPlus-6.0.0-plus.1.apk"))
+        val next = entry("6.1", asset("other.apk"), asset("ThorReaderPlus-6.1.apk"))
+        val original = entry("0.4", asset("ThorReader-0.4.0.apk"))
+        assertEquals("6.0.0-plus.1", newest("0.3.1-plus.25", original, six)?.name)
+        assertNull("installed from that very release", newest("6.0", original, six))
+        assertEquals("6.1", newest("6.0", six, next)?.name)
+        assertEquals("6.10", newest("6.1", entry("6.10", asset("a.apk")), next, six, entry("6.2", asset("a.apk")))?.name)
+        assertNull(newest("6.1", six, next))
+        assertTrue(newest("6.0", next)!!.url.endsWith("/ThorReaderPlus-6.1.apk"))
+        // What was kept before the app was replaced by it.
+        val kept = Release.fromJson(release("6.0.0-plus.1").toJson())!!
+        assertEquals(UpdateState.UpToDate, UpdateLogic.restored(v("6.0"), kept, true, now))
+        assertEquals(UpdateState.Ready(kept), UpdateLogic.restored(v("0.3.1-plus.25"), kept, true, now))
+        val one = Release.fromJson(release("6.1").toJson())!!
+        assertEquals(UpdateState.Available(one), UpdateLogic.restored(v("6.0"), one, false, now))
+        assertEquals(UpdateState.UpToDate, UpdateLogic.restored(v("6.1"), one, true, now))
+        assertEquals(UpdateState.Ready(one), UpdateLogic.answered(UpdateState.Ready(one), one))
+    }
+
     @Test
     fun otherTagsAreNotVersions() {
         for (t in listOf("", "0.3.1", "nightly", "0.3.1-plus", "0.3.1-plus.x", "0.3.1-plus.4-rc1", "0.3.1.2-plus.1", "0.3.1-plus.99999999999", " 0.3.1-plus.4", "0.3.1-plus.4\n", "-1.0.0-plus.1")) {

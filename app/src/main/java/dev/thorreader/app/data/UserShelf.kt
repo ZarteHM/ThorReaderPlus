@@ -117,6 +117,9 @@ interface ShelfDao {
     @Query("INSERT OR IGNORE INTO shelf_series (shelfId, seriesKey) SELECT shelfId, :to FROM shelf_series WHERE seriesKey = :from")
     suspend fun copySeries(from: String, to: String)
 
+    @Query("SELECT shelfId FROM shelf_series WHERE seriesKey = :key")
+    suspend fun shelvesWith(key: String): List<Long>
+
     @Query("DELETE FROM shelf_series WHERE seriesKey = :key")
     suspend fun removeSeries(key: String)
 
@@ -234,21 +237,28 @@ class ShelfStore(private val db: AppDatabase, private val scope: CoroutineScope,
 
 /**
  * Everything that can change the series of a book already here goes through this. [edit] changes the info of books, in one
- * transaction (nothing slow in it). A series all of whose books went to the same other one takes its shelves with it.
+ * transaction (nothing slow in it). A series all of whose books went to the same other one takes its shelves with it, and what is
+ * read of it from a catalog.
  */
 suspend fun AppDatabase.followingSeries(edit: suspend () -> Unit) = withTransaction {
     val dao = shelves()
-    if (dao.seriesCount() == 0) {
+    if (dao.seriesCount() == 0 && online().count() == 0) {
         edit()
         return@withTransaction
     }
     val before = seriesOfBooks()
     edit()
-    ShelfLogic.moved(before, seriesOfBooks()).forEach { (from, to) ->
+    val after = seriesOfBooks()
+    ShelfLogic.moved(before, after).forEach { (from, to) ->
         dao.copySeries(from, to)
         dao.removeSeries(from)
+        val name = after.entries.firstOrNull { it.value == to }?.let { books().get(it.key) }?.let { it.series?.trim()?.ifEmpty { null } ?: MangaShelf.seriesOf(it) }
+        online().moveSeries(from, to, name ?: to)
     }
 }
+
+/** The series that have a book in the library. */
+internal suspend fun AppDatabase.keysOfBooks(): Set<String> = seriesOfBooks().values.filterNotNullTo(HashSet())
 
 private suspend fun AppDatabase.seriesOfBooks(): Map<Long, String?> {
     val books = books().all()

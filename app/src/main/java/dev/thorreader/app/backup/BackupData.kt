@@ -14,10 +14,15 @@ import dev.thorreader.app.Shelf
 import dev.thorreader.app.SortOrder
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
+import dev.thorreader.app.data.HeldSeries
 import dev.thorreader.app.data.MarkRules
+import dev.thorreader.app.data.OnlineChapter
+import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.LineSpacing
+import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.engine.OnlineAddress
 import dev.thorreader.app.engine.SplitWide
 import dev.thorreader.app.engine.Strength
 import dev.thorreader.app.engine.TextAlignment
@@ -26,7 +31,10 @@ import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalData
+import dev.thorreader.app.opds.Catalogs
+import dev.thorreader.app.opds.FollowRules
 import dev.thorreader.app.ui.KeyboardLayout
+import dev.thorreader.app.ui.LibraryLogic
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -64,6 +72,8 @@ data class BackupData(
     val journal: JournalData = JournalData(),
     /** The reader's shelves, empty ones too. The books on them are in [BackupBook.shelves]. */
     val shelves: List<BackupShelf> = emptyList(),
+    /** The series read from their catalog, taken out of the library or not: only what [FollowRules.forBackup] leaves of them. */
+    val online: List<HeldSeries> = emptyList(),
 )
 
 /** A shelf of the reader; [series]: keys of the whole series on it. */
@@ -220,6 +230,8 @@ object BackupJson {
     private const val MAX_MARKS = 10_000 // of one book
     private const val MAX_SHELVES = 1000
     private const val MAX_SHELF_SERIES = 10_000 // of one shelf
+    private const val MAX_ONLINE = 5000
+    private const val MAX_ONLINE_CHAPTERS = 300_000 // of all the online series
     private val LOOKUP_STATES = listOf("pending", "done", "nomatch", "review", "retry", "off")
     private val TYPES = listOf("Manga", "Comics", "Books")
 
@@ -250,8 +262,25 @@ object BackupJson {
         o.put("shelves", JSONArray().also { a ->
             d.shelves.forEach { a.put(JSONObject().put("name", it.name).put("createdAt", it.createdAt).put("series", JSONArray(it.series))) }
         })
+        // (Versions before 6.0 read the rest, and leave this out.)
+        o.put("online", JSONArray().also { a -> d.online.forEach { a.put(online(FollowRules.forBackup(it))) } })
         return o.toString()
     }
+
+    private fun online(h: HeldSeries): JSONObject {
+        val s = h.series
+        return JSONObject()
+            .put("catalog", s.catalogId).put("server", s.server).put("catalogName", s.catalogName).put("kind", s.kind).put("key", s.listKey)
+            .putOpt("list", s.listRef).put("title", s.title).putOpt("series", s.series).putOpt("author", s.author).put("type", s.type)
+            .putOpt("genres", s.genres).putOpt("lookupState", s.lookupState).putOpt("rtl", s.rtl).put("addedAt", s.addedAt)
+            .put("lastReadAt", s.lastReadAt).put("whole", s.listedAt > 0).put("followed", s.followed)
+            .put("chapters", JSONArray().also { a -> h.chapters.forEach { a.put(chapter(it)) } })
+    }
+
+    /** Only what isn't usual: a series can have hundreds. */
+    private fun chapter(c: OnlineChapter) = JSONObject().put("id", c.baseId).put("title", c.title).putOpt("unit", c.unit).putOpt("number", c.number?.toDouble())
+        .putOpt("pages", c.pages.takeIf { it > 0 }).putOpt("page", c.page.takeIf { it > 0 }).putOpt("readAt", c.readAt)
+        .putOpt("openedAt", c.openedAt.takeIf { it > 0 }).putOpt("fresh", c.fresh.takeIf { it }).putOpt("gone", (!c.listed).takeIf { it })
 
     private fun map(m: Map<String, Any>) = JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, v) } }
 
@@ -332,6 +361,63 @@ object BackupJson {
             syncSendInfo = o.opt("syncSendInfo") as? Boolean,
             journal = JournalData.parse(o.optJSONObject("journal")),
             shelves = shelves,
+            online = online(o),
+        )
+    }
+
+    private fun online(o: JSONObject): List<HeldSeries> {
+        var room = MAX_ONLINE_CHAPTERS
+        return o.objects("online").take(MAX_ONLINE).mapNotNull { s ->
+            val series = onlineSeries(s) ?: return@mapNotNull null
+            val chapters = s.objects("chapters").take(minOf(FollowRules.MAX_CHAPTERS, room)).mapIndexedNotNull { i, c -> chapter(c, i) }.distinctBy { it.baseId }
+            room -= chapters.size
+            HeldSeries(series, chapters)
+        }.distinctBy { it.series.catalogId to it.series.listKey }
+    }
+
+    private fun onlineSeries(o: JSONObject): OnlineSeries? {
+        val kind = o.str("kind")?.takeIf { it in OnlineSeries.KINDS } ?: return null
+        val key = o.str("key")?.takeIf(OnlineAddress::isKey) ?: return null
+        val title = o.str("title")?.ifBlank { null } ?: return null
+        val series = if (kind == OnlineSeries.BOOK) null else o.str("series")?.ifBlank { null } ?: title
+        return OnlineSeries(
+            catalogId = o.str("catalog")?.ifEmpty { null } ?: return null,
+            // (Only "scheme://host:port".)
+            server = o.str("server")?.takeIf { it == backupAddress(it, Catalogs.FREE.map { f -> f.second }) } ?: "",
+            catalogName = o.str("catalogName") ?: "",
+            kind = kind,
+            listKey = key,
+            listRef = o.str("list")?.takeIf(OnlineAddress::isRelative),
+            title = title,
+            series = series,
+            seriesKey = seriesKey(series) ?: OnlineSeries.bookKey(title, key),
+            author = o.str("author"),
+            type = o.str("type")?.takeIf { it in TYPES } ?: LibraryLogic.COMICS,
+            genres = o.str("genres"),
+            lookupState = o.str("lookupState")?.takeIf { it in LOOKUP_STATES },
+            rtl = o.opt("rtl") as? Boolean,
+            addedAt = o.count("addedAt"),
+            lastReadAt = o.count("lastReadAt"),
+            listedAt = if (o.opt("whole") == true) 1 else 0,
+            followed = o.opt("followed") != false,
+        )
+    }
+
+    private fun chapter(o: JSONObject, position: Int): OnlineChapter? {
+        val unit = o.str("unit")?.takeIf { u -> MangaUnits.Kind.entries.any { it.name == u } }
+        val number = o.number("number")?.toFloat()?.takeIf { it.isFinite() && unit != null }
+        return OnlineChapter(
+            baseId = OnlineAddress.safeId(o.str("id")?.ifEmpty { null } ?: return null),
+            position = position,
+            unit = unit.takeIf { number != null },
+            number = number,
+            title = o.str("title") ?: return null,
+            pages = o.count("pages").coerceAtMost(Catalogs.MAX_PAGES.toLong()).toInt(),
+            page = o.count("page").coerceAtMost(Catalogs.MAX_PAGES.toLong()).toInt(),
+            readAt = o.long("readAt")?.takeIf { it > 0 },
+            openedAt = o.count("openedAt"),
+            fresh = o.opt("fresh") == true,
+            listed = o.opt("gone") != true,
         )
     }
 

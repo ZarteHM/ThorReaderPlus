@@ -277,16 +277,22 @@ object OnlineLogic {
      * file of another title of the list ("[Season 1] Ep. 1") doesn't hide this one ("[Season 2] Ep. 1").
      */
     fun missing(all: List<Opds.Entry>, names: Collection<String?>, books: List<Book>, fileOf: (Opds.Entry) -> String?): List<Opds.Entry> {
-        val uris = books.mapTo(HashSet()) { it.uri }
-        val files = all.map { e -> fileOf(e)?.takeIf { it in uris } }
+        val owners = owners(all, names, books, fileOf)
+        return all.filterIndexed { i, _ -> owners[i] == null }
+    }
+
+    /** The book of the library that is each row of [all], or null: see [missing]. */
+    fun owners(all: List<Opds.Entry>, names: Collection<String?>, books: List<Book>, fileOf: (Opds.Entry) -> String?): List<Book?> {
+        val byUri = books.associateBy { it.uri }
+        val files = all.map { e -> fileOf(e)?.takeIf { it in byUri } }
         val titleOf = HashMap<String, String>()
         all.forEachIndexed { i, e -> files[i]?.let { titleOf[it] = titleKey(e.title) } }
         val owned = ownedBooks(names, books)
-        return all.filterIndexed { i, e ->
-            if (files[i] != null) return@filterIndexed false
-            val same = numberOf(e.title)?.let { owned[it] } ?: return@filterIndexed true
+        return all.mapIndexed { i, e ->
+            files[i]?.let { return@mapIndexed byUri[it] }
+            val same = numberOf(e.title)?.let { owned[it] } ?: return@mapIndexed null
             val title = titleKey(e.title)
-            same.all { b -> titleOf[b.uri].let { it != null && it != title } }
+            same.firstOrNull { b -> titleOf[b.uri].let { it == null || it == title } }
         }
     }
 

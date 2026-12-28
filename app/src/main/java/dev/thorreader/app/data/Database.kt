@@ -115,6 +115,16 @@ interface BookDao {
     @Query("SELECT uri, fileName, sizeBytes FROM books")
     suspend fun importKeys(): List<ImportKey>
 
+    @Query("SELECT * FROM books WHERE uri = :uri")
+    suspend fun withUri(uri: String): Book?
+
+    /** The place of a book just downloaded, from the chapter that was read in its catalog. Never over one of its own. */
+    @Query(
+        "UPDATE books SET posChapter = :chapter, posFraction = 0, progress = :progress, lastPage = :lastPage, completedAt = :completedAt, " +
+            "lastOpenedAt = :openedAt WHERE id = :id AND lastOpenedAt = 0 AND completedAt IS NULL",
+    )
+    suspend fun givePlace(id: Long, chapter: Int, progress: Float, lastPage: Int, completedAt: Long?, openedAt: Long)
+
     @Query("SELECT COUNT(*) FROM books WHERE uri = :uri")
     suspend fun countWithUri(uri: String): Int
 
@@ -224,11 +234,17 @@ data class SeriesDirection(@PrimaryKey val seriesKey: String, val rtl: Boolean)
 fun seriesKey(series: String?): String? =
     series?.trim()?.replace(Regex("\\s+"), " ")?.lowercase()?.takeIf { it.isNotEmpty() }
 
-@Database(entities = [Book::class, SeriesDirection::class, BookMark::class, UserShelf::class, ShelfBook::class, ShelfSeries::class], version = 8, exportSchema = false)
+@Database(
+    entities = [
+        Book::class, SeriesDirection::class, BookMark::class, UserShelf::class, ShelfBook::class, ShelfSeries::class, OnlineSeries::class, OnlineChapter::class,
+    ],
+    version = 9, exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun books(): BookDao
     abstract fun marks(): MarkDao
     abstract fun shelves(): ShelfDao
+    abstract fun online(): OnlineDao
 
     companion object {
         /** v1 -> v2: add the per-series reading direction table. Existing books are kept. */
@@ -309,6 +325,26 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE TABLE IF NOT EXISTS `shelf_books` (`shelfId` INTEGER NOT NULL, `bookId` INTEGER NOT NULL, PRIMARY KEY(`shelfId`, `bookId`))",
             "CREATE INDEX IF NOT EXISTS `index_shelf_books_bookId` ON `shelf_books` (`bookId`)",
             "CREATE TABLE IF NOT EXISTS `shelf_series` (`shelfId` INTEGER NOT NULL, `seriesKey` TEXT NOT NULL, PRIMARY KEY(`shelfId`, `seriesKey`))",
+        )
+
+        /** v8 -> v9 (6.0): the series read from their catalog, in two new tables. Nothing that was there is touched. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) = ONLINE_SQL.forEach(db::execSQL)
+        }
+
+        internal val ONLINE_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `online_series` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `catalogId` TEXT NOT NULL, " +
+                "`server` TEXT NOT NULL, `catalogName` TEXT NOT NULL, `kind` TEXT NOT NULL, `listKey` TEXT NOT NULL, `listRef` TEXT, " +
+                "`title` TEXT NOT NULL, `series` TEXT, `seriesKey` TEXT NOT NULL, `author` TEXT, `coverUrl` TEXT, `coverPath` TEXT, " +
+                "`type` TEXT NOT NULL, `genres` TEXT, `lookupState` TEXT, `rtl` INTEGER, `addedAt` INTEGER NOT NULL, " +
+                "`lastReadAt` INTEGER NOT NULL, `listedAt` INTEGER NOT NULL, `followed` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_series_catalogId_listKey` ON `online_series` (`catalogId`, `listKey`)",
+            "CREATE INDEX IF NOT EXISTS `index_online_series_seriesKey` ON `online_series` (`seriesKey`)",
+            "CREATE TABLE IF NOT EXISTS `online_chapters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `seriesId` INTEGER NOT NULL, " +
+                "`baseId` TEXT NOT NULL, `position` INTEGER NOT NULL, `unit` TEXT, `number` REAL, `title` TEXT NOT NULL, `links` TEXT, " +
+                "`pages` INTEGER NOT NULL, `page` INTEGER NOT NULL, `readAt` INTEGER, `openedAt` INTEGER NOT NULL, " +
+                "`fresh` INTEGER NOT NULL, `listed` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_chapters_seriesId_baseId` ON `online_chapters` (`seriesId`, `baseId`)",
         )
     }
 }

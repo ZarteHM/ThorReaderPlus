@@ -90,6 +90,9 @@ class ThorApp : Application() {
     /** Chapters read from a catalog without downloading them. */
     internal val streams by lazy { dev.thorreader.app.opds.StreamReader(this) }
 
+    /** The series of catalogs that are in the library without being downloaded. */
+    internal val follows by lazy { dev.thorreader.app.opds.FollowStore(this, db, scope) }
+
     /** Where the catalog window opens instead of the catalog's root (a series from the Online shelf): address to title. */
     var browsingStart by mutableStateOf<Pair<String, String>?>(null)
 
@@ -356,7 +359,7 @@ class ThorApp : Application() {
         language = AppLanguage.chosen(this)
         MuPdf.init()
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
             .build()
         marks = dev.thorreader.app.data.MarkStore(db, scope)
         backup = dev.thorreader.app.backup.BackupStore(this, db)
@@ -1651,7 +1654,11 @@ class ThorApp : Application() {
         if (session?.book?.id == book.id) closeBook("book removed from library")
         if (remember) importer.rememberRemoved(book.uri)
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { marks.deleteBook(book.id) }
+            withContext(Dispatchers.Main) {
+                // (A chapter of a catalog: read from there again, with its place.)
+                runCatching { follows.fileGone(book) }.onFailure { Log.e(TAG, "The place of '${book.title}' couldn't go back to its catalog's chapter", it) }
+                marks.deleteBook(book.id)
+            }
             book.coverPath?.let { File(it).delete() }
             dev.thorreader.app.io.CustomCovers.removeAll(book.id)
             getSharedPreferences("listen", MODE_PRIVATE).edit().remove("place_${book.id}").remove("voice_device_${book.id}").apply()

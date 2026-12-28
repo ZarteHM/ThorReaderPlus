@@ -13,12 +13,15 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.AppDatabase
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
+import dev.thorreader.app.data.HeldSeries
 import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.followingSeries
+import dev.thorreader.app.data.held
 import dev.thorreader.app.data.putBook
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.data.write
 import dev.thorreader.app.engine.BookTextStyle
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.TextAlignment
@@ -26,6 +29,7 @@ import dev.thorreader.app.engine.TextFont
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalFile
 import dev.thorreader.app.opds.Catalogs
+import dev.thorreader.app.opds.FollowRules
 import dev.thorreader.app.tracking.Service
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -280,6 +284,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             syncSendInfo = sync.getBoolean("send_info", true),
             journal = JournalFile(app).read(),
             shelves = shelves.map { BackupShelf(it.shelf.name, it.shelf.createdAt, it.series.sorted()) },
+            online = db.online().allChapters().groupBy { it.seriesId }.let { all -> db.online().all().map { FollowRules.forBackup(HeldSeries(it, all[it.id].orEmpty())) } },
         )
         return data to images
     }
@@ -314,7 +319,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     suspend fun isEmptyHere(): Boolean = db.books().all().isEmpty() &&
         prefs("thor_reader").getStringSet("watched_folders", emptySet())!!.isEmpty() &&
         runCatching { JSONArray(prefs("opds").getString("catalogs", "[]")).length() }.getOrDefault(0) == 0 &&
-        pending() == null
+        db.online().count() == 0 && pending() == null
 
     // ---- applying at start -----------------------------------------------------------------------
 
@@ -382,6 +387,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             val shelves = db.shelves()
             restoreShelves(shelves.shelves(), data.shelves, use, now).forEach { if (it.id == 0L) shelves.insert(it) else shelves.update(it) }
             data.shelves.forEach { s -> seriesKey(s.name)?.let { shelves.idOf(it) }?.let { id -> s.series.forEach { shelves.addSeries(id, it) } } }
+            restoreOnline(data.online, use)
             found.forEach { (i, id) ->
                 shelves.putBook(id, data.books[i].shelves, now)
                 MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).let { r ->
@@ -425,6 +431,28 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val restoredUris = found.values.map { byId.getValue(it).uri }.toSet()
         val set = removed.getStringSet("uris", emptySet())!!.toSet() + data.removedUris
         removed.edit().putStringSet("uris", set - restoredUris - here.map { it.book.uri }.toSet()).commit()
+    }
+
+    /**
+     * In a transaction: the series read from their catalog, put together with those here. One whose catalog isn't set up is there
+     * all the same, and waits for it ([dev.thorreader.app.opds.FollowStore.catalogAdded]).
+     */
+    private suspend fun restoreOnline(series: List<HeldSeries>, use: Boolean) {
+        if (series.isEmpty()) return
+        val free = Catalogs.FREE.map { it.second }
+        val saved = runCatching { JSONArray(prefs("opds").getString("catalogs", "[]")) }.getOrDefault(JSONArray())
+        val catalogs = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }.associate { it.optString("id") to backupAddress(it.optString("url"), free) }
+        val online = db.online()
+        val here = online.all().groupByTo(HashMap()) { it.catalogId }
+        for (s in series) {
+            val from = FollowRules.restored(s, catalogs)
+            val rows = here.getOrPut(from.series.catalogId) { ArrayList() }
+            val before = FollowRules.same(rows, from.series)?.let { online.held(it) }
+            val after = if (before == null) from else FollowRules.joined(before, from, use)
+            val id = online.write(before, after)
+            rows.removeAll { it.id == id }
+            rows += after.series.copy(id = id)
+        }
     }
 
     private fun applySettings(data: BackupData, use: Boolean) {

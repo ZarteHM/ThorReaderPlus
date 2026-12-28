@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.0
+
+### A number of its own
+- Thor Reader+ now counts its versions by itself: 6.0 comes after 0.3.1-plus.25. It installs over it, and your library stays.
+
+### Series read online (the part you don't see yet)
+- When you read a chapter or a book from a catalog, the app now keeps its series: the list of chapters, which ones you finished, and
+  the page of each one. The library doesn't show these series yet.
+- **Download** a chapter you began online: the file opens at the same page. When the file is deleted, the chapter keeps its place.
+  (An EPUB only takes over that it was finished, not the page.)
+- **Backups** have these series too, with no password and no address of a server's private part. A version before 6.0 can restore
+  such a backup, without them.
+
 ## 0.3.1-plus.25
 
 ### A better keyboard

@@ -2492,12 +2492,38 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   real shape. A turn to a page that isn't here shows its place at once, without animation (`commitWhenReady`), with `ui/StreamCell`.
 - `ThorApp.catalogVisit` (`CatalogVisit`) keeps the catalog window's folders while the reader is there; setting `browsing` drops it.
 - The next chapter is the next row of that list, asked for only when "Read" is pressed (`NextPanel.ofStream`). None after a search.
-- Kept in the preferences `stream_reading` (not in backups): the last page by catalog and chapter, the direction by catalog and series.
+- Its series is then followed, see the next part. Also kept in the preferences `stream_reading` (not in backups): the last page by catalog and chapter, the direction by catalog and series.
   The scrolling, the page turn and the like of an id below 0 count while the app runs, and aren't saved (`Settings.isPassing`).
 - Journal key (`journalKey`): file name and size; without a known series, the id too (catalog and folder), so the "Chapter 1" of two
   series stay apart. An importer's final status (`Importer.statusFinal`) wraps in the library bar; progress stays on one line.
 - Not checked on real servers: whether Kavita or Komga note the pages asked for as read. The app sends no such request itself, and
   puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.
+
+## Series read from their catalog, in the library (T37, 6.0; data and rules only, no screen yet)
+- **Tables** (database 8 -> 9, `MIGRATION_8_9`, two new tables, nothing else touched): `online_series` and `online_chapters`
+  (`data/OnlineSeries.kt`, `OnlineDao`). `kind` BOOK = a single book, a series of one chapter with a `seriesKey` of its own. `followed` =
+  in the library; taken out, the row and the places stay. `listKey` = the number the server gives the series (`series/12`), else its
+  title (`t:`), or `b:` and the id of a single book. `genres` and `lookupState` are for the info lookup: nothing fills them yet.
+  The SQL was compared with `AppDatabase_Impl`, and run on a real SQLite with a filled version 8 (by hand); `FollowTest` reads the
+  statements only.
+- **No address with a key is kept in `listRef`** when its form is known (`engine/OnlineAddress`, pure): it is relative to the catalog's, so it
+  also follows a new key. The addresses of the chapters (`links`) are whole, in the database only, never in a backup.
+- `opds/FollowStore` (`app.follows`): all the writes, one after the other, each in a transaction. `opds/FollowRules` (pure, `FollowTest`):
+  which series a chapter is of, a list that comes (an empty one changes nothing; what has gone is hidden if it was read, else
+  deleted), two copies put together (backup, catalog added again), which lists are due.
+- `engine/SeriesLines` (pure, `SeriesLinesTest`): files and chapters in one order, by the rules of `OnlineLogic.owners` (in doubt both stay);
+  the current chapter, the one to read offline, finished, what is new; what a file takes from its chapter and gives back.
+- "+3" is a mark on each chapter (`fresh`), not a number already seen: a list that loses chapters can't make it wrong.
+- **When it is written**: the first page on screen (`StreamPages.opened`) puts the series in, and "Read" (`asked`) brings back one that was
+  taken out; the next chapter doesn't. Any list `OnlineIndex.askChapters` gets is given to `listCame`: no request of its own.
+  `Catalogs.inPlace` after a download, `ThorApp.removeBook` before a file goes. `followingSeries` takes these series along.
+- The preferences `stream_reading` are still written, for what isn't followed; the database wins when it has the chapter.
+- Automatic downloads never start from a chapter read online (`OnlineIndex.autoManage`, `StreamLogic.isStream`).
+- **Backups**: `BackupData.online`, format still 1 (an older version reads the rest and leaves these out; saving again there loses them). Ids
+  that are addresses are only a print (`OnlineAddress.safeId`), enough to find the chapter when its list comes. Without its catalog a
+  series waits with the id it had; `Catalogs.add` gives it back by address (`FollowStore.catalogAdded`).
+- For the screens, not called yet: `add`, `remove`, `mark`, `seen`, `view`, `read`, `refresh`, `refreshDue`, `countOf`, `keepCover`.
+- Never run on a device or with a real server. `FollowStore` itself has no test (it needs Room): only its rules have.
 
 ## Languages
 - **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,

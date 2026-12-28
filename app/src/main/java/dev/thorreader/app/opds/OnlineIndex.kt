@@ -17,6 +17,8 @@ import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.SeriesLines
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.said
 import dev.thorreader.app.ui
 import java.io.File
@@ -124,7 +126,9 @@ class OnlineIndex(private val app: ThorApp) {
         val l = SeriesLink(s, author?.trim()?.ifEmpty { null })
         links[k] = l
         linkPrefs.edit().putString(k, JSONObject().put("series", l.series).put("author", l.author ?: "").toString()).apply()
-        app.scope.launch(Dispatchers.IO) { applyLink(c, onlineTitle) }
+        app.scope.launch(Dispatchers.IO) { applyLink(c, onlineTitle) }.invokeOnCompletion {
+            app.scope.launch { app.follows.renamed(c, onlineTitle, l.series, l.author) }
+        }
     }
 
     /**
@@ -188,6 +192,7 @@ class OnlineIndex(private val app: ThorApp) {
 
     /** The library's book that is the row [e] of a catalog: downloaded from there, or the same chapter of the online series [onlineTitle]. Off the screen's thread. */
     fun bookOf(c: Catalog, onlineTitle: String?, e: Opds.Entry, books: List<Book>): Book? {
+        SeriesLines.fileOf(e)?.let { id -> return books.firstOrNull { it.id == id } }
         app.catalogs.downloadedUri(c, e)?.let { uri -> books.firstOrNull { it.uri == uri }?.let { return it } }
         if (onlineTitle == null || !e.isSuwayomiChapter) return null
         return OnlineLogic.ownedBook(e.title, namesOf(c, onlineTitle, books), books)
@@ -290,6 +295,7 @@ class OnlineIndex(private val app: ThorApp) {
         }
         listed[item.key] = Listed(System.currentTimeMillis(), got)
         if (listed.size > MAX_LISTED) listed.minByOrNull { it.value.at }?.let { listed.remove(it.key) }
+        app.follows.listCame(item.catalog, item.entry.navigation!!.href, item.entry.title, got, whole = url == null, cover = item.entry.thumbnail)
         return got
     }
 
@@ -556,6 +562,7 @@ class OnlineIndex(private val app: ThorApp) {
      */
     fun autoManage(reason: String, book: Book? = app.session?.book) {
         val b = book ?: return
+        if (StreamLogic.isStream(b)) return // read from its catalog: that never downloads or removes anything
         if (app.settings.downloadAhead <= 0 && app.settings.removeFinished < 0) return
         if (OnlineLogic.compact(b.series).isEmpty()) return
         autoQueue.removeAll { it.second.id == b.id }

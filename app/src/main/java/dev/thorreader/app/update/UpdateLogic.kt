@@ -5,18 +5,29 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.net.URI
 
-/** "0.3.1-plus.4", "0.3-plus.2": the numbers are compared as numbers, so plus.10 comes after plus.3. */
+/**
+ * "0.3.1-plus.4", then, from 6.0 on, simply "6.0" or "6.0.1". The numbers are compared as numbers: plus.10 comes after plus.3,
+ * 6.10 after 6.2. A plain number is newer than the same one with "-plus": 6.0 was published as "6.0.0-plus.1", the only form
+ * the versions before it can read, and must not offer itself.
+ */
 data class AppVersion(val major: Int, val minor: Int, val patch: Int, val plus: Int) : Comparable<AppVersion> {
     override fun compareTo(other: AppVersion): Int =
         compareValuesBy(this, other, { it.major }, { it.minor }, { it.patch }, { it.plus })
 
     companion object {
-        private val FORM = Regex("""v?(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?-plus\.(\d{1,6})""")
+        private val FORM = Regex("""v?(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?(?:-plus\.(\d{1,6}))?""")
 
-        /** Null for anything else (the original app's tags have no "-plus"). */
+        /** [plus] of a plain number: after all the others. */
+        private const val PLAIN = Int.MAX_VALUE
+
+        /** The first of our versions with a plain number. */
+        private const val FIRST_PLAIN = 6
+
+        /** Null for anything else: a plain number below 6 is a tag of the original app. */
         fun parse(text: String): AppVersion? {
             val (major, minor, patch, plus) = FORM.matchEntire(text)?.destructured ?: return null
-            return AppVersion(major.toInt(), minor.toInt(), patch.toIntOrNull() ?: 0, plus.toInt())
+            if (plus.isEmpty() && major.toInt() < FIRST_PLAIN) return null
+            return AppVersion(major.toInt(), minor.toInt(), patch.toIntOrNull() ?: 0, plus.toIntOrNull() ?: PLAIN)
         }
     }
 }

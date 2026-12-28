@@ -126,6 +126,7 @@ class Catalogs(private val app: ThorApp) {
         withContext(Dispatchers.Main) {
             list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
             save()
+            app.follows.catalogAdded(list.last())
             app.online.added(list.last())
         }
         Log.i(TAG, "Catalogs: added '${c.host}' (${feed.entries.size} entries on its first page)")
@@ -137,6 +138,7 @@ class Catalogs(private val app: ThorApp) {
         save()
         app.online.forget(c.id)
         app.streams.forget(c.id)
+        app.follows.forget(c.id)
         // Its remembered downloads go too (the books stay in the library).
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
@@ -304,7 +306,7 @@ class Catalogs(private val app: ThorApp) {
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
                 prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
                 source?.let { recordSource(c, saved.toString(), it) }
-                app.importer.importFiles(listOf(saved), after)
+                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, after))
                 return@withContext null
             }
             var hops = 0
@@ -359,7 +361,7 @@ class Catalogs(private val app: ThorApp) {
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
             prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
             source?.let { recordSource(c, target.toString(), it) }
-            app.importer.importFiles(listOf(target!!), after)
+            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, after))
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
@@ -374,6 +376,12 @@ class Catalogs(private val app: ThorApp) {
             Log.e(TAG, "Catalogs: download of '$name' failed unexpectedly", e)
             ui(R.string.download_failed_code, e.javaClass.simpleName)
         }
+    }
+
+    /** Once the file [uri] of [entry] is in the library: [after], then the place the chapter had if it was read online. */
+    private fun inPlace(c: Catalog, entry: Opds.Entry, uri: Uri, after: (suspend () -> Unit)?): suspend () -> Unit = {
+        after?.invoke()
+        app.follows.downloaded(c, entry.baseId, uri.toString())
     }
 
     /**
@@ -479,6 +487,15 @@ class Catalogs(private val app: ThorApp) {
     /** The file [entry] was downloaded to from [c], if it was (whether still in the library or not). */
     fun downloadedUri(c: Catalog, entry: Opds.Entry): String? =
         listOf(entry.baseId, entry.id, entry.baseId + ":metadata").firstNotNullOfOrNull { prefs.getString("file_${c.id}_$it", null) }
+
+    /** The same for a chapter known by its [baseId]. */
+    fun downloadedUri(catalogId: String, baseId: String): String? =
+        prefs.getString("file_${catalogId}_$baseId", null) ?: prefs.getString("file_${catalogId}_$baseId:metadata", null)
+
+    /** What the file [uri] was downloaded as: the catalog's id and the chapter's ([Opds.Entry.baseId]). */
+    fun rowsOf(uri: String): List<Pair<String, String>> = prefs.all.filter { (k, v) -> v == uri && k.startsWith("file_") }.keys.mapNotNull { k ->
+        list.toList().firstOrNull { k.startsWith("file_${it.id}_") }?.let { it.id to k.removePrefix("file_${it.id}_").removeSuffix(":metadata") }
+    }
 
     /**
      * Remember that the file [uri] is a chapter of the online series [onlineTitle] of [c]: it

@@ -42,6 +42,16 @@ internal class StreamPages(
     /** Told when a page has come. */
     var came: () -> Unit = {}
 
+    /** Told once, when a first page is on screen: the chapter is really being read. */
+    var opened: (() -> Unit)? = null
+
+    private fun check() {
+        val tell = opened ?: return
+        if (queue.shown.none(queue::has)) return
+        opened = null
+        tell()
+    }
+
     private class Run(val page: Int, val call: Catalogs.PageCall)
 
     private var running: Run? = null
@@ -60,6 +70,7 @@ internal class StreamPages(
     /** [pages] are on screen: they come first. */
     fun show(pages: List<Int>) {
         if (closed || !queue.show(pages)) return
+        check()
         val now = SystemClock.uptimeMillis()
         // (Pages running past under a held button aren't asked for one by one.)
         val fast = now - lookedAt < FAST_MS
@@ -98,7 +109,10 @@ internal class StreamPages(
             if (current) running = null
             // (One no longer waited for that came all the same is kept.)
             if (why == null) queue.came(page) else if (current) queue.failed(page, why)
-            if (why == null) came()
+            if (why == null) {
+                came()
+                check()
+            }
             if (current && running == null) go()
         }
         jobs += job

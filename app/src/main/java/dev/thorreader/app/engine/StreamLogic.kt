@@ -2,6 +2,7 @@ package dev.thorreader.app.engine
 
 import dev.thorreader.app.R
 import dev.thorreader.app.UiText
+import dev.thorreader.app.data.Book
 import dev.thorreader.app.ui
 
 // Reading a chapter of a catalog page by page, without downloading it: the rules (pure, unit-tested in StreamTest).
@@ -98,6 +99,9 @@ object StreamLogic {
 
     /** An id no book of the library has, always the same for [key]. */
     fun idOf(key: String): Long = -1L - (key.hashCode().toLong() and 0xFFFFFFFFL)
+
+    /** Is [b] a chapter read from its catalog ([idOf]), not a book of the library? */
+    fun isStream(b: Book): Boolean = b.id < 0
 
     fun loading(page: Int): UiText = ui(R.string.loading_page, page + 1)
     fun failed(page: Int): UiText = ui(R.string.page_not_loaded, page + 1)

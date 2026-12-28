@@ -29,10 +29,13 @@ import kotlinx.coroutines.withContext
 /**
  * Where a chapter was found in its catalog: row [at] of the list [rows] (-1: no list that says what comes next).
  * [series]: the online series the list is of, if it is one. [group]: what its reading direction is remembered by when no
- * series is known. [read]: tells the catalog window that this row of the list is being read, to go back there.
+ * series is known. [list]: the list is the one of a series, which is then followed ([FollowStore]). [read]: tells the
+ * catalog window that this row of the list is being read, to go back there.
  */
-internal class StreamPlace(val rows: List<Opds.Entry>, val at: Int, val series: String?, val group: String, val read: (Opds.Entry) -> Unit) {
-    fun next() = StreamPlace(rows, at + 1, series, group, read)
+internal class StreamPlace(
+    val rows: List<Opds.Entry>, val at: Int, val series: String?, val group: String, val list: StreamList? = null, val read: (Opds.Entry) -> Unit,
+) {
+    fun next() = StreamPlace(rows, at + 1, series, group, list, read)
 }
 
 /** What the panel after the last page is doing about the next chapter. */
@@ -55,17 +58,18 @@ internal class StreamReading(
     var nextState by mutableStateOf<StreamNext>(StreamNext.Offered)
 
     /** Remembers the page; written before the job ends. */
-    fun keep(page: Int, atEnd: Boolean): Job = reader.keep(catalog, entry, StreamLogic.toKeep(page, atEnd))
-    fun keepDirection(rtl: Boolean) = reader.keepDirection(directionKey, rtl)
+    fun keep(page: Int, atEnd: Boolean): Job = reader.keep(catalog, entry, page, atEnd)
+    fun keepDirection(rtl: Boolean) = reader.keepDirection(catalog, entry, directionKey, rtl)
 
     fun openNext() = reader.openNext(this)
     fun close() = pages.close()
 }
 
 /**
- * Reading a catalog's chapter page by page (OPDS-PSE) without adding it to the library: nothing in the database, no file but
- * the pages in the cache, nothing written on the server. Only the last page of each chapter and the reading direction of a
- * series are remembered here, on this console. Main thread.
+ * Reading a catalog's chapter page by page (OPDS-PSE) without downloading it: no file but the pages in the cache, nothing
+ * written on the server. Once its first page shows, its series is followed ([FollowStore]), which keeps where each chapter was
+ * left. The last page of each chapter and the reading direction of a series are remembered here too, for what isn't followed.
+ * Main thread.
  */
 internal class StreamReader(private val app: ThorApp) {
     private val prefs: SharedPreferences by lazy { app.getSharedPreferences("stream_reading", Context.MODE_PRIVATE) }
@@ -76,7 +80,7 @@ internal class StreamReader(private val app: ThorApp) {
         opening = true
         app.scope.launch {
             try {
-                open(c, e, place, null)
+                open(c, e, place, null, asked = true)
             } finally {
                 opening = false
             }
@@ -108,7 +112,7 @@ internal class StreamReader(private val app: ThorApp) {
                     chapter == null -> from.nextState = StreamNext.Unavailable
                     else -> {
                         from.place.read(row)
-                        open(from.catalog, chapter, from.place.next(), from)
+                        open(from.catalog, chapter, from.place.next(), from, asked = false)
                     }
                 }
             } catch (e: IOException) {
@@ -119,41 +123,61 @@ internal class StreamReader(private val app: ThorApp) {
         }
     }
 
-    /** [after]: the chapter it is read on from; its mode and its scrolling go on. */
-    private suspend fun open(c: Catalog, e: Opds.Entry, place: StreamPlace, after: StreamReading?) {
+    /** [after]: the chapter it is read on from; its mode and its scrolling go on. [asked]: by "Read", see [FollowStore.opened]. */
+    private suspend fun open(c: Catalog, e: Opds.Entry, place: StreamPlace, after: StreamReading?, asked: Boolean) {
         val link = e.stream ?: return
         val online = place.series
         val series = if (online != null) app.online.targetSeries(c, online) else StreamLogic.seriesOf(e, null)
         val directionKey = "rtl_${c.id}|" + (OnlineLogic.compact(online ?: series).ifEmpty { null } ?: place.group)
+        val keptPage = app.follows.pageOf(c, e.baseId) ?: keptPage(c, e.baseId) ?: -1
+        val keptRtl = app.follows.directionOf(c, e.baseId)
         val book = withContext(Dispatchers.IO) {
             // A book of the same series, for its direction and its type.
             val key = seriesKey(series)
             val like = key?.let { k -> app.db.books().booksInAnySeries().filter { seriesKey(it.series) == k } }.orEmpty()
-            val rtl = if (prefs.contains(directionKey)) prefs.getBoolean(directionKey, false)
+            val rtl = keptRtl ?: if (prefs.contains(directionKey)) prefs.getBoolean(directionKey, false)
             else key?.let { app.db.books().seriesRtl(it) } ?: like.any { it.rtl }
             val title = StreamLogic.title(e, series)
             val count = (link.pseCount ?: 0).coerceAtMost(Catalogs.MAX_PAGES)
             Book(
                 id = StreamLogic.idOf(directionKey), uri = "", fileName = title, format = BookFormat.CBZ.name, sizeBytes = 0, title = title,
                 author = e.authors.firstOrNull(), series = series, pageCount = count, rtlOverride = rtl,
-                posChapter = StreamLogic.startAt(prefs.getInt(pageKey(c, e), -1), count),
+                posChapter = StreamLogic.startAt(keptPage, count),
                 isManga = like.any { LibraryLogic.typeOf(it) == LibraryLogic.MANGA },
             )
         }
         if (app.session?.stream !== after) return // something else was opened, or this was closed, meanwhile
         Log.i(TAG, "Online reading: '${book.title}' from '${c.host}', ${book.pageCount} pages, from page ${book.posChapter + 1}")
-        app.openStream(StreamReading(c, e, place, StreamPages(app.catalogs, c, link, app, app.scope), book, this, directionKey))
+        val pages = StreamPages(app.catalogs, c, link, app, app.scope)
+        pages.opened = { app.follows.opened(c, e, place, asked) }
+        app.openStream(StreamReading(c, e, place, pages, book, this, directionKey))
     }
 
-    private fun pageKey(c: Catalog, e: Opds.Entry) = "page_${c.id}|${e.baseId}"
+    private fun pageKey(c: Catalog, baseId: String) = "page_${c.id}|$baseId"
 
-    fun keep(c: Catalog, e: Opds.Entry, page: Int?): Job {
-        prefs.edit().apply { if (page == null) remove(pageKey(c, e)) else putInt(pageKey(c, e), page) }.apply()
+    /** The page remembered for a chapter, from before it was followed; null: none. */
+    fun keptPage(c: Catalog, baseId: String): Int? = prefs.getInt(pageKey(c, baseId), -1).takeIf { it >= 0 }
+
+    /** The reading direction chosen for the series [title], or for its list at [url], before it was followed; null: none was. */
+    fun keptDirection(c: Catalog, title: String, url: String?): Boolean? =
+        listOfNotNull(OnlineLogic.compact(title).ifEmpty { null }, url).map { "rtl_${c.id}|$it" }.firstOrNull(prefs::contains)?.let { prefs.getBoolean(it, false) }
+
+    fun keep(c: Catalog, e: Opds.Entry, page: Int, atEnd: Boolean): Job {
+        val key = pageKey(c, e.baseId)
+        val kept = StreamLogic.toKeep(page, atEnd)
+        prefs.edit().apply { if (kept == null) remove(key) else putInt(key, kept) }.apply()
+        val followed = app.follows.keep(c, e.baseId, page, atEnd)
         // (An empty commit: ends once all of it is on disk.)
-        return app.scope.launch(Dispatchers.IO + NonCancellable) { prefs.edit().commit() }
+        return app.scope.launch(Dispatchers.IO + NonCancellable) {
+            prefs.edit().commit()
+            followed.join()
+        }
     }
 
-    fun keepDirection(key: String, rtl: Boolean) = prefs.edit().putBoolean(key, rtl).apply()
+    fun keepDirection(c: Catalog, e: Opds.Entry, key: String, rtl: Boolean) {
+        prefs.edit().putBoolean(key, rtl).apply()
+        app.follows.keepDirection(c, e.baseId, rtl)
+    }
 
     /** The catalog [id] is removed: what was remembered of it too. */
     fun forget(id: String) {

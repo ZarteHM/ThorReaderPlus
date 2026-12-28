@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.thorreader.app.R
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
+import dev.thorreader.app.engine.OnlineAddress
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.engine.StreamLogic
@@ -57,6 +58,7 @@ import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalog
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.opds.StreamList
 import dev.thorreader.app.opds.StreamPlace
 import dev.thorreader.app.plain
 import dev.thorreader.app.read
@@ -127,7 +129,9 @@ internal class CatalogVisit(val catalog: String, first: BrowsePage) {
         val top = stack.last()
         val list = stack.getOrNull(stack.size - 2)?.takeIf { StreamLogic.openedFrom(it.entries, it.at, e) } ?: top
         val at = if (list === top) top.entries.indexOf(e) else list.entries.indexOfFirst { Opds.key(it) == list.at }
-        return StreamPlace(list.entries, if (list.search) -1 else at, series, if (list.search) e.baseId else list.url) { reads(list, it) }
+        val whole = list.loaded && list.next == null && list.error == null && list.cut == null
+        val of = if (list.search || OnlineAddress.seriesKey(list.url) == null) null else StreamList(list.url, list.title, whole)
+        return StreamPlace(list.entries, if (list.search) -1 else at, series, if (list.search) e.baseId else list.url, of) { reads(list, it) }
     }
 }
 
