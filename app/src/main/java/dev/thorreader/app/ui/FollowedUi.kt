@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,8 +51,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -122,7 +125,9 @@ internal fun Modifier.awayCover(away: Boolean, over: Boolean = false): Modifier 
 internal fun KeepCover(e: FollowedEntry) {
     if (e.book.coverPath != null || e.view.lines.firstOrNull() is SeriesLine.File) return
     val app = ThorApp.instance
-    LaunchedEffect(e.key, app.online.offline, app.catalogs.list.size) { e.series.firstOrNull()?.let { app.follows.loadCover(it) } }
+    val s = e.series.firstOrNull() ?: return
+    // (Its catalog just added: the address of the picture comes with the catalog's list.)
+    LaunchedEffect(e.key, app.online.offline, s.catalogId, app.catalogs.list.size, s.coverUrl, app.online.entries[s.catalogId]?.size) { app.follows.loadCover(s) }
 }
 
 /**
@@ -326,22 +331,41 @@ internal fun FollowedCardPanel(shown: ShownFollowed) {
             val tooSoon = rememberTooSoon(shown.key, ready, state?.active)
             fun go(what: () -> Unit) { if (!app.card.locked && !tooSoon()) what() }
             val touch = Modifier.focusProperties { canFocus = false }
-            // (Two lines when the words are long.)
-            FlowRow(Modifier.offWhen { app.card.locked }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(
-                    (if (opening) ui(R.string.opening) else instead?.label ?: c.action).read(), if (stretch) touch.weight(1f) else touch, ThorIcons.Read,
-                    enabled = (instead != null || ready && line != null) && !opening,
-                ) { go { (instead?.line ?: line)?.let { app.readLine(it, e.book.id, from = app.collection) } } }
-                if (line != null) GlassButton(
-                    (state?.label ?: ui(R.string.download)).read(), touch, ThorIcons.Download, enabled = ready && state?.active != true,
-                ) { go { app.downloadChapter(line.chapter.id) } }
-                if (reach == Reach.UNREACHED) RoundAction(ThorIcons.Refresh, stringResource(R.string.try_again), null) { go { app.scope.launch { app.follows.tryAgain(s) } } }
-                val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId }
-                // (Not both: a second line of buttons would push the chapters out. Its info comes from there anyway.)
-                if (!e.single && catalog != null && reach != Reach.UNREACHED) RoundAction(ThorIcons.Info, stringResource(R.string.series_info), null) { go { app.seriesInfo = catalog to s.title } }
+            val read = (if (opening) ui(R.string.opening) else instead?.label ?: c.action).read()
+            val download = (state?.label ?: ui(R.string.download)).read()
+            val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId }
+            // (Not both: a second line of buttons would push the chapters out. Its info comes from there anyway.)
+            val info = !e.single && catalog != null && reach != Reach.UNREACHED
+            BoxWithConstraints(Modifier.offWhen { app.card.locked }) {
+                // Not enough room for the words of both and the last round one: "Download" is only its icon, until it has something to say.
+                val room = !(info || reach == Reach.UNREACHED) || roomForActions(maxWidth, read, download)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton(
+                        read, if (stretch) touch.weight(1f) else touch, ThorIcons.Read,
+                        enabled = (instead != null || ready && line != null) && !opening,
+                    ) { go { (instead?.line ?: line)?.let { app.readLine(it, e.book.id, from = app.collection) } } }
+                    if (line != null) {
+                        val get = { go { app.downloadChapter(line.chapter.id) } }
+                        if (!room && ready && state?.label == null) RoundAction(ThorIcons.Download, download, null, get)
+                        else GlassButton(download, touch, ThorIcons.Download, enabled = ready && state?.active != true, onClick = get)
+                    }
+                    if (reach == Reach.UNREACHED) RoundAction(ThorIcons.Refresh, stringResource(R.string.try_again), null) { go { app.scope.launch { app.follows.tryAgain(s) } } }
+                    if (info && (room || state?.label == null)) RoundAction(ThorIcons.Info, stringResource(R.string.series_info), null) { go { app.seriesInfo = catalog to s.title } }
+                }
             }
         },
     ) { margin, tall -> c.row?.let { FollowedRowOf(e, it, margin, if (tall) 52.dp else 56.dp) } }
+}
+
+/** Do the buttons [read] and [download] and a round one after them fit in [width], on one line? */
+@Composable
+private fun roomForActions(width: Dp, read: String, download: String): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(width, read, download, density) {
+        fun button(label: String, style: TextStyle) = with(density) { measurer.measure(label, style, maxLines = 1, softWrap = false).size.width.toDp() } + (18 + 20 + 8 + 18).dp
+        button(read, TypeScale.Button) + button(download, TypeScale.Label) + (8 + 8 + 44 + 1).dp <= width
+    }
 }
 
 /** Its lists, those that didn't come within the hour. */

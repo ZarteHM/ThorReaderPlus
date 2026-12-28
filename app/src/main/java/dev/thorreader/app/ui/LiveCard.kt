@@ -188,7 +188,10 @@ fun LiveCardPanel() {
     val followed = rememberFollowedCard(w, h)
     // (From a book to a series that is online: the card before stays until the next is ready.)
     val card: Any? = if (app.card.away) online ?: app.card.note?.let(::ShownNote) ?: before[0]
-    else book ?: followed ?: before[0].takeIf { app.card.book != null || app.card.entry != null }
+    else book ?: followed ?: before[0].takeIf {
+        // (Its file removed in a collection: the same place says next what is there now.)
+        app.card.book != null || app.card.entry != null || (app.card.gone && app.collection != null)
+    }
     SideEffect { before[0] = card }
     val light = animateFloatAsState(if (dark) 0f else 1f, tween(if (dark) CardLight.FADE_OUT_MS else CardLight.FADE_IN_MS), label = "card light")
     val lit by remember { derivedStateOf { light.value > 0f } }

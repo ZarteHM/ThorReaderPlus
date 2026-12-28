@@ -22,6 +22,9 @@
 - "Remove finished" never removes a file you only read online.
 - A chapter **downloaded from a catalog's window** joins its series with its number, even if the catalog only calls it "Chapter 5".
 - **Backups** have these series too, without any password.
+- **The file of a chapter is gone?** The message now has **Read online** (A): it opens at your page. The book leaves the library only if its file was
+  downloaded by the app, is surely deleted, and has no bookmark, note, shelf or cover of yours. With a memory card taken out, nothing is forgotten.
+- A catalog removed, then added again, goes on with the automatic downloads of its series.
 
 ## 0.3.1-plus.25
 

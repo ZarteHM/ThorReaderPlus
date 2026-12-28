@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -102,7 +103,7 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
     val error = session.error
     Box(Modifier.fillMaxSize()) {
         when {
-            error != null -> ErrorMessage(error.read())
+            error != null -> ErrorMessage(session, error.read())
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 HouseProgressBadge((session.status ?: ui(R.string.opening)).read())
             }
@@ -226,7 +227,10 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
 }
 
 @Composable
-private fun ErrorMessage(text: String) {
+private fun ErrorMessage(session: ReaderSession, text: String) {
+    val app = ThorApp.instance
+    val online = session.instead != null
+    val key = app.insteadKey(session.book)
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
@@ -243,7 +247,19 @@ private fun ErrorMessage(text: String) {
                 .background(HouseStyle.Background)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         )
-        Chip(stringResource(R.string.back_to_library_button)) { ThorApp.instance.closeBook("error screen button") }
+        // A chapter of a series read from its catalog: it is still there.
+        if (online) {
+            val opening = app.openingOnline == key
+            PrimaryButton(
+                stringResource(if (opening) R.string.opening else R.string.read_online), Modifier.focusProperties { canFocus = false }, ThorIcons.Read,
+                enabled = !opening, pad = PadButton.A,
+            ) { app.readInstead(session) }
+            Text(
+                (app.onlineTrouble?.takeIf { it.first == key }?.second ?: ui(R.string.place_kept)).read(), style = TypeScale.Caption, textAlign = TextAlign.Center,
+                color = if (app.onlineTrouble?.first == key) HouseStyle.Warning else Ink.Secondary,
+            )
+        }
+        Chip(stringResource(R.string.back_to_library_button)) { app.closeBook("error screen button") }
     }
 }
 

@@ -101,4 +101,11 @@ class OnlineLogicTest {
         assertFalse(OnlineLogic.bookInLibrary(Opds.Entry("d2", "Dune", listOf("Someone Else"), null, emptyList()), books))
         assertFalse(OnlineLogic.bookInLibrary(Opds.Entry("e", "Emma", emptyList(), null, emptyList()), books))
     }
+
+    @Test
+    fun aCatalogAddedAgainHasItsDownloads() {
+        val kept = mapOf("src_1" to "old|paperharbour", "src_2" to "other|lamp", "src_3" to "older|a|b", "src_4" to 7, "src_5" to null, "src_6" to "old2|x")
+        assertEquals(mapOf("src_1" to "new|paperharbour", "src_3" to "new|a|b"), OnlineLogic.movedSources(kept, setOf("old", "older"), "new"))
+        assertEquals(emptyMap<String, String>(), OnlineLogic.movedSources(kept, emptySet(), "new"))
+    }
 }

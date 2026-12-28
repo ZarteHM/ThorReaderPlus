@@ -133,6 +133,7 @@
     <string name="split_right">⇄ Zum Teilen rechts drücken</string>
     <string name="split_swipe_or_y">⇄ Zum Teilen hochwischen oder Y drücken</string>
     <string name="split_y">⇄ Zum Teilen Y drücken</string>
+    <string name="read_online">Online lesen</string>
     <string name="back_to_library_button">Zur Bibliothek</string>
     <string name="more_drag_up">mehr – hochziehen</string>
     <plurals name="found_so_far">

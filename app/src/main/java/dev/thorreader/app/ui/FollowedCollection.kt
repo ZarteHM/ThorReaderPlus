@@ -124,6 +124,9 @@ internal fun FollowedCollection(e: FollowedEntry, library: LibraryFrame) = Compo
             FollowedCell.keyOf(line)
         }
         val place = remember { SeriesPlace(start) }
+        // With touch nothing has the focus: the card would stay on the series before.
+        fun onCard(line: SeriesLine) = if (line is SeriesLine.File) app.card.show(line.book.id) else app.card.show(e.book.id, line.key)
+        LaunchedEffect(Unit) { v.lines.firstOrNull { FollowedCell.keyOf(it) == start }?.let(::onCard) }
         var unfolded by remember { mutableStateOf(emptySet<String>()) }
         val cells = remember(e, unfolded) { FollowedCell.of(v, unfolded) }
         remember(cells) { cells.also { if (place.change(it.map { c -> c.key })) guard.moved() } }
@@ -131,8 +134,13 @@ internal fun FollowedCollection(e: FollowedEntry, library: LibraryFrame) = Compo
         val first = LocalPanelFocus.current?.first
         val inputModes = LocalInputModeManager.current
         val moves = remember { app.padMoves }
-        LaunchedEffect(Unit) {
-            if (first != null && inputModes.inputMode == InputMode.Keyboard) grabFocus(first, null) { place.has(start) || app.padMoves != moves }
+        // Opened by the finger, the gamepad goes there at its first press (which counts for nothing else).
+        val touched = remember { inputModes.inputMode != InputMode.Keyboard }
+        val arrived = remember { booleanArrayOf(false) }
+        LaunchedEffect(inputModes.inputMode) {
+            if (first == null || arrived[0] || inputModes.inputMode != InputMode.Keyboard) return@LaunchedEffect
+            arrived[0] = true
+            grabFocus(first, null) { place.has(start) || app.padMoves > moves + if (touched) 1 else 0 }
         }
         val state = rememberLazyGridState(remember { FollowedCell.top(cells, cells.indexOfFirst { it.key == start }.coerceAtLeast(0), frame.columns) })
         val cellPx = with(LocalDensity.current) { frame.coverWidth.dp.roundToPx() }
@@ -150,6 +158,13 @@ internal fun FollowedCollection(e: FollowedEntry, library: LibraryFrame) = Compo
                     val held = remember { booleanArrayOf(false) }
                     val had = remember(kind) { held[0] }
                     val again = remember { FocusRequester() }
+                    // (The card was about that file.)
+                    val line = (c as? FollowedCell.Line)?.line
+                    val file = remember { longArrayOf(0) }
+                    LaunchedEffect((line as? SeriesLine.File)?.book?.id) {
+                        if (line is SeriesLine.Online && app.card.isAbout(file[0])) onCard(line)
+                        file[0] = (line as? SeriesLine.File)?.book?.id ?: 0
+                    }
                     LaunchedEffect(kind) { if (had && inputModes.inputMode == InputMode.Keyboard) grabFocus(again, null) { held[0] } }
                     Box(Modifier.focusRequester(again).onFocusChanged { held[0] = it.hasFocus; place.focus(c.key, it.hasFocus) }) {
                         when (c) {

@@ -291,10 +291,11 @@ private fun RowScope.Chips(s: LibraryBarState) {
     // The space around lets the focus rings out of the scrolling row (with the chip grown by 1.04).
     val side = 14.dp
     androidx.compose.runtime.key(online) {
+        val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f).padding(start = s.frame.margin.dp - side).horizontalScroll(rememberScrollState()).padding(horizontal = side),
+            Modifier.weight(1f).padding(start = s.frame.margin.dp - side).scrollFade(scroll, sideways = true).horizontalScroll(scroll).padding(horizontal = side),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (online) 8.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (online) 6.dp else 12.dp),
         ) { if (online) OnlineChips(s.found) else SortChips(s) }
     }
 }

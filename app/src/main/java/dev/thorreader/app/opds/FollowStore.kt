@@ -411,19 +411,27 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
     /** To call before [gone] leaves the library: what was read of it stays with its chapter, which is online again. */
     suspend fun fileGone(gone: Book) {
         write("file gone") {
-            val rows = app.catalogs.rowsOf(gone.uri)
             val book = db.books().get(gone.id) ?: return@write
-            val source = app.catalogs.sourceOf(book.uri)
-            val direct = rows.flatMap { (catalog, baseId) -> rowsWith(catalog, baseId) }.filter { (s, c) -> FollowRules.isFile(s, c, book, source) }.map { it.second }
-            val mine = direct.ifEmpty {
-                // Not downloaded from there: the chapter it stood for, by its number.
-                val key = ShelfLogic.seriesOf(book, emptySet()) ?: return@write
-                val chapters = dao.withKey(key).flatMap { dao.chapters(it.id) }
-                if (chapters.isEmpty()) return@write
-                listOfNotNull(SeriesLines.of(listOf(book), chapters) { null }.firstNotNullOfOrNull { (it as? SeriesLine.File)?.chapter })
-            }
-            FollowRules.fileGone(book, mine).takeIf { it.isNotEmpty() }?.let { dao.update(it) }
+            FollowRules.fileGone(book, chaptersOf(book)).takeIf { it.isNotEmpty() }?.let { dao.update(it) }
         }.join()
+    }
+
+    /** The chapters the file [book] stands for. */
+    private suspend fun chaptersOf(book: Book): List<OnlineChapter> {
+        val source = app.catalogs.sourceOf(book.uri)
+        val direct = app.catalogs.rowsOf(book.uri).flatMap { (catalog, baseId) -> rowsWith(catalog, baseId) }.filter { (s, c) -> FollowRules.isFile(s, c, book, source) }.map { it.second }
+        if (direct.isNotEmpty()) return direct
+        // Not downloaded from there: the chapter it stands for, by its number.
+        val key = ShelfLogic.seriesOf(book, emptySet()) ?: return emptyList()
+        val chapters = dao.withKey(key).flatMap { dao.chapters(it.id) }
+        if (chapters.isEmpty()) return emptyList()
+        return listOfNotNull(SeriesLines.of(listOf(book), chapters) { null }.firstNotNullOfOrNull { (it as? SeriesLine.File)?.chapter })
+    }
+
+    /** The file [book] can't be found: the chapter ([OnlineChapter.id]) of a followed series to read from its catalog instead. Null: none. Asks for nothing. */
+    suspend fun insteadOf(book: Book): Long? = read {
+        val catalogs = app.catalogs.list.mapTo(HashSet()) { it.id }
+        chaptersOf(book).firstOrNull { c -> dao.get(c.seriesId)?.let { FollowRules.isInstead(it, c, catalogs) } == true }?.id
     }
 
     // ---- names, picture ------------------------------------------------------------------------
@@ -663,21 +671,24 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
         }
     }
 
-    private val coversAsked = HashSet<Long>()
+    /** By series and by what was asked for: before its catalog's list is here, there is nothing to ask for. */
+    private val coversAsked = HashSet<String>()
 
     /** Gets the picture of [s] from its catalog and keeps it, once for each start of the app. For when it is on screen without one. */
     suspend fun loadCover(s: OnlineSeries) {
         val c = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return
-        if (s.coverPath != null || s.changed || app.online.offline || app.online.unreached.of(c.id, "") != null || !coversAsked.add(s.id)) return
+        if (s.coverPath != null || s.changed || app.online.offline || app.online.unreached.of(c.id, "") != null) return
+        val item = withContext(Dispatchers.Default) { itemOf(s) }
+        val asked = "${s.id}|${c.id}|${s.coverUrl ?: item?.entry?.id}"
+        if (!coversAsked.add(asked)) return
         var done = false
         try {
-            val item = withContext(Dispatchers.Default) { itemOf(s) }
             val picture = s.coverUrl?.let { app.catalogs.thumbnail(c, it, COVER_PX) } ?: item?.let { app.catalogs.cover(c, it.entry, COVER_PX) } ?: return
             keepCover(s, picture)
             done = true
         } finally {
             // (Scrolled away before it came: asked again the next time.)
-            if (!done && !kotlin.coroutines.coroutineContext.isActive) coversAsked.remove(s.id)
+            if (!done && !kotlin.coroutines.coroutineContext.isActive) coversAsked.remove(asked)
         }
     }
 

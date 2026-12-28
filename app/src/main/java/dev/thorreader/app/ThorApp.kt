@@ -191,6 +191,37 @@ class ThorApp : Application() {
     /** The same for the chapter [id] of the library, after the last page of a book. */
     internal fun readAfter(key: String, id: Long) = openOnline(key, null) { follows.read(id, it) }
 
+    /**
+     * "Read online", when the file of [s] can't be found: the chapter goes on where the file was left. The book leaves the library only
+     * if its file is surely deleted and holds nothing of the reader's; else it stays (the memory card may come back), with the same place.
+     */
+    internal fun readInstead(s: ReaderSession) {
+        val id = s.instead ?: return
+        val book = s.book
+        openOnline(insteadKey(book), null) { from ->
+            follows.fileGone(book)
+            follows.read(id, from).also { why ->
+                // (Only once the chapter is open: removing the open book closes it, and nothing would open after it.)
+                streams.settled()
+                if (why != null || session?.stream == null || !goneForGood(book)) return@also
+                removeBook(book, remember = false)
+                // (Android's line about it, or a new download of the chapter can't have its name.)
+                withContext(Dispatchers.IO) { runCatching { contentResolver.delete(android.net.Uri.parse(book.uri), null, null) } }
+            }
+        }
+    }
+
+    /** [book] in [openingOnline] and [onlineTrouble], for [readInstead]. */
+    internal fun insteadKey(book: Book): String = "file:${book.id}"
+
+    private suspend fun goneForGood(book: Book): Boolean {
+        val held = dev.thorreader.app.data.MarkRules.keepsBook(marks.of(book.id), shelves.hasAlone(book.id)) ||
+            dev.thorreader.app.io.CustomCovers.Part.entries.any { dev.thorreader.app.io.CustomCovers.has(book.id, it) }
+        val gone = !held && withContext(Dispatchers.IO) { catalogs.surelyDeleted(book.uri, book.fileName) }
+        Log.i(TAG, "'${book.title}' is read online: its file is missing, the book ${if (gone) "leaves" else "stays in"} the library")
+        return gone
+    }
+
     private fun openOnline(key: String, collection: String?, read: suspend (ReaderSession?) -> UiText?) {
         if (openingOnline != null || openingChapter != null || opening != null || bookAnim != null || bookAnimStarting) return
         val from = session
@@ -1746,6 +1777,7 @@ class ThorApp : Application() {
         }
         returnJob?.cancel()
         s.close()
+        if (s.instead != null) onlineTrouble = null // (it was said there)
         journal.left() // after it: closing also ends the listening, and counts its last pages
         session = null
         settings.restoreDefaultText()
@@ -2023,6 +2055,14 @@ class ThorApp : Application() {
                     return true
                 }
             }
+        }
+        // The file isn't there: A reads its chapter online, B goes back as always.
+        if (s?.instead != null && menuScreen == null && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                endedBy = code // (its release isn't for the page)
+                readInstead(s)
+            }
+            return true
         }
         if (s != null && menuScreen == null && handleWordKey(s, e)) return true
         if (s != null && menuScreen == null && handleNoteKey(s, e)) return true

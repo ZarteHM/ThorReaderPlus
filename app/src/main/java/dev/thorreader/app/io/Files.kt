@@ -77,7 +77,7 @@ class SafFile private constructor(private val pfd: ParcelFileDescriptor) : Close
             } catch (e: SecurityException) {
                 throw NoAccessException()
             } catch (e: java.io.FileNotFoundException) {
-                throw said(R.string.file_not_found)
+                throw FileMissingException()
             } ?: throw said(R.string.file_not_opened)
             val f = SafFile(pfd)
             try {
@@ -226,3 +226,6 @@ object NaturalOrder : Comparator<String> {
 
 /** The permission to read a book's file (or folder) is gone. */
 class NoAccessException : SaidException(ui(R.string.file_no_access))
+
+/** Moved, renamed, deleted, or on a card that isn't there: nothing here says which. */
+class FileMissingException : SaidException(ui(R.string.file_not_found))

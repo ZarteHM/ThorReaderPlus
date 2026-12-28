@@ -77,6 +77,13 @@ class ReaderSession internal constructor(
         private set
     var error by mutableStateOf<UiText?>(null)
         private set
+
+    /**
+     * Its file can't be found or opened, and this chapter of a followed series is the same ([dev.thorreader.app.data.OnlineChapter.id]):
+     * it can be read from its catalog instead ([ThorApp.readInstead]).
+     */
+    internal var instead by mutableStateOf<Long?>(null)
+        private set
     var pagination by mutableStateOf<Pagination?>(null)
         private set
     var viewIndex by mutableIntStateOf(0)
@@ -190,6 +197,9 @@ class ReaderSession internal constructor(
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to open ${initialBook.fileName}", t)
                 error = openErrorMessage(t)
+                if (stream == null && (t is dev.thorreader.app.io.FileMissingException || t is dev.thorreader.app.io.NoAccessException)) {
+                    instead = runCatching { app.follows.insteadOf(initialBook) }.onFailure { Log.w(TAG, "Its chapter online couldn't be looked for", it) }.getOrNull()
+                }
                 return@launch
             } finally {
                 showStatus(null) // also clears "Unpacking comic…" if unpacking failed

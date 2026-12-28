@@ -85,12 +85,16 @@ internal class StreamReading(
 internal class StreamReader(private val app: ThorApp) {
     private val prefs: SharedPreferences by lazy { app.getSharedPreferences("stream_reading", Context.MODE_PRIVATE) }
     private var opening = false
+    private var asked: Job? = null
+
+    /** Ends once the last [read] has opened its chapter, or won't. */
+    suspend fun settled() { asked?.join() }
 
     /** "Read". [from]: the book it is read after; it must still be the open one. */
     fun read(c: Catalog, e: Opds.Entry, place: StreamPlace, from: ReaderSession? = null) {
         if (opening || app.session !== from) return
         opening = true
-        app.scope.launch {
+        asked = app.scope.launch {
             try {
                 open(c, e, place, from, asked = true)
             } finally {
@@ -162,7 +166,8 @@ internal class StreamReader(private val app: ThorApp) {
             )
         }
         val library = if (place.library) place else app.follows.placeOf(c, seen, place)
-        if (app.session !== after || after?.next?.open == false) return // something else was opened, or this was closed, meanwhile
+        // Something else was opened, or this was closed, meanwhile. (A book whose file is missing has no panel to close.)
+        if (app.session !== after || after?.next?.open == false && after.instead == null) return
         Log.i(TAG, "Online reading: '${book.title}' from '${c.host}', ${book.pageCount} pages, from page ${book.posChapter + 1}")
         val pages = StreamPages(app.catalogs, c, link, app, app.scope)
         val reading = StreamReading(c, e, place, pages, book, this, directionKey)

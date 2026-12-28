@@ -274,6 +274,12 @@ class LiveCard(private val scope: CoroutineScope, private val busy: () -> Boolea
     /** A panel with things to fill in is open (Settings, Edit info...): the card's buttons are off, a book opened now would lose them. */
     var locked by mutableStateOf(false)
 
+    /** It is about the library's book [id]. */
+    fun isAbout(id: Long): Boolean = id == bookId
+
+    /** The book it was about isn't in the library any more. */
+    val gone: Boolean get() = !away && bookId?.let { id -> id > 0 && books.none { it.id == id } } == true
+
     /** There is something to have a card window for. */
     val ready: Boolean get() = (bookId != null && (books.isNotEmpty() || !followed.isNullOrEmpty())) || online != null
 

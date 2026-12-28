@@ -305,6 +305,11 @@ object OnlineLogic {
     /** An online series' identity, as Catalogs records it for its downloads ("catalog id|series"). */
     fun sourceKey(catalogId: String, onlineTitle: String): String = catalogId + "|" + compact(Opds.cleanTitle(onlineTitle))
 
+    /** Of the [sources] kept for files (by key, each a [sourceKey]), those of the catalogs [before], now of the one with the id [id]. */
+    fun movedSources(sources: Map<String, *>, before: Set<String>, id: String): Map<String, String> = sources.mapNotNull { (k, v) ->
+        (v as? String)?.takeIf { it.substringBefore('|') in before }?.let { k to id + "|" + it.substringAfter('|') }
+    }.toMap()
+
     /**
      * Series info links (key "catalog id|key(online title)" -> the library series name chosen)
      * turned into: compact library series name -> the online series' [sourceKey].

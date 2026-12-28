@@ -191,6 +191,7 @@
     <string name="split_swipe_or_y">⇄ Scorri in su o premi Y per dividere</string>
     <!-- Splits a double page over the two screens -->
     <string name="split_y">⇄ Premi Y per dividere</string>
+    <string name="read_online">Leggi online</string>
     <string name="back_to_library_button">Torna alla libreria</string>
     <string name="more_drag_up">altro – trascina in su</string>
     <!-- Places found in the book, on a tile: 13 letters at most -->

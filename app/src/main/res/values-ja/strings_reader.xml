@@ -131,6 +131,7 @@
     <string name="split_right">⇄ 右を押して分割</string>
     <string name="split_swipe_or_y">⇄ 上にスワイプかYで分割</string>
     <string name="split_y">⇄ Yを押して分割</string>
+    <string name="read_online">オンラインで読む</string>
     <string name="back_to_library_button">ライブラリに戻る</string>
     <string name="more_drag_up">続き – 上にドラッグ</string>
     <plurals name="found_so_far">

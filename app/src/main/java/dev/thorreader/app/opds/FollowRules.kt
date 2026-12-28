@@ -288,6 +288,10 @@ internal object FollowRules {
         return seriesKey(book.series) == s.seriesKey || isNamed(s, listOfNotNull(book.series)) || source?.substringAfter('|')?.let { isNamed(s, listOf(it)) } == true
     }
 
+    /** Can [c] of [s] be read when its file isn't there? In the library, and its catalog ([catalogs]: those set up) can send its pages, as far as is known. */
+    fun isInstead(s: OnlineSeries, c: OnlineChapter, catalogs: Set<String>): Boolean =
+        s.followed && !s.changed && c.listed && s.catalogId in catalogs && (c.links == null || StreamLogic.readable(OnlineChapters.entryOf(c, null)))
+
     /** What the file [book] gives back to its chapters [rows] as it goes: those that change. */
     fun fileGone(book: Book, rows: List<OnlineChapter>): List<OnlineChapter> =
         rows.mapNotNull { c -> SeriesLines.fromFile(book, c).takeIf { it != c } }

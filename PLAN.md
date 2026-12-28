@@ -2559,6 +2559,14 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   (`FollowedShelf.beside3D`): the book is shown alone, and closing it goes back to the series. `FollowRules.leaving` = what the question of a catalog's removal counts.
   Panel after the last page: `downTo` ("down" as the reader sees it, from a wide button to the main one), and the focus goes to "Read" when the button
   it was on goes away (`lost`: by itself it landed on the cross).
+- **A file that can't be found** (`FileMissingException`, or no access): `ReaderSession.instead` = the chapter to read online (`FollowStore.insteadOf`,
+  `FollowRules.isInstead`), offered by `ErrorMessage`, never by itself. `ThorApp.readInstead`: the place goes to the chapter (`fileGone`), the chapter opens, and only
+  then (`StreamReader.settled`: removing the open book would close it) the book leaves, if `goneForGood`: nothing of the reader's in it, and `Catalogs.surelyDeleted` (a
+  download of ours, storage mounted, no file nor line of Android's left). In doubt it stays, and both keep the same place.
+- **A catalog added again** has a new id: `Catalogs.remove` leaves a print of its address and user name (`gone_<id>`), `cameBack` gives the `src_` lines and the marks of
+  automatic downloads to the new id. A release build has no `Log.i`: nothing about automatic downloads is in its log.
+- A cover not found is asked for again once there is something new to ask with (`FollowStore.loadCover`). Card of a chapter: "Download" is only its icon when the words leave no
+  room for the last button (`roomForActions`). Collection opened by the finger: the first press of the gamepad goes to the chapter it opened on.
 - Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 

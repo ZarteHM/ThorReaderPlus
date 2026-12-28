@@ -61,6 +61,7 @@ import dev.thorreader.app.LibraryLayout
 import dev.thorreader.app.R
 import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.engine.StreamLogic
@@ -563,7 +564,12 @@ private fun OnlineMenu(i: OnlineItem, coming: Coming?, open: Boolean, books: Lis
                     if (action != null) MenuRow(ThorIcons.Read, action.label.read(), enabled = action.enabled) { act { app.readLine(action.line, entry.book.id) } }
                     // (Not known yet: its list is asked for at the press.)
                     else if (entry == null && app.online.readable(i.item) != false) {
-                        MenuRow(ThorIcons.Read, stringResource(R.string.hint_read), enabled = !app.online.offline) { act { app.readSeries(i.item) } }
+                        // Where the reader is in it, as its card says.
+                        val list = app.online.chaptersKnown(i.item)
+                        val label by produceState<UiText?>(null, i.key, list) {
+                            if (list != null) value = app.follows.preview(i.item, list, books).view.current?.let { FollowedTexts.action(it, FollowedTexts.short(it)) }
+                        }
+                        MenuRow(ThorIcons.Read, (label ?: ui(R.string.hint_read)).read(), enabled = !app.online.offline) { act { app.readSeries(i.item) } }
                         MenuRow(ThorIcons.Add, stringResource(R.string.add_to_library)) { act { app.addSeries(i.item) } }
                     }
                     if (i.inLibrary) MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library)) { act { if (entry != null) app.collection = entry.name else openInLibrary(i, books) } }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Environment
 import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -16,6 +17,7 @@ import dev.thorreader.app.SaidException
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
+import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.megabytes
@@ -127,12 +129,31 @@ class Catalogs(private val app: ThorApp) {
         withContext(Dispatchers.Main) {
             list += c.copy(name = if (name.isBlank()) feed.title.ifBlank { c.name } else c.name)
             save()
+            cameBack(list.last())
             app.follows.catalogAdded(list.last())
             app.online.added(list.last())
         }
         Log.i(TAG, "Catalogs: added '${c.host}' (${feed.entries.size} entries on its first page)")
         return null
     }
+
+    /**
+     * [c] was removed before, and is added again: what was downloaded from it is its own again (its automatic downloads would never
+     * go on, [sourceOf] being an id nothing has any more).
+     */
+    private fun cameBack(c: Catalog) {
+        val all = prefs.all
+        val before = all.filter { (k, v) -> k.startsWith(GONE) && v == printOf(c) }.keys.mapTo(HashSet()) { it.removePrefix(GONE) }
+        if (before.isEmpty()) return
+        prefs.edit().apply {
+            OnlineLogic.movedSources(all.filterKeys { it.startsWith("src_") }, before, c.id).forEach { (k, v) -> putString(k, v) }
+            before.forEach { remove(GONE + it) }
+        }.apply()
+        app.online.moved(before, c.id)
+    }
+
+    /** What tells the catalog [c] again once it is removed: neither its address nor its sign-in can be read in it. */
+    private fun printOf(c: Catalog): String = dev.thorreader.app.engine.OnlineAddress.safeId(c.url.trimEnd('/') + "\n" + c.user.orEmpty())
 
     fun remove(c: Catalog) {
         list.removeAll { it.id == c.id }
@@ -143,6 +164,7 @@ class Catalogs(private val app: ThorApp) {
         // Its remembered downloads go too (the books stay in the library).
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("file_${c.id}_") || it.startsWith("got_${c.id}_") }.forEach(::remove)
+            putString(GONE + c.id, printOf(c))
         }.apply()
         Log.i(TAG, "Catalogs: removed '${c.host}'")
     }
@@ -513,6 +535,26 @@ class Catalogs(private val app: ThorApp) {
     fun isDownload(uri: String): Boolean = prefs.getString("src_$uri", null) != null ||
         prefs.all.any { (k, v) -> k.startsWith("file_") && v == uri }
 
+    /**
+     * Is the file [uri], that can't be opened, surely deleted? Only for one this app downloaded, with the storage there: never for one of a
+     * folder or a memory card, nor one in Android's trash, or found again under its [name]. In doubt, false. Not on the main thread.
+     */
+    fun surelyDeleted(uri: String, name: String): Boolean {
+        val u = Uri.parse(uri)
+        if (!isDownload(uri) || u.authority != MediaStore.AUTHORITY || Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) return false
+        val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!folder.isDirectory || java.io.File(folder, "Thor Reader/$name").exists()) return false
+        val all = android.os.Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+        }
+        return runCatching {
+            app.contentResolver.query(u, arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.IS_TRASHED), all, null)?.use { q ->
+                !q.moveToFirst() || (q.getInt(1) == 0 && q.getString(0)?.let { java.io.File(it).exists() } == false)
+            }
+        }.getOrNull() ?: false
+    }
+
     /** The online series a library file came from: "catalog id|series", or null. */
     fun sourceOf(uri: String): String? = prefs.getString("src_$uri", null)
 
@@ -678,6 +720,9 @@ class Catalogs(private val app: ThorApp) {
     }
 
     companion object {
+        /** Before the id of a catalog that was removed: how to tell it again ([printOf]). */
+        private const val GONE = "gone_"
+
         /** Free catalogs offered with one tap (OPDS 1 and OPDS 2). */
         val FREE = listOf(
             "Project Gutenberg" to "https://www.gutenberg.org/ebooks.opds/",

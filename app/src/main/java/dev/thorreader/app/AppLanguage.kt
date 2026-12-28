@@ -78,7 +78,8 @@ fun InAppLanguage(content: @Composable () -> Unit) {
     val wanted = ThorApp.instance.locales
     val fixed = remember(context, here, wanted) {
         // (Asked of the context: [here] can say the new language while the texts of the window still come in the old one.)
-        if (wanted == null || context.resources.configuration.locales == wanted) null
+        // (That of a Presentation can go back to the console's language later, without a word: never left to itself.)
+        if (wanted == null || context is android.app.Activity && context.resources.configuration.locales == wanted) null
         else ContextThemeWrapper(context, 0).also { it.applyOverrideConfiguration(Configuration().apply { fontScale = 0f; setLocales(wanted) }) }
     }
     // (One provider for both, or a change of language would throw away what is open below.)

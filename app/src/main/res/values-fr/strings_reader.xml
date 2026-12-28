@@ -191,6 +191,7 @@
     <string name="split_swipe_or_y">⇄ Balayez vers le haut ou Y pour couper</string>
     <!-- Splits a double page over the two screens -->
     <string name="split_y">⇄ Appuyez sur Y pour couper</string>
+    <string name="read_online">Lire en ligne</string>
     <string name="back_to_library_button">Retour à la bibliothèque</string>
     <string name="more_drag_up">plus – glisser vers le haut</string>
     <!-- Places found in the book, on a tile: 13 letters at most -->

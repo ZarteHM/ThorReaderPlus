@@ -721,6 +721,19 @@ class OnlineIndex(private val app: ThorApp) {
         }
     }
 
+    /** The catalogs [before] are the one with the id [id] now: what automatic downloads did for their series goes on. */
+    internal fun moved(before: Set<String>, id: String) {
+        marksCache.keys.removeAll { it.substringBefore('|') in before }
+        marksPrefs.edit().apply {
+            marksPrefs.all.forEach { (k, v) ->
+                if (v is String && k.substringBefore('|') in before && id !in before) {
+                    remove(k)
+                    putString(id + "|" + k.substringAfter('|'), v)
+                }
+            }
+        }.apply()
+    }
+
     /** A catalog removed: its list goes too. */
     fun forget(id: String) {
         entries.remove(id)

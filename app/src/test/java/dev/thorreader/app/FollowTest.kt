@@ -234,6 +234,17 @@ class FollowTest {
         FollowRules.chapterOf(entry(n), n).copy(id = id, seriesId = 1, page = page, openedAt = opened, readAt = read)
 
     @Test
+    fun readOnlineWhenTheFileIsMissing() {
+        val c = row(1)
+        assertTrue(FollowRules.isInstead(series(), c, setOf("c1")))
+        assertTrue("from a backup: known when its list comes", FollowRules.isInstead(series(), c.copy(links = null), setOf("c1")))
+        assertFalse("its catalog isn't set up", FollowRules.isInstead(series(), c, setOf("c2")))
+        assertFalse("taken out of the library", FollowRules.isInstead(series(followed = false), c, setOf("c1")))
+        assertFalse("another series has its number", FollowRules.isInstead(series().copy(changed = true), c, setOf("c1")))
+        assertFalse("no longer in the list", FollowRules.isInstead(series(), c.copy(listed = false), setOf("c1")))
+    }
+
+    @Test
     fun aRestoreLosesNothing() {
         val here = HeldSeries(series(), listOf(row(1, read = 3), row(2, page = 4, opened = 9), row(3)))
         val from = HeldSeries(series(listedAt = 1), listOf(row(1, page = 2, opened = 1), row(2, page = 8, opened = 5), row(3, read = 6), row(4), row(5, read = 7)).map { it.copy(id = 0, links = null) })
