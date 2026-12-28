@@ -186,4 +186,9 @@
     <string name="server_unchecked">Não verificados: %1$d</string>
     <string name="server_stopped">Interrompido</string>
     <string name="server_info_from">Informações de %1$s</string>
+
+    <string name="send_unsupported">Servidor incompatível. O envio requer um servidor de conteúdo do Calibre.</string>
+    <string name="send_no_write">Esta conta não pode editar livros. Entre com uma conta com permissão de escrita.</string>
+    <string name="send_unverified">Não foi possível verificar o que foi salvo. Confira os dados do livro no Calibre antes de enviar novamente.</string>
+    <string name="send_formatting">A formatação da descrição no Calibre será perdida.</string>
 </resources>

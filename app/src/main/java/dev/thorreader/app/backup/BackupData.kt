@@ -83,6 +83,23 @@ data class BackupShelf(val name: String, val createdAt: Long, val series: List<S
 /** A catalog without its sign-in; [url] is only "scheme://host:port" (see [backupAddress]). */
 data class BackupCatalog(val id: String, val name: String, val url: String)
 
+/** A file_ row, without the file's uri. The print is the same one used when a catalog comes back. */
+data class BackupDownload(val catalog: String, val entry: String, val print: String) {
+    companion object {
+        private val id = Regex("[a-zA-Z0-9-]{1,80}")
+        private val fingerprint = Regex("print:[0-9a-f]{32}")
+        private val generated = Regex("""^(entry|nav|group)\d+:""")
+
+        fun of(catalog: String, entry: String, print: String): BackupDownload? {
+            if (!id.matches(catalog) || !fingerprint.matches(print)) return null
+            // An address can contain a key. A print of an entry cannot be used to open a book.
+            if (entry.length !in 1..200 || OnlineAddress.safeId(entry) != entry || OnlineAddress.isPrint(entry) ||
+                entry.startsWith("gone:") || entry.endsWith(":metadata") || generated.containsMatchIn(entry)) return null
+            return BackupDownload(catalog, entry, print)
+        }
+    }
+}
+
 /** A linked (or named) work on a tracking service. */
 data class BackupWork(
     val key: String,
@@ -126,6 +143,7 @@ data class BackupBook(
     val listenPlace: String? = null,
     /** "front" / "spine" / "back" (pictures chosen), "cover" (TXT only) -> entry in the file. */
     val images: Map<String, String> = emptyMap(),
+    val download: BackupDownload? = null,
 ) {
     companion object {
         const val DOWNLOADS = "downloads"
@@ -293,6 +311,9 @@ object BackupJson {
         return JSONObject()
             .put("fileName", k.fileName).put("size", k.sizeBytes).put("format", k.format)
             .putOpt("folder", b.folder).putOpt("source", b.source).put("shelves", JSONArray(b.shelves))
+            .putOpt("download", b.download?.let { BackupDownload.of(it.catalog, it.entry, it.print) }?.let {
+                JSONObject().put("catalog", it.catalog).put("entry", it.entry).put("print", it.print)
+            })
             .put("posChapter", k.posChapter).put("posFraction", k.posFraction.toDouble()).put("progress", k.progress.toDouble())
             .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt).putOpt("fromOnline", k.fromOnline.takeIf { it })
             .put("marks", JSONArray().also { a -> b.marks.forEach { a.put(mark(it)) } })
@@ -336,7 +357,7 @@ object BackupJson {
         return BackupData(
             appVersion = o.str("app") ?: "",
             madeAt = o.long("madeAt") ?: 0,
-            books = (0 until books.length()).mapNotNull { book(books.getJSONObject(it), names) },
+            books = uniqueDownloads((0 until books.length()).mapNotNull { book(books.getJSONObject(it), names) }),
             settings = BackupSettings.clean(
                 settings?.keyList()?.associateWith { k ->
                     val v = settings.opt(k)
@@ -510,6 +531,9 @@ object BackupJson {
             folder = o.str("folder"),
             shelves = o.list("shelves").mapNotNull(names::of).distinctBy(::seriesKey),
             source = o.str("source")?.takeIf { it == BackupBook.DOWNLOADS || it.startsWith("content://") },
+            download = o.optJSONObject("download")?.let {
+                BackupDownload.of(it.opt("catalog") as? String ?: "", it.opt("entry") as? String ?: "", it.opt("print") as? String ?: "")
+            },
             movedAt = o.count("movedAt"),
             modeChosen = o.opt("modeChosen") == true,
             scroll = o.opt("scroll") as? Boolean,

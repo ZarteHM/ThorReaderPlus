@@ -116,6 +116,7 @@ class ThorApp : Application() {
 
     /** Book info from the servers the books were downloaded from ("Update from server"). */
     lateinit var serverInfo: dev.thorreader.app.opds.ServerUpdate
+    val serverSend by lazy { dev.thorreader.app.opds.ServerSend(this) }
 
     /** Manga series chapter maps (Wikipedia + AniList), for the collection views. */
     lateinit var mangaSeries: dev.thorreader.app.manga.MangaSeries

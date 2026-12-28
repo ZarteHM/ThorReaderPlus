@@ -140,4 +140,9 @@
     <string name="server_unchecked">未確認：%1$d</string>
     <string name="server_stopped">中止しました</string>
     <string name="server_info_from">%1$sの情報</string>
+
+    <string name="send_unsupported">このサーバーはサポートされていません。送信には Calibre コンテンツサーバーが必要です。</string>
+    <string name="send_no_write">このアカウントでは本を編集できません。書き込み権限のあるアカウントでログインしてください。</string>
+    <string name="send_unverified">保存された内容を確認できませんでした。再送信する前に Calibre で本の情報を確認してください。</string>
+    <string name="send_formatting">Calibre のあらすじの書式は失われます。</string>
 </resources>

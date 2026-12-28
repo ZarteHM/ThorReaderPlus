@@ -157,7 +157,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val tracking = prefs("tracking")
         val watched = main.getStringSet("watched_folders", emptySet())!!
         val opds = prefs("opds")
-        val downloaded = opds.all.filterKeys { it.startsWith("file_") }.values.toSet()
+        val rows = opds.all
+        val downloaded = rows.filterKeys { it.startsWith("file_") }.values.toSet()
+        val downloads = downloadsOf(rows, catalogPrints(rows))
 
         fun set(key: String) = main.getStringSet(key, emptySet())!!
         fun byId(key: String) = set(key).associate { it.substringBefore(':') to it.substringAfter(':') }
@@ -207,6 +209,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 folder = folderOf(b.uri),
                 shelves = onShelves[b.id].orEmpty(),
                 source = source,
+                download = downloads[b.uri],
                 movedAt = sync.getLong("moved_$id", 0),
                 modeChosen = id in chosen,
                 scroll = if (id in scrollBooks) true else if (id in pageBooks) false else null,
@@ -434,6 +437,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             ),
         )
 
+        restoreDownloads(data.books, found)
         val removed = prefs("removed_books")
         val restoredUris = found.values.map { byId.getValue(it).uri }.toSet()
         val set = removed.getStringSet("uris", emptySet())!!.toSet() + data.removedUris
@@ -515,6 +519,34 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         }
         if (w.hardcoverPages > 0 && (use || !tracking.contains("hc_pages_$key"))) e.putInt("hc_pages_$key", w.hardcoverPages)
         e.commit()
+    }
+
+    private fun catalogPrints(rows: Map<String, *>): Map<String, String> {
+        val saved = runCatching { JSONArray(rows["catalogs"] as? String ?: "[]") }.getOrDefault(JSONArray())
+        return (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }.associate {
+            it.optString("id") to Catalogs.catalogPrint(it.optString("url"), it.optString("user"))
+        }
+    }
+
+    private suspend fun restoreDownloads(books: List<BackupBook>, found: Map<Int, Long>) {
+        if (found.keys.none { books[it].download != null }) return
+        val here = db.books().all()
+        val series = db.online().all()
+        val chapters = db.online().allChapters()
+        val opds = prefs("opds")
+        val rows = opds.all
+        val unique = uniqueDownloads(books)
+        fun changes(all: Map<String, *>) = downloadRows(unique, found, here, catalogPrints(all), all, series, chapters)
+        val ready = changes(rows)
+        synchronized(opds) {
+            // Catalogs.remember and cameBack can run while waiting files are being adopted.
+            val current = if (opds.getString("catalogs", null) == rows["catalogs"]) ready else changes(opds.all)
+            val edit = opds.edit()
+            current.forEach { (key, value) ->
+                if (!opds.contains(key) && !opds.contains("$key:metadata")) edit.putString(key, value)
+            }
+            edit.commit()
+        }
     }
 
     /** Free catalogs are added back; the others wait for the end of their address and sign-in. */
@@ -649,6 +681,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             marks
         }
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks.getValue(id).isNotEmpty(), waiting.books[i], how, pendingImages) }
+        restoreDownloads(waiting.books, found)
         savePending(waiting.copy(books = waiting.books.filterIndexed { i, _ -> i !in found }))
         withContext(Dispatchers.Main) { ThorApp.instance.session?.takeIf { it.book.id in found.values }?.loadMarks(joined) }
         Log.i(TAG, "Backup: ${found.size} waiting books got their place back")

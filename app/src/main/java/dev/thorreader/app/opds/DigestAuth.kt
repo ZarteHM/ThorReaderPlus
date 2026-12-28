@@ -15,14 +15,14 @@ internal class DigestAuth private constructor(
 ) {
     private var count = 0
 
-    /** The Authorization header for a GET of [uri] (path and query). */
+    /** The Authorization header for [uri] (path and query). */
     @Synchronized
-    fun header(user: String, password: String, uri: String, cnonce: String = newCnonce()): String {
+    fun header(user: String, password: String, uri: String, cnonce: String = newCnonce(), method: String = "GET"): String {
         val name = if (algorithm?.uppercase()?.startsWith("SHA-256") == true) "SHA-256" else "MD5"
         fun h(s: String) = MessageDigest.getInstance(name).digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
         var a1 = h("$user:$realm:$password")
         if (algorithm?.lowercase()?.endsWith("-sess") == true) a1 = h("$a1:$nonce:$cnonce")
-        val a2 = h("GET:$uri")
+        val a2 = h("$method:$uri")
         val nc = "%08x".format(java.util.Locale.ROOT, ++count)
         val response = if (qop) h("$a1:$nonce:$nc:$cnonce:auth:$a2") else h("$a1:$nonce:$a2")
         return buildString {

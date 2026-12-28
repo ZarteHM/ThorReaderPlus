@@ -186,4 +186,9 @@
     <string name="server_unchecked">Sin comprobar: %1$d</string>
     <string name="server_stopped">Detenido</string>
     <string name="server_info_from">Información de %1$s</string>
+
+    <string name="send_unsupported">Servidor no compatible. El envío requiere un servidor de contenidos de Calibre.</string>
+    <string name="send_no_write">Esta cuenta no puede modificar libros. Inicia sesión con una cuenta con permiso de escritura.</string>
+    <string name="send_unverified">No se pudo verificar qué se guardó. Comprueba la ficha en Calibre antes de volver a enviarla.</string>
+    <string name="send_formatting">Se perderá el formato del resumen de Calibre.</string>
 </resources>

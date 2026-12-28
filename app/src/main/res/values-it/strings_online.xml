@@ -186,4 +186,9 @@
     <string name="server_unchecked">Non controllati: %1$d</string>
     <string name="server_stopped">Interrotto</string>
     <string name="server_info_from">Info da %1$s</string>
+
+    <string name="send_unsupported">Server non supportato. Per l’invio è necessario un server dei contenuti di Calibre.</string>
+    <string name="send_no_write">Questo account non può modificare i libri. Accedi con un account con permessi di scrittura.</string>
+    <string name="send_unverified">Impossibile verificare cosa è stato salvato. Controlla la scheda in Calibre prima di inviarla di nuovo.</string>
+    <string name="send_formatting">La formattazione della descrizione in Calibre andrà persa.</string>
 </resources>

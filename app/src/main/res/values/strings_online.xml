@@ -182,4 +182,9 @@
     <string name="server_stopped">Stopped</string>
     <!-- Edit info. The name of the catalog -->
     <string name="server_info_from">Info from %1$s</string>
+
+    <string name="send_unsupported">This server does not support sending book details. A Calibre content server is required.</string>
+    <string name="send_no_write">This account cannot edit books. Sign in with an account that has write access.</string>
+    <string name="send_unverified">Could not verify what was saved. Check the book in Calibre before sending again.</string>
+    <string name="send_formatting">The formatting in Calibre will be lost.</string>
 </resources>

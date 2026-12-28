@@ -149,4 +149,9 @@
     <string name="server_unchecked">Nicht geprüft: %1$d</string>
     <string name="server_stopped">Abgebrochen</string>
     <string name="server_info_from">Infos von %1$s</string>
+
+    <string name="send_unsupported">Dieser Server wird nicht unterstützt. Zum Senden ist ein Calibre-Inhaltsserver erforderlich.</string>
+    <string name="send_no_write">Dieses Konto darf keine Bücher bearbeiten. Melde dich mit einem Konto mit Schreibzugriff an.</string>
+    <string name="send_unverified">Es ließ sich nicht prüfen, was gespeichert wurde. Prüfe die Buchdaten in Calibre vor dem erneuten Senden.</string>
+    <string name="send_formatting">Die Formatierung der Beschreibung in Calibre geht verloren.</string>
 </resources>

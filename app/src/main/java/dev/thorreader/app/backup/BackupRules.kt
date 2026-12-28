@@ -184,6 +184,7 @@ fun mergeWaiting(here: BackupBook, from: BackupBook, how: Restore): BackupBook {
         marks = MarkRules.restore(here.marks.map { it.copy(id = 0) }, from.marks, here.book.id, use).all,
         shelves = ShelfRules.union(here.shelves, from.shelves, use),
         source = here.source ?: from.source,
+        download = listOfNotNull(here.download, from.download).distinct().singleOrNull(),
         movedAt = reading.movedAt,
         listenPlace = reading.listenPlace,
         modeChosen = here.modeChosen || from.modeChosen,

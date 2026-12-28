@@ -64,7 +64,7 @@ internal class Unanswered(said: UiText, named: UiText = said) : Answered(said, n
 internal class SignInRefused(said: UiText) : SaidException(said)
 
 /** The requests about books to one catalog; given up when the coroutine is cancelled. */
-internal interface CatalogAsk : ServerAsk {
+internal interface CatalogAsk : ServerAsk, SendAsk {
     suspend fun picture(url: String): ByteArray
 }
 
@@ -159,10 +159,11 @@ class Catalogs(private val app: ThorApp) {
      * [c] was removed before, and is added again: what was downloaded from it is its own again (its automatic downloads would never
      * go on, [sourceOf] being an id nothing has any more).
      */
-    private fun cameBack(c: Catalog) {
+    private fun cameBack(c: Catalog) = synchronized(prefs) {
         val all = prefs.all
-        val before = all.filter { (k, v) -> k.startsWith(GONE) && v == printOf(c) }.keys.mapTo(HashSet()) { it.removePrefix(GONE) }
-        if (before.isEmpty()) return
+        val print = printOf(c)
+        val before = all.filter { (k, v) -> k.startsWith(GONE) && v == print }.keys.mapTo(HashSet()) { it.removePrefix(GONE) }
+        if (before.isEmpty()) return@synchronized
         prefs.edit().apply {
             OnlineLogic.movedSources(all.filterKeys { it.startsWith("src_") }, before, c.id).forEach { (k, v) -> putString(k, v) }
             OnlineLogic.backRows(all, before, c.id).forEach { (old, line) ->
@@ -175,7 +176,7 @@ class Catalogs(private val app: ThorApp) {
     }
 
     /** What tells the catalog [c] again once it is removed: neither its address nor its sign-in can be read in it. */
-    private fun printOf(c: Catalog): String = dev.thorreader.app.engine.OnlineAddress.safeId(c.url.trimEnd('/') + "\n" + c.user.orEmpty())
+    private fun printOf(c: Catalog): String = catalogPrint(c.url, c.user)
 
     fun remove(c: Catalog) {
         list.removeAll { it.id == c.id }
@@ -206,7 +207,7 @@ class Catalogs(private val app: ThorApp) {
             val words = ThorApp.instance.words
             Opds.parse(body, finalUrl, Opds.Fallback(words.getString(R.string.untitled), words.getString(R.string.more), words.getString(R.string.filters_catalog)))
         } catch (e: Exception) {
-            Log.w(TAG, "Catalogs: '${c.host}' answered something that isn't a catalog", e)
+            Log.w(TAG, "Catalogs: invalid catalog (${e.javaClass.simpleName})")
             throw Refused(ui(R.string.not_a_catalog))
         }
     }
@@ -220,6 +221,25 @@ class Catalogs(private val app: ThorApp) {
         }
         override suspend fun text(url: String) = givenUp { String(get(c, url, MAX_FEED, "application/json, */*;q=0.5", it).first, Charsets.UTF_8) }
         override suspend fun picture(url: String) = givenUp { get(c, url, MAX_COVER, "image/*", it).first }
+        override suspend fun fresh(url: String) = givenUp { call ->
+            if (!sameOrigin(c.url, url)) throw IOException()
+            open(c, url, "application/json", call, fresh = true).use {
+                String(dev.thorreader.app.io.Limits.readCapped(it.stream, MAX_FEED, "a catalog answer"), Charsets.UTF_8)
+            }
+        }
+
+        override suspend fun post(url: String, json: String) = givenUp { call ->
+            val u = secure(url, c)
+            if (u != url || !sameOrigin(c.url, u) || json.length > MAX_FEED) throw IOException()
+            val bytes = json.toByteArray()
+            if (bytes.size > MAX_FEED) throw IOException()
+            val signed = c.user != null && c.password != null && signInAllowed(u)
+            postJson(bytes, signed) { challenge ->
+                if (call.cancelled) throw IOException()
+                if (challenge != null) digests[c.id] = challenge
+                connection(c, u, "application/json", call, signed, "POST", challenge ?: digests[c.id])
+            }
+        }
     }
 
     /** [block] off the main thread; its connection is closed as soon as the coroutine is cancelled. */
@@ -379,7 +399,7 @@ class Catalogs(private val app: ThorApp) {
             if (link.rel == Opds.PSE_STREAM) {
                 val saved = streamToCbz(c, link, name, job, bytes)
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
-                prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
+                remember(c, entry, saved)
                 source?.let { recordSource(c, saved.toString(), it) }
                 app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source, after), app.serverInfo.stepFor(c, entry), download.comic)
                 return@withContext null
@@ -434,7 +454,7 @@ class Catalogs(private val app: ThorApp) {
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
-            prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
+            remember(c, entry, target!!)
             source?.let { recordSource(c, target.toString(), it) }
             app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source, after), app.serverInfo.stepFor(c, entry), download.comic)
             null
@@ -451,6 +471,11 @@ class Catalogs(private val app: ThorApp) {
             Log.e(TAG, "Catalogs: download of '$name' failed unexpectedly", e)
             ui(R.string.download_failed_code, e.javaClass.simpleName)
         }
+    }
+
+    /** A download arriving during a restore always wins over a saved row. */
+    private fun remember(c: Catalog, entry: Opds.Entry, uri: Uri) = synchronized(prefs) {
+        prefs.edit().putString("file_${c.id}_${entry.baseId}", uri.toString()).apply()
     }
 
     /** Once the file [uri] of [entry] is in the library: its [series], [after], then the place the chapter had if it was read online. */
@@ -640,34 +665,40 @@ class Catalogs(private val app: ThorApp) {
     private fun get(c: Catalog, url: String, cap: Long, accept: String, call: PageCall? = null): Pair<ByteArray, String> =
         open(c, url, accept, call).use { o -> dev.thorreader.app.io.Limits.readCapped(o.stream, cap, "a catalog answer") to o.conn.url.toString() }
 
+    private fun connection(
+        c: Catalog, u: String, accept: String, call: PageCall?, signed: Boolean, method: String, digest: DigestAuth? = digests[c.id],
+    ) = (URL(u).openConnection() as HttpURLConnection).apply {
+        call?.on(this)
+        instanceFollowRedirects = false
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        setRequestProperty("User-Agent", dev.thorreader.app.metadata.Http.USER_AGENT)
+        setRequestProperty("Accept", accept)
+        if (signed && c.user != null && c.password != null && url.host.equals(c.host, ignoreCase = true)) {
+            val token = digest?.header(c.user, c.password, url.file.ifEmpty { "/" }, method = method)
+                ?: ("Basic " + Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP))
+            setRequestProperty("Authorization", token)
+        }
+    }
+
     /**
      * Open [url] (redirects followed here, at most 5). The catalog's sign-in (HTTP Basic) is only
      * sent to the catalog's own host: over HTTPS, or over plain http only to a private IP address
      * (see [signInAllowed]); to a home-network name over http it is held back.
      */
-    private fun open(c: Catalog, url: String, accept: String, call: PageCall? = null): Open {
+    private fun open(c: Catalog, url: String, accept: String, call: PageCall? = null, fresh: Boolean = false): Open {
         var u = secure(url, c)
         var withheld = false
         var answered = false
         repeat(8) {
             val conn = try {
-                (URL(u).openConnection() as HttpURLConnection).apply {
-                    call?.on(this)
-                    instanceFollowRedirects = false
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    setRequestProperty("User-Agent", dev.thorreader.app.metadata.Http.USER_AGENT)
-                    setRequestProperty("Accept", accept)
-                    if (c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)) {
-                        if (signInAllowed(u)) {
-                            // Digest once the server has asked for it, Basic until then.
-                            val digest = digests[c.id]
-                            val token = if (digest != null) digest.header(c.user, c.password, this.url.file.ifEmpty { "/" })
-                            else "Basic " + Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
-                            setRequestProperty("Authorization", token)
-                        } else {
-                            withheld = true
-                        }
+                val own = c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)
+                val signed = own && signInAllowed(u)
+                if (own && !signed) withheld = true
+                connection(c, u, accept, call, signed, "GET").apply {
+                    if (fresh) {
+                        useCaches = false
+                        setRequestProperty("Cache-Control", "no-cache")
                     }
                 }
             } catch (e: IOException) {
@@ -692,6 +723,7 @@ class Catalogs(private val app: ThorApp) {
                 code in 300..399 -> {
                     val loc = conn.getHeaderField("Location")
                     conn.disconnect()
+                    if (fresh) throw IOException()
                     val to = Opds.resolve(u, loc ?: throw said(R.string.http_broken_redirect, c.host))
                     Log.d(TAG, "Catalogs: $code redirect to ${runCatching { URL(to).host }.getOrDefault("?")}")
                     u = try {
@@ -705,8 +737,7 @@ class Catalogs(private val app: ThorApp) {
                     val challenge = if (code == 401 && !answered && !withheld && c.user != null && c.password != null &&
                         URL(u).host.equals(c.host, ignoreCase = true)
                     ) {
-                        conn.headerFields.entries.filter { it.key.equals("WWW-Authenticate", ignoreCase = true) }
-                            .flatMap { it.value }.firstNotNullOfOrNull { DigestAuth.of(it) }
+                        conn.challenge()
                     } else null
                     conn.disconnect()
                     if (challenge != null) {
@@ -785,6 +816,9 @@ class Catalogs(private val app: ThorApp) {
     }
 
     companion object {
+        internal fun catalogPrint(url: String, user: String?) =
+            dev.thorreader.app.engine.OnlineAddress.safeId(url.trimEnd('/') + "\n" + user.orEmpty())
+
         /** Before the id of a catalog that was removed: how to tell it again ([printOf]). */
         private const val GONE = "gone_"
 

@@ -317,11 +317,15 @@ object OnlineLogic {
 
     /** The catalogs [before] are the one with the id [id] now: what [leftRows] kept of them -> the line to write; null: there is one already. */
     fun backRows(saved: Map<String, *>, before: Set<String>, id: String): Map<String, Pair<String, String>?> = buildMap {
+        val claimed = HashMap<String, String>()
         for ((k, v) in saved) {
             if (v !is String) continue
             val was = before.firstOrNull { k.startsWith("old_${it}_") } ?: continue
             val line = "file_${id}_" + k.removePrefix("old_${was}_")
-            put(k, (line to v).takeIf { line !in saved })
+            val base = line.removeSuffix(":metadata")
+            val other = claimed.put(base, k)
+            if (other != null) put(other, null)
+            put(k, (line to v).takeIf { other == null && base !in saved && "$base:metadata" !in saved })
         }
     }
 

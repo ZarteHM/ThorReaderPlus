@@ -186,4 +186,9 @@
     <string name="server_unchecked">Non vérifiés : %1$d</string>
     <string name="server_stopped">Arrêtée</string>
     <string name="server_info_from">Infos de %1$s</string>
+
+    <string name="send_unsupported">Serveur non pris en charge. L’envoi nécessite un serveur de contenu Calibre.</string>
+    <string name="send_no_write">Ce compte ne peut pas modifier les livres. Connectez-vous avec un compte autorisé en écriture.</string>
+    <string name="send_unverified">Impossible de vérifier ce qui a été enregistré. Vérifiez la fiche dans Calibre avant tout nouvel envoi.</string>
+    <string name="send_formatting">La mise en forme du résumé dans Calibre sera perdue.</string>
 </resources>

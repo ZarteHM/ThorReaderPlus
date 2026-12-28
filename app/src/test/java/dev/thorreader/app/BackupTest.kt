@@ -3,6 +3,7 @@ package dev.thorreader.app
 import dev.thorreader.app.backup.BackupBook
 import dev.thorreader.app.backup.BackupCatalog
 import dev.thorreader.app.backup.BackupData
+import dev.thorreader.app.backup.BackupDownload
 import dev.thorreader.app.backup.BackupJson
 import dev.thorreader.app.backup.BackupSettings
 import dev.thorreader.app.backup.BackupWork
@@ -11,12 +12,18 @@ import dev.thorreader.app.backup.HereBook
 import dev.thorreader.app.backup.Restore
 import dev.thorreader.app.backup.addWaiting
 import dev.thorreader.app.backup.backupAddress
+import dev.thorreader.app.backup.downloadRows
+import dev.thorreader.app.backup.downloadsOf
 import dev.thorreader.app.backup.matchBackup
 import dev.thorreader.app.backup.mergeBook
 import dev.thorreader.app.backup.worthKeeping
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.BookMark
+import dev.thorreader.app.data.OnlineChapter
+import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.engine.BookTextStyle
+import dev.thorreader.app.engine.OnlineAddress
+import dev.thorreader.app.engine.OnlineLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,6 +91,53 @@ class BackupTest {
                 z.closeEntry()
             }
         }
+    }
+
+    @Test
+    fun downloadComesBackToTheRestoredFile() {
+        val print = OnlineAddress.safeId("https://h/opds\nname")
+        val entry = "urn:uuid:12345678"
+        val row = "file_c1_$entry"
+        val links = downloadsOf(mapOf(row to "before"), mapOf("c1" to print))
+        val b = sample.books.single().copy(download = links.getValue("before"))
+        val data = sample.copy(books = listOf(b))
+        val text = BackupJson.write(data)
+        val books = BackupJson.read(text).books
+        assertEquals(BackupDownload("c1", entry, print), books.single().download)
+        val file = book("a.cbz", id = 4)
+        val found = mapOf(0 to 4L)
+        val rows = downloadRows(books, found, listOf(file), mapOf("c2" to print), emptyMap<String, String>())
+        assertEquals(mapOf("file_c2_$entry" to file.uri), rows)
+        val later = downloadRows(books, found, listOf(file), emptyMap(), emptyMap<String, String>())
+        assertEquals(print, later["gone_c1"])
+        assertEquals(links["before"], downloadsOf(later, emptyMap())[file.uri])
+        assertEquals(rows.entries.single().toPair(), OnlineLogic.backRows(later, setOf("c1"), "c2").values.single())
+        val old = org.json.JSONObject(text)
+        old.getJSONArray("books").getJSONObject(0).remove("download")
+        assertNull(BackupJson.read(old.toString()).books.single().download)
+        assertNull(BackupJson.read(text.replace(entry, "a".repeat(201))).books.single().download)
+        assertNull(BackupJson.read(text.replace(entry, "https://h/key")).books.single().download)
+        assertTrue(BackupJson.read(BackupJson.write(data.copy(books = listOf(b, b)))).books.all { it.download == null })
+    }
+
+    @Test
+    fun anUncertainLinkNeverOpensAnotherBook() {
+        val print = OnlineAddress.safeId("https://h/opds\nuser")
+        val catalogs = mapOf("c1" to print)
+        val rows = mapOf("file_c1_1" to "u", "file_c1_2" to "u")
+        assertTrue(downloadsOf(rows, catalogs).isEmpty())
+        val file = book("a.cbz", id = 4)
+        val b = sample.books.single().copy(download = BackupDownload("c1", "1", print))
+        fun restored(prefs: Map<String, String>, here: List<Book> = listOf(file)) =
+            downloadRows(listOf(b), mapOf(0 to 4L), here, catalogs, prefs)
+        assertTrue(restored(rows).isEmpty())
+        assertTrue(restored(mapOf("file_c1_1:metadata" to "other")).isEmpty())
+        assertTrue(restored(mapOf("file_c1_2" to file.uri)).isEmpty())
+        assertTrue(restored(emptyMap(), listOf(file, file.copy(id = 5))).isEmpty())
+        assertTrue(restored(emptyMap(), listOf(file.copy(fileName = "other.cbz"))).isEmpty())
+        val series = OnlineSeries(9, "c1", "", "", OnlineSeries.BOOK, "b:1", title = "Other", seriesKey = "other", type = "Comics", addedAt = 0)
+        val chapter = OnlineChapter(seriesId = 9, baseId = "1", position = 0, title = "Other")
+        assertTrue(downloadRows(listOf(b), mapOf(0 to 4L), listOf(file), catalogs, emptyMap<String, String>(), listOf(series), listOf(chapter)).isEmpty())
     }
 
     @Test
