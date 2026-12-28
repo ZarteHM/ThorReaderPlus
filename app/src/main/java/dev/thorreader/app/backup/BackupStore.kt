@@ -327,6 +327,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
 
     // ---- applying at start -----------------------------------------------------------------------
 
+    val restoreStaged: Boolean get() = staged.exists() || hasDecision
+
     val hasDecision: Boolean get() = decision.isFile
 
     /**

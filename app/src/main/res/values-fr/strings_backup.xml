@@ -149,4 +149,15 @@
     <string name="forget">Oublier</string>
     <string name="forget_them">Les oublier</string>
     <string name="restore_set_up">Configurer</string>
+
+    <string name="backup_auto">Sauvegarde automatique</string>
+    <string name="backup_auto_choose">Choisir un dossier</string>
+    <string name="backup_auto_change">Changer de dossier</string>
+    <string name="backup_auto_off">Désactiver</string>
+    <string name="backup_auto_saving">Enregistrement…</string>
+    <string name="backup_auto_checked">Dernière vérification le %1$s</string>
+    <string name="backup_auto_unavailable">Dossier inaccessible. Reconnectez le support ou choisissez un autre dossier.</string>
+    <string name="backup_auto_denied">Impossible de conserver le droit d’écriture. Choisissez un autre dossier.</string>
+    <string name="backup_auto_failed">Échec de la sauvegarde automatique. Voir Réglages → Sauvegarde.</string>
+    <string name="backup_auto_help">Au plus une fois par jour quand l’application est ouverte et qu’aucun livre n’est ouvert. Les 5 dernières copies sont conservées. Le fichier n’est pas chiffré. Après réinstallation, choisissez à nouveau le dossier. Les anciennes copies y restent.</string>
 </resources>

@@ -77,18 +77,23 @@ internal fun ServerBadge(now: ServerUpdate.Progress, modifier: Modifier = Modifi
 @Composable
 private fun shown(): Boolean = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
 
-/** Gives the result of the last update to [say], once: when the library is [free], with nothing over it. */
+/** Gives the last update or backup failure to [say], once: when the library is [free], with nothing over it. */
 @Composable
-internal fun ServerResult(free: Boolean, say: (UiText) -> Unit) {
+internal fun LibraryResults(free: Boolean, say: (UiText) -> Unit) {
     val info = ThorApp.instance.serverInfo
     val result by remember { derivedStateOf { info.now?.takeIf { !it.running } } }
     val tell by rememberUpdatedState(say)
     val ready = free && shown()
-    LaunchedEffect(result, ready) {
-        val r = result ?: return@LaunchedEffect
+    val automatic = ThorApp.instance.automatic
+    LaunchedEffect(result, ready, automatic.failure) {
         if (!ready) return@LaunchedEffect
-        info.clear()
-        ServerModel.result(r)?.let { tell(it) }
+        val r = result
+        if (r != null) {
+            info.clear()
+            ServerModel.result(r)?.let { tell(it) }
+        } else if (automatic.takeNotice()) {
+            tell(dev.thorreader.app.ui(R.string.backup_auto_failed))
+        }
     }
 }
 

@@ -149,4 +149,15 @@
     <string name="forget">Esquecer</string>
     <string name="forget_them">Esquecer</string>
     <string name="restore_set_up">Configurar</string>
+
+    <string name="backup_auto">Backup automático</string>
+    <string name="backup_auto_choose">Escolher pasta</string>
+    <string name="backup_auto_change">Mudar pasta</string>
+    <string name="backup_auto_off">Desativar</string>
+    <string name="backup_auto_saving">Salvando…</string>
+    <string name="backup_auto_checked">Última verificação em %1$s</string>
+    <string name="backup_auto_unavailable">Pasta indisponível. Reconecte a unidade ou escolha outra pasta.</string>
+    <string name="backup_auto_denied">Não foi possível manter a permissão de gravação. Escolha outra pasta.</string>
+    <string name="backup_auto_failed">Falha no backup automático. Veja Ajustes → Backup.</string>
+    <string name="backup_auto_help">No máximo uma vez por dia com o aplicativo aberto e nenhum livro aberto. As 5 cópias mais recentes são mantidas. O arquivo não é criptografado. Após reinstalar o aplicativo, escolha a pasta de novo. As cópias anteriores ficam lá.</string>
 </resources>

@@ -7,8 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
-import android.system.ErrnoException
-import android.system.OsConstants
 import android.util.Log
 import android.view.Display
 import androidx.compose.foundation.background
@@ -40,9 +38,11 @@ import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
+import dev.thorreader.app.backup.AutomaticBackup.Failure
 import dev.thorreader.app.backup.BackupBook
 import dev.thorreader.app.backup.BackupCatalog
 import dev.thorreader.app.backup.BackupData
+import dev.thorreader.app.backup.BackupWriter
 import dev.thorreader.app.backup.BackupZip
 import dev.thorreader.app.backup.HereBook
 import dev.thorreader.app.backup.folderOf
@@ -57,7 +57,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.zip.CRC32
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,77 +93,54 @@ class BackupModel(private val app: ThorApp) {
         app.scope.launch { waiting = withContext(Dispatchers.IO) { app.backup.pending() } }
     }
 
+    internal val arriving get() = app.importer.status != null && !app.importer.statusFinal || app.downloads.active.isNotEmpty()
+
     fun save(uri: Uri) {
         if (busy != null) return
         busy = ui(R.string.backup_saving) to ui(R.string.backup_moment)
         said = null
         app.scope.launch {
-            val result = withContext(Dispatchers.IO) { write(uri) }
+            val result = withContext(Dispatchers.IO) { BackupWriter.exclusive { write(uri) } }
             busy = null
             said = result
         }
     }
 
     private suspend fun write(uri: Uri): Triple<UiText, UiText, Boolean> {
-        val temp = File(app.cacheDir, "backup.tmp")
         // Still there at the next start: the app stopped while writing.
         prefs.edit().putBoolean("writing", true).commit()
         return try {
-            val (data, images) = app.backup.collect()
-            temp.outputStream().use { BackupZip.write(it, data, images) }
-            val out = app.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
-            out.use { o -> temp.inputStream().use { it.copyTo(o) } }
-            // Read back: "saved" is only said of a file that is really there.
-            check(checksum(app.contentResolver.openInputStream(uri) ?: error("no stream")) == checksum(temp.inputStream())) {
-                "the copy differs"
-            }
+            val (data, length) = BackupWriter.write(app) { uri }!!
             val name = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: fileName()
             prefs.edit().putLong("saved_at", data.madeAt).putInt("saved_books", data.books.size).putString("saved_name", name)
                 .remove("restored_made_at").remove("restore_failed").commit()
             // (Rounded up.)
-            val size = megabytes((temp.length() + (1L shl 20) - 1) shr 20 shl 20)
+            val size = megabytes((length + (1L shl 20) - 1) shr 20 shl 20)
             Triple(ui(R.string.backup_saved), ui(R.string.backup_saved_detail, books(data.books.size), size), false)
         } catch (e: Exception) {
             Log.w(TAG, "Backup not saved", e)
             runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }
-            val detail = if (full(e)) R.string.backup_no_space
+            val detail = if (BackupWriter.full(e)) R.string.backup_no_space
             else R.string.backup_not_written
             Triple(ui(R.string.backup_not_saved), ui(detail), true)
         } finally {
-            temp.delete()
             prefs.edit().remove("writing").commit()
         }
     }
-
-    private fun checksum(input: java.io.InputStream): Pair<Long, Long> = input.use {
-        val crc = CRC32()
-        var size = 0L
-        val buffer = ByteArray(1 shl 16)
-        while (true) {
-            val n = it.read(buffer)
-            if (n < 0) break
-            crc.update(buffer, 0, n)
-            size += n
-        }
-        size to crc.value
-    }
-
-    private fun full(e: Throwable): Boolean = generateSequence(e) { it.cause }
-        .any { it is ErrnoException && it.errno == OsConstants.ENOSPC || it.message?.contains("ENOSPC") == true }
 
     fun read(uri: Uri) {
         if (busy != null) return
         busy = ui(R.string.backup_reading) to ui(R.string.backup_unchanged_yet)
         said = null
         app.scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { stage(uri) } }
+            val result = withContext(Dispatchers.IO) { runCatching { BackupWriter.exclusive { stage(uri) } } }
             busy = null
             result.onSuccess { question = it }.onFailure { e ->
                 Log.w(TAG, "Backup not read", e)
                 val why = (e as? BackupZip.Refused)?.why
                 val detail = when {
-                    full(e) -> R.string.restore_no_space
+                    BackupWriter.full(e) -> R.string.restore_no_space
                     why == BackupZip.Refusal.NOT_A_BACKUP -> R.string.restore_not_a_backup
                     why == BackupZip.Refusal.DAMAGED -> R.string.restore_damaged
                     why == BackupZip.Refusal.NEWER -> R.string.restore_newer
@@ -346,7 +322,7 @@ internal fun BackupTab() {
                 }
             }
             // Books still arriving: a restart now would cut them short.
-            val arriving = importing != null && !app.importer.statusFinal || app.downloads.active.isNotEmpty()
+            val arriving = model.arriving
             if (arriving) HelpText(stringResource(R.string.backup_arriving))
             ButtonRow {
                 GlassButton(stringResource(R.string.restore), step.start, enabled = model.busy == null && !arriving) {
@@ -359,9 +335,48 @@ internal fun BackupTab() {
         }
     }
 
+    AutomaticSection()
     ToFinish(model)
 
     HelpText(stringResource(R.string.backup_help))
+}
+
+@Composable
+private fun AutomaticSection() {
+    val auto = ThorApp.instance.automatic
+    val host = LocalHost.current
+    val enabled = auto.folder != null
+    SectionLabel(stringResource(R.string.backup_auto))
+    val step = rememberStep(enabled)
+    StepColumn(step) {
+        if (enabled) {
+            val warning = auto.failure
+            val line = when {
+                auto.saving -> stringResource(R.string.backup_auto_saving)
+                warning == Failure.FOLDER -> stringResource(R.string.backup_auto_unavailable)
+                warning == Failure.FULL -> stringResource(R.string.backup_no_space)
+                warning == Failure.WRITE -> stringResource(R.string.backup_not_written)
+                auto.saved == 0L && auto.checked == 0L -> stringResource(R.string.update_not_checked)
+                auto.saved == 0L -> ui(R.string.backup_auto_checked, date(auto.checked)).read()
+                else -> ui(R.string.backup_last, date(auto.saved)).read()
+            }
+            EntryRow(auto.name.ifBlank { stringResource(R.string.folder) }, line,
+                if (warning != null && !auto.saving) Ink.WarningOnRow else Ink.Secondary)
+            if (!auto.saving && warning == null && auto.saved != 0L && auto.checked != auto.saved) {
+                HelpText(ui(R.string.backup_auto_checked, date(auto.checked)).read())
+            }
+        }
+        if (auto.denied) HelpText(stringResource(R.string.backup_auto_denied), Ink.WarningOnRow)
+        ButtonRow {
+            if (enabled) {
+                GlassButton(stringResource(R.string.backup_auto_off), step.start) { auto.choose(null) }
+                GlassButton(stringResource(R.string.backup_auto_change)) { host?.pickAutomaticFolder() }
+            } else {
+                GlassButton(stringResource(R.string.backup_auto_choose), step.start) { host?.pickAutomaticFolder() }
+            }
+        }
+        HelpText(stringResource(R.string.backup_auto_help))
+    }
 }
 
 @Composable

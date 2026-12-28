@@ -396,7 +396,7 @@ fun LibraryScreen() {
         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
     )
     // (Once the library is back, and after another notice.)
-    ServerResult(free = !popupOver && app.bookAnim == null && notice == null && !keyboardOverLibrary(app)) {
+    LibraryResults(free = !popupOver && app.bookAnim == null && notice == null && !keyboardOverLibrary(app)) {
         notice = it to null
         noticeSeq++
     }
