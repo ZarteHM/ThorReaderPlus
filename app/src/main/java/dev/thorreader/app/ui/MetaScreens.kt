@@ -33,12 +33,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -700,8 +704,10 @@ private fun CatalogsSection() {
     )
     // Its size: the rows under one that is removed move up, and must not take the second press of a double one.
     val step = rememberStep(catalogs.list.size to adding)
+    val withBooks = rememberCatalogsWithBooks()
+    val busyId = rememberBusyCatalog()
     StepColumn(step) {
-        catalogs.list.forEach { c -> androidx.compose.runtime.key(c.id) { CatalogRow(c) } }
+        catalogs.list.forEach { c -> androidx.compose.runtime.key(c.id) { CatalogRow(c, updates = c.id in withBooks, busy = c.id == busyId) } }
         // Free catalogs not added yet: one tap.
         val free = dev.thorreader.app.opds.Catalogs.FREE.filter { (_, u) -> catalogs.list.none { it.url == u } }
         if (free.isNotEmpty()) {
@@ -762,20 +768,41 @@ private fun CatalogsSection() {
     }
 }
 
-/** A saved catalog. "Remove" asks first, in its place. */
+/** A saved catalog. "Remove" asks first, in its place. [updates]: it has books here. [busy]: "Cancel" is here, for the update under way. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CatalogRow(c: dev.thorreader.app.opds.Catalog) {
+private fun CatalogRow(c: dev.thorreader.app.opds.Catalog, updates: Boolean, busy: Boolean) {
     val app = ThorApp.instance
+    val now = if (busy) app.serverInfo.now?.takeIf { it.running } else null
+    val last = if (now == null) app.serverInfo.results[c.id] else null
+    // Come from the library's badge: on "Cancel".
+    val place = remember { FocusRequester() }
+    var there by remember { mutableStateOf(false) }
+    val view = remember { BringIntoViewRequester() }
+    val inputModes = LocalInputModeManager.current
+    LaunchedEffect(busy) {
+        if (!busy || !app.settingsToUpdate) return@LaunchedEffect
+        app.settingsToUpdate = false
+        if (inputModes.inputMode == InputMode.Keyboard) grabFocus(place, null) { there }
+        else {
+            withFrameNanos {} // laid out first
+            view.bringIntoView()
+        }
+    }
     val leaving by androidx.compose.runtime.produceState<dev.thorreader.app.opds.FollowStore.Leaving?>(null, c.id) { value = app.follows.countOf(c.id) }
     AskFirst(
         stringResource(R.string.remove_named_ask, c.name), FollowedTexts.leaves(leaving).read(), stringResource(R.string.remove),
         onYes = { app.catalogs.remove(c) },
     ) { button, ask ->
-        EntryRow(c.name, facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) })?.read()) {
+        EntryRow(
+            c.name, (now?.let(ServerModel::status) ?: last?.let(ServerModel::result) ?: facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) }))?.read(),
+            subColor = if (last != null && ServerModel.warns(last)) Ink.WarningOnRow else Ink.Secondary, under = updates || busy,
+        ) {
             GlassButton(stringResource(R.string.open)) {
                 app.settingsOpen = false
                 app.browsing = c
             }
+            if (updates || busy) CatalogUpdateButton(c.id, busy, Modifier.bringIntoViewRequester(view).focusRequester(place).onFocusChanged { there = it.isFocused })
             GlassButton(stringResource(R.string.remove), button, onClick = ask)
         }
     }
@@ -1040,8 +1067,12 @@ fun EditInfoPanel(book: Book) {
                     "off" -> R.string.edit_lookup_off
                     else -> R.string.edit_from_file
                 }
-                Text(stringResource(source), color = if (book.needsReview) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp)
-                facts(book.publisher?.let(::plain), book.year?.let { plain(it.toString()) }, book.storyArc?.let { ui(R.string.edit_arc, it) })?.let {
+                val server = rememberServerName(book)
+                Text(
+                    if (server == null) stringResource(source) else if (server.isEmpty()) "" else stringResource(R.string.server_info_from, server),
+                    color = if (book.needsReview) Ink.WarningOnRow else HouseStyle.Subtle, fontSize = 13.sp, maxLines = if (server == null) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                )
+                facts(book.publisher?.let(::plain), book.year?.let { plain(it.toString()) }, ServerModel.rating(book.rating), book.storyArc?.let { ui(R.string.edit_arc, it) })?.let {
                     Text(it.read(), color = HouseStyle.Subtle, fontSize = 13.sp)
                 }
                 CustomCoverChoices(book)

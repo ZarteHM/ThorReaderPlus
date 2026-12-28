@@ -158,12 +158,13 @@ private fun searchWidth(full: Float): Float {
     return lerp(40.dp, full.dp, grow.value).value
 }
 
-/** One thing at a time: the import, else the downloads, else the catalogs loading (Online), else the info lookup, else how many show ([count]). */
+/** One thing at a time: the import, else the downloads, else the catalogs loading (Online), else an update from a server, else the info lookup, else how many show ([count]). */
 @Composable
 private fun LibraryStatus(shelf: Shelf, count: String?) {
     val app = ThorApp.instance
     val importing = app.importer.status
     val lookup = app.lookup.status
+    val updating = app.serverInfo.now?.takeIf { it.running }
     val loading = if (shelf != Shelf.ONLINE) null
     else OnlineTexts.loading(app.catalogs.list.filter { app.online.loading[it.id] == true }.map { it.name })
     when {
@@ -171,6 +172,7 @@ private fun LibraryStatus(shelf: Shelf, count: String?) {
         importing != null -> HouseBadge(importing.read(), Modifier.wrapContentHeight(unbounded = true), maxLines = 4)
         app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
         loading != null -> HouseProgressBadge(loading.read(), Modifier.wrapContentHeight(unbounded = true))
+        updating != null -> ServerBadge(updating, Modifier.wrapContentHeight(unbounded = true).libraryPlace(LibraryFocus.BAR + "server"))
         lookup != null -> HouseProgressBadge(lookup.read(), Modifier.wrapContentHeight(unbounded = true))
         count != null -> Text(count, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }

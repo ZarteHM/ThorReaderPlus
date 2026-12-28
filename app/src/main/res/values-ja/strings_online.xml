@@ -128,4 +128,16 @@
     </plurals>
     <string name="hide_description">説明を隠す</string>
     <string name="show_description">説明を表示</string>
+    <string name="server_update">サーバーから更新</string>
+    <string name="server_updating">更新中…</string>
+    <string name="server_updating_count">更新中 %1$d/%2$d</string>
+    <string name="server_one_updated">情報を更新しました</string>
+    <string name="server_one_same">最新の状態です</string>
+    <string name="server_one_missing">サーバーにありません</string>
+    <string name="server_updated">更新：%1$d</string>
+    <string name="server_same">最新：%1$d</string>
+    <string name="server_missing">見つからない：%1$d</string>
+    <string name="server_unchecked">未確認：%1$d</string>
+    <string name="server_stopped">中止しました</string>
+    <string name="server_info_from">%1$sの情報</string>
 </resources>

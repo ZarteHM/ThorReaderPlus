@@ -10,6 +10,10 @@
 - A book without a cover, or with a very small one, takes the server's. A cover you picked is never replaced.
 - The summary of a Calibre book no longer starts with its rating, tags and series.
 - Backups remember which info came from the server. Older backups can still be restored.
+- **Update from server** asks the server again: in the menu (X) of a book or a series, or for a whole catalog in **Settings → Catalogs**. You can go
+  on reading meanwhile. The library shows how far it is; press that to find **Cancel**. What is already updated stays.
+- At the end the library says what was updated, what was up to date already and what was not found.
+- **Edit info** says which catalog the info comes from, and shows the server's rating.
 
 ## 6.0
 

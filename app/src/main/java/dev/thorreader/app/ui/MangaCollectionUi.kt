@@ -62,6 +62,7 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
@@ -128,10 +129,10 @@ private fun rememberSeries(series: String, books: List<Book>, offer: SeriesPage.
 /**
  * The title, what is known of the series and what the library has; beside it, or under it when narrow, the
  * buttons. [late] ones come when the catalog has answered: on the left of [main] (after it when narrow), so
- * that it never moves under a finger. [info] comes late too.
+ * that it never moves under a finger. [info] comes late too. [update]: says how an update from a server goes.
  */
 @Composable
-private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFrame, info: @Composable () -> Unit = {}, late: @Composable () -> Unit = {}, rounds: @Composable () -> Unit, main: @Composable () -> Unit) {
+private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFrame, update: Boolean = false, info: @Composable () -> Unit = {}, late: @Composable () -> Unit = {}, rounds: @Composable () -> Unit, main: @Composable () -> Unit) {
     val page = shown?.page
     CollectionHeader(
         series, page?.overline ?: ui(R.string.one_series), frame, info, late, rounds,
@@ -141,7 +142,11 @@ private fun SeriesHeader(series: String, shown: ShownSeries?, frame: LibraryFram
                 page?.span?.read() ?: if (shown?.looking == true) stringResource(R.string.looking_it_up) else "", color = Ink.Secondary, style = TypeScale.Body,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(page?.library?.read() ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val library = @Composable {
+                Text(page?.library?.read() ?: "", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!update) library()
+            else ServerLineOr(remember(series) { seriesKey(series) }, remember(page) { page?.parts.orEmpty().mapNotNullTo(HashSet()) { (it as? SeriesPage.Volume)?.book?.id } }, library)
         },
         main,
     )
@@ -430,7 +435,7 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
     remember(SeriesButtons(page?.now?.id, catalog != null, late), canAdd) { guard.moved() }
     PopupPanel(::close, maxWidth = 900.dp, Modifier.settling(guard)) {
         SeriesHeader(
-            series, shown, frame,
+            series, shown, frame, update = true,
             info = {
                 if (canAdd) RoundIconButton(ThorIcons.Add, stringResource(R.string.add_to_library), size = 44.dp) { app.addSeries(catalog!!.item) }
                 catalog?.let { c -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info), size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } }

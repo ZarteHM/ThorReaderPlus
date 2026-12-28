@@ -103,7 +103,9 @@ internal fun FollowedCollection(e: FollowedEntry, library: LibraryFrame) = Compo
             rounds = { RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp) { close() } },
             words = {
                 val counts = FollowedTexts.header(v, fresh.size)?.read() ?: if (says == null) stringResource(R.string.looking_it_up) else ""
-                Text(if (says != null) reachWords(says) else AnnotatedString(counts), color = if (says != null) Ink.Secondary else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ServerLineOr(e.key, remember(e) { e.files.mapTo(HashSet()) { it.id } }) {
+                    Text(if (says != null) reachWords(says) else AnnotatedString(counts), color = if (says != null) Ink.Secondary else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 if (trouble != null && says == null) Text(trouble.read(), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
             },
         ) {

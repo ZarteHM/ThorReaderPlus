@@ -162,6 +162,7 @@ internal fun SeriesPopup(series: String, close: () -> Unit) {
             close()
             app.shelfFor = ShelfTarget(null, series)
         }
+        ServerUpdateRow(remember(series) { ServerModel.targetOf(series) }, close)
     }
     MenuPopupFocus(first)
 }

@@ -66,6 +66,9 @@ class ThorApp : Application() {
     /** The Settings tab shown (kept while the app runs, so Settings reopens where you were). */
     var settingsTab by mutableStateOf(dev.thorreader.app.ui.SettingsTab.GENERAL)
 
+    /** Settings opens on the "Cancel" of the update from a server that is under way (its badge in the library was pressed). */
+    var settingsToUpdate = false
+
     /** Reading progress sync with a KOReader / CrossPoint sync server (Settings → Sync). */
     lateinit var progressSync: dev.thorreader.app.sync.ProgressSync
 

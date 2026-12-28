@@ -2584,7 +2584,15 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **A new series**: `followingSeries` when all its books move; else the book is put on the shelves its old series was on (taken off again if the whole series followed)
   and the direction is copied.
 - Not done: the series of Calibre-Web 0.6.25 and older (its catalog doesn't name them), custom columns. Never tried with a real server or on a Thor.
-- Tests: `ServerInfoTest`, `ServerLookupTest`. `ServerUpdate` has none (it needs Room).
+- **On screen**: `ui/ServerModel.kt` (pure: where it is offered, the texts of the count and the result, which row has "Cancel") and `ui/ServerUi.kt`: `ServerUpdateRow` (menus
+  of a book, a stack and a followed series that has files), `ServerBadge` (`LibraryStatus`), `ServerResult` (gives the result to the library's notice), `ServerLineOr` (header of a
+  collection), `CatalogUpdateButton`. The books and the known downloads are read once, when a menu or the tab opens, off the screen's thread.
+- `now` changes with every book: only the badge, the busy catalog's row and the header of a collection read it; the rest goes through `derivedStateOf`.
+- The result waits in `now` until the library, or the collection it is about, is shown with nothing over it; whoever says it calls `clear()`. A whole catalog's also stays in
+  `results`, for its row.
+- `app.settingsToUpdate`: Settings opens on "Cancel" (`CatalogRow` takes the gamepad there). For a book or a series, "Cancel" is in the row of the first catalog its books come from.
+- `EntryRow(under = true)`: the buttons under the name.
+- Tests: `ServerInfoTest`, `ServerLookupTest`, `ServerModelTest`. `ServerUpdate` has none (it needs Room). The screens were never seen on a device.
 
 ## Languages
 - **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,

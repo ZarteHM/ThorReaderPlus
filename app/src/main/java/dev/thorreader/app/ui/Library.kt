@@ -86,6 +86,7 @@ import dev.thorreader.app.data.OnlineChapter
 import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.MangaSeriesMap
+import dev.thorreader.app.opds.ServerUpdate
 import dev.thorreader.app.read
 import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
@@ -388,7 +389,12 @@ fun LibraryScreen() {
         canHide = view != LibraryView.TYPE, searching = searchOpen, revealed = revealed, shelves = view == LibraryView.SHELVES,
         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
     )
-    // "Hidden · Undo" / result of Add author/series, for about 4 s.
+    // (Once the library is back, and after another notice.)
+    ServerResult(free = !popupOver && app.bookAnim == null && notice == null && !keyboardOverLibrary(app)) {
+        notice = it to null
+        noticeSeq++
+    }
+    // "Hidden · Undo" / result of Add author/series or of an update from a server, for about 4 s.
     notice?.let { (text, undo) ->
         LibraryNotice(text.read(), undo, Modifier.align(Alignment.BottomCenter).padding(bottom = HintStrip + 6.dp))
     }
@@ -725,6 +731,7 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                     app.editInfoBook = book
                     close()
                 }
+                ServerUpdateRow(remember(book.id) { ServerUpdate.Target.One(book.id) }, close)
                 MenuRow(ThorIcons.Refresh, stringResource(R.string.refresh_info)) {
                     app.lookup.refresh(book)
                     close()

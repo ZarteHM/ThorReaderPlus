@@ -174,4 +174,16 @@
     </plurals>
     <string name="hide_description">Masquer sa description</string>
     <string name="show_description">Afficher sa description</string>
+    <string name="server_update">Actualiser depuis le serveur</string>
+    <string name="server_updating">Actualisation…</string>
+    <string name="server_updating_count">Actualisation %1$d/%2$d</string>
+    <string name="server_one_updated">Infos actualisées</string>
+    <string name="server_one_same">Déjà à jour</string>
+    <string name="server_one_missing">Introuvable sur le serveur</string>
+    <string name="server_updated">Actualisés : %1$d</string>
+    <string name="server_same">Déjà à jour : %1$d</string>
+    <string name="server_missing">Introuvables : %1$d</string>
+    <string name="server_unchecked">Non vérifiés : %1$d</string>
+    <string name="server_stopped">Arrêtée</string>
+    <string name="server_info_from">Infos de %1$s</string>
 </resources>

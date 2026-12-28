@@ -210,6 +210,7 @@ internal fun FollowedPopup(e: FollowedEntry, close: () -> Unit) {
                     close()
                     app.shelfFor = ShelfTarget(null, e.key, e.name)
                 }
+                ServerUpdateRow(remember(e) { ServerModel.targetOf(e) }, close)
                 if (e.view.lines.isNotEmpty()) MenuRow(ThorIcons.Completed, stringResource(if (e.view.completed) R.string.mark_unread else R.string.mark_completed)) {
                     markAll(e, !e.view.completed)
                     close()

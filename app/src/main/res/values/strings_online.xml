@@ -165,4 +165,21 @@
     </plurals>
     <string name="hide_description">Hide its description</string>
     <string name="show_description">Show its description</string>
+    <!-- Update from server -->
+    <string name="server_update">Update from server</string>
+    <string name="server_updating">Updating…</string>
+    <!-- Updating 34/210 -->
+    <string name="server_updating_count">Updating %1$d/%2$d</string>
+    <string name="server_one_updated">Info updated</string>
+    <string name="server_one_same">Already up to date</string>
+    <string name="server_one_missing">Not found on the server</string>
+    <!-- The result of an update, side by side: Updated: 12 · Up to date: 30 · Not found: 2 -->
+    <string name="server_updated">Updated: %1$d</string>
+    <string name="server_same">Up to date: %1$d</string>
+    <string name="server_missing">Not found: %1$d</string>
+    <string name="server_unchecked">Not checked: %1$d</string>
+    <!-- The update was cancelled -->
+    <string name="server_stopped">Stopped</string>
+    <!-- Edit info. The name of the catalog -->
+    <string name="server_info_from">Info from %1$s</string>
 </resources>

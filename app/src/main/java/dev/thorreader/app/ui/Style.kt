@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -347,6 +348,8 @@ fun HouseBadge(
     modifier: Modifier = Modifier,
     color: Color = HouseStyle.TextColor,
     maxLines: Int = 1,
+    /** All digits as wide: a count that changes doesn't move the rest. */
+    digits: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -367,6 +370,7 @@ fun HouseBadge(
             lineHeight = if (maxLines > 1) TypeScale.Caption.lineHeight else TextUnit.Unspecified,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
+            style = if (digits) LocalTextStyle.current.merge(TypeScale.Number) else LocalTextStyle.current,
         )
     }
 }
@@ -377,8 +381,8 @@ fun HouseBadge(
  * runs. The text itself shows progress.
  */
 @Composable
-fun HouseProgressBadge(text: String, modifier: Modifier = Modifier) {
-    HouseBadge(text, modifier, maxLines = 4) {
+fun HouseProgressBadge(text: String, modifier: Modifier = Modifier, digits: Boolean = false) {
+    HouseBadge(text, modifier, maxLines = 4, digits = digits) {
         Canvas(Modifier.size(9.dp)) {
             val sw = 1.5.dp.toPx()
             drawCircle(HouseStyle.TextColor.copy(alpha = 0.35f), size.minDimension / 2 - sw / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))

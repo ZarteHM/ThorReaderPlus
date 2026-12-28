@@ -61,7 +61,8 @@
 >   touching its reading progress), and a series lists them first to last. Plain http is allowed for
 >   catalogs on your own network only.
 > - **Book info from your server**: a book downloaded from Calibre, Calibre-Web or Komga keeps the title,
->   series, tags, year and summary it has there. What you type yourself always wins.
+>   series, tags, year and summary it has there. What you type yourself always wins. "Update from server" (menu of a book or
+>   series, or Settings → Catalogs) takes the changes made there since.
 > - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
 >   what is already in the library; filters per catalog, Series / Books, "Not in library".
 >   **Series info** gives an online series the series name and author its chapters take in the

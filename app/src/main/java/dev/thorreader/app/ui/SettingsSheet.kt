@@ -132,8 +132,14 @@ fun SettingsPanel() {
         onDispose { if (app.settingsBack === back) app.settingsBack = null }
     }
     val inputModes = LocalInputModeManager.current
+    // Opened on the "Cancel" of an update: the gamepad goes there, not to the tab. (If the update is over already: to the tab, like in any pop-up.)
+    val toUpdate = remember { booleanArrayOf(app.settingsToUpdate) }
+    DisposableEffect(Unit) { onDispose { app.settingsToUpdate = false } }
     LaunchedEffect(tab) {
-        if (inputModes.inputMode == InputMode.Keyboard) grabFocus(places.focus.getValue(tab), null) { places.on == tab }
+        if (tab != SettingsTab.CATALOGS) app.settingsToUpdate = false
+        val here = !toUpdate[0]
+        toUpdate[0] = false
+        if (here && inputModes.inputMode == InputMode.Keyboard) grabFocus(places.focus.getValue(tab), null) { places.on == tab }
         else {
             withFrameNanos {} // laid out first
             places.view.getValue(tab).bringIntoView()

@@ -241,9 +241,26 @@ internal fun AskFirst(
 internal fun ButtonRow(content: @Composable () -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(SettingGap)) { content() }
 
-/** Something saved (a catalog, a folder, an account): its name, a line about it, and its buttons. */
+/**
+ * Something saved (a catalog, a folder, an account): its name, a line about it, and its buttons. [under]: the buttons are
+ * under the name, on more lines if they don't fit (three of them would leave it no room).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EntryRow(title: String, sub: String? = null, subColor: Color = Ink.Secondary, buttons: @Composable RowScope.() -> Unit = {}) {
+internal fun EntryRow(title: String, sub: String? = null, subColor: Color = Ink.Secondary, under: Boolean = false, buttons: @Composable RowScope.() -> Unit = {}) {
+    if (under) {
+        Column(
+            Modifier.fillMaxWidth().background(Surface.Row, SettingShape).padding(horizontal = SettingPad, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column {
+                Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (sub != null) Text(sub, color = subColor, style = HelpStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(Surface.Row, SettingShape).heightIn(min = 52.dp).padding(horizontal = SettingPad, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
