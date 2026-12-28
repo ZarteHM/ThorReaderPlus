@@ -11,6 +11,7 @@ import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.engine.bookUnitIndexFor
 import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
@@ -107,7 +108,7 @@ internal data class NextVolume(
         }
 
         /** A chapter of a missing volume is named by its own number. */
-        private fun labelOf(g: SeriesPage.Get): UiText? {
+        fun labelOf(g: SeriesPage.Get): UiText? {
             val spot = g.spot ?: return null
             val own = OnlineLogic.numberOf(g.entry.title)?.takeIf { spot.sort == Sort.VOLUME && it.first == MangaUnits.Kind.CHAPTER }?.second
             return if (own != null) Sort.CHAPTER.at(own) else spot.sort.at(spot.number)
@@ -265,6 +266,10 @@ internal data class NextPanel(
     val name: String? = null,
     /** The main button is greyed for want of a network: the gamepad doesn't start on it. */
     val offline: Boolean = false,
+    /** The second button, for what can be read without being downloaded: "Download"; null: none. */
+    val download: UiText? = null,
+    /** It does something: not while the file is coming in, nor without a network. */
+    val downloads: Boolean = false,
 ) {
     enum class Act {
         READ, DOWNLOAD,
@@ -277,14 +282,14 @@ internal data class NextPanel(
     val said: Boolean get() = main == null
 
     /** All that a press answers: when it changes, a press begun before must not count. */
-    val buttons: List<Any?> get() = listOf(book?.id, label, main, act, other)
+    val buttons: List<Any?> get() = listOf(book?.id, label, main, act, other, download, downloads)
 
     companion object {
         /**
          * [catalog]: the name of the one [NextVolume.get] is in; [state]: of that file; [seen]: it was seen coming in.
-         * Null: nothing to offer.
+         * [open]: how far "Read" is for that file, when its catalog can send it page by page. Null: nothing to offer.
          */
-        fun of(next: NextVolume, catalog: String, state: GetState, offline: Boolean, seen: Boolean): NextPanel? {
+        fun of(next: NextVolume, catalog: String, state: GetState, offline: Boolean, seen: Boolean, open: StreamNext = StreamNext.Offered): NextPanel? {
             val title = next.missing?.title ?: ui(R.string.next_in_series)
             val owned = next.owned
             // (Downloaded before and gone since: it can't be asked for again before the app starts again.)
@@ -308,6 +313,17 @@ internal data class NextPanel(
                 failure != null -> Catalogs.besideRetry(failure)
                 else -> facts(next.missing?.text, if (offline) ui(R.string.offline) else ui(R.string.on_catalog, catalog), between = " ")!!
             }
+            if (StreamLogic.readable(next.get.get.entry)) {
+                val why = (open as? StreamNext.Failed)?.why.takeIf { !offline }
+                return NextPanel(
+                    title, null, next.get.label, if (why != null) Catalogs.besideRetry(why) else status, warning = why != null || failure != null,
+                    main = ui(if (open == StreamNext.Opening) R.string.opening else if (why != null) R.string.try_again else R.string.hint_read),
+                    act = if (offline || open == StreamNext.Opening) Act.NONE else Act.STREAM,
+                    other = owned?.let { read(it.book, it.label) }, offline = offline,
+                    download = ui(if (coming) R.string.downloading else if (failure != null) R.string.try_again else R.string.download),
+                    downloads = !coming && !offline,
+                )
+            }
             return NextPanel(
                 title, null, next.get.label, status, warning = failure != null,
                 main = ui(if (coming) R.string.downloading else if (failure != null) R.string.try_again else R.string.download),
@@ -319,28 +335,38 @@ internal data class NextPanel(
 
         /**
          * After a chapter read from its catalog without downloading it: [row] comes next there. [owned]: the library has it.
-         * [catalog] and [series]: their names.
+         * [catalog] and [series]: their names. [get]: how far its file is; null: it can't be downloaded from here. [listed] false: its
+         * addresses aren't here yet (a restored backup), so nothing says that it can't be read.
          */
-        fun ofStream(row: Opds.Entry, series: String?, catalog: String, state: StreamNext, offline: Boolean, owned: Boolean): NextPanel {
+        fun ofStream(
+            row: Opds.Entry, series: String?, catalog: String, state: StreamNext, offline: Boolean, owned: Boolean, get: GetState? = null, listed: Boolean = true,
+        ): NextPanel {
             val chapter = Opds.cleanTitle(row.title)
             // (Known at once for a row that offers nothing at all.)
-            val never = !owned && (state == StreamNext.Unavailable || (row.stream == null && !(row.isSuwayomiChapter && row.navigation != null)))
+            val never = !owned && (state == StreamNext.Unavailable || (listed && !StreamLogic.readable(row)))
             val failure = (state as? StreamNext.Failed)?.why.takeIf { !offline || owned }
             val opening = state == StreamNext.Opening
+            val file = get.takeIf { !owned && !never }
+            val broken = file?.failed?.takeIf { !file.active && !offline }
             return NextPanel(
                 ui(R.string.next_which, chapter), null, null,
                 status = when {
                     never -> ui(R.string.chapter_not_yet, chapter)
                     failure != null -> Catalogs.besideRetry(failure)
+                    file?.percent != null -> percent(file.percent)
+                    file != null && file.waiting > 0 -> ui(R.string.waiting)
+                    broken != null -> Catalogs.besideRetry(broken)
                     owned -> ui(R.string.in_your_library)
                     offline -> ui(R.string.offline)
                     else -> ui(R.string.on_catalog, catalog)
                 },
-                warning = !never && failure != null,
+                warning = !never && (failure != null || broken != null),
                 main = if (never) null else ui(if (opening) R.string.opening else if (failure != null) R.string.try_again else R.string.hint_read),
                 act = if (never || opening || (offline && !owned)) Act.NONE else Act.STREAM,
                 name = series ?: chapter,
                 offline = offline && !owned && !never && !opening,
+                download = file?.let { ui(if (it.ready.isEmpty()) R.string.downloading else if (broken != null) R.string.try_again else R.string.download) },
+                downloads = file != null && file.ready.isNotEmpty() && !offline,
             )
         }
 

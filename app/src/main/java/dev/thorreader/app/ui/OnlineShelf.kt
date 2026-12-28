@@ -63,6 +63,7 @@ import dev.thorreader.app.Shelf
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.opds.coverLater
 import dev.thorreader.app.read
 import dev.thorreader.app.ui
@@ -89,8 +90,9 @@ internal fun rememberOnlineShelf(query: String, books: List<Book>): OnlineShelfS
     val links by remember { derivedStateOf { index.links.toMap() } }
     val categories by remember { derivedStateOf { index.categories.toMap() } }
     val listed by remember { derivedStateOf { index.listedKeys } }
+    val followed = app.card.followed
     // Once per change of the library, then every item is a lookup (thousands of books, a catalog of 5,000 items).
-    val have by produceState<ShelfHave?>(null, all, books, links) {
+    val have by produceState<ShelfHave?>(null, all, books, links, followed) {
         value = withContext(Dispatchers.Default) {
             val lib = index.libraryIndex(books)
             val uris = books.mapTo(HashSet()) { it.uri }
@@ -101,7 +103,7 @@ internal fun rememberOnlineShelf(query: String, books: List<Book>): OnlineShelfS
                 // Downloaded from this catalog (whatever its title became), or the same title and author.
                 Kind.BOOK -> if (app.catalogs.downloadedUri(i.catalog, i.entry) in uris || lib.hasBook(i.entry)) owned += i.key
             }
-            ShelfHave(counts, owned)
+            ShelfHave(counts, owned, FollowedShelf.keysOf(followed.orEmpty(), all))
         }
     }
     val f = app.onlineFilter
@@ -420,10 +422,8 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
         }
         when {
             coming != null -> ComingPart(coming, quiet)
-            i.owned || complete -> InLibrary(quiet)
-            !i.series -> GlassButton(
-                stringResource(R.string.download), Modifier.focusProperties { canFocus = false }.settling(guard), ThorIcons.Download, enabled = !index.offline,
-            ) { if (!guard.settling) index.download(i.item) }
+            i.owned || complete || (i.followed && i.series) -> InLibrary(quiet)
+            !i.series -> BookButtons(i, Modifier.settling(guard)) { guard.settling }
         }
         if (i.series) ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
         Box(
@@ -442,6 +442,21 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
         }
     }
 }
+
+/** For the finger, beside a book: "Read", if its catalog can send its pages, and "Download". */
+@Composable
+private fun BookButtons(i: OnlineItem, modifier: Modifier = Modifier, settling: () -> Boolean = { false }) {
+    val app = ThorApp.instance
+    val offline = app.online.offline
+    val touch = modifier.focusProperties { canFocus = false }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (StreamLogic.readable(i.item.entry)) RoundIconButton(ThorIcons.Read, stringResource(R.string.hint_read), touch, enabled = !offline && app.openingOnline == null) { if (!settling()) readBook(i) }
+        RoundIconButton(ThorIcons.Download, stringResource(R.string.download), touch, enabled = !offline) { if (!settling()) app.online.download(i.item) }
+    }
+}
+
+/** From where it was left, if it was read before. */
+private fun readBook(i: OnlineItem) = ThorApp.instance.readOnline(i.item, i.item.entry)
 
 /** The ring and "42 %", or "Downloading…" when the size isn't known. */
 @Composable
@@ -501,7 +516,7 @@ private fun OnlineCell(i: OnlineItem, complete: Boolean, coverPx: Int, books: Li
                     corner.size(28.dp).background(HouseStyle.Background, CircleShape).border(1.dp, Glass.Hairline, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { coming.percent?.let { ProgressRing(it, Modifier.padding(2.dp)) } ?: ThorIcon(ThorIcons.Downloads, stringResource(R.string.downloading_label), 16.dp) }
-                i.owned || complete -> FinishedDisc(corner, stringResource(R.string.in_library))
+                i.owned || complete || i.followed -> FinishedDisc(corner, stringResource(R.string.in_library))
             }
             i.badge?.let { HouseBadge(it.read(), Modifier.align(Alignment.BottomStart).padding(4.dp)) }
             MoreDisc(Modifier.align(Alignment.TopStart)) { options() }
@@ -512,6 +527,10 @@ private fun OnlineCell(i: OnlineItem, complete: Boolean, coverPx: Int, books: Li
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
         )
         index.failed[i.key]?.let { Text(it.read(), color = Ink.WarningOnRow, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        if (!i.series && !i.owned && coming == null) {
+            val tooSoon = rememberTooSoon(i.key)
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { BookButtons(i, settling = tooSoon) }
+        }
     }
 }
 
@@ -536,13 +555,22 @@ private fun OnlineMenu(i: OnlineItem, coming: Coming?, open: Boolean, books: Lis
             when {
                 i.series -> {
                     MenuRow(ThorIcons.Contents, stringResource(R.string.open_series), focusRequester = first) { act { browseSeries(i) } }
-                    if (i.inLibrary) MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library)) { act { openInLibrary(i, books) } }
+                    val entry = remember(app.card.followed, i.key) { FollowedShelf.find(app.card.followed.orEmpty(), i.item)?.first }
+                    val action = entry?.action(::reachOf)
+                    if (action != null) MenuRow(ThorIcons.Read, action.label.read(), enabled = action.enabled) { act { app.readLine(action.line, entry.book.id) } }
+                    // (Not known yet: its list is asked for at the press.)
+                    else if (entry == null && app.online.readable(i.item) != false) {
+                        MenuRow(ThorIcons.Read, stringResource(R.string.hint_read), enabled = !app.online.offline) { act { app.readSeries(i.item) } }
+                        MenuRow(ThorIcons.Add, stringResource(R.string.add_to_library)) { act { app.addSeries(i.item) } }
+                    }
+                    if (i.inLibrary) MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library)) { act { if (entry != null) app.collection = entry.name else openInLibrary(i, books) } }
                     MenuRow(ThorIcons.Info, stringResource(R.string.series_info)) { act { app.seriesInfo = i.item.catalog to i.item.entry.title } }
                 }
                 coming != null -> MenuRow(ThorIcons.Downloads, stringResource(R.string.downloads), focusRequester = first) { act { app.downloads.screenOpen = true } }
                 i.owned -> MenuRow(ThorIcons.Library, stringResource(R.string.open_in_library), focusRequester = first) { act { openInLibrary(i, books) } }
                 else -> {
                     val offline = app.online.offline
+                    if (StreamLogic.readable(i.item.entry)) MenuRow(ThorIcons.Read, stringResource(R.string.hint_read), enabled = !offline) { if (!tooSoon()) act { readBook(i) } }
                     PopupItem(onClick = { if (!offline && !tooSoon()) act { app.online.download(i.item) } }) {
                         ThorIcon(ThorIcons.Download, null, 20.dp, if (offline) Ink.Disabled else Ink.Icon)
                         Text(OnlineTexts.download(i.item.entry).read(), color = if (offline) Ink.Disabled else Ink.Primary, style = TypeScale.Body, maxLines = 1)

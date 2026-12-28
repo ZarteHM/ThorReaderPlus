@@ -88,6 +88,7 @@ import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.CoverPalette
+import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.io.CustomCovers
 import dev.thorreader.app.read
 import kotlinx.coroutines.Dispatchers
@@ -323,7 +324,15 @@ private val Veil = Brush.verticalGradient(
  * [ThorApp.handleKey] either way: nothing here can take the focus. [next]: a catalog has its series, see [NextRow].
  */
 @Composable
-private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean, next: NextPlace? = null) = CardLayout(
+private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean, next: NextPlace? = null) {
+    // A file of a series that is followed: the chapters its catalog has can be read, they aren't missing.
+    val entries = ThorApp.instance.card.followed
+    val followed = remember(entries, c.book.id) { if (active) null else FollowedShelf.ofFile(entries, c.book.id) }
+    BookCard(c, art, active, next, followed)
+}
+
+@Composable
+private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean, next: NextPlace?, followed: Pair<FollowedEntry, SeriesLine.File>?) = CardLayout(
     art.back, hints = active,
     cover = { w, h -> CardCover(art.cover, c.book.title, w, h) { BookPlaceholder(c.book, Modifier.fillMaxSize()) } },
     heading = { tall -> Heading(c.overline, c.title, c.subtitle, c.author, c.facts, tall) },
@@ -332,7 +341,12 @@ private fun BookCard(c: CardContent, art: CardArt.Art, active: Boolean, next: Ne
 ) { margin, tall ->
     val frieze = c.frieze
     val volume = if (tall) 52.dp else 56.dp
-    if (next == null) {
+    if (followed != null) Column {
+        val (e, line) = followed
+        val row = remember(e, line) { FollowedRow.of(e.view, line) }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) { FollowedRowOf(e, row, margin, if (maxHeight < VOLUMES_MIN) 48.dp else volume) }
+        Box(Modifier.padding(horizontal = margin).fillMaxWidth().height(NEXT_HEIGHT)) { key(line.key) { FollowedNextRow(e, line) } }
+    } else if (next == null) {
         if (frieze != null) VolumeRow(frieze, margin, volume)
         else Description(c.description, active, Modifier.padding(horizontal = margin))
     } else Column {

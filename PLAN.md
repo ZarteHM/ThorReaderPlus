@@ -2503,7 +2503,8 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **Tables** (database 8 -> 9, `MIGRATION_8_9`: two new tables, and `books.fromOnline`): `online_series` and `online_chapters`
   (`data/OnlineSeries.kt`, `OnlineDao`). `kind` BOOK = a single book, a series of one chapter with a `seriesKey` of its own. `followed` =
   in the library; taken out, the row and the places stay. `listKey` = the number the server gives the series (`series/12`), else its
-  title (`t:`), or `b:` and the id of a single book. `genres` and `lookupState` are for the info lookup: nothing fills them yet.
+  title (`t:`), or `b:` and the id of a single book. `genres` and `lookupState` are for the info lookup: nothing fills them yet
+  (its queue, its waits and its retries are tied to the rows of `books`; it would need a queue of its own). Without a file, a series keeps its default type.
   The SQL was compared with `AppDatabase_Impl`, and run on a real SQLite with a filled version 8 (by hand); `FollowTest` reads the
   statements only.
 - **`Book.fromOnline`**: finished, but only in its catalog. Set with the place (`BookDao.givePlace`), cleared when the end of the file is
@@ -2532,7 +2533,6 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **Backups**: `BackupData.online`, format still 1 (an older version reads the rest and leaves these out; saving again there loses them). Ids
   that are addresses are only a print (`OnlineAddress.safeId`), enough to find the chapter when its list comes. Without its catalog a
   series waits with the id it had. Each series is restored by itself, after the books: a bad one is left out; `Catalogs.add` gives it back by address (`FollowStore.catalogAdded`).
-- Not called yet: `add` ("Add to library") and `countOf` (question before a catalog is removed): lot 3b.
 - **Screens, lot 3a.** `ui/FollowedModel.kt` (pure, `FollowedModelTest`): `FollowedEntry` = what is followed under one series key + its files;
   its `book` is a stand-in with an id < 0, so that sorting, search, filters and groups treat it as any book (never write it to the database).
   `ShelfContent.of` puts it in the place of its files; no followed series = the old path. `Reach` = can it be read now. `FollowedCell` = the
@@ -2545,8 +2545,15 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - `OnlineSeries.changed` (in 8 -> 9): the server has another series at this number; nothing is read until the right list comes again.
   The first list of a series is taken whatever its name, unless the chapters known say otherwise. Rows known only by title stay guarded.
 - A page that fails marks the catalog out of reach (`StreamPages.answered`); a chapter that never showed a page keeps nothing (`StreamReading.keep`).
-- Left for 3b: Online shelf and its card, "Added to your library", "Next" and the row of a file's card (files only, "1-47" as missing), panel after the
-  last page, "Where" filter, removal of a catalog, looking up genres for what has no file.
+- **Lot 3b: "Read" beside "Download"** (`ReadFromCatalogTest`). `StreamLogic.readable` = the catalog can send its pages (Suwayomi: taken for granted, it says so
+  at the press). Ways in: `ThorApp.readOnline` (a row of a catalog; the series is followed from then on), `readSeries` (its menu; asks for the
+  list first), `readAfter` (panel after a file), `addSeries`. `openingOnline` / `onlineTrouble` are keyed by `OnlineIndex.chapterKey`, or `Item.key` for a series.
+- **What comes next is the library's** as soon as the series is followed: `FollowStore.after` for a file, `StreamReading.now` for a stream (the library's list
+  takes the place of the catalog's one it was opened from), both by `SeriesLines.from`. Else, for a file, `NextVolumeLookup` as before.
+  `NextWays` = what the panel's two buttons do. Nothing is asked for before a press.
+- Online shelf: `OnlineRead` (the card's main button), `FollowStore.preview` (where the reader would be in a series not followed), `FollowedShelf.find` / `keysOf`.
+  Card of a file: `FollowedShelf.ofFile`, with the row of the followed series and `FollowedNextRow`. `LibraryFilter.where`: a mixed series is in both.
+- Left: the collection beside the 3D view (Inspect) still shows online chapters of a followed series as "Not in your library".
 - Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 

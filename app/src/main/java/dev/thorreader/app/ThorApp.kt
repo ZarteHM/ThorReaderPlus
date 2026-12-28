@@ -174,6 +174,98 @@ class ThorApp : Application() {
         }
     }
 
+    /** What is being opened from its catalog by [readOnline] or [readAfter] ([dev.thorreader.app.opds.OnlineIndex.chapterKey]). */
+    var openingOnline by mutableStateOf<String?>(null)
+        private set
+
+    /** The last thing asked there that didn't open, and why. */
+    var onlineTrouble by mutableStateOf<Pair<String, UiText>?>(null)
+
+    /**
+     * "Read" for [e], of the catalog's series [item] or the single book [item] itself, which may not be in the library yet. After
+     * the last page of a book, that book gives way to it. [collection]: the one it was pressed in.
+     */
+    internal fun readOnline(item: dev.thorreader.app.opds.OnlineIndex.Item, e: dev.thorreader.app.engine.Opds.Entry, collection: String? = null) =
+        openOnline(online.chapterKey(item.catalog, e), collection) { follows.read(item, e, it) }
+
+    /** The same for the chapter [id] of the library, after the last page of a book. */
+    internal fun readAfter(key: String, id: Long) = openOnline(key, null) { follows.read(id, it) }
+
+    private fun openOnline(key: String, collection: String?, read: suspend (ReaderSession?) -> UiText?) {
+        if (openingOnline != null || openingChapter != null || opening != null || bookAnim != null || bookAnimStarting) return
+        val from = session
+        openingOnline = key
+        onlineTrouble = null
+        scope.launch {
+            try {
+                val why = read(from)
+                if (why != null) onlineTrouble = key to why
+                else if (session == null && collection != null) dev.thorreader.app.data.seriesKey(collection)?.let { readFrom = ReadFrom(dev.thorreader.app.ui.FollowedShelf.idOf(it), collection) }
+            } finally {
+                openingOnline = null
+            }
+        }
+    }
+
+    /** "Read" for the series [item] of a catalog, from its menu: where the reader is in it, or its first. Its list is asked for if it isn't here. */
+    internal fun readSeries(item: dev.thorreader.app.opds.OnlineIndex.Item) {
+        onlineTrouble = null
+        scope.launch {
+            fun no(why: UiText) { onlineTrouble = item.key to why }
+            try {
+                val p = follows.preview(item, online.chaptersKnown(item) ?: online.chaptersOf(item), withContext(Dispatchers.IO) { db.books().all() })
+                if (session != null || collection != null) return@launch
+                when (val l = p.view.current) {
+                    is dev.thorreader.app.engine.SeriesLine.File -> openBookAnimated(l.book.id, again = l.finished)
+                    is dev.thorreader.app.engine.SeriesLine.Online -> p.entryOf(l)?.let { readOnline(item, it) } ?: no(ui(R.string.download_only))
+                    null -> no(ui(R.string.download_only))
+                }
+            } catch (e: java.io.IOException) {
+                no(e.said ?: ui(R.string.cant_be_reached))
+            }
+        }
+    }
+
+    /** "Add to library" for the series [item], from its menu: with its list, asked for if it isn't here and can be. */
+    internal fun addSeries(item: dev.thorreader.app.opds.OnlineIndex.Item) {
+        onlineTrouble = null
+        scope.launch {
+            val list = online.chaptersKnown(item) ?: try {
+                online.chaptersOf(item)
+            } catch (e: java.io.IOException) {
+                // (It comes when the series is opened.)
+                Log.i(TAG, "Added without its list: ${e.message}")
+                emptyList()
+            }
+            if (list.isNotEmpty() && list.none(dev.thorreader.app.engine.StreamLogic::readable)) onlineTrouble = item.key to ui(R.string.download_only)
+            else follows.add(item, list)
+        }
+    }
+
+    /** "Download" in the panel after a chapter read from its catalog, for the one that comes next. */
+    internal fun downloadNext(from: dev.thorreader.app.opds.StreamReading) {
+        val row = from.next ?: return
+        val place = from.now
+        scope.launch {
+            val id = follows.idOf(from.catalog, dev.thorreader.app.opds.SeenChapter(row, place))
+            if (id != null) downloadChapter(id) else online.download(from.catalog, row, place.series, place.list?.title)
+        }
+    }
+
+    /** "Added to your library", for a moment over the page. */
+    var said by mutableStateOf<UiText?>(null)
+        private set
+    private var saidJob: Job? = null
+
+    fun say(what: UiText) {
+        said = what
+        saidJob?.cancel()
+        saidJob = scope.launch {
+            delay(3000)
+            said = null
+        }
+    }
+
     /** "Download" for a chapter of the library that is online. */
     internal fun downloadChapter(id: Long) {
         chapterTrouble = null
@@ -1104,7 +1196,7 @@ class ThorApp : Application() {
 
     /** Read a chapter of a catalog without downloading it ([dev.thorreader.app.opds.StreamReader]); after another one, its mode and scrolling go on. */
     internal fun openStream(s: dev.thorreader.app.opds.StreamReading) {
-        val before = session?.takeIf { it.stream != null }
+        val before = session // (Also a file: the panel after its last page goes on in the same mode.)
         val mode = before?.let { it.panels.modeBefore ?: settings.mode } ?: settings.modeFor(s.book)
         val scroll = before?.scroll ?: settings.scrollFor(s.book)
         closeBook("opening another book", returnToLibrary = false)
@@ -1646,10 +1738,9 @@ class ThorApp : Application() {
         autoBookmarkBook = null // a closed book keeps the mark of the page left
         if (s.stream == null) closedBookId = s.book.id
         if (returnToLibrary) {
-            readFrom?.let {
-                if (s.stream != null) closedBookId = it.entry
-                comeBackTo(it.collection, s)
-            }
+            // (Opened after a file, or from a catalog: its series is in the library now.)
+            if (s.stream != null) closedBookId = readFrom?.entry ?: dev.thorreader.app.data.seriesKey(s.book.series)?.let(dev.thorreader.app.ui.FollowedShelf::idOf)
+            readFrom?.let { comeBackTo(it.collection, s) }
             readFrom = null
         }
         returnJob?.cancel()

@@ -135,8 +135,8 @@ fun LibraryScreen() {
         }
     }
     // A chapter that didn't open, or couldn't be downloaded. (Its collection says it itself.)
-    LaunchedEffect(app.chapterTrouble) {
-        val why = app.chapterTrouble?.second ?: return@LaunchedEffect
+    LaunchedEffect(app.chapterTrouble, app.onlineTrouble) {
+        val why = app.chapterTrouble?.second ?: app.onlineTrouble?.second ?: return@LaunchedEffect
         if (app.collection == null) {
             notice = why to null
             noticeSeq++

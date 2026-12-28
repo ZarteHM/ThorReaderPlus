@@ -177,6 +177,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
             if (app.menuScreen == screen) ReaderMenu(session)
             NoteWriting(session, screen, mode)
             FindWriting(session, screen, mode)
+            if (screen == (if (mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP)) SaidOverlay()
         }
         ModeToastOverlay()
     }

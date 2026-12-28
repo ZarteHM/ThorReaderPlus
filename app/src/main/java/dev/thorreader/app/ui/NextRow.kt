@@ -31,6 +31,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.plain
 import dev.thorreader.app.read
+import dev.thorreader.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -103,6 +104,9 @@ internal fun NextRow(book: Book, place: NextPlace) {
         Modifier.fillMaxSize().graphicsLayer { alpha = shown.value },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // What the last "Read" here said, until something else is asked.
+        val first = next?.gets?.firstOrNull()
+        val trouble = app.onlineTrouble?.takeIf { ask == null && line.read != null && it.first == first?.key }?.second
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.done) ThorIcon(ThorIcons.Check, null, 14.dp, Ink.Secondary)
@@ -111,9 +115,9 @@ internal fun NextRow(book: Book, place: NextPlace) {
                     style = TypeScale.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            (if (ask != null) ask.range else line.detail)?.let {
+            (if (ask != null) ask.range else trouble ?: line.detail)?.let {
                 Text(
-                    it.read(), color = if (ask == null && line.warning) Ink.WarningOnRow else Ink.Secondary,
+                    it.read(), color = if (ask == null && (line.warning || trouble != null)) Ink.WarningOnRow else Ink.Secondary,
                     style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -130,25 +134,33 @@ internal fun NextRow(book: Book, place: NextPlace) {
                 // On the right: under the finger that has just pressed "Download 6".
                 GlassButton(stringResource(R.string.cancel), still.widthIn(min = 120.dp)) { answer { asking.value = null } }
             }
-        } else if (line.button != null) GlassButton(
-            line.button.read(),
-            still.offWhen { app.card.locked }.then(line.spoken?.read()?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier),
-            when (line.act) {
-                NextLine.Act.RETRY -> ThorIcons.Refresh
-                NextLine.Act.OPEN -> ThorIcons.Contents
-                else -> ThorIcons.Downloads
-            },
-            enabled = line.enabled,
-        ) {
-            if (app.card.locked || tooSoon()) return@GlassButton
-            when (line.act) {
-                NextLine.Act.DOWNLOAD -> state.ready.let { if (it.size > 1) asking.value = NextAsk(it.toList(), next?.range(it) ?: plain("")) else catalog.download(it) }
-                NextLine.Act.RETRY -> {
-                    trying = true
-                    catalog.retry()
+        } else if (line.button != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (line.read != null && first != null) {
+                val opening = app.openingOnline == first.key
+                GlassButton(
+                    (if (opening) ui(R.string.opening) else line.read).read(), still.offWhen { app.card.locked }, ThorIcons.Read, enabled = line.reads && !opening,
+                ) { if (!app.card.locked && !tooSoon()) app.readOnline(item, first.entry) }
+            }
+            GlassButton(
+                line.button.read(),
+                still.offWhen { app.card.locked }.then(line.spoken?.read()?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier),
+                when (line.act) {
+                    NextLine.Act.RETRY -> ThorIcons.Refresh
+                    NextLine.Act.OPEN -> ThorIcons.Contents
+                    else -> ThorIcons.Downloads
+                },
+                enabled = line.enabled,
+            ) {
+                if (app.card.locked || tooSoon()) return@GlassButton
+                when (line.act) {
+                    NextLine.Act.DOWNLOAD -> state.ready.let { if (it.size > 1) asking.value = NextAsk(it.toList(), next?.range(it) ?: plain("")) else catalog.download(it) }
+                    NextLine.Act.RETRY -> {
+                        trying = true
+                        catalog.retry()
+                    }
+                    NextLine.Act.OPEN -> app.openCollection(place.series, book)
+                    NextLine.Act.NONE -> Unit
                 }
-                NextLine.Act.OPEN -> app.openCollection(place.series, book)
-                NextLine.Act.NONE -> Unit
             }
         }
     }

@@ -25,4 +25,15 @@
     <plurals name="fold_others">
         <item quantity="other">ほか%1$d件 · 既読</item>
     </plurals>
+    <string name="add_to_library">ライブラリに追加</string>
+    <string name="added_to_library">ライブラリに追加しました</string>
+    <string name="readable_online">オンラインで読めます</string>
+    <string name="download_only">ダウンロードのみ：このカタログはページを送信できません。</string>
+    <string name="add_help">追加しても何もダウンロードされません。シリーズはライブラリに入り、カタログから1ページずつ読み込まれます。</string>
+    <string name="filters_where">場所</string>
+    <string name="on_this_console">本体</string>
+    <string name="places_forgotten">このカタログで保存したページは忘れられます。</string>
+    <plurals name="online_series_leave">
+        <item quantity="other">オンラインのシリーズ%1$d件がライブラリから外れます。</item>
+    </plurals>
 </resources>

@@ -24,10 +24,12 @@ import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.OnlineAddress
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.SeriesFeed
 import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.engine.SeriesView
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.said
 import dev.thorreader.app.ui
 import dev.thorreader.app.ui.LibraryLogic
@@ -96,8 +98,7 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
     fun add(item: OnlineIndex.Item, chapters: List<Opds.Entry> = app.online.chaptersKnown(item).orEmpty(), done: (Boolean) -> Unit = {}) {
         val url = item.entry.navigation?.href
         val e = item.entry
-        val target = if (item.kind == OnlineLogic.Kind.SERIES && url != null) FollowRules.series(url, e.title, item.catalog.url, e.authors.firstOrNull(), e.thumbnail)
-        else FollowRules.target(e, null, null, item.catalog.url)
+        val target = FollowRules.targetOf(item)
         val single = target.kind == OnlineSeries.BOOK || url == null
         val list = app.online.listKnown(item)
         follow(
@@ -108,16 +109,16 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
 
     /**
      * The first page of [e] is on screen: what it is of is in the library from now on. [asked]: by "Read", also if the reader had
-     * taken it out before; going on to the next chapter doesn't bring it back.
+     * taken it out before; going on to the next chapter doesn't bring it back. [done]: whether it wasn't there before.
      */
-    fun opened(c: Catalog, e: Opds.Entry, place: StreamPlace, asked: Boolean) {
+    fun opened(c: Catalog, e: Opds.Entry, place: StreamPlace, asked: Boolean, done: (Boolean) -> Unit = {}) {
         val list = place.list
         val target = FollowRules.target(e, list, place.series, c.url)
         // (A chapter read from the library's own list: its series is known by the chapter.)
         val rows = if (list != null) place.rows.map { if (it.baseId == e.baseId) merged(it, e) else it } else listOf(e)
         follow(
             c, target, rows, whole = target.kind == OnlineSeries.BOOK || list?.whole == true, names = SeenChapter(e, place).names,
-            said = list?.said, opened = e, asked = asked, listed = list != null,
+            said = list?.said, opened = e, asked = asked, listed = list != null, added = done,
         )
     }
 
@@ -126,14 +127,16 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
 
     private fun follow(
         c: Catalog, target: FollowTarget, rows: List<Opds.Entry>, whole: Boolean, names: List<String>, said: String?, opened: Opds.Entry?, asked: Boolean,
-        listed: Boolean = true, done: (Boolean) -> Unit = {},
+        listed: Boolean = true, done: (Boolean) -> Unit = {}, added: (Boolean) -> Unit = {},
     ) {
         if (app.catalogs.list.none { it.id == c.id }) return done(false)
         val online = app.online
         val moved = HashSet<String>()
+        var new = false
         write("follow", { ok ->
             if (ok) app.streams.moved(c, moved)
             done(ok)
+            added(ok && new)
         }) {
             val now = System.currentTimeMillis()
             val all = dao.ofCatalog(c.id)
@@ -178,7 +181,8 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
                 val was = f.before?.chapters?.firstOrNull { it.baseId == opened.baseId }
                 f.after.chapters.firstOrNull { it.baseId == opened.baseId }?.let { carry(f.after.series, was, it) }
             }
-            if (f.before?.series?.followed != true) Log.i(TAG, "Followed series: '${f.after.series.title}' of '${c.host}' is in the library, ${f.after.chapters.size} chapters known")
+            new = f.before?.series?.followed != true
+            if (new) Log.i(TAG, "Followed series: '${f.after.series.title}' of '${c.host}' is in the library, ${f.after.chapters.size} chapters known")
         }
     }
 
@@ -466,9 +470,9 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
 
     /**
      * Reads the chapter [id] ([OnlineChapter.id]) of the library from its catalog; what comes next is then the next of the
-     * library's series, a file or not. Null once it opens, else why it doesn't.
+     * library's series, a file or not. [from]: the open book it is read after. Null once it opens, else why it doesn't.
      */
-    suspend fun read(id: Long): UiText? {
+    suspend fun read(id: Long, from: ReaderSession? = null): UiText? {
         var c = read { dao.chapter(id) } ?: return ui(R.string.cant_be_reached)
         val s = read { dao.get(c.seriesId) } ?: return ui(R.string.cant_be_reached)
         val catalog = app.catalogs.list.firstOrNull { it.id == s.catalogId } ?: return ui(R.string.catalog_not_set_up)
@@ -482,23 +486,125 @@ internal class FollowStore(private val app: ThorApp, private val db: AppDatabase
                 c = read { dao.chapter(id) } ?: return ui(R.string.chapter_not_yet, title)
             }
             val e = app.online.streamOf(catalog, OnlineChapters.entryOf(c, s.author)) ?: return ui(R.string.chapter_not_yet, title)
-            val rows = read {
-                val series = dao.withKey(s.seriesKey).filter { it.followed || it.id == s.id }
-                val all = db.books().all()
-                val known = MangaShelf.mangaSeriesIn(all)
-                val books = all.filter { ShelfLogic.seriesOf(it, known) == s.seriesKey }
-                val lines = view(series, series.flatMap { dao.chapters(it.id) }, if (s.kind == OnlineSeries.BOOK) emptyList() else books).lines
-                // (Of a second catalog, only what this one can ask for: the files, and its own.)
-                val own = lines.filter { it !is SeriesLine.Online || it.chapter.seriesId == s.id }
-                SeriesLines.rows(own, s.author)
-            }
-            val at = rows.indexOfFirst { it.baseId == c.baseId }
-            app.streams.read(catalog, e, StreamPlace(rows, at, s.title.takeIf { s.kind == OnlineSeries.SERIES }, s.listKey) {})
+            app.streams.read(catalog, e, placeOf(s, c.baseId) {} ?: StreamPlace(listOf(e), 0, s.title.takeIf { s.kind == OnlineSeries.SERIES }, s.listKey, library = true) {}, from)
             return null
         } catch (e: IOException) {
             return failed(s, e)
         }
     }
+
+    /** What the library has of the series of [s], in order: its files, and what [s] has online (nothing can be asked of a second catalog here). */
+    private suspend fun linesOf(s: OnlineSeries): List<SeriesLine> = read {
+        val series = dao.withKey(s.seriesKey).filter { it.followed || it.id == s.id }
+        val all = db.books().all()
+        val known = MangaShelf.mangaSeriesIn(all)
+        val books = all.filter { ShelfLogic.seriesOf(it, known) == s.seriesKey }
+        view(series, series.flatMap { dao.chapters(it.id) }, if (s.kind == OnlineSeries.BOOK) emptyList() else books).lines
+            .filter { it !is SeriesLine.Online || it.chapter.seriesId == s.id }
+    }
+
+    private suspend fun mapOf(s: OnlineSeries): MangaSeriesMap? = s.series?.let { app.mangaSeries.known(it) }
+
+    /** Where the chapter [baseId] of [s] is in the library: what comes next is what is after it there. Null: it isn't in it. */
+    private suspend fun placeOf(s: OnlineSeries, baseId: String, read: (String) -> Unit): StreamPlace? {
+        val map = mapOf(s)
+        val lines = linesOf(s)
+        return withContext(Dispatchers.Default) {
+            val line = lines.firstOrNull { it.isOf(baseId) } ?: return@withContext null
+            val rest = SeriesLines.from(lines, line, map)
+            val rows = SeriesLines.rows(rest, s.author)
+            val ids = rows.map { it.id }.zip(rest.map { l -> if (l is SeriesLine.Online) l.chapter.baseId else (l as SeriesLine.File).chapter?.baseId }).toMap()
+            StreamPlace(rows, 0, s.title.takeIf { s.kind == OnlineSeries.SERIES }, s.listKey, library = true, cover = s.coverPath ?: lines.firstNotNullOfOrNull { (it as? SeriesLine.File)?.book?.coverPath }) { e -> ids[e.id]?.let(read) }
+        }
+    }
+
+    /**
+     * The same for [seen], found at [place] in its catalog. Null: it isn't followed, or so little of its series is known here that
+     * the catalog's list says better what comes next.
+     */
+    suspend fun placeOf(c: Catalog, seen: SeenChapter, place: StreamPlace): StreamPlace? {
+        val (s, chapter) = read { rowOf(c, seen) } ?: return null
+        if (!s.followed || s.changed || s.kind != OnlineSeries.SERIES) return null
+        val here = placeOf(s, chapter.baseId) { id -> place.rows.firstOrNull { it.baseId == id }?.let(place.read) } ?: return null
+        return here.takeIf { s.listedAt > 0 || it.rows.size > 1 || StreamLogic.nextOf(place.rows, place.at) == null }
+    }
+
+    /**
+     * What is read after the file [book] when its series is followed: the next of the library, a file or what [series] has online. [next] null:
+     * nothing is known to follow.
+     */
+    class After(val series: OnlineSeries, val next: SeriesLine?)
+
+    /** Null: the series of [book] isn't followed. Asks for nothing. */
+    suspend fun after(book: Book): After? {
+        val series = read {
+            val key = ShelfLogic.seriesOf(book, MangaShelf.mangaSeriesIn(db.books().all())) ?: return@read emptyList()
+            dao.withKey(key).filter { it.followed && it.kind == OnlineSeries.SERIES && !it.changed }
+        }
+        var found: After? = null
+        // (Its first catalog that goes on after it.)
+        for (s in series.filter { s -> app.catalogs.list.any { it.id == s.catalogId } }) {
+            val lines = linesOf(s)
+            val map = mapOf(s)
+            val next = withContext(Dispatchers.Default) { lines.firstOrNull { it is SeriesLine.File && it.book.id == book.id }?.let { SeriesLines.next(lines, it, map) } }
+            if (next != null) return After(s, next)
+            found = found ?: After(s, null)
+        }
+        return found
+    }
+
+    /**
+     * "Read" for the row [e] of the catalog's series [item], or for the single book [item]: like any chapter of the library if it is
+     * followed already, else it will be once its first page shows. [from]: the open book it is read after. Null once it opens, else why not.
+     */
+    suspend fun read(item: OnlineIndex.Item, e: Opds.Entry, from: ReaderSession? = null): UiText? {
+        val c = item.catalog
+        if (app.catalogs.list.none { it.id == c.id }) return ui(R.string.catalog_not_set_up)
+        val url = item.entry.navigation?.href?.takeIf { item.kind == OnlineLogic.Kind.SERIES }
+        try {
+            val list = if (url == null) listOf(e) else app.online.chaptersKnown(item) ?: app.online.chaptersOf(item)
+            val known = if (url == null) null else app.online.listKnown(item)
+            val names = if (url == null) listOfNotNull(StreamLogic.seriesOf(e, null)) else listOfNotNull(item.entry.title, known?.said)
+            read { rowOf(c, SeenChapter(e, names)) }?.takeIf { (s, _) -> s.followed && !s.changed }?.let { return read(it.second.id, from) }
+            val chapter = app.online.streamOf(c, e) ?: return ui(R.string.chapter_not_yet, Opds.cleanTitle(e.title))
+            val place = if (url == null) StreamPlace(listOf(e), 0, null, e.baseId) {} else {
+                val rows = withContext(Dispatchers.Default) { inOrder(url, item.entry.title, list) }
+                StreamPlace(rows, rows.indexOfFirst { it.baseId == e.baseId }, item.entry.title, url, StreamList(url, item.entry.title, known?.whole == true, known?.said)) {}
+            }
+            app.streams.read(c, chapter, place, from)
+            return null
+        } catch (e: IOException) {
+            lost(c.id, e)
+            return e.said ?: ui(R.string.cant_be_reached)
+        }
+    }
+
+    /** A series of a catalog as the library would have it, were it added now. */
+    class Preview(val view: SeriesView, private val rows: Map<String, Opds.Entry>) {
+        /** Some of it can be read without being downloaded. */
+        val readable = rows.values.any(StreamLogic::readable)
+
+        fun entryOf(l: SeriesLine.Online): Opds.Entry? = rows[l.chapter.baseId]?.takeIf(StreamLogic::readable)
+    }
+
+    /** [item] with its list [chapters] and the library's [books]; with the places left in it, if it was in the library before. Asks for nothing. */
+    suspend fun preview(item: OnlineIndex.Item, chapters: List<Opds.Entry>, books: List<Book>, map: MangaSeriesMap? = null): Preview {
+        val url = item.entry.navigation?.href.orEmpty()
+        val names = listOfNotNull(item.entry.title, app.online.listKnown(item)?.said)
+        val key = FollowRules.targetOf(item).listKey
+        val before = read { dao.ofCatalog(item.catalog.id).firstOrNull { it.listKey == key }?.let { dao.held(it) } }
+        return withContext(Dispatchers.Default) {
+            val rows = inOrder(url, item.entry.title, chapters)
+            val here = before?.takeIf { h -> FollowRules.isSame(h, names, rows.map { it.baseId to it.title }) }?.chapters.orEmpty()
+            val listed = FollowRules.listed(here, rows, whole = true, first = true) { app.streams.keptPage(item.catalog, it.baseId) }
+                .mapIndexed { i, c -> c.copy(id = if (c.id != 0L) c.id else -1L - i, seriesId = 0) }
+            val lines = SeriesLines.of(app.online.fromSeries(item.catalog, item.entry.title, books), listed) { app.catalogs.downloadedUri(item.catalog.id, it.baseId) }
+            Preview(SeriesLines.view(lines, map), rows.associateBy { it.baseId })
+        }
+    }
+
+    /** The id in the library of the chapter [seen] of [c], for its "Download"; null: its series isn't followed. */
+    suspend fun idOf(c: Catalog, seen: SeenChapter): Long? = read { rowOf(c, seen) }?.takeIf { it.first.followed && !it.first.changed }?.second?.id
 
     /** What it says to the reader; the screens then show its catalog out of reach. Main thread. */
     private fun failed(s: OnlineSeries, e: IOException): UiText {

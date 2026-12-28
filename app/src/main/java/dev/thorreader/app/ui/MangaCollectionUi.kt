@@ -62,6 +62,7 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.appLocale
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.percent
@@ -184,7 +185,7 @@ internal fun CollectionHeader(
 @Composable
 private fun ColumnScope.SeriesGrid(
     page: SeriesPage, frame: LibraryFrame, start: Long, marked: Long, place: SeriesPlace, guard: SettleGuard,
-    earlier: Boolean, onEarlier: () -> Unit, catalog: CatalogSeries? = null, read: ((Book) -> Unit)? = null, open: (Book) -> Unit,
+    earlier: Boolean, onEarlier: () -> Unit, catalog: CatalogSeries? = null, series: String? = null, read: ((Book) -> Unit)? = null, open: (Book) -> Unit,
 ) {
     var unfolded by remember { mutableStateOf(emptySet<String>()) }
     val cells = remember(page, earlier, unfolded) { page.cells(earlier, unfolded) }
@@ -223,8 +224,8 @@ private fun ColumnScope.SeriesGrid(
                             Text(c.label.read(), color = quiet, style = TypeScale.Body, maxLines = 1, modifier = Modifier.weight(1f))
                             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, quiet, Modifier.folded(c.open))
                         }
-                        is SeriesPage.Gap -> GapRow(c, c.key in unfolded, frame.wide, catalog, here, fold)
-                        is SeriesPage.Line -> LineRow(c, catalog, here)
+                        is SeriesPage.Gap -> GapRow(c, c.key in unfolded, frame.wide, catalog, series, here, fold)
+                        is SeriesPage.Line -> LineRow(c, catalog, series, here)
                     }
                 }
             }
@@ -255,16 +256,21 @@ internal fun SeriesRow(
 
 /** A run that is missing: "Vol. 4–24 · Not in your library". Pressed, it shows them one by one. */
 @Composable
-private fun GapRow(gap: SeriesPage.Gap, open: Boolean, wide: Boolean, catalog: CatalogSeries?, here: Modifier, fold: () -> Unit) {
+private fun GapRow(gap: SeriesPage.Gap, open: Boolean, wide: Boolean, catalog: CatalogSeries?, series: String?, here: Modifier, fold: () -> Unit) {
     val state = if (catalog != null && gap.gets.isNotEmpty()) rememberGetState(gap.gets) else null
     SeriesRow(
         here, onClick = { if (gap.lines.isNotEmpty()) fold() },
-        end = { if (state != null) DownloadPart(state, gap.gets.size) { catalog?.download(it) } },
+        end = {
+            if (state != null) {
+                ReadPart(gap.gets, catalog!!, series)
+                DownloadPart(state, gap.gets.size) { catalog.download(it) }
+            }
+        },
     ) { quiet ->
         AbsentCover(Modifier.size(28.dp, 42.dp))
         Column(Modifier.weight(1f)) {
             Text((if (wide) facts(gap.range, gap.why)!! else gap.range).read(), color = quiet, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val failed = state?.failed
+            val failed = readTrouble(gap.gets) ?: state?.failed
             val detail = failed ?: facts(gap.why.takeIf { !wide }, gap.detail)
             if (detail != null) Text(
                 detail.read(), color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption,
@@ -277,20 +283,40 @@ private fun GapRow(gap: SeriesPage.Gap, open: Boolean, wide: Boolean, catalog: C
 
 /** One of a run: a volume a catalog has, with its own Download, or a book only known by its title. */
 @Composable
-private fun LineRow(line: SeriesPage.Line, catalog: CatalogSeries?, here: Modifier) {
+private fun LineRow(line: SeriesPage.Line, catalog: CatalogSeries?, series: String?, here: Modifier) {
     val get = line.get.takeIf { catalog != null }
     val state = get?.let { g -> rememberGetState(remember(g) { listOf(g) }) }
     SeriesRow(
         here, onClick = {},
-        end = { if (state != null) DownloadPart(state, 1) { catalog?.download(it) } },
+        end = {
+            if (state != null) {
+                ReadPart(listOf(get), catalog!!, series)
+                DownloadPart(state, 1) { catalog.download(it) }
+            }
+        },
     ) { quiet ->
         if (catalog != null && get != null) CatalogThumb(catalog.item.catalog, get.entry.thumbnail, Modifier.size(28.dp, 42.dp)) else AbsentCover(Modifier.size(28.dp, 42.dp))
         Column(Modifier.weight(1f)) {
             Text(line.title.read(), color = quiet, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            state?.failed?.let { Text(it.read(), color = Ink.WarningOnFocus, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            (get?.let { readTrouble(listOf(it)) } ?: state?.failed)?.let { Text(it.read(), color = Ink.WarningOnFocus, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
+
+/** "Read" beside it, for the first of [gets], if the catalog can send its pages; the series is followed from then on. */
+@Composable
+private fun ReadPart(gets: List<SeriesPage.Get>, catalog: CatalogSeries, series: String?) {
+    val app = ThorApp.instance
+    val label = NextLine.readOf(gets) ?: return
+    val get = gets.first()
+    val opening = app.openingOnline == get.key
+    GlassButton((if (opening) ui(R.string.opening) else label).read(), Modifier.padding(end = 8.dp), ThorIcons.Read, enabled = !opening && !app.online.offline) {
+        app.readOnline(catalog.item, get.entry, collection = series)
+    }
+}
+
+/** Why the last "Read" of one of [gets] didn't open. */
+private fun readTrouble(gets: List<SeriesPage.Get>): UiText? = ThorApp.instance.onlineTrouble?.takeIf { (key, _) -> gets.firstOrNull()?.key == key }?.second
 
 /**
  * The Download button of a row about [of] files, and how far they are. It stays there, dimmed, while
@@ -400,11 +426,15 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
     val late = if (page == null) SeriesButtons.Late.NONE
     else SeriesButtons.late(catalog != null, catalog?.error != null, catalog?.offline == true, catalog?.offer != null, shown.waiting, gets.size)
     // Buttons that come late must not take a press meant for something else.
-    remember(SeriesButtons(page?.now?.id, catalog != null, late)) { guard.moved() }
+    val canAdd = page != null && catalog?.offer?.missing?.any(StreamLogic::readable) == true
+    remember(SeriesButtons(page?.now?.id, catalog != null, late), canAdd) { guard.moved() }
     PopupPanel(::close, maxWidth = 900.dp, Modifier.settling(guard)) {
         SeriesHeader(
             series, shown, frame,
-            info = { catalog?.let { c -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info), size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } } },
+            info = {
+                if (canAdd) RoundIconButton(ThorIcons.Add, stringResource(R.string.add_to_library), size = 44.dp) { app.addSeries(catalog!!.item) }
+                catalog?.let { c -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info), size = 44.dp) { app.seriesInfo = c.item.catalog to c.item.entry.title } }
+            },
             late = { if (catalog != null) DownloadAll(catalog, late, gets, guard) },
             rounds = { RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp) { close() } },
         ) { if (page != null) PrimaryButton(page.action(page.now.id).read(), icon = ThorIcons.Read) { read(page.now, again = page.now.completed) } }
@@ -421,7 +451,7 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
         LaunchedEffect(Unit) {
             if (first != null && inputModes.inputMode == InputMode.Keyboard) grabFocus(first, null) { place.has("book:$start") || app.padMoves != moves }
         }
-        SeriesGrid(page, frame, start, marked = page.now.id, place, guard, earlier, { earlier = !earlier }, catalog, read = ::read) { app.inspectFromCollection(it) }
+        SeriesGrid(page, frame, start, marked = page.now.id, place, guard, earlier, { earlier = !earlier }, catalog, series, read = ::read) { app.inspectFromCollection(it) }
         // Its place is kept, so nothing moves when the gamepad is taken up.
         Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.TopCenter) {
             ControllerHints(

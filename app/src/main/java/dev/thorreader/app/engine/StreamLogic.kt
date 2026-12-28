@@ -97,6 +97,9 @@ object StreamLogic {
     /** The chapter after row [at] of the list it was read from; null: none is known. (A folder isn't a chapter, but for Suwayomi's.) */
     fun nextOf(rows: List<Opds.Entry>, at: Int): Opds.Entry? = if (at < 0) null else rows.getOrNull(at + 1)?.takeIf { it.isBook || it.isSuwayomiChapter }
 
+    /** Can [e] be read without being downloaded? (Suwayomi: taken for granted, its details page is asked at the press.) */
+    fun readable(e: Opds.Entry): Boolean = e.stream != null || (e.isSuwayomiChapter && e.navigation != null)
+
     /** An id no book of the library has, always the same for [key]. */
     fun idOf(key: String): Long = -1L - (key.hashCode().toLong() and 0xFFFFFFFFL)
 

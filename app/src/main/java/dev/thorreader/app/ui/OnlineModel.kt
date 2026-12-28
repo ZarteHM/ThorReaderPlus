@@ -6,6 +6,7 @@ import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic.Kind
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.OnlineIndex
@@ -29,12 +30,14 @@ internal data class OnlineItem(
     val owned: Boolean,
     /** A series: the other name it has in the library (Series info). */
     val alias: String?,
+    /** In the library, read from its catalog. */
+    val followed: Boolean = false,
 ) {
     val key: String get() = item.key
     /** The gamepad's place on the shelf. */
     val place: String get() = "online:$key"
     val series: Boolean get() = item.kind == Kind.SERIES
-    val inLibrary: Boolean get() = owned || count > 0
+    val inLibrary: Boolean get() = owned || count > 0 || followed
 
     /** On a series' cover: "3 in library". */
     val badge: UiText? get() = if (count > 0) uiCount(R.plurals.n_in_library, count) else null
@@ -44,7 +47,7 @@ internal data class OnlineItem(
 }
 
 /** What the library has of the catalogs' items, by [OnlineIndex.Item.key]: series' book counts, books owned. */
-internal class ShelfHave(val counts: Map<String, Int>, val owned: Set<String>)
+internal class ShelfHave(val counts: Map<String, Int>, val owned: Set<String>, val followed: Set<String> = emptySet())
 
 /** What the Online shelf is asked to show. */
 internal class OnlineQuery(
@@ -92,6 +95,7 @@ internal data class OnlineContent(
                 i.catalog.name.takeIf { it.isNotBlank() }?.let(::plain),
             ),
             q.have?.counts?.get(i.key) ?: 0, q.have?.owned?.contains(i.key) == true, if (i.kind == Kind.SERIES) q.alias(i) else null,
+            followed = q.have?.followed?.contains(i.key) == true,
         )
 
         /** "84 titles". */
@@ -245,6 +249,30 @@ internal data class OnlineMain(val act: Act, val label: UiText, val enabled: Boo
             owned -> OnlineMain(Act.OPEN, ui(R.string.open_in_library))
             else -> OnlineMain(Act.DOWNLOAD, download, enabled = !offline)
         }
+    }
+}
+
+/** The online card's "Read" or "Continue", for what can be read from its catalog. */
+internal data class OnlineRead(
+    val label: UiText, val enabled: Boolean,
+    /** "Add to library" is beside it. */
+    val add: Boolean = false,
+) {
+    companion object {
+        /**
+         * For what is in the library already: [action] is where the reader is, as in its collection. [opening]: it is on its way.
+         * Null: nothing is known of its chapters yet.
+         */
+        fun followed(action: FollowedAction?, opening: Boolean): OnlineRead? =
+            action?.let { OnlineRead(if (opening) ui(R.string.opening) else it.label, it.enabled && !opening) }
+
+        /** For a series that isn't: [line], where the reader would be in it. */
+        fun new(line: SeriesLine, opening: Boolean, offline: Boolean): OnlineRead = OnlineRead(
+            if (opening) ui(R.string.opening) else FollowedTexts.action(line, FollowedTexts.short(line)), enabled = !opening && (!offline || line is SeriesLine.File), add = true,
+        )
+
+        /** For a book. */
+        fun book(opening: Boolean, offline: Boolean): OnlineRead = OnlineRead(ui(if (opening) R.string.opening else R.string.hint_read), enabled = !opening && !offline)
     }
 }
 

@@ -22,12 +22,16 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.engine.OnlineLogic
+import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.read
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 
 /** Where a book is in its reading. */
 enum class ReadState(@StringRes val label: Int) { NOT_STARTED(R.string.not_started), READING(R.string.state_reading), COMPLETED(R.string.state_completed) }
+
+/** Where a series or book is read from. */
+enum class Where(@StringRes val label: Int) { CONSOLE(R.string.on_this_console), ONLINE(R.string.online) }
 
 /**
  * The library's filters (Y, or the Filters chip). Several picks in one section show any of
@@ -38,16 +42,26 @@ data class LibraryFilter(
     val states: Set<ReadState> = emptySet(),
     val genres: Set<String> = emptySet(),
     val needsReview: Boolean = false,
+    val where: Set<Where> = emptySet(),
 ) {
-    val count: Int get() = types.size + states.size + genres.size + (if (needsReview) 1 else 0)
+    val count: Int get() = where.size + types.size + states.size + genres.size + (if (needsReview) 1 else 0)
 
-    fun matches(b: Book): Boolean =
-        (types.isEmpty() || LibraryLogic.typeOf(b) in types) &&
+    /** [entry]: what [b] stands for, when that is a series or book read from its catalog. */
+    fun matches(b: Book, entry: FollowedEntry? = null): Boolean =
+        (where.isEmpty() || whereOf(entry).any { it in where }) && (types.isEmpty() || LibraryLogic.typeOf(b) in types) &&
             (states.isEmpty() || stateOf(b) in states) &&
             (genres.isEmpty() || genresOf(b).any { it in genres }) &&
             (!needsReview || b.needsReview)
 
     companion object {
+        /** A series with files, and chapters still online, is in both. */
+        fun whereOf(entry: FollowedEntry?): Set<Where> = when {
+            entry == null -> setOf(Where.CONSOLE)
+            entry.files.isEmpty() -> setOf(Where.ONLINE)
+            entry.view.lines.any { it is SeriesLine.Online } -> setOf(Where.CONSOLE, Where.ONLINE)
+            else -> setOf(Where.CONSOLE)
+        }
+
         fun stateOf(b: Book): ReadState = when {
             b.completed -> ReadState.COMPLETED
             b.progress > 0f || b.lastPage > 0 || b.posChapter > 0 || b.posFraction > 0f -> ReadState.READING
@@ -119,7 +133,8 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 /** How many of [books] each filter has. */
-private class FilterCounts(books: List<Book>) {
+private class FilterCounts(books: List<Book>, entries: Map<Long, FollowedEntry>) {
+    val where = books.flatMap { LibraryFilter.whereOf(entries[it.id]) }.groupingBy { it }.eachCount()
     val types = books.groupingBy { LibraryLogic.typeOf(it) }.eachCount()
     val states = books.groupingBy { LibraryFilter.stateOf(it) }.eachCount()
 
@@ -132,7 +147,8 @@ private class FilterCounts(books: List<Book>) {
 private fun LibraryFilters(books: List<Book>) {
     val app = ThorApp.instance
     val f = app.libraryFilter
-    val counts = remember(books) { FilterCounts(books) } // not again for every chip pressed
+    val entries = remember(app.card.followed) { app.card.followed.orEmpty().associateBy { it.book.id } }
+    val counts = remember(books, entries) { FilterCounts(books, entries) } // not again for every chip pressed
     Section(stringResource(R.string.type)) {
         LibraryLogic.TYPES.forEachIndexed { i, t ->
             FilterChip("${stringResource(LibraryLogic.typeLabel(t))}  ${counts.types[t] ?: 0}", t in f.types, start = i == 0) { app.libraryFilter = f.copy(types = f.types.toggle(t)) }
@@ -141,6 +157,12 @@ private fun LibraryFilters(books: List<Book>) {
     Section(stringResource(R.string.state_reading)) {
         ReadState.entries.forEach { s ->
             FilterChip("${stringResource(s.label)}  ${counts.states[s] ?: 0}", s in f.states) { app.libraryFilter = f.copy(states = f.states.toggle(s)) }
+        }
+    }
+    // Only when something is read from a catalog: else it would be the same for all.
+    if (entries.isNotEmpty() || f.where.isNotEmpty()) Section(stringResource(R.string.filters_where)) {
+        Where.entries.forEach { w ->
+            FilterChip("${stringResource(w.label)}  ${counts.where[w] ?: 0}", w in f.where) { app.libraryFilter = f.copy(where = f.where.toggle(w)) }
         }
     }
     if (counts.genres.isNotEmpty()) Section(stringResource(R.string.sort_genre)) {

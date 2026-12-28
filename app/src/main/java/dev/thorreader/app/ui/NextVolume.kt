@@ -51,8 +51,15 @@ import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.data.Book
+import dev.thorreader.app.data.OnlineChapters
+import dev.thorreader.app.data.OnlineSeries
+import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.engine.ReaderSession
+import dev.thorreader.app.engine.SeriesLine
+import dev.thorreader.app.engine.SeriesLines
+import dev.thorreader.app.opds.FollowStore
 import dev.thorreader.app.opds.OnlineIndex
+import dev.thorreader.app.opds.StreamNext
 import dev.thorreader.app.opds.StreamReading
 import dev.thorreader.app.read
 import dev.thorreader.app.said
@@ -71,6 +78,7 @@ internal class NextUpPanel(private val app: ThorApp) {
     var next: NextVolume? = null
         private set
     private var catalog: CatalogSeries? = null
+    private var ways: NextWays? = null
 
     var open by mutableStateOf(false)
         private set
@@ -95,10 +103,14 @@ internal class NextUpPanel(private val app: ThorApp) {
 
     fun close() { open = false }
 
+    /** The series' picture, for a chapter that is online. */
+    val cover: Book? get() = ways?.cover
+
     /** The place on screen that works it out: on another screen after a mode change, the old one goes last. */
     private var owner: Any? = null
 
-    fun publish(from: Any, panel: NextPanel?, next: NextVolume?, catalog: CatalogSeries?) {
+    fun publish(from: Any, panel: NextPanel?, next: NextVolume?, catalog: CatalogSeries?, ways: NextWays? = null) {
+        this.ways = ways
         owner = from
         if (open && panel?.buttons != this.panel?.buttons) gate.changed()
         this.next = next
@@ -113,6 +125,7 @@ internal class NextUpPanel(private val app: ThorApp) {
         panel = null
         next = null
         catalog = null
+        ways = null
         open = false
     }
 
@@ -121,15 +134,34 @@ internal class NextUpPanel(private val app: ThorApp) {
         val p = panel ?: return
         when (p.act) {
             NextPanel.Act.READ -> p.book?.let { app.openNext(it) }
-            NextPanel.Act.STREAM -> app.session?.stream?.openNext()
+            NextPanel.Act.STREAM -> ways?.read?.invoke()
             NextPanel.Act.DOWNLOAD -> next?.get?.let { catalog?.download(listOf(it.get)) }
             NextPanel.Act.NONE -> Unit
         }
     }
 
+    /** The second button, under what can be read without being downloaded. */
+    fun download() { ways?.download?.invoke() }
+
     /** "Read Vol. 5", past the missing one. */
     fun actOther() { next?.owned?.let { app.openNext(it.book) } }
 }
+
+/** What the panel does for a chapter that is online: read it from its catalog, or download it. [cover]: its series, for the picture. */
+internal class NextWays(val cover: Book?, val read: () -> Unit, val download: () -> Unit)
+
+/** How far "Read" is for the row [key] of a catalog ([OnlineIndex.chapterKey]), after the last page of a file. */
+private fun openingOf(key: String): StreamNext {
+    val app = ThorApp.instance
+    return if (app.openingOnline == key) StreamNext.Opening else app.onlineTrouble?.takeIf { it.first == key }?.let { StreamNext.Failed(it.second) } ?: StreamNext.Offered
+}
+
+@Composable
+private fun rowState(key: String, row: Opds.Entry): GetState = rememberGetState(remember(key, row.title) { listOf(SeriesPage.Get(key, row, row.baseId, before = false)) })
+
+/** A stand-in for [series], with its picture. */
+private fun coverOf(series: String?, path: String?): Book? =
+    path?.let { Book(uri = "", fileName = "", format = "", sizeBytes = 0, title = series.orEmpty(), coverPath = it) }
 
 /** Over the pages: nothing until the last one, then what follows is looked up in silence, and shown when asked for. */
 @Composable
@@ -157,11 +189,16 @@ private fun StreamNextLookup(session: ReaderSession, stream: StreamReading) {
     val row = stream.next ?: return
     val flow = remember { app.db.books().observeAll() }
     val books = flow.collectAsState(null).value ?: return
-    val owned = produceState<Boolean?>(null, books) {
-        value = withContext(Dispatchers.Default) { app.online.bookOf(stream.catalog, stream.place.series, row, books) != null }
+    val found = produceState<List<Book?>?>(null, books, row) {
+        value = withContext(Dispatchers.Default) {
+            listOf(SeriesLines.fileOf(row)?.let { id -> books.firstOrNull { it.id == id } } ?: app.online.bookOf(stream.catalog, stream.now.series, row, books))
+        }
     }.value ?: return
-    val panel = NextPanel.ofStream(row, stream.book.series, stream.catalog.name, stream.nextState, app.online.offline, owned)
-    SideEffect { next.publish(owner, panel, null, null) }
+    val book = found.first()
+    val state = rowState(app.online.chapterKey(stream.catalog, row), row)
+    val panel = NextPanel.ofStream(row, stream.book.series, stream.catalog.name, stream.nextState, app.online.offline, owned = book != null, state, listed = !stream.now.library)
+    val ways = remember(stream, stream.now, book) { NextWays(book ?: coverOf(stream.book.series, stream.now.cover), stream::openNext) { app.downloadNext(stream) } }
+    SideEffect { next.publish(owner, panel, null, null, ways) }
 }
 
 /** The open book's series; [comic]: the book, if it is a comic, which has no collection. */
@@ -183,6 +220,9 @@ private fun NextVolumeLookup(session: ReaderSession) {
     val flow = remember { app.db.books().observeAll() }
     val books = flow.collectAsState(null).value ?: return
     val id = session.book.id
+    // Its series is followed: the next one is the library's, a file or not, and nothing is asked for.
+    val after = produceState<List<FollowStore.After?>?>(null, books, id) { value = listOf(books.firstOrNull { it.id == id }?.let { app.follows.after(it) }) }.value ?: return
+    after.first()?.takeIf { it.next != null }?.let { return FollowedNext(next, owner, it.series, it.next!!, session.book) }
     val of = produceState<SeriesOf?>(null, books, id) {
         value = withContext(Dispatchers.Default) {
             val b = books.firstOrNull { it.id == id } ?: return@withContext null
@@ -220,8 +260,34 @@ private fun NextVolumeLookup(session: ReaderSession) {
             next.seen = false
         }
     }
-    val panel = found?.let { NextPanel.of(it, item?.catalog?.name.orEmpty(), state, index.offline, next.seen) }
-    SideEffect { next.publish(owner, panel, found, catalog) }
+    val get = found?.get?.get
+    val panel = found?.let { NextPanel.of(it, item?.catalog?.name.orEmpty(), state, index.offline, next.seen, get?.let { g -> openingOf(g.key) } ?: StreamNext.Offered) }
+    val ways = remember(get, item) {
+        val from = item
+        if (get == null || from == null) null else NextWays(null, { app.readOnline(from, get.entry) }) { catalog?.download(listOf(get)) }
+    }
+    SideEffect { next.publish(owner, panel, found, catalog, ways) }
+}
+
+/** After [open], a file of a series that is followed: [line], of [s]. */
+@Composable
+private fun FollowedNext(next: NextUpPanel, owner: Any, s: OnlineSeries, line: SeriesLine, open: Book) {
+    val app = ThorApp.instance
+    when (line) {
+        is SeriesLine.File -> {
+            val found = remember(line) { NextVolume(NextVolume.Owned(line.book, FollowedTexts.short(line)), null, null) }
+            val panel = NextPanel.of(found, "", GetState(emptyList(), null, false, 0, null), app.online.offline, seen = false)
+            SideEffect { next.publish(owner, panel, found, null) }
+        }
+        is SeriesLine.Online -> {
+            val c = line.chapter
+            val row = remember(line) { OnlineChapters.entryOf(c, s.author) }
+            val key = s.catalogId + "|" + c.baseId
+            val panel = NextPanel.ofStream(row, s.series, catalogName(s), openingOf(key), app.online.offline, owned = false, rowState(key, row), listed = false)
+            val ways = remember(line, s) { NextWays(coverOf(s.series, s.coverPath) ?: open, { app.readAfter(key, c.id) }) { app.downloadChapter(c.id) } }
+            SideEffect { next.publish(owner, panel, null, null, ways) }
+        }
+    }
 }
 
 private const val ARRIVING_MS = 1500L
@@ -243,7 +309,7 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
     val inputModes = LocalInputModeManager.current
     // No main button, or a greyed one: the gamepad is on "Library".
     val library = p.said || p.offline
-    LaunchedEffect(p.other == null, library) {
+    LaunchedEffect(p.other == null, p.download == null, library) {
         if (started && inside && !library) return@LaunchedEffect
         grabFocus(main, inputModes) { onMain }
         started = true
@@ -272,7 +338,7 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val get = next.next?.get?.get
                         val title = p.name ?: p.book?.title ?: get?.let(NextPanel::titleOf).orEmpty()
-                        NextCover(p.book, title, get?.entry?.thumbnail ?: session.stream?.next?.thumbnail)
+                        NextCover(p.book, title, get?.entry?.thumbnail ?: session.stream?.next?.thumbnail, next.cover, online = p.download != null)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             p.label?.let { Text(it.read(), color = Ink.Primary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
@@ -282,6 +348,7 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
                             )
                         }
                     }
+                    p.download?.let { GlassButton(it.read(), Modifier.fillMaxWidth(), ThorIcons.Download, enabled = p.downloads) { pressed(next::download) } }
                     p.other?.let { GlassButton(it.read(), Modifier.fillMaxWidth()) { pressed(next::actOther) } }
                 }
             }
@@ -299,12 +366,19 @@ private fun NextVolumePanel(session: ReaderSession, p: NextPanel) {
 
 /** The library's cover, or the catalog's if it has been loaded already: none is asked for here. */
 @Composable
-private fun NextCover(book: Book?, title: String, url: String?) {
+private fun NextCover(book: Book?, title: String, url: String?, series: Book?, online: Boolean) = Box {
+    NextPicture(book, title, url, series)
+    if (online) CloudDisc(Modifier.align(Alignment.BottomStart).padding(4.dp))
+}
+
+@Composable
+private fun NextPicture(book: Book?, title: String, url: String?, series: Book?) {
     val modifier = Modifier.size(CoverW, CoverH).clip(RoundedCornerShape(Radius.Cover))
     if (book != null) return BookCover(book, modifier)
     val widthPx = with(LocalDensity.current) { CoverW.roundToPx() }
     val kept = remember(url) { url?.let { ThorApp.instance.catalogs.keptThumbnail(it, widthPx / 2)?.asImageBitmap() } }
     if (kept != null) Image(kept, null, modifier, contentScale = ContentScale.Crop)
+    else if (series != null) BookCover(series, modifier)
     else BookPlaceholder(remember(title) { Book(uri = "", fileName = "", format = "", sizeBytes = 0, title = title) }, modifier)
 }
 

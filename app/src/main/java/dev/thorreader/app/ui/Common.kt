@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import dev.thorreader.app.R
 import dev.thorreader.app.ReadingMode
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.read
 
 /** Things only an Activity can do (system file pickers). */
 interface HostActions {
@@ -210,6 +212,23 @@ fun ModeToastOverlay(modifier: Modifier = Modifier) {
                 Modifier.clip(HouseStyle.Shape).background(PanelColor).border(1.dp, HouseStyle.Hairline, HouseStyle.Shape),
             ) {
                 ModeIcon(mode, true, Modifier.size(20.dp, 16.dp))
+            }
+        }
+    }
+}
+
+/** What the app has just done ([ThorApp.say]), in the other corner: quiet, and gone by itself. */
+@Composable
+fun SaidOverlay() {
+    val app = ThorApp.instance
+    // (Kept while it fades out.)
+    val last = remember { arrayOfNulls<dev.thorreader.app.UiText>(1) }
+    app.said?.let { last[0] = it }
+    Box(Modifier.fillMaxSize().padding(end = 18.dp, top = 16.dp), contentAlignment = Alignment.TopEnd) {
+        AnimatedVisibility(visible = app.said != null, enter = fadeIn(), exit = fadeOut()) {
+            val text = last[0] ?: return@AnimatedVisibility
+            HouseBadge(text.read(), Modifier.clip(HouseStyle.Shape).background(PanelColor).border(1.dp, HouseStyle.Hairline, HouseStyle.Shape)) {
+                ThorIcon(ThorIcons.Check, null, 16.dp, Ink.Primary)
             }
         }
     }

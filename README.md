@@ -3,7 +3,7 @@
 > **Thor Reader+** is a modified fork of [Thor Reader](https://github.com/dylosama/ThorReader)
 > by dylosama, changed in November 2026 (first changes 2026-11-29). It installs next to the
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
-> own library and settings. Same license: GNU AGPL v3. Changes from the original:
+> own library and settings. It has its own version numbers since 6.0 (before: 0.3.1-plus.25). Same license: GNU AGPL v3. Changes from the original:
 >
 > - **The language of the app** (Settings → General): the one of the console, or another one just for the app. Titles, authors and
 >   genres stay as they are.
@@ -16,9 +16,11 @@
 > - **Next in series**: going past the last page of a manga, comic or book offers the next one, from the library or your catalog.
 >   Nothing opens or downloads without a press.
 > - **Series read online in the library**: they sit among your files, one entry per series, with a cloud, their new
->   chapters and your place in each; they stay visible without a network.
-> - **Read a catalog's chapter without downloading it** (Suwayomi, Komga, Kavita, page by page): "Read" in the catalog window. The
->   library stays as it is, and the next chapter follows.
+>   chapters and your place in each; they stay visible without a network. "Read" one, or "Add to library": nothing is downloaded.
+>   "Read" is beside "Download" on the Online shelf, in a series' collection, on a book's card and after the last page. A filter (Y → Where)
+>   shows what is on the console or online.
+> - **Read a catalog's chapter without downloading it** (Suwayomi, Komga, Kavita, page by page). Its series
+>   joins the library, and the next chapter follows, from your files or the catalog.
 > - **Read-aloud EPUBs** (EPUB 3 with Media Overlays): the book's own audio, the sentence being read marked on the page,
 >   also with the screens off. X to listen. A sleep timer stops it after a while or at the end of the chapter.
 > - **Listening to any other book** (EPUB, MOBI, FB2, TXT, DOCX…): Android's voice reads it, in the book's language, with the same bar,

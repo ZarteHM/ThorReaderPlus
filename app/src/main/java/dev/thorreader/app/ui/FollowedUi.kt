@@ -62,6 +62,7 @@ import dev.thorreader.app.UiText
 import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.SeriesLine
+import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.facts
 import dev.thorreader.app.plain
 import dev.thorreader.app.read
@@ -352,11 +353,43 @@ internal suspend fun refreshAll(e: FollowedEntry) {
     }
 }
 
+/** Under the chapters, on the card of a file: the one that comes after it, when that one is online. (A file is one tap away in the row.) */
+@Composable
+internal fun FollowedNextRow(e: FollowedEntry, line: SeriesLine.File) {
+    val app = ThorApp.instance
+    val maps = app.mangaSeries.maps[e.key]
+    val next = remember(e, line, maps) { SeriesLines.next(e.view.lines, line, maps) } as? SeriesLine.Online ?: return
+    val s = e.seriesOf(next) ?: return
+    val reach = reachOf(s)
+    val ready = reach == Reach.READY
+    val state = comingOf(e, next)
+    val opening = app.openingChapter == next.chapter.id
+    val trouble = app.chapterTrouble?.takeIf { it.first == next.chapter.id }?.second ?: state.failed
+    val tooSoon = rememberTooSoon(next.key, ready, state.active)
+    val touch = Modifier.focusProperties { canFocus = false }.offWhen { app.card.locked }
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(ui(R.string.next_which, FollowedTexts.short(next) ?: plain(next.title)).read(), color = Ink.Primary, style = TypeScale.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val away = Reach.says(reach, catalogName(s))?.first
+            Text(
+                (away ?: trouble ?: state.label ?: ui(R.string.on_catalog, catalogName(s))).read(), color = if (away != null || trouble != null) Ink.WarningOnRow else Ink.Secondary,
+                style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        GlassButton((if (opening) ui(R.string.opening) else FollowedTexts.action(next, null)).read(), touch, ThorIcons.Read, enabled = ready && !opening) {
+            if (!app.card.locked && !tooSoon()) app.readLine(next, e.book.id, from = app.collection)
+        }
+        GlassButton(stringResource(if (state.active) R.string.downloading else R.string.download), touch, ThorIcons.Download, enabled = ready && !state.active) {
+            if (!app.card.locked && !tooSoon()) app.downloadChapter(next.chapter.id)
+        }
+    }
+}
+
 private val CoverShape = RoundedCornerShape(Radius.CoverSmall)
 
 /** All its chapters in one row, around the one of the card. A tap on one that is online puts it on the card; on a file, in 3D as always. */
 @Composable
-private fun FollowedRowOf(e: FollowedEntry, row: FollowedRow, margin: Dp, w: Dp) {
+internal fun FollowedRowOf(e: FollowedEntry, row: FollowedRow, margin: Dp, w: Dp) {
     val app = ThorApp.instance
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

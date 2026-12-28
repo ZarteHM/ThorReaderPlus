@@ -766,8 +766,9 @@ private fun CatalogsSection() {
 @Composable
 private fun CatalogRow(c: dev.thorreader.app.opds.Catalog) {
     val app = ThorApp.instance
+    val leaving by androidx.compose.runtime.produceState<dev.thorreader.app.opds.FollowStore.Leaving?>(null, c.id) { value = app.follows.countOf(c.id) }
     AskFirst(
-        stringResource(R.string.remove_named_ask, c.name), stringResource(R.string.catalogs_remove_detail), stringResource(R.string.remove),
+        stringResource(R.string.remove_named_ask, c.name), FollowedTexts.leaves(leaving).read(), stringResource(R.string.remove),
         onYes = { app.catalogs.remove(c) },
     ) { button, ask ->
         EntryRow(c.name, facts(plain(c.host), c.user?.let { ui(R.string.catalogs_signed_in_as, it) })?.read()) {

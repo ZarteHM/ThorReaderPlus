@@ -6,23 +6,21 @@
 - Thor Reader+ now counts its versions by itself: 6.0 comes after 0.3.1-plus.25. It installs over it, and your library stays.
 
 ### Series read online, in your library
-- Read a chapter or a book from a catalog, and its series joins your **library**, among the others: cover, progress, sorting, search,
-  shelves. A small **cloud** says that what comes next is read from the catalog. If you have files of the series too, it is one entry.
-- "212 ch. · +3": three chapters came since you last opened the series. Its list is asked for once a day at most.
-- Its **collection** has files and online chapters in one order. The first ones you have read are folded in one row. Close a chapter and
-  you are back on it. X on a chapter: Read, Download, Mark as read.
-- The **card** on the bottom screen continues at the page, or downloads the chapter.
-- **Without a network**, or when the server doesn't answer, what is online is grey and your files can still be read. **Try again** asks the server once more.
-- X on the series: **Remove from library**, or **Remove online chapters** if it has files. Your place is kept.
-- A chapter that never showed a page no longer counts as begun.
-- If another series has taken its place on the server, the app says so instead of opening the wrong chapters.
-- **Download** a chapter you began online: the file opens at the same page. When the file is deleted, the chapter keeps its place.
-  (An EPUB only takes over that it was finished, not the page.) If you read on online while it downloads, the file gets the newer page.
-- "Remove finished" never removes a file you only read online: you have to reach its end in the file, or mark it as completed
-  yourself. Chapters you finished online aren't downloaded ahead any more.
-- If a server is set up again and gives its numbers to other series, your pages stay with the right series.
-- **Backups** have these series too, with no password and no address of a server's private part. A version before 6.0 can restore
-  such a backup, without them.
+- Read a chapter or a book from a catalog, and its series joins your **library**, with its cover and your place. A small **cloud** means
+  it is read from the catalog. If you have files of the series too, it is one entry.
+- **Add to library** puts a series there before you read it. Nothing is downloaded.
+- **Read** is now beside **Download**: on the Online shelf and its card, in a series' collection, on the card of a book, and after
+  the last page. A catalog that can't send pages, like Calibre, only has Download.
+- After the last page, the next chapter is the one of your library: a file if you have it, else online. Nothing opens without a press.
+- "212 ch. · +3": three chapters came since you last opened the series.
+- A series' collection has files and online chapters in one order. X on a chapter: Read, Download, Mark as read.
+- **Filters (Y)** has **Where**: on this console, or online.
+- **Without a network**, what is online is grey and your files can still be read.
+- **Download** a chapter you began online: the file opens at the same page (an EPUB only knows if you finished it).
+- X on the series: **Remove from library**, or **Remove online chapters** if it has files. Before a catalog is removed, the app says
+  how many series leave with it.
+- "Remove finished" never removes a file you only read online.
+- **Backups** have these series too, without any password.
 
 ## 0.3.1-plus.25
 

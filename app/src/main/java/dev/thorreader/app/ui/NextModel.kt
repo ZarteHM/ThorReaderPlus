@@ -6,6 +6,7 @@ import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineLogic
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.facts
 import dev.thorreader.app.opds.Downloads
 import dev.thorreader.app.opds.OnlineIndex
@@ -107,6 +108,9 @@ internal data class NextLine(
     val warning: Boolean = false,
     /** All that was asked for is in. */
     val done: Boolean = false,
+    /** "Read", or "Read Vol. 3" when several files follow: the first of them, from its catalog. Null: it can only be downloaded. */
+    val read: UiText? = null,
+    val reads: Boolean = false,
 ) {
     enum class Act {
         NONE, DOWNLOAD,
@@ -150,16 +154,25 @@ internal data class NextLine(
                         state.active -> coming(state)
                         else -> failure ?: if (n == 1) ui(R.string.on_catalog, catalog) else uiCount(R.plurals.files_on_catalog, n, catalog)
                     }
-                    if (n == 0) NextLine(text, detail, button = ui(R.string.downloading), enabled = false)
+                    val read = readOf(next.gets)
+                    if (n == 0) NextLine(text, detail, button = ui(R.string.downloading), enabled = false, read = read, reads = !offline)
                     else NextLine(
                         text, detail, Act.DOWNLOAD, label(n), enabled = !offline,
                         spoken = uiCount(R.plurals.download_files_which, n, next.range(state.ready)), warning = failure != null,
+                        read = read, reads = !offline,
                     )
                 }
             }
         }
 
         private val OFFLINE = ui(R.string.offline)
+
+        /** The label of "Read" beside the "Download" of [gets]; null: its first can't be read from there. */
+        fun readOf(gets: List<SeriesPage.Get>): UiText? {
+            val g = gets.firstOrNull()?.takeIf { StreamLogic.readable(it.entry) } ?: return null
+            val which = if (gets.size > 1) NextVolume.labelOf(g) else null
+            return if (which == null) ui(R.string.hint_read) else ui(R.string.read_which, which)
+        }
 
         fun label(n: Int): UiText = if (n > 1) ui(R.string.download_count, n) else ui(R.string.download)
 

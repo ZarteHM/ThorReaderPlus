@@ -14,6 +14,7 @@ import dev.thorreader.app.data.Book
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.ReaderSession
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.said
@@ -30,12 +31,14 @@ import kotlinx.coroutines.withContext
  * Where a chapter was found in its catalog: row [at] of the list [rows] (-1: no list that says what comes next).
  * [series]: the online series the list is of, if it is one. [group]: what its reading direction is remembered by when no
  * series is known. [list]: the list is the one of a series, which is then followed ([FollowStore]). [read]: tells the
- * catalog window that this row of the list is being read, to go back there.
+ * catalog window that this row of the list is being read, to go back there. [library]: [rows] are the library's own series, its
+ * files too. [cover]: the picture the library has of it.
  */
 internal class StreamPlace(
-    val rows: List<Opds.Entry>, val at: Int, val series: String?, val group: String, val list: StreamList? = null, val read: (Opds.Entry) -> Unit,
+    val rows: List<Opds.Entry>, val at: Int, val series: String?, val group: String, val list: StreamList? = null,
+    val library: Boolean = false, val cover: String? = null, val read: (Opds.Entry) -> Unit,
 ) {
-    fun next() = StreamPlace(rows, at + 1, series, group, list, read)
+    fun next() = StreamPlace(rows, at + 1, series, group, list, library, cover, read)
 }
 
 /** What the panel after the last page is doing about the next chapter. */
@@ -53,8 +56,12 @@ internal class StreamReading(
     val book: Book,
     private val reader: StreamReader, private val directionKey: String,
 ) {
-    /** The chapter that comes after, as the list it was read from has it; null: none is known. */
-    val next: Opds.Entry? = StreamLogic.nextOf(place.rows, place.at)
+    /** Where it is in the library's series, once that is followed: what comes next is then the next one there, a file or not. */
+    var library by mutableStateOf(place.takeIf { it.library })
+    val now: StreamPlace get() = library ?: place
+
+    /** The chapter that comes after; null: none is known. */
+    val next: Opds.Entry? get() = now.let { StreamLogic.nextOf(it.rows, it.at) }
     var nextState by mutableStateOf<StreamNext>(StreamNext.Offered)
 
     /** Remembers the page; written before the job ends. */
@@ -79,12 +86,13 @@ internal class StreamReader(private val app: ThorApp) {
     private val prefs: SharedPreferences by lazy { app.getSharedPreferences("stream_reading", Context.MODE_PRIVATE) }
     private var opening = false
 
-    fun read(c: Catalog, e: Opds.Entry, place: StreamPlace) {
-        if (opening || app.session != null) return
+    /** "Read". [from]: the book it is read after; it must still be the open one. */
+    fun read(c: Catalog, e: Opds.Entry, place: StreamPlace, from: ReaderSession? = null) {
+        if (opening || app.session !== from) return
         opening = true
         app.scope.launch {
             try {
-                open(c, e, place, null, asked = true)
+                open(c, e, place, from, asked = true)
             } finally {
                 opening = false
             }
@@ -100,7 +108,8 @@ internal class StreamReader(private val app: ThorApp) {
         app.scope.launch {
             try {
                 val books = withContext(Dispatchers.IO) { app.db.books().all() }
-                val owned = withContext(Dispatchers.Default) { app.online.bookOf(from.catalog, from.place.series, row, books) }
+                val owned = withContext(Dispatchers.Default) { app.online.bookOf(from.catalog, from.now.series, row, books) }
+                val place = from.now
                 val chapter = if (owned == null) app.online.streamOf(from.catalog, row) else null
                 // (The panel was closed, or the chapter: nothing opens by itself.)
                 val here = app.session
@@ -110,13 +119,14 @@ internal class StreamReader(private val app: ThorApp) {
                 }
                 when {
                     owned != null -> {
-                        from.place.read(row)
+                        place.read(row)
                         app.openNext(owned)
                     }
                     chapter == null -> from.nextState = StreamNext.Unavailable
                     else -> {
-                        from.place.read(row)
-                        open(from.catalog, chapter, from.place.next(), from, asked = false)
+                        place.read(row)
+                        open(from.catalog, chapter, place.next(), here, asked = false)
+                        if (app.session === here) from.nextState = StreamNext.Offered
                     }
                 }
             } catch (e: IOException) {
@@ -127,8 +137,8 @@ internal class StreamReader(private val app: ThorApp) {
         }
     }
 
-    /** [after]: the chapter it is read on from; its mode and its scrolling go on. [asked]: by "Read", see [FollowStore.opened]. */
-    private suspend fun open(c: Catalog, e: Opds.Entry, place: StreamPlace, after: StreamReading?, asked: Boolean) {
+    /** [after]: the book it is read on from; its mode and its scrolling go on. [asked]: by "Read", see [FollowStore.opened]. */
+    private suspend fun open(c: Catalog, e: Opds.Entry, place: StreamPlace, after: ReaderSession?, asked: Boolean) {
         val link = e.stream ?: return
         val online = place.series
         val series = if (online != null) app.online.targetSeries(c, online) else StreamLogic.seriesOf(e, null)
@@ -151,12 +161,20 @@ internal class StreamReader(private val app: ThorApp) {
                 isManga = like.any { LibraryLogic.typeOf(it) == LibraryLogic.MANGA },
             )
         }
-        if (app.session?.stream !== after) return // something else was opened, or this was closed, meanwhile
+        val library = if (place.library) place else app.follows.placeOf(c, seen, place)
+        if (app.session !== after || after?.next?.open == false) return // something else was opened, or this was closed, meanwhile
         Log.i(TAG, "Online reading: '${book.title}' from '${c.host}', ${book.pageCount} pages, from page ${book.posChapter + 1}")
         val pages = StreamPages(app.catalogs, c, link, app, app.scope)
-        pages.opened = { app.follows.opened(c, e, place, asked) }
+        val reading = StreamReading(c, e, place, pages, book, this, directionKey)
+        reading.library = library
+        pages.opened = {
+            app.follows.opened(c, e, place, asked) { new ->
+                if (new) app.say(ui(R.string.added_to_library))
+                if (!place.library) app.scope.launch { reading.library = app.follows.placeOf(c, seen, place) }
+            }
+        }
         pages.answered = { why -> app.follows.answered(c, why) }
-        app.openStream(StreamReading(c, e, place, pages, book, this, directionKey))
+        app.openStream(reading)
     }
 
     private fun pageKey(c: Catalog, baseId: String) = "page_${c.id}|$baseId"

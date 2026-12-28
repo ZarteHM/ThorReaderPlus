@@ -191,6 +191,9 @@ object SeriesLines {
     /** The one after [line], finished or not; null: it is the last known. */
     fun next(lines: List<SeriesLine>, line: SeriesLine, map: MangaSeriesMap? = null): SeriesLine? = after(lines, line, map, inside(lines, map)).firstOrNull()
 
+    /** [line] and all that is read after it, in order. */
+    fun from(lines: List<SeriesLine>, line: SeriesLine, map: MangaSeriesMap? = null): List<SeriesLine> = listOf(line) + after(lines, line, map, inside(lines, map))
+
     /** Keys of the chapters that are in a volume of [lines]. */
     private fun inside(lines: List<SeriesLine>, map: MangaSeriesMap?): Set<String> {
         val listed = map?.volumes?.takeIf { it.isNotEmpty() } ?: return emptySet()

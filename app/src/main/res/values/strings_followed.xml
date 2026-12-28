@@ -37,4 +37,21 @@
         <item quantity="one">%1$d more · read</item>
         <item quantity="other">%1$d more · read</item>
     </plurals>
+    <!-- Follows a series of a catalog, without downloading anything -->
+    <string name="add_to_library">Add to library</string>
+    <!-- Over the page, when a series is read for the first time -->
+    <string name="added_to_library">Added to your library</string>
+    <!-- It can be read from its catalog without being downloaded -->
+    <string name="readable_online">Readable online</string>
+    <string name="download_only">Download only: this catalog can\'t send pages.</string>
+    <string name="add_help">Adding downloads nothing: the series takes its place in your library and is read page by page from the catalog.</string>
+    <!-- A section of the filters: is it read from this console, or from a catalog -->
+    <string name="filters_where">Where</string>
+    <string name="on_this_console">On this console</string>
+    <string name="places_forgotten">The pages kept for this catalog are forgotten.</string>
+    <!-- In the question before a catalog is removed -->
+    <plurals name="online_series_leave">
+        <item quantity="one">%1$d online series leaves your library.</item>
+        <item quantity="other">%1$d online series leave your library.</item>
+    </plurals>
 </resources>

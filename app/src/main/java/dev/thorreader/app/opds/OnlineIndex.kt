@@ -312,6 +312,16 @@ class OnlineIndex(private val app: ThorApp) {
 
     fun listKnown(item: Item): Listed? = listed[item.key]?.takeIf { System.currentTimeMillis() - it.at < STALE_MS }
 
+    /**
+     * Can the series [item] be read without being downloaded? By its list, or, while that isn't here, by the others of its catalog;
+     * null: nothing tells.
+     */
+    fun readable(item: Item): Boolean? {
+        listKnown(item)?.let { l -> return l.list.any(StreamLogic::readable) }
+        val others = listed.filterKeys { it.startsWith(item.catalog.id + "|") }.values.flatMap { it.list }
+        return if (others.isEmpty()) null else others.any(StreamLogic::readable)
+    }
+
     /** The series of [all] whose list is known and that the library has all of. Off the screen's thread. */
     fun complete(all: List<Item>, books: List<Book>): Set<String> {
         val known = listed.toMap()

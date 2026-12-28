@@ -54,6 +54,14 @@ internal object FollowRules {
         )
     }
 
+    /** What "Add to library" follows for [item] of a catalog. */
+    fun targetOf(item: OnlineIndex.Item): FollowTarget {
+        val e = item.entry
+        val url = e.navigation?.href
+        return if (item.kind == OnlineLogic.Kind.SERIES && url != null) series(url, e.title, item.catalog.url, e.authors.firstOrNull(), e.thumbnail)
+        else target(e, null, null, item.catalog.url)
+    }
+
     /** What the chapter or book [e] is of: the series of [list], else the one it says itself, else it is a single book. */
     fun target(e: Opds.Entry, list: StreamList?, known: String?, catalog: String): FollowTarget {
         val author = e.authors.firstOrNull()

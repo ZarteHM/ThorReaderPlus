@@ -8,11 +8,15 @@ import dev.thorreader.app.data.OnlineChapter
 import dev.thorreader.app.data.OnlineSeries
 import dev.thorreader.app.engine.MangaSeriesMap
 import dev.thorreader.app.engine.MangaUnits
+import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.SeriesLine
 import dev.thorreader.app.engine.SeriesView
 import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.facts
 import dev.thorreader.app.importer.BookFormat
+import dev.thorreader.app.opds.FollowRules
+import dev.thorreader.app.opds.FollowStore
+import dev.thorreader.app.opds.OnlineIndex
 import dev.thorreader.app.plain
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
@@ -110,6 +114,43 @@ class FollowedEntry(
 }
 
 object FollowedShelf {
+    /** The id of [FollowedEntry.book] for the series [key]. */
+    fun idOf(key: String): Long = StreamLogic.idOf("series:$key")
+
+    /** The entry that has the series or book [item] of a catalog; for a book, with its line. Null: it isn't followed. */
+    internal fun find(entries: List<FollowedEntry>, item: OnlineIndex.Item): Pair<FollowedEntry, SeriesLine?>? {
+        if (entries.isEmpty()) return null
+        fun mine(s: OnlineSeries) = s.catalogId == item.catalog.id && !s.changed
+        if (item.kind == OnlineLogic.Kind.SERIES) {
+            val key = FollowRules.targetOf(item).listKey
+            return entries.firstOrNull { e -> e.series.any { mine(it) && it.listKey == key } }?.let { it to null }
+        }
+        val id = item.entry.baseId
+        return entries.firstNotNullOfOrNull { e ->
+            val ids = e.series.filter(::mine).mapTo(HashSet()) { it.id }
+            if (ids.isEmpty()) null
+            else e.view.lines.firstOrNull { l -> l.isOf(id) && (l as? SeriesLine.Online)?.let { it.chapter.seriesId in ids } != false }?.let { e to it }
+        }
+    }
+
+    /** Of [all], the series and books that are followed, by [OnlineIndex.Item.key]. */
+    internal fun keysOf(entries: List<FollowedEntry>, all: List<OnlineIndex.Item>): Set<String> {
+        if (entries.isEmpty()) return emptySet()
+        val series = entries.flatMap { it.series }.filter { !it.changed }
+        val lists = series.mapTo(HashSet()) { it.catalogId + "|" + it.listKey }
+        val catalogs = series.associate { it.id to it.catalogId }
+        val books = HashSet<String>()
+        for (e in entries) for (l in e.view.lines) if (l is SeriesLine.Online) (listOf(l.chapter) + l.copies).forEach { c -> catalogs[c.seriesId]?.let { books += it + "|" + c.baseId } }
+        return all.filter { i ->
+            if (i.kind == OnlineLogic.Kind.SERIES) i.catalog.id + "|" + FollowRules.targetOf(i).listKey in lists else i.catalog.id + "|" + i.entry.baseId in books
+        }.mapTo(HashSet()) { it.key }
+    }
+
+    /** The entry whose file [book] is, and its line. */
+    fun ofFile(entries: List<FollowedEntry>?, book: Long): Pair<FollowedEntry, SeriesLine.File>? = entries?.firstNotNullOfOrNull { e ->
+        e.view.lines.firstNotNullOfOrNull { l -> (l as? SeriesLine.File)?.takeIf { it.book.id == book } }?.let { e to it }
+    }
+
     /**
      * What is followed ([series], [chapters]), one entry for each name, with its books among [books]. A single book that was
      * downloaded is its file, and nothing more. [view]: [dev.thorreader.app.opds.FollowStore.view]. Slow: off the screen's thread.
@@ -136,7 +177,7 @@ object FollowedShelf {
         val name = files.firstNotNullOfOrNull { it.series?.trim()?.ifEmpty { null } } ?: own.firstNotNullOfOrNull { it.series }
         val begun = v.lines.any { it.begun || it.finished }
         return Book(
-            id = StreamLogic.idOf("series:$key"), uri = "", fileName = name ?: lead.title, format = BookFormat.CBZ.name, sizeBytes = 0,
+            id = idOf(key), uri = "", fileName = name ?: lead.title, format = BookFormat.CBZ.name, sizeBytes = 0,
             title = name ?: lead.title, series = name,
             author = files.firstNotNullOfOrNull { it.author?.ifBlank { null } } ?: own.firstNotNullOfOrNull { it.author?.ifBlank { null } },
             genres = (files.map { it.genres } + own.map { it.genres }).flatMap { it?.split(';').orEmpty() }.map { it.trim() }.filter { it.isNotEmpty() }
@@ -211,6 +252,12 @@ object FollowedTexts {
     fun header(v: SeriesView, fresh: Int): UiText? = facts(
         counts(v, short = false), if (v.onConsole > 0) uiCount(R.plurals.on_console, v.onConsole) else null, if (fresh > 0) uiCount(R.plurals.n_new, fresh) else null,
     )
+
+    /** Before a catalog is removed: what goes with it. Null: not counted yet. */
+    internal fun leaves(l: FollowStore.Leaving?): UiText = facts(
+        ui(R.string.catalogs_remove_detail), l?.series?.takeIf { it > 0 }?.let { uiCount(R.plurals.online_series_leave, it) },
+        if (l?.places == true) ui(R.string.places_forgotten) else null, between = " ",
+    )!!
 
     /** The rows of the catalog [l] stands for. */
     fun idsOf(l: SeriesLine): List<Long> = when (l) {

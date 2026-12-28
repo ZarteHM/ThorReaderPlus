@@ -227,7 +227,7 @@ data class ShelfContent(
             fun says(b: Book) = TextFold.has(b.title, wanted) || TextFold.has(b.author, wanted) || TextFold.has(b.series, wanted)
             val searched = (if (t.isEmpty()) onShelf else onShelf.filter { b ->
                 says(b) || entries[b.id]?.let { e -> e.files.any(::says) || e.series.any { TextFold.has(it.title, wanted) } } == true
-            }).filter { q.filter.matches(it) }
+            }).filter { q.filter.matches(it, entries[it.id]) }
             val review = searched.filter { it.needsReview }
             val matching = if (q.reviewOnly && review.isNotEmpty()) review else searched
             val known = MangaShelf.mangaSeriesIn(q.books)
