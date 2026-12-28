@@ -2500,12 +2500,20 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   puts `updateProgress=false` in Suwayomi's addresses. Not yet tried on a Thor.
 
 ## Series read from their catalog, in the library (T37, 6.0; data and rules only, no screen yet)
-- **Tables** (database 8 -> 9, `MIGRATION_8_9`, two new tables, nothing else touched): `online_series` and `online_chapters`
+- **Tables** (database 8 -> 9, `MIGRATION_8_9`: two new tables, and `books.fromOnline`): `online_series` and `online_chapters`
   (`data/OnlineSeries.kt`, `OnlineDao`). `kind` BOOK = a single book, a series of one chapter with a `seriesKey` of its own. `followed` =
   in the library; taken out, the row and the places stay. `listKey` = the number the server gives the series (`series/12`), else its
   title (`t:`), or `b:` and the id of a single book. `genres` and `lookupState` are for the info lookup: nothing fills them yet.
   The SQL was compared with `AppDatabase_Impl`, and run on a real SQLite with a filled version 8 (by hand); `FollowTest` reads the
   statements only.
+- **`Book.fromOnline`**: finished, but only in its catalog. Set with the place (`BookDao.givePlace`), cleared when the end of the file is
+  reached (`ReaderSession.readHere`) or by a mark of the reader, not by opening it or by "Read again" (`BookDao.restart`). `OnlineLogic.plan`
+  never removes such a file nor counts it among those kept; `nextToDownload` skips what was read online.
+- **A place never goes to another series.** A server set up again gives its numbers again, so a number proves nothing: a list, or a
+  chapter, is only taken with the series' name from the feed (`feedTitle`, `SeenChapter.names`; never a name of ours), or with chapters known by more
+  than "Chapter 5" (`FollowRules.isSame`, `isCommon`). A list that isn't the same changes nothing. If that other series is then read or
+  added, the first one is set apart: known by its title, the ids of its chapters behind "gone:", until its list is found again.
+  In a list, a title goes before an id (`paired`); ids that change places are written in two steps (`OnlineDao.write`).
 - **No address with a key is kept in `listRef`** when its form is known (`engine/OnlineAddress`, pure): it is relative to the catalog's, so it
   also follows a new key. The addresses of the chapters (`links`) are whole, in the database only, never in a backup.
 - `opds/FollowStore` (`app.follows`): all the writes, one after the other, each in a transaction. `opds/FollowRules` (pure, `FollowTest`):
@@ -2517,13 +2525,16 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **When it is written**: the first page on screen (`StreamPages.opened`) puts the series in, and "Read" (`asked`) brings back one that was
   taken out; the next chapter doesn't. Any list `OnlineIndex.askChapters` gets is given to `listCame`: no request of its own.
   `Catalogs.inPlace` after a download, `ThorApp.removeBook` before a file goes. `followingSeries` takes these series along.
-- The preferences `stream_reading` are still written, for what isn't followed; the database wins when it has the chapter.
+- The preferences `stream_reading` hold what isn't followed. A page is taken over by any list that brings its chapter, and then leaves them.
+- A chapter and its file: the last one read wins, "read" online is never taken back, a file never opened changes nothing when it goes
+  (`SeriesLines.carried`, `fromFile`).
 - Automatic downloads never start from a chapter read online (`OnlineIndex.autoManage`, `StreamLogic.isStream`).
 - **Backups**: `BackupData.online`, format still 1 (an older version reads the rest and leaves these out; saving again there loses them). Ids
   that are addresses are only a print (`OnlineAddress.safeId`), enough to find the chapter when its list comes. Without its catalog a
-  series waits with the id it had; `Catalogs.add` gives it back by address (`FollowStore.catalogAdded`).
+  series waits with the id it had. Each series is restored by itself, after the books: a bad one is left out; `Catalogs.add` gives it back by address (`FollowStore.catalogAdded`).
 - For the screens, not called yet: `add`, `remove`, `mark`, `seen`, `view`, `read`, `refresh`, `refreshDue`, `countOf`, `keepCover`.
-- Never run on a device or with a real server. `FollowStore` itself has no test (it needs Room): only its rules have.
+- Never run on a device or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
+  (`OnlineReadTest`: from one step to the next).
 
 ## Languages
 - **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,

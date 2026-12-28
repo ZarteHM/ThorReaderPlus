@@ -272,7 +272,7 @@ object BackupJson {
         return JSONObject()
             .put("catalog", s.catalogId).put("server", s.server).put("catalogName", s.catalogName).put("kind", s.kind).put("key", s.listKey)
             .putOpt("list", s.listRef).put("title", s.title).putOpt("series", s.series).putOpt("author", s.author).put("type", s.type)
-            .putOpt("genres", s.genres).putOpt("lookupState", s.lookupState).putOpt("rtl", s.rtl).put("addedAt", s.addedAt)
+            .putOpt("genres", s.genres).putOpt("lookupState", s.lookupState).putOpt("feedTitle", s.feedTitle).putOpt("rtl", s.rtl).put("addedAt", s.addedAt)
             .put("lastReadAt", s.lastReadAt).put("whole", s.listedAt > 0).put("followed", s.followed)
             .put("chapters", JSONArray().also { a -> h.chapters.forEach { a.put(chapter(it)) } })
     }
@@ -293,7 +293,7 @@ object BackupJson {
             .put("fileName", k.fileName).put("size", k.sizeBytes).put("format", k.format)
             .putOpt("folder", b.folder).putOpt("source", b.source).put("shelves", JSONArray(b.shelves))
             .put("posChapter", k.posChapter).put("posFraction", k.posFraction.toDouble()).put("progress", k.progress.toDouble())
-            .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt)
+            .put("lastOpenedAt", k.lastOpenedAt).putOpt("completedAt", k.completedAt).putOpt("fromOnline", k.fromOnline.takeIf { it })
             .put("marks", JSONArray().also { a -> b.marks.forEach { a.put(mark(it)) } })
             // For the versions before 0.3.1-plus.21, which only know one.
             .also { o -> MarkRules.forOlder(b.marks)?.let { o.put("bookmarkChapter", it.chapter).put("bookmarkFraction", it.fraction.toDouble()) } }
@@ -369,7 +369,8 @@ object BackupJson {
         var room = MAX_ONLINE_CHAPTERS
         return o.objects("online").take(MAX_ONLINE).mapNotNull { s ->
             val series = onlineSeries(s) ?: return@mapNotNull null
-            val chapters = s.objects("chapters").take(minOf(FollowRules.MAX_CHAPTERS, room)).mapIndexedNotNull { i, c -> chapter(c, i) }.distinctBy { it.baseId }
+            val most = if (series.kind == OnlineSeries.BOOK) 1 else FollowRules.MAX_CHAPTERS
+            val chapters = s.objects("chapters").take(minOf(most, room)).mapIndexedNotNull { i, c -> chapter(c, i) }.distinctBy { it.baseId }
             room -= chapters.size
             HeldSeries(series, chapters)
         }.distinctBy { it.series.catalogId to it.series.listKey }
@@ -377,7 +378,7 @@ object BackupJson {
 
     private fun onlineSeries(o: JSONObject): OnlineSeries? {
         val kind = o.str("kind")?.takeIf { it in OnlineSeries.KINDS } ?: return null
-        val key = o.str("key")?.takeIf(OnlineAddress::isKey) ?: return null
+        val key = o.str("key")?.takeIf { OnlineAddress.isKey(it) && it.startsWith("b:") == (kind == OnlineSeries.BOOK) } ?: return null
         val title = o.str("title")?.ifBlank { null } ?: return null
         val series = if (kind == OnlineSeries.BOOK) null else o.str("series")?.ifBlank { null } ?: title
         return OnlineSeries(
@@ -395,6 +396,7 @@ object BackupJson {
             type = o.str("type")?.takeIf { it in TYPES } ?: LibraryLogic.COMICS,
             genres = o.str("genres"),
             lookupState = o.str("lookupState")?.takeIf { it in LOOKUP_STATES },
+            feedTitle = o.str("feedTitle"),
             rtl = o.opt("rtl") as? Boolean,
             addedAt = o.count("addedAt"),
             lastReadAt = o.count("lastReadAt"),
@@ -474,6 +476,7 @@ object BackupJson {
             progress = o.fraction("progress"),
             lastOpenedAt = o.count("lastOpenedAt"),
             completedAt = o.long("completedAt")?.takeIf { it > 0 },
+            fromOnline = o.opt("fromOnline") == true && (o.long("completedAt") ?: 0) > 0,
             lastPage = o.small("lastPage"),
             layoutPages = o.small("layoutPages"),
             isManga = o.opt("isManga") == true,

@@ -58,8 +58,10 @@ internal class StreamReading(
     var nextState by mutableStateOf<StreamNext>(StreamNext.Offered)
 
     /** Remembers the page; written before the job ends. */
-    fun keep(page: Int, atEnd: Boolean): Job = reader.keep(catalog, entry, page, atEnd)
-    fun keepDirection(rtl: Boolean) = reader.keepDirection(catalog, entry, directionKey, rtl)
+    fun keep(page: Int, atEnd: Boolean): Job = reader.keep(catalog, seen, page, atEnd)
+    fun keepDirection(rtl: Boolean) = reader.keepDirection(catalog, seen, directionKey, rtl)
+
+    private val seen = SeenChapter(entry, place)
 
     fun openNext() = reader.openNext(this)
     fun close() = pages.close()
@@ -129,8 +131,9 @@ internal class StreamReader(private val app: ThorApp) {
         val online = place.series
         val series = if (online != null) app.online.targetSeries(c, online) else StreamLogic.seriesOf(e, null)
         val directionKey = "rtl_${c.id}|" + (OnlineLogic.compact(online ?: series).ifEmpty { null } ?: place.group)
-        val keptPage = app.follows.pageOf(c, e.baseId) ?: keptPage(c, e.baseId) ?: -1
-        val keptRtl = app.follows.directionOf(c, e.baseId)
+        val seen = SeenChapter(e, place)
+        val keptPage = app.follows.pageOf(c, seen) ?: keptPage(c, e.baseId) ?: -1
+        val keptRtl = app.follows.directionOf(c, seen)
         val book = withContext(Dispatchers.IO) {
             // A book of the same series, for its direction and its type.
             val key = seriesKey(series)
@@ -162,11 +165,19 @@ internal class StreamReader(private val app: ThorApp) {
     fun keptDirection(c: Catalog, title: String, url: String?): Boolean? =
         listOfNotNull(OnlineLogic.compact(title).ifEmpty { null }, url).map { "rtl_${c.id}|$it" }.firstOrNull(prefs::contains)?.let { prefs.getBoolean(it, false) }
 
-    fun keep(c: Catalog, e: Opds.Entry, page: Int, atEnd: Boolean): Job {
-        val key = pageKey(c, e.baseId)
+    /** The chapters [ids] of [c] are followed now: their pages are kept there ([FollowStore]), and an id given to another one doesn't bring them back. */
+    fun moved(c: Catalog, ids: Collection<String>) {
+        if (ids.isNotEmpty()) prefs.edit().apply { ids.forEach { remove(pageKey(c, it)) } }.apply()
+    }
+
+    /** Is a page remembered for a chapter of the catalog [id]? */
+    fun hasPages(id: String): Boolean = prefs.all.keys.any { it.startsWith("page_$id|") }
+
+    fun keep(c: Catalog, seen: SeenChapter, page: Int, atEnd: Boolean): Job {
+        val key = pageKey(c, seen.entry.baseId)
         val kept = StreamLogic.toKeep(page, atEnd)
         prefs.edit().apply { if (kept == null) remove(key) else putInt(key, kept) }.apply()
-        val followed = app.follows.keep(c, e.baseId, page, atEnd)
+        val followed = app.follows.keep(c, seen, page, atEnd)
         // (An empty commit: ends once all of it is on disk.)
         return app.scope.launch(Dispatchers.IO + NonCancellable) {
             prefs.edit().commit()
@@ -174,9 +185,9 @@ internal class StreamReader(private val app: ThorApp) {
         }
     }
 
-    fun keepDirection(c: Catalog, e: Opds.Entry, key: String, rtl: Boolean) {
+    fun keepDirection(c: Catalog, seen: SeenChapter, key: String, rtl: Boolean) {
         prefs.edit().putBoolean(key, rtl).apply()
-        app.follows.keepDirection(c, e.baseId, rtl)
+        app.follows.keepDirection(c, seen, rtl)
     }
 
     /** The catalog [id] is removed: what was remembered of it too. */

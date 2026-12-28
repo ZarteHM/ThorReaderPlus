@@ -18,10 +18,9 @@ import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.SeriesDirection
 import dev.thorreader.app.data.followingSeries
-import dev.thorreader.app.data.held
+import dev.thorreader.app.data.join
 import dev.thorreader.app.data.putBook
 import dev.thorreader.app.data.seriesKey
-import dev.thorreader.app.data.write
 import dev.thorreader.app.engine.BookTextStyle
 import dev.thorreader.app.engine.LineSpacing
 import dev.thorreader.app.engine.TextAlignment
@@ -387,7 +386,6 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             val shelves = db.shelves()
             restoreShelves(shelves.shelves(), data.shelves, use, now).forEach { if (it.id == 0L) shelves.insert(it) else shelves.update(it) }
             data.shelves.forEach { s -> seriesKey(s.name)?.let { shelves.idOf(it) }?.let { id -> s.series.forEach { shelves.addSeries(id, it) } } }
-            restoreOnline(data.online, use)
             found.forEach { (i, id) ->
                 shelves.putBook(id, data.books[i].shelves, now)
                 MarkRules.restore(marks[id].orEmpty(), data.books[i].marks, id, use).let { r ->
@@ -396,6 +394,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 }
             }
         }
+        restoreOnline(data.online, use)
         found.forEach { (i, id) -> applyExtras(byId.getValue(id), marks[id] != null, data.books[i], how, staged) }
 
         val stamp = System.currentTimeMillis()
@@ -434,24 +433,17 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
     }
 
     /**
-     * In a transaction: the series read from their catalog, put together with those here. One whose catalog isn't set up is there
-     * all the same, and waits for it ([dev.thorreader.app.opds.FollowStore.catalogAdded]).
+     * The series read from their catalog, put together with those here. One whose catalog isn't set up is there all the same, and
+     * waits for it ([dev.thorreader.app.opds.FollowStore.catalogAdded]). Each by itself: one that can't be written is left out, not the others.
      */
     private suspend fun restoreOnline(series: List<HeldSeries>, use: Boolean) {
         if (series.isEmpty()) return
         val free = Catalogs.FREE.map { it.second }
         val saved = runCatching { JSONArray(prefs("opds").getString("catalogs", "[]")) }.getOrDefault(JSONArray())
         val catalogs = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }.associate { it.optString("id") to backupAddress(it.optString("url"), free) }
-        val online = db.online()
-        val here = online.all().groupByTo(HashMap()) { it.catalogId }
         for (s in series) {
-            val from = FollowRules.restored(s, catalogs)
-            val rows = here.getOrPut(from.series.catalogId) { ArrayList() }
-            val before = FollowRules.same(rows, from.series)?.let { online.held(it) }
-            val after = if (before == null) from else FollowRules.joined(before, from, use)
-            val id = online.write(before, after)
-            rows.removeAll { it.id == id }
-            rows += after.series.copy(id = id)
+            runCatching { db.withTransaction { db.online().join(FollowRules.restored(s, catalogs), use) } }
+                .onFailure { Log.w(TAG, "Backup: a series read online couldn't be put back", it) }
         }
     }
 

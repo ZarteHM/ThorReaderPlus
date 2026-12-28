@@ -1,5 +1,6 @@
 package dev.thorreader.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -83,6 +84,11 @@ data class Book(
     /** The lookup found no confident match: shown under "Needs review". */
     val needsReview: Boolean = false,
     val lookupAt: Long = 0,
+    /**
+     * [completedAt] comes from reading it in its catalog: nobody has got to the end of this file yet. "Remove finished" leaves it.
+     * Until its last page is reached, or the reader marks it by hand.
+     */
+    @ColumnInfo(defaultValue = "0") val fromOnline: Boolean = false,
 ) {
     fun edited(field: String): Boolean = editedFields?.split(',')?.contains(field) == true
 
@@ -118,12 +124,20 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE uri = :uri")
     suspend fun withUri(uri: String): Book?
 
-    /** The place of a book just downloaded, from the chapter that was read in its catalog. Never over one of its own. */
+    /**
+     * The place of a downloaded book, from the chapter read in its catalog. Never over one of its own: only if it is as [was]
+     * ([Book.lastOpenedAt]) and nobody finished it here. Read: [Book.fromOnline] is set with it.
+     */
     @Query(
         "UPDATE books SET posChapter = :chapter, posFraction = 0, progress = :progress, lastPage = :lastPage, completedAt = :completedAt, " +
-            "lastOpenedAt = :openedAt WHERE id = :id AND lastOpenedAt = 0 AND completedAt IS NULL",
+            "fromOnline = CASE WHEN :completedAt IS NULL THEN 0 ELSE 1 END, lastOpenedAt = :openedAt " +
+            "WHERE id = :id AND lastOpenedAt = :was AND (completedAt IS NULL OR fromOnline = 1)",
     )
-    suspend fun givePlace(id: Long, chapter: Int, progress: Float, lastPage: Int, completedAt: Long?, openedAt: Long)
+    suspend fun givePlace(id: Long, chapter: Int, progress: Float, lastPage: Int, completedAt: Long?, openedAt: Long, was: Long)
+
+    /** The end of the file was reached too: it is finished like any other. */
+    @Query("UPDATE books SET fromOnline = 0 WHERE id = :id")
+    suspend fun setReadHere(id: Long)
 
     @Query("SELECT COUNT(*) FROM books WHERE uri = :uri")
     suspend fun countWithUri(uri: String): Int
@@ -158,8 +172,12 @@ interface BookDao {
     suspend fun setCompleted(id: Long, at: Long?)
 
     /** Marked finished / unread by hand: back to the first page (the next read starts from the top). */
-    @Query("UPDATE books SET completedAt = :at, posChapter = 0, posFraction = 0, progress = 0, lastPage = 0 WHERE id = :id")
+    @Query("UPDATE books SET completedAt = :at, fromOnline = 0, posChapter = 0, posFraction = 0, progress = 0, lastPage = 0 WHERE id = :id")
     suspend fun setCompletedFromStart(id: Long, at: Long?)
+
+    /** "Read again": from its first page, and still finished. */
+    @Query("UPDATE books SET posChapter = 0, posFraction = 0, progress = 0, lastPage = 0 WHERE id = :id")
+    suspend fun restart(id: Long)
 
     @Query("UPDATE books SET lastPage = :page WHERE id = :id")
     suspend fun setLastPage(id: Long, page: Int)
@@ -327,7 +345,7 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE TABLE IF NOT EXISTS `shelf_series` (`shelfId` INTEGER NOT NULL, `seriesKey` TEXT NOT NULL, PRIMARY KEY(`shelfId`, `seriesKey`))",
         )
 
-        /** v8 -> v9 (6.0): the series read from their catalog, in two new tables. Nothing that was there is touched. */
+        /** v8 -> v9 (6.0): the series read from their catalog, in two new tables, and one more column for the books. Their rows keep all they had. */
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) = ONLINE_SQL.forEach(db::execSQL)
         }
@@ -336,7 +354,7 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE TABLE IF NOT EXISTS `online_series` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `catalogId` TEXT NOT NULL, " +
                 "`server` TEXT NOT NULL, `catalogName` TEXT NOT NULL, `kind` TEXT NOT NULL, `listKey` TEXT NOT NULL, `listRef` TEXT, " +
                 "`title` TEXT NOT NULL, `series` TEXT, `seriesKey` TEXT NOT NULL, `author` TEXT, `coverUrl` TEXT, `coverPath` TEXT, " +
-                "`type` TEXT NOT NULL, `genres` TEXT, `lookupState` TEXT, `rtl` INTEGER, `addedAt` INTEGER NOT NULL, " +
+                "`type` TEXT NOT NULL, `genres` TEXT, `lookupState` TEXT, `feedTitle` TEXT, `rtl` INTEGER, `addedAt` INTEGER NOT NULL, " +
                 "`lastReadAt` INTEGER NOT NULL, `listedAt` INTEGER NOT NULL, `followed` INTEGER NOT NULL)",
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_series_catalogId_listKey` ON `online_series` (`catalogId`, `listKey`)",
             "CREATE INDEX IF NOT EXISTS `index_online_series_seriesKey` ON `online_series` (`seriesKey`)",
@@ -345,6 +363,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "`pages` INTEGER NOT NULL, `page` INTEGER NOT NULL, `readAt` INTEGER, `openedAt` INTEGER NOT NULL, " +
                 "`fresh` INTEGER NOT NULL, `listed` INTEGER NOT NULL)",
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_chapters_seriesId_baseId` ON `online_chapters` (`seriesId`, `baseId`)",
+            "ALTER TABLE `books` ADD COLUMN `fromOnline` INTEGER NOT NULL DEFAULT 0",
         )
     }
 }

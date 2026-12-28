@@ -9,7 +9,10 @@
 - When you read a chapter or a book from a catalog, the app now keeps its series: the list of chapters, which ones you finished, and
   the page of each one. The library doesn't show these series yet.
 - **Download** a chapter you began online: the file opens at the same page. When the file is deleted, the chapter keeps its place.
-  (An EPUB only takes over that it was finished, not the page.)
+  (An EPUB only takes over that it was finished, not the page.) If you read on online while it downloads, the file gets the newer page.
+- "Remove finished" never removes a file you only read online: you have to reach its end in the file, or mark it as completed
+  yourself. Chapters you finished online aren't downloaded ahead any more.
+- If a server is set up again and gives its numbers to other series, your pages stay with the right series.
 - **Backups** have these series too, with no password and no address of a server's private part. A version before 6.0 can restore
   such a backup, without them.
 

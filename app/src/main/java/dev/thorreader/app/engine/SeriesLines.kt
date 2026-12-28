@@ -220,6 +220,22 @@ object SeriesLines {
     /** Where a file starts: what [org] was read of in the catalog. */
     data class Place(val chapter: Int, val progress: Float, val lastPage: Int, val completedAt: Long?, val openedAt: Long)
 
+    /** What [Book.lastOpenedAt] is for a file that has the place of [c], until it is opened itself. */
+    private fun stamp(c: OnlineChapter): Long = maxOf(c.openedAt, c.readAt ?: 0L)
+
+    /**
+     * [before] is now [after]: read on from the catalog, while its file [book] was there or on its way. The file's new place;
+     * null: it was opened or marked itself, and keeps its own.
+     */
+    fun carried(before: OnlineChapter?, after: OnlineChapter, book: Book): Place? {
+        if (book.completed && !book.fromOnline) return null
+        if (book.lastOpenedAt > 0) {
+            if (before == null || book.lastOpenedAt != stamp(before)) return null
+            if (before.read && !book.completed) return null // marked as unread
+        }
+        return toFile(after, book)
+    }
+
     /**
      * [book], just downloaded, goes on from [c]. Null: nothing was read. The page is no further than the file's last; another
      * number of pages in a PDF is the same way through it. (In a text there is no such page: only that it was read.)
@@ -229,20 +245,25 @@ object SeriesLines {
         val format = formatOf(book)
         val page = if (format?.reflowable != false) 0 else scaled(c.page, c.pages, book.pageCount, format.comic)
         val progress = if (page > 0 && book.pageCount > 0) ((page + 1f) / book.pageCount).coerceIn(0f, 1f) else 0f
-        return Place(page, progress, if (page > 0) page + 1 else 0, c.readAt, maxOf(c.openedAt, c.readAt ?: 0L))
+        return Place(page, progress, if (page > 0) page + 1 else 0, c.readAt, stamp(c))
     }
 
-    /** The file [book] of [c] goes away: what was read of it stays with the row of the catalog. */
+    /**
+     * The file [book] of [c] goes away: what was read of it stays with the row of the catalog. What was read there stays read,
+     * and its place stays as it is if the file wasn't opened since.
+     */
     fun fromFile(book: Book, c: OnlineChapter): OnlineChapter {
-        // Never read as a file, or read from the catalog since.
-        if (book.lastOpenedAt < c.openedAt || (book.lastOpenedAt <= 0 && !book.completed)) return c
+        if (book.lastOpenedAt <= stamp(c)) {
+            // (But it may have been marked.)
+            return if (book.completed && !book.fromOnline && !c.read) c.copy(page = 0, readAt = book.completedAt, fresh = false) else c
+        }
         val format = formatOf(book)
         val pages = if (c.pages > 0) c.pages else if (format?.reflowable == false) book.pageCount else 0
         val page = if (format?.reflowable != false) (book.progress * pages).toInt().coerceIn(0, maxOf(0, pages - 1))
         else scaled(book.posChapter, book.pageCount, pages, format.comic)
         // Read to its end, it starts again from its first page.
         val ended = book.completed && pages > 0 && page >= pages - 1
-        return c.copy(page = if (ended) 0 else page, pages = pages, readAt = book.completedAt, openedAt = book.lastOpenedAt, fresh = false)
+        return c.copy(page = if (ended) 0 else page, pages = pages, readAt = c.readAt ?: book.completedAt, openedAt = book.lastOpenedAt, fresh = false)
     }
 
     private fun formatOf(b: Book): BookFormat? = BookFormat.entries.firstOrNull { it.name == b.format }

@@ -1009,7 +1009,7 @@ class ThorApp : Application() {
                 val b = db.books().get(id)
                 // (Not setCompleted: that is "Mark as completed", with today's date, and tells the reading lists.)
                 if (b?.restarts(again) == true) {
-                    db.books().setCompletedFromStart(id, b.completedAt)
+                    db.books().restart(id)
                     progressSync.restarted(b)
                     db.books().get(id)
                 } else b

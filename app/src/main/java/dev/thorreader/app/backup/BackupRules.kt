@@ -82,6 +82,12 @@ fun mergeBook(here: Book, hereMarked: Boolean, from: BackupBook, how: Restore): 
             progress = backup.progress,
             lastOpenedAt = backup.lastOpenedAt,
             completedAt = backup.completedAt ?: here.completedAt,
+            // (Finished here, really: it stays so.)
+            fromOnline = when {
+                here.completed && !here.fromOnline -> false
+                backup.completed -> backup.fromOnline
+                else -> here.fromOnline
+            },
             lastPage = backup.lastPage,
             layoutPages = backup.layoutPages,
         )

@@ -282,30 +282,35 @@ class OnlineIndex(private val app: ThorApp) {
     private suspend fun askChapters(item: Item): List<Opds.Entry> {
         if (item.entry.id.startsWith(BOOK_SERIES)) {
             // Already in the catalog's list: nothing more to ask.
-            return booksOf(item, app.db.books().all()).also { listed[item.key] = Listed(System.currentTimeMillis(), it) }
+            return booksOf(item, app.db.books().all()).also { listed[item.key] = Listed(System.currentTimeMillis(), it, whole = true, null) }
         }
         val got = ArrayList<Opds.Entry>()
         var url: String? = item.entry.navigation?.href ?: return emptyList()
         var pages = 0
+        var said: String? = null
         while (url != null && pages < 40) {
             val f = app.catalogs.feed(item.catalog, url)
+            if (said == null) said = f.title.ifBlank { null }
             got += f.entries.filter { it.isBook || it.navigation != null }
             url = f.next?.takeIf { it != url }
             pages++
         }
-        listed[item.key] = Listed(System.currentTimeMillis(), got)
+        listed[item.key] = Listed(System.currentTimeMillis(), got, whole = url == null, said)
         if (listed.size > MAX_LISTED) listed.minByOrNull { it.value.at }?.let { listed.remove(it.key) }
-        app.follows.listCame(item.catalog, item.entry.navigation!!.href, item.entry.title, got, whole = url == null, cover = item.entry.thumbnail)
+        app.follows.listCame(item.catalog, item.entry.navigation!!.href, item.entry.title, said, got, whole = url == null, cover = item.entry.thumbnail)
         return got
     }
 
-    private class Listed(val at: Long, val list: List<Opds.Entry>)
+    /** [whole]: to its end. [said]: what the list calls itself. */
+    class Listed(val at: Long, val list: List<Opds.Entry>, val whole: Boolean, val said: String?)
 
     /** The last lists [chaptersOf] got (main thread; a state map: the shelf's checks follow it). */
     private val listed = mutableStateMapOf<String, Listed>()
 
     /** What [chaptersOf] gave less than an hour ago, or null. Asks nothing. */
-    fun chaptersKnown(item: Item): List<Opds.Entry>? = listed[item.key]?.takeIf { System.currentTimeMillis() - it.at < STALE_MS }?.list
+    fun chaptersKnown(item: Item): List<Opds.Entry>? = listKnown(item)?.list
+
+    fun listKnown(item: Item): Listed? = listed[item.key]?.takeIf { System.currentTimeMillis() - it.at < STALE_MS }
 
     /** The series of [all] whose list is known and that the library has all of. Off the screen's thread. */
     fun complete(all: List<Item>, books: List<Book>): Set<String> {
@@ -675,9 +680,10 @@ class OnlineIndex(private val app: ThorApp) {
                     .let { marksCache.getOrPut(marksKey) { it } }
             val now = System.currentTimeMillis()
             val skip = chapters.mapNotNullTo(HashSet()) { e -> e.baseId.takeIf { marks.skip(it, now) } } // hash lookups: cheap here
+            val read = app.follows.readOf(item, chapters)
             val next = withContext(Dispatchers.Default) {
                 val isOwned = ownedChecker(item.catalog, item.entry.title, work.books)
-                OnlineLogic.nextToDownload(chapters, plan.kind, plan.after, plan.download) { e ->
+                OnlineLogic.nextToDownload(chapters, plan.kind, plan.after, plan.download, read) { e ->
                     e.baseId in skip || isOwned(e) ||
                         progress[chapterKey(item.catalog, e)] != null || queued[chapterKey(item.catalog, e)] == true
                 }
@@ -727,9 +733,9 @@ class OnlineIndex(private val app: ThorApp) {
 
     /**
      * Download [e] from the catalog's window; in an online series ([series]: its name there), it gets the name chosen in
-     * Series info. Goes on when the window closes.
+     * Series info. [of]: the name of the list it is in, when that is the list of a series. Goes on when the window closes.
      */
-    fun download(c: Catalog, e: Opds.Entry, series: String?) {
+    fun download(c: Catalog, e: Opds.Entry, series: String?, of: String? = null) {
         val link = e.best ?: e.stream ?: return
         val k = chapterKey(c, e)
         if (queued[k] == true || (progress[k] ?: DONE) != DONE) return
@@ -741,7 +747,7 @@ class OnlineIndex(private val app: ThorApp) {
             withContext(Dispatchers.Main) { progress.remove(k) }
         }
         app.scope.launch {
-            val err = app.catalogs.download(c, e, link, series?.takeIf { e.isSuwayomiChapter }?.let { targetSeries(c, it) }, after, source = series) { p -> progress[k] = p }
+            val err = app.catalogs.download(c, e, link, series?.takeIf { e.isSuwayomiChapter }?.let { targetSeries(c, it) }, after, source = series, of = of) { p -> progress[k] = p }
             if (err == null) progress[k] = DONE else {
                 progress.remove(k)
                 failure(err)?.let { failed[k] = it }

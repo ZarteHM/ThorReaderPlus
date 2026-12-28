@@ -84,6 +84,9 @@ internal class BrowsePage(val url: String, val title: String, val search: Boolea
     /** While it loads: the rows here so far, once a second part is asked for. */
     var soFar by mutableIntStateOf(0)
 
+    /** What the catalog calls it, in the list itself. */
+    var said: String? = null
+
     /** The addresses read. */
     val done = HashSet<String>()
 
@@ -130,7 +133,7 @@ internal class CatalogVisit(val catalog: String, first: BrowsePage) {
         val list = stack.getOrNull(stack.size - 2)?.takeIf { StreamLogic.openedFrom(it.entries, it.at, e) } ?: top
         val at = if (list === top) top.entries.indexOf(e) else list.entries.indexOfFirst { Opds.key(it) == list.at }
         val whole = list.loaded && list.next == null && list.error == null && list.cut == null
-        val of = if (list.search || OnlineAddress.seriesKey(list.url) == null) null else StreamList(list.url, list.title, whole)
+        val of = if (list.search || OnlineAddress.seriesKey(list.url) == null) null else StreamList(list.url, list.title, whole, list.said)
         return StreamPlace(list.entries, if (list.search) -1 else at, series, if (list.search) e.baseId else list.url, of) { reads(list, it) }
     }
 }
@@ -215,6 +218,7 @@ fun CatalogBrowser(c: Catalog) {
                 if (more == null && app.typing == null && app.seriesInfo == null && !app.downloads.screenOpen) page.moves = app.padMoves
                 page.entries = all
                 page.next = read.next
+                page.said = read.last.title.ifBlank { null }
                 page.error = read.broken?.let { it.said ?: ui(R.string.cant_be_reached) }
                 page.cut = page.error.takeIf { series }
                 page.loaded = true
@@ -297,7 +301,7 @@ fun CatalogBrowser(c: Catalog) {
                             page.at = Opds.key(e)
                             app.streams.read(c, e, visit.placeOf(e, seriesTitle))
                         },
-                        onDownload = { app.online.download(c, it, seriesTitle) },
+                        onDownload = { app.online.download(c, it, seriesTitle, visit.placeOf(it, seriesTitle).list?.title) },
                     ) { load(page, it) }
                 }
             }

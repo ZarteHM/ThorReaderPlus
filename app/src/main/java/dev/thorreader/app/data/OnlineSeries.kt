@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.opds.FollowRules
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +50,8 @@ data class OnlineSeries(
     /** From the online lookup, as [Book.genres] and [Book.lookupState]. */
     val genres: String? = null,
     val lookupState: String? = null,
+    /** What its list called itself when it last came: it can be more than [title]. Known by it when the server numbers its series again. */
+    val feedTitle: String? = null,
     /** Reading direction chosen in the reader; null: the library's. */
     val rtl: Boolean? = null,
     val addedAt: Long,
@@ -156,25 +159,33 @@ interface OnlineDao {
     @Query("SELECT COUNT(*) FROM online_series")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM online_series WHERE catalogId = :catalogId")
+    suspend fun ofCatalog(catalogId: String): List<OnlineSeries>
+
     /** How many leave the library with this catalog. */
     @Query("SELECT COUNT(*) FROM online_series WHERE catalogId = :catalogId AND followed = 1")
     suspend fun countOf(catalogId: String): Int
 
+    /** Is there a page, or a chapter read, in this catalog? */
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM online_series s JOIN online_chapters c ON c.seriesId = s.id " +
+            "WHERE s.catalogId = :catalogId AND (c.page > 0 OR c.openedAt > 0 OR c.readAt IS NOT NULL))",
+    )
+    suspend fun hasPlaces(catalogId: String): Boolean
+
     @Query("SELECT * FROM online_series WHERE id = :id")
     suspend fun get(id: Long): OnlineSeries?
-
-    @Query("SELECT * FROM online_series WHERE catalogId = :catalogId AND listKey = :listKey")
-    suspend fun find(catalogId: String, listKey: String): OnlineSeries?
 
     @Query("SELECT * FROM online_series WHERE seriesKey = :key")
     suspend fun withKey(key: String): List<OnlineSeries>
 
-    /** The one of this catalog that has this chapter; a series rather than a single book. */
-    @Query("SELECT s.* FROM online_series s JOIN online_chapters c ON c.seriesId = s.id WHERE s.catalogId = :catalogId AND c.baseId = :baseId ORDER BY s.kind DESC, s.followed DESC LIMIT 1")
-    suspend fun holding(catalogId: String, baseId: String): OnlineSeries?
+    /** The chapters of this catalog with one of these ids: a server set up again may give them to another series. */
+    @Query("SELECT c.* FROM online_series s JOIN online_chapters c ON c.seriesId = s.id WHERE s.catalogId = :catalogId AND c.baseId IN (:baseIds)")
+    suspend fun withIds(catalogId: String, baseIds: List<String>): List<OnlineChapter>
 
-    @Query("SELECT c.* FROM online_chapters c JOIN online_series s ON s.id = c.seriesId WHERE s.catalogId = :catalogId AND c.baseId = :baseId ORDER BY s.kind DESC, s.followed DESC LIMIT 1")
-    suspend fun chapter(catalogId: String, baseId: String): OnlineChapter?
+    /** Those of the single books of this catalog. */
+    @Query("SELECT c.* FROM online_series s JOIN online_chapters c ON c.seriesId = s.id WHERE s.catalogId = :catalogId AND s.kind = 'BOOK'")
+    suspend fun ofBooks(catalogId: String): List<OnlineChapter>
 
     @Query("SELECT * FROM online_chapters WHERE id = :id")
     suspend fun chapter(id: Long): OnlineChapter?
@@ -207,22 +218,18 @@ interface OnlineDao {
     @Query("DELETE FROM online_series WHERE id = :id")
     suspend fun deleteSeries(id: Long)
 
-    /** Nothing happens for a chapter that isn't here. [done]: its end was reached. */
-    @Query(
-        "UPDATE online_chapters SET page = :page, openedAt = :now, fresh = 0, readAt = CASE WHEN :done THEN COALESCE(readAt, :now) ELSE readAt END " +
-            "WHERE baseId = :baseId AND seriesId IN (SELECT id FROM online_series WHERE catalogId = :catalogId)",
-    )
-    suspend fun keep(catalogId: String, baseId: String, page: Int, done: Boolean, now: Long)
+    @Query("UPDATE online_chapters SET baseId = 'moving:' || id WHERE id = :id")
+    suspend fun freeId(id: Long)
 
-    @Query("UPDATE online_series SET lastReadAt = :now WHERE id IN (SELECT c.seriesId FROM online_chapters c WHERE c.baseId = :baseId) AND catalogId = :catalogId")
-    suspend fun keepTime(catalogId: String, baseId: String, now: Long)
+    @Query("UPDATE online_series SET lastReadAt = :now WHERE id = :id")
+    suspend fun setRead(id: Long, now: Long)
 
-    @Query("UPDATE online_series SET rtl = :rtl WHERE id IN (SELECT c.seriesId FROM online_chapters c WHERE c.baseId = :baseId) AND catalogId = :catalogId")
-    suspend fun keepDirection(catalogId: String, baseId: String, rtl: Boolean)
+    @Query("UPDATE online_series SET rtl = :rtl WHERE id = :id")
+    suspend fun setRtl(id: Long, rtl: Boolean)
 
     /** Marked by hand: back to its first page, like a book. */
     @Query("UPDATE online_chapters SET readAt = :at, page = 0, fresh = 0 WHERE id = :id")
-    suspend fun setRead(id: Long, at: Long?)
+    suspend fun mark(id: Long, at: Long?)
 
     @Query("UPDATE online_chapters SET fresh = 0 WHERE fresh = 1 AND seriesId IN (SELECT id FROM online_series WHERE seriesKey = :key)")
     suspend fun seen(key: String)
@@ -251,7 +258,10 @@ suspend fun OnlineDao.write(before: HeldSeries?, after: HeldSeries): Long {
     val kept = after.chapters.mapTo(HashSet()) { it.id }
     // (First: an id may pass from one row to another.)
     here.keys.filter { it !in kept }.forEach { deleteChapter(it) }
-    after.chapters.filter { it.id != 0L && it != here[it.id] }.takeIf { it.isNotEmpty() }?.let { update(it) }
+    val changed = after.chapters.filter { it.id != 0L && it != here[it.id] }
+    // (Two may have changed places: each first leaves its own.)
+    changed.filter { it.baseId != here[it.id]?.baseId }.forEach { freeId(it.id) }
+    if (changed.isNotEmpty()) update(changed)
     after.chapters.filter { it.id == 0L }.takeIf { it.isNotEmpty() }?.let { rows -> insert(rows.map { it.copy(seriesId = id) }) }
     return id
 }
@@ -261,4 +271,21 @@ suspend fun OnlineDao.held(series: OnlineSeries): HeldSeries = HeldSeries(series
 suspend fun OnlineDao.forgetSeries(id: Long) {
     deleteChaptersOf(id)
     deleteSeries(id)
+}
+
+/**
+ * In a transaction: [from], of a backup or that waited for its catalog (its row is then here, under its old one), takes its place in its
+ * catalog, as one with the same series there ([FollowRules.arrived]). [stays]: in the library if either was. False: its row is gone.
+ */
+internal suspend fun OnlineDao.join(from: HeldSeries, use: Boolean, stays: Boolean = false): Boolean {
+    val here = ofCatalog(from.series.catalogId).filter { it.id != from.series.id && FollowRules.near(it, from.series) }.map { held(it) }
+    val (before, after) = FollowRules.arrived(here, from, use)
+    val own = if (from.series.id == 0L) null else get(from.series.id)?.let { held(it) }
+    if (before == null) {
+        write(own, after)
+        return true
+    }
+    if (own != null) forgetSeries(own.series.id)
+    write(before, if (stays) after.copy(series = after.series.copy(followed = before.series.followed || from.series.followed)) else after)
+    return false
 }

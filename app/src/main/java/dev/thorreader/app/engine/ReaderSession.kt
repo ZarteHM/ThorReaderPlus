@@ -418,7 +418,11 @@ class ReaderSession internal constructor(
      */
     private fun checkCompleted(atEnd: Boolean = false) {
         val p = pagination ?: return
-        if (book.completedAt != null || !(atEnd || p.isLastView(viewIndex))) return
+        if (!(atEnd || p.isLastView(viewIndex))) return
+        if (book.completedAt != null) {
+            if (book.fromOnline) readHere()
+            return
+        }
         val at = System.currentTimeMillis()
         book = book.copy(completedAt = at)
         // The last view is never "passed": its pages are counted here.
@@ -435,6 +439,16 @@ class ReaderSession internal constructor(
             launch(Dispatchers.Main) { app.online.autoManage("reached the end") }
         }
         Log.i(TAG, "Completed '${book.title}' (last page reached)")
+    }
+
+    /** Read in its catalog before, now to the end of its file too: finished since then, but "Remove finished" may take it from now on. */
+    private fun readHere() {
+        book = book.copy(fromOnline = false)
+        val id = book.id
+        app.scope.launch(Dispatchers.IO + NonCancellable) {
+            app.db.books().setReadHere(id)
+            launch(Dispatchers.Main) { app.online.autoManage("reached the end") }
+        }
     }
 
     // ---- marks: bookmarks, the page left, highlights (stored as book locations) ---------------
@@ -543,7 +557,7 @@ class ReaderSession internal constructor(
 
     /** Completion changed from the library popup while this book is open. */
     fun applyCompleted(at: Long?) {
-        book = book.copy(completedAt = at)
+        book = book.copy(completedAt = at, fromOnline = false)
     }
 
     /** Swap in a new pagination, staying on the same place in the book. */

@@ -48,11 +48,12 @@ class FollowTest {
     }
 
     @Test
-    fun theMigrationOnlyAddsTables() {
+    fun theMigrationOnlyAdds() {
         assertEquals(8 to 9, AppDatabase.MIGRATION_8_9.startVersion to AppDatabase.MIGRATION_8_9.endVersion)
-        assertEquals(5, asked.size)
-        assertTrue(asked.all { Regex("^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS ").containsMatchIn(it) })
-        assertTrue("no table that was there", asked.none { Regex("`(books|marks|series_direction|shelves|shelf_books|shelf_series)`").containsMatchIn(it) })
+        assertEquals(6, asked.size)
+        val tables = asked.filter { Regex("^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS ").containsMatchIn(it) }
+        assertEquals("and one column", listOf("ALTER TABLE `books` ADD COLUMN `fromOnline` INTEGER NOT NULL DEFAULT 0"), asked - tables.toSet())
+        assertTrue("no table that was there", tables.none { Regex("`(books|marks|series_direction|shelves|shelf_books|shelf_series)`").containsMatchIn(it) })
     }
 
     @Test
@@ -275,15 +276,6 @@ class FollowTest {
         assertNull("which one?", FollowRules.catalogFor("gone", "https://komga.lan", here))
         assertNull(FollowRules.catalogFor("gone", "", here))
         assertEquals("waits", "gone", FollowRules.restored(HeldSeries(series(catalog = "gone"), emptyList()), emptyMap()).series.catalogId)
-    }
-
-    @Test
-    fun theSameSeriesKnownByItsTitleOnly() {
-        val rows = listOf(series(), series(key = "series/8", title = "Bleach").copy(id = 2))
-        assertEquals(1L, FollowRules.same(rows, series().copy(id = 0))?.id)
-        assertEquals(2L, FollowRules.same(rows, series(key = OnlineAddress.titleKey("Bleach"), title = "Bleach"))?.id)
-        assertNull("another number", FollowRules.same(rows, series(key = "series/9")))
-        assertNull("another catalog", FollowRules.same(rows, series(catalog = "c2")))
     }
 
     @Test

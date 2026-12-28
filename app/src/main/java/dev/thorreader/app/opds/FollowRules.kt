@@ -10,10 +10,28 @@ import dev.thorreader.app.engine.MangaUnits
 import dev.thorreader.app.engine.OnlineAddress
 import dev.thorreader.app.engine.OnlineLogic
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.SeriesLines
 import dev.thorreader.app.engine.StreamLogic
 
-/** The list a chapter was found in, when it is the one of a series. [whole]: all of it is here. */
-internal data class StreamList(val url: String, val title: String, val whole: Boolean)
+/** The list a chapter was found in, when it is the one of a series. [whole]: all of it is here. [said]: what the list calls itself. */
+internal data class StreamList(val url: String, val title: String, val whole: Boolean, val said: String? = null)
+
+/** A chapter as the catalog has it now. [names]: what it calls its series, as far as that is known. */
+internal class SeenChapter(val entry: Opds.Entry, val names: List<String>) {
+    /** [place]: where it was found. */
+    constructor(e: Opds.Entry, place: StreamPlace) :
+        this(e, listOfNotNull(place.list?.title, place.list?.said, place.series, StreamLogic.seriesOf(e, null)))
+}
+
+/** What following something changes. [before]: the row that becomes [after], or null: a new one. */
+internal class Followed(
+    val before: HeldSeries?,
+    val after: HeldSeries,
+    /** Another series that had its number, as it was and as it is now. To write first. */
+    val apart: Pair<HeldSeries, HeldSeries>? = null,
+    /** Single books that are chapters of [after] now: their places are in it. */
+    val absorbed: List<HeldSeries> = emptyList(),
+)
 
 /** What is followed when something of a catalog is read or added: a series, or a single book. */
 internal data class FollowTarget(
@@ -57,6 +75,204 @@ internal object FollowRules {
         books.mapNotNull { b -> b.series?.trim()?.takeIf { it.isNotEmpty() } }.groupBy { seriesKey(it) }.values
             .maxWithOrNull(compareBy<List<String>> { it.size }.thenBy { n -> n.any { seriesKey(it) == seriesKey(name) } })?.first() ?: name
 
+    // ---- the same one, or another with its number ----
+
+    /** What every series has: "[Group] Vol. 2 Chapter 5", "Prologue". It says nothing of which series it is. */
+    private val COMMON = Regex(
+        """\[[^\]]*\]|(?<!\p{L})(chapters?|chapitres?|cap[ií]tulos?|cap|kapitel|folge|band|глава|том|chap|ch|c|episodes?|épisodes?|ep|volumes?|vol|v|tomes?|t|books?|livres?|seasons?|saisons?|parts?|parties?|pt|""" +
+            """prologue|epilogue|épilogue|one[- ]?shot|extras?|specials?|spécial|bonus|omake|afterword|foreword|interlude|side story|the|end|fin|final)(?!\p{L})|[第話话巻卷章回화권편]""",
+    )
+
+    fun isCommon(title: String): Boolean = OnlineLogic.titleKey(title).replace(COMMON, " ").count { it.isLetter() } < 3
+
+    private fun sameTitle(a: String, b: String) = OnlineLogic.titleKey(a) == OnlineLogic.titleKey(b)
+
+    /** One chapter under two titles: the same but for the case, or the same number. */
+    fun sameChapter(a: String, b: String): Boolean = sameTitle(a, b) || OnlineLogic.numberOf(a).let { it != null && it == OnlineLogic.numberOf(b) }
+
+    /** (Suwayomi: "Naruto | Chapter 3 | Details".) */
+    private fun nameKey(name: String?): String = OnlineLogic.compact(Opds.cleanTitle(name.orEmpty().substringBefore(" | ")))
+
+    /** Is one of [names] the name of [s] in its catalog? */
+    fun isNamed(s: OnlineSeries, names: List<String>): Boolean {
+        val mine = setOf(nameKey(s.title), nameKey(s.feedTitle)) - ""
+        return names.any { nameKey(it) in mine }
+    }
+
+    /** [GONE], as often as needed: the id of a chapter whose own has been given to another. */
+    private fun goneId(id: String, used: Set<String>): String {
+        var out = GONE + id
+        while (out in used) out = GONE + out
+        return out
+    }
+
+    private fun wasId(id: String): String {
+        var out = id
+        while (out.startsWith(GONE)) out = out.removePrefix(GONE)
+        return out
+    }
+
+    /**
+     * Is what the catalog has at the place of [here] still the same series? A server set up again numbers from 1 again, and a place
+     * must never go to another series. [names]: what the catalog calls it (never a name of ours); [list]: ids and titles of its chapters.
+     * Another name needs chapters known by more than "Chapter 5".
+     */
+    fun isSame(here: HeldSeries, names: List<String>, list: List<Pair<String, String>>): Boolean {
+        val titles = HashMap<String, String>()
+        list.forEach { (id, title) -> titles[OnlineAddress.safeId(id)] = title }
+        val both = here.chapters.mapNotNull { c -> titles[OnlineAddress.safeId(c.baseId)]?.let { c.title to it } }
+        if (here.series.kind == OnlineSeries.BOOK) return both.any { (a, b) -> sameTitle(a, b) }
+        if (isNamed(here.series, names)) return true
+        val same = both.filter { (a, b) -> sameTitle(a, b) }
+        val most = same.size * 2 >= both.size
+        return if (names.any { nameKey(it).isNotEmpty() }) most && same.any { !isCommon(it.first) }
+        else (most && same.isNotEmpty()) || here.chapters.none { it.hasPlace }
+    }
+
+    private fun titles(list: List<Opds.Entry>) = list.map { it.baseId to it.title }
+
+    /** Is [c] of [s] the chapter [seen]? */
+    private fun isIt(s: OnlineSeries, c: OnlineChapter, seen: SeenChapter): Boolean {
+        val id = seen.entry.baseId
+        if (c.baseId != id && c.baseId != OnlineAddress.safeId(id)) return false
+        val same = sameTitle(c.title, seen.entry.title)
+        if (s.kind == OnlineSeries.BOOK) return same
+        if (isNamed(s, seen.names)) return sameChapter(c.title, seen.entry.title)
+        return same && !isCommon(c.title)
+    }
+
+    /** Which of [rows] (chapters with its id, each with its series) is [seen]; null: none for sure. A series' rather than a single book. */
+    fun find(rows: List<Pair<OnlineSeries, OnlineChapter>>, seen: SeenChapter): Pair<OnlineSeries, OnlineChapter>? =
+        rows.filter { (s, c) -> isIt(s, c, seen) }.maxWithOrNull(compareBy({ it.first.kind == OnlineSeries.SERIES }, { it.first.followed }))
+
+    /** Another series has the number of [held] now: it keeps its places under its title, until it is found again. */
+    fun apart(held: HeldSeries): HeldSeries {
+        val used = held.chapters.mapTo(HashSet()) { it.baseId }
+        return HeldSeries(
+            held.series.copy(listKey = apartKey(held.series), listRef = null),
+            held.chapters.map { if (it.baseId.startsWith(GONE)) it.copy(links = null) else it.copy(baseId = goneId(it.baseId, used), links = null) },
+        )
+    }
+
+    fun apartKey(s: OnlineSeries): String =
+        if (s.kind == OnlineSeries.BOOK) "b:" + OnlineAddress.safeId(GONE + OnlineLogic.titleKey(s.title)) else OnlineAddress.titleKey(s.title)
+
+    // ---- followed ----
+
+    /**
+     * [target] is read ([opened]: that chapter, its first page is on screen) or added. [rows]: what is known of its list, all of it if
+     * [whole]; [listed]: they are one ([opened] alone isn't). [asked]: by "Read" or "Add", see [FollowStore.opened]. [here]: the rows of
+     * this catalog it may be; [keys]: all the [OnlineSeries.listKey] in use there. [books]: its single books. [new]: a row for it,
+     * [fill]: what the catalog says of it, put in a row. Null: nothing changes.
+     */
+    fun follow(
+        target: FollowTarget, rows: List<Opds.Entry>, whole: Boolean, names: List<String>, opened: Opds.Entry?, listed: Boolean, asked: Boolean, now: Long,
+        here: List<HeldSeries>, keys: Set<String>, books: List<HeldSeries>, kept: (Opds.Entry) -> Int?, new: () -> OnlineSeries, fill: (OnlineSeries) -> OnlineSeries,
+    ): Followed? {
+        // A chapter read from the library, or found elsewhere in the catalog (its newest, a search): of the series that has it.
+        val seen = opened?.takeIf { !listed }?.let { SeenChapter(it, names) }
+        val holding = seen?.let { find(here.filter { h -> h.series.kind == OnlineSeries.SERIES }.flatMap { h -> h.chapters.map { h.series to it } }, it) }
+            ?.let { (s, _) -> here.first { it.series.id == s.id } }
+        val known = here.firstOrNull { it.series.listKey == target.listKey && it.series.kind == target.kind }
+        val titled = if (target.kind != OnlineSeries.SERIES) null else here.firstOrNull { it.series.listKey == OnlineAddress.titleKey(target.title) }
+        val all = titles(rows)
+        var apart: Pair<HeldSeries, HeldSeries>? = null
+        val row = when {
+            holding != null -> holding
+            known != null && isSame(known, names, all) -> known
+            else -> {
+                if (known != null) {
+                    // Its number is another series' now.
+                    if (!asked || apartKey(known.series) in keys) return null
+                    apart = known to apart(known)
+                }
+                titled?.takeIf { it !== known && isSame(it, names, all) }
+            }
+        }
+        if (row != null && !row.series.followed && !asked) return null
+        // A series that knew no list takes the one it is given; the rows of another list are never put in it.
+        val own = row == null || row.series.listKey == target.listKey || row.series.listKey == OnlineAddress.titleKey(target.title)
+        val list = if (own) rows else listOfNotNull(opened)
+        val base = row?.series ?: new()
+        val learnt = own && target.listRef != null && target.kind == base.kind && here.none { it.series.id != base.id && it !== known && it.series.listKey == target.listKey } &&
+            (known == null || known === row || apart != null)
+        val taken = apart?.first?.chapters.orEmpty().mapTo(HashSet()) { it.baseId }
+        var chapters = listed(row?.chapters.orEmpty(), list, whole && own, first = base.listedAt <= 0) { e -> if (e.baseId in taken) null else kept(e) }
+        val singles = if (base.kind != OnlineSeries.SERIES) emptyList() else books.filter { b ->
+            // Read one by one before their series was known: they are its chapters now.
+            b.chapters.isNotEmpty() && b.chapters.all { one -> chapters.any { it.baseId == one.baseId && sameChapter(it.title, one.title) } }
+        }
+        singles.forEach { chapters = absorbed(chapters, it.chapters) }
+        // Just added: nothing of it is new.
+        if (row?.series?.followed != true) chapters = chapters.map { it.copy(fresh = false) }
+        if (opened != null) chapters = chapters.map { if (it.baseId == opened.baseId) it.copy(openedAt = now, fresh = false, pages = maxOf(it.pages, pagesOf(opened))) else it }
+        val after = fill(base).copy(
+            listKey = if (learnt) target.listKey else base.listKey, listRef = if (learnt) target.listRef else base.listRef,
+            title = if (learnt && listed) target.title else base.title, // (it may have been renamed there)
+            coverUrl = target.coverUrl ?: base.coverUrl,
+            addedAt = if (row?.series?.followed == false) now else base.addedAt,
+            listedAt = if (whole && own) now else base.listedAt,
+            lastReadAt = if (opened != null) now else base.lastReadAt,
+            followed = true,
+        )
+        return Followed(row, HeldSeries(after, chapters), apart, singles)
+    }
+
+    /**
+     * The list [rows] of the series [target] came. [said]: what it calls itself (not [FollowTarget.title], which may be ours). The row of
+     * [here] that takes it, as it was and as it is; null: none, or it isn't the same series any more, and nothing is written.
+     */
+    fun listCame(target: FollowTarget, rows: List<Opds.Entry>, whole: Boolean, said: String?, now: Long, here: List<HeldSeries>, kept: (Opds.Entry) -> Int?): Pair<HeldSeries, HeldSeries>? {
+        val names = listOfNotNull(said)
+        val row = (here.firstOrNull { it.series.listKey == target.listKey } ?: here.firstOrNull { it.series.listKey == OnlineAddress.titleKey(target.title) })
+            ?.takeIf { it.series.kind == OnlineSeries.SERIES && isSame(it, names, titles(rows)) } ?: return null
+        val chapters = listed(row.chapters, rows, whole, first = row.series.listedAt <= 0, kept)
+        if (chapters === row.chapters) return null
+        return row to HeldSeries(
+            row.series.copy(
+                listKey = target.listKey, listRef = target.listRef, title = target.title, feedTitle = said ?: row.series.feedTitle,
+                coverUrl = target.coverUrl ?: row.series.coverUrl, listedAt = if (whole) now else row.series.listedAt,
+            ),
+            chapters,
+        )
+    }
+
+    /** [c] left at [page]; [atEnd]: it is read, and starts again from its first page. */
+    fun left(c: OnlineChapter, page: Int, atEnd: Boolean, now: Long): OnlineChapter = c.copy(
+        page = if (atEnd) 0 else page.coerceIn(0, Catalogs.MAX_PAGES), openedAt = now, fresh = false, readAt = if (atEnd) c.readAt ?: now else c.readAt,
+    )
+
+    /**
+     * Is [book], saved under the id of [c] of [s], really its file? The id may have been another's. [source]: the series it was
+     * downloaded from ([Catalogs.sourceOf]).
+     */
+    fun isFile(s: OnlineSeries, c: OnlineChapter, book: Book, source: String?): Boolean {
+        val n = OnlineLogic.unitOfBook(book)
+        val place = c.place
+        if (n != null && place != null && n.first == place.first && n.second != place.second) return false
+        if (s.kind == OnlineSeries.BOOK) {
+            val title = OnlineLogic.compact(Opds.cleanTitle(c.title))
+            return title.isNotEmpty() && (title in OnlineLogic.compact(book.fileName.substringBeforeLast('.')) || title == OnlineLogic.compact(book.title))
+        }
+        return seriesKey(book.series) == s.seriesKey || isNamed(s, listOfNotNull(book.series)) || source?.substringAfter('|')?.let { isNamed(s, listOf(it)) } == true
+    }
+
+    /** What the file [book] gives back to its chapters [rows] as it goes: those that change. */
+    fun fileGone(book: Book, rows: List<OnlineChapter>): List<OnlineChapter> =
+        rows.mapNotNull { c -> SeriesLines.fromFile(book, c).takeIf { it != c } }
+
+    /** The series of the catalog [id] called [title] there get the name [series]: their ids, and the shelves' keys left without anything. */
+    fun renamed(all: List<OnlineSeries>, id: String, title: String, series: String, library: Set<String>): Pair<List<Long>, Set<String>> {
+        val key = seriesKey(series) ?: return emptyList<Long>() to emptySet()
+        val name = nameKey(title)
+        val rows = all.filter { it.catalogId == id && it.kind == OnlineSeries.SERIES && nameKey(it.title) == name }
+        val ids = rows.mapTo(HashSet()) { it.id }
+        val left = all.filter { it.id !in ids }.mapTo(HashSet()) { it.seriesKey } + library
+        return rows.map { it.id } to (rows.mapTo(HashSet()) { it.seriesKey } - left - key)
+    }
+
+    // ---- its list ----
+
     /** A row of a list that can be read or downloaded (not a folder). */
     fun isChapter(e: Opds.Entry): Boolean = e.isBook || (e.isSuwayomiChapter && e.navigation != null)
 
@@ -78,31 +294,60 @@ internal object FollowRules {
     fun listed(here: List<OnlineChapter>, list: List<Opds.Entry>, whole: Boolean, first: Boolean, kept: (Opds.Entry) -> Int? = { null }): List<OnlineChapter> {
         val rows = list.filter(::isChapter).distinctBy { it.baseId }.take(MAX_CHAPTERS)
         if (rows.isEmpty()) return here
-        val byId = here.associateByTo(HashMap()) { it.baseId }
-        val prints = here.filter { OnlineAddress.isPrint(it.baseId) }.associateBy { it.baseId }
-        fun mine(e: Opds.Entry) = byId[e.baseId] ?: if (prints.isEmpty()) null else prints[OnlineAddress.safeId(e.baseId)]
-        val found = rows.map(::mine)
-        // The server may have numbered everything again: a chapter read here is then the one with its title, if there is only one.
-        val moved = if (!whole) emptyMap() else {
-            val used = found.mapNotNullTo(HashSet()) { it?.baseId }
-            val lost = here.filter { it.hasPlace && it.baseId !in used }.groupBy { OnlineLogic.titleKey(it.title) }
-            if (lost.isEmpty()) emptyMap() else rows.filterIndexed { i, _ -> found[i] == null }.groupBy { OnlineLogic.titleKey(it.title) }
-                .mapNotNull { (title, new) -> lost[title]?.singleOrNull()?.let { old -> new.singleOrNull()?.let { it.baseId to old } } }.toMap()
-        }
+        val found = paired(here, rows.map { it.baseId to it.title }, whole)
+        val ids = here.mapTo(HashSet()) { it.baseId }
         var last = here.maxOfOrNull { it.position } ?: -1
         val now = rows.mapIndexed { i, e ->
-            val old = found[i] ?: moved[e.baseId]
+            val old = found[i]?.let { here[it] }
             val new = chapterOf(e, if (whole) i else old?.position ?: ++last)
-            if (old == null) new.copy(page = StreamLogic.toKeep(kept(e) ?: 0, atEnd = false) ?: 0, fresh = !first)
+            // (An id that was another chapter's: the page kept with it isn't this one's.)
+            if (old == null) new.copy(page = if (e.baseId in ids) 0 else StreamLogic.toKeep(kept(e) ?: 0, atEnd = false) ?: 0, fresh = !first)
             else old.copy(
                 baseId = new.baseId, position = new.position, unit = new.unit, number = new.number, title = new.title, links = new.links,
                 pages = if (new.pages > 0) new.pages else old.pages, listed = true,
             )
         }
-        val ids = now.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id != 0L } }
-        val names = now.mapTo(HashSet()) { it.baseId }
-        val rest = here.filter { if (it.id != 0L) it.id !in ids else it.baseId !in names }
-        return now + if (whole) rest.filter { it.hasPlace }.map { it.copy(listed = false, fresh = false) } else rest
+        val used = now.mapTo(HashSet()) { it.baseId }
+        val prints = now.mapTo(HashSet()) { OnlineAddress.safeId(it.baseId) }
+        val at = found.filterNotNullTo(HashSet())
+        val rest = here.filterIndexed { i, c -> i !in at && (!whole || c.hasPlace) }.map { c ->
+            val own = if (OnlineAddress.safeId(c.baseId) !in prints && used.add(c.baseId)) c else c.copy(baseId = goneId(c.baseId, used + ids).also(used::add), links = null)
+            if (whole) own.copy(listed = false, fresh = false) else own
+        }
+        return now + rest
+    }
+
+    /**
+     * Which chapter of [here] (its index) each of [rows] (id and title) is. The server may have numbered everything again, or some of
+     * it: a title goes before an id. The same id and another number: another chapter. [whole]: [rows] are all there are, so one
+     * whose id has gone is the one with its title, if there is only one.
+     */
+    private fun paired(here: List<OnlineChapter>, rows: List<Pair<String, String>>, whole: Boolean): List<Int?> {
+        val out = arrayOfNulls<Int>(rows.size)
+        val byId = HashMap<String, Int>()
+        here.forEachIndexed { i, c -> if (c.baseId.startsWith(GONE)) byId.putIfAbsent(OnlineAddress.safeId(wasId(c.baseId)), i) }
+        here.forEachIndexed { i, c -> if (!c.baseId.startsWith(GONE)) byId[OnlineAddress.safeId(c.baseId)] = i }
+        val keys = here.map { OnlineLogic.titleKey(it.title) }
+        val titles = rows.map { OnlineLogic.titleKey(it.second) }
+        val owner = rows.map { byId[OnlineAddress.safeId(it.first)] }
+        val used = HashSet<Int>()
+        rows.indices.forEach { r -> owner[r]?.takeIf { keys[it] == titles[r] && used.add(it) }?.let { out[r] = it } }
+        // By title. (Of a part of the list, only one whose id another row has: it may just be further on.)
+        val moved = if (whole) null else rows.indices.filter { out[it] == null }.mapNotNullTo(HashSet()) { owner[it] }
+        val lost = here.indices.filter { it !in used && (moved == null || it in moved) }.groupBy { keys[it] }
+        if (lost.isNotEmpty()) rows.indices.filter { out[it] == null }.groupBy { titles[it] }.forEach { (t, new) ->
+            val old = lost[t]?.singleOrNull() ?: return@forEach
+            new.singleOrNull()?.let { r -> if (used.add(old)) out[r] = old }
+        }
+        // Another title for the same one, unless its old title is elsewhere.
+        val there = titles.toHashSet()
+        rows.indices.forEach { r ->
+            val old = owner[r]?.takeIf { out[r] == null && it !in used && keys[it] !in there && !here[it].baseId.startsWith(GONE) } ?: return@forEach
+            val a = OnlineLogic.numberOf(here[old].title)
+            val b = OnlineLogic.numberOf(rows[r].second)
+            if ((a == null || b == null || a == b) && used.add(old)) out[r] = old
+        }
+        return out.toList()
     }
 
     /**
@@ -114,32 +359,39 @@ internal object FollowRules {
         val b = from.series
         // Whose list says the order, and what is still there.
         val leads = a.listedAt > 0 || b.listedAt <= 0
-        val byId = HashMap<String, OnlineChapter>()
-        here.chapters.forEach { byId[OnlineAddress.safeId(it.baseId)] = it }
-        val taken = HashSet<String>()
-        var last = (if (leads) here else from).chapters.maxOfOrNull { it.position } ?: -1
+        val theirs = from.chapters.distinctBy { OnlineAddress.safeId(it.baseId) }
+        val pairs = paired(here.chapters, theirs.map { it.baseId to it.title }, whole = true)
+        var last = (if (leads) here.chapters else theirs).maxOfOrNull { it.position } ?: -1
+        val both = arrayOfNulls<OnlineChapter>(here.chapters.size)
+        val used = here.chapters.mapTo(HashSet()) { it.baseId }
+        val prints = here.chapters.mapTo(HashSet()) { OnlineAddress.safeId(it.baseId) }
         val more = ArrayList<OnlineChapter>()
-        val both = HashMap<String, OnlineChapter>()
-        for (c in from.chapters) {
-            val id = OnlineAddress.safeId(c.baseId)
-            if (!taken.add(id)) continue
-            val mine = byId[id]
-            val new = c.copy(id = 0, seriesId = a.id)
-            if (mine != null) both[id] = place(mine, c, use).let { if (leads) it else it.copy(position = c.position, listed = c.listed) }
-            else if (!leads) more += new
-            else if (a.listedAt <= 0) more += new.copy(position = ++last)
-            // (The whole list here says it has gone from the catalog.)
-            else if (c.hasPlace) more += new.copy(position = ++last, listed = false, fresh = false)
+        theirs.forEachIndexed { i, c ->
+            val mine = pairs[i]
+            if (mine != null) {
+                both[mine] = place(here.chapters[mine], c, use).let { if (leads) it else it.copy(position = c.position, listed = c.listed) }
+                return@forEachIndexed
+            }
+            if (leads && a.listedAt > 0 && !c.hasPlace) return@forEachIndexed
+            val clash = c.baseId in used || OnlineAddress.safeId(c.baseId) in prints
+            val new = c.copy(id = 0, seriesId = a.id, baseId = if (clash) goneId(c.baseId, used) else c.baseId, links = if (clash) null else c.links)
+            used += new.baseId
+            more += when {
+                !leads -> new
+                a.listedAt <= 0 -> new.copy(position = ++last)
+                // (The whole list here says it has gone from the catalog.)
+                else -> new.copy(position = ++last, listed = false, fresh = false)
+            }
         }
-        val chapters = here.chapters.map { both[OnlineAddress.safeId(it.baseId)] ?: if (leads) it else it.copy(position = ++last) } + more
-        val rtl = if (use) b.rtl ?: a.rtl else a.rtl ?: b.rtl
+        val chapters = here.chapters.mapIndexed { i, c -> both[i] ?: if (leads) c else c.copy(position = ++last) } + more
         return HeldSeries(
             a.copy(
                 listRef = a.listRef ?: b.listRef,
                 author = a.author ?: b.author,
                 genres = a.genres ?: b.genres,
                 lookupState = a.lookupState ?: b.lookupState,
-                rtl = rtl,
+                feedTitle = a.feedTitle ?: b.feedTitle,
+                rtl = if (use) b.rtl ?: a.rtl else a.rtl ?: b.rtl,
                 addedAt = listOf(a.addedAt, b.addedAt).filter { it > 0 }.minOrNull() ?: a.addedAt,
                 lastReadAt = maxOf(a.lastReadAt, b.lastReadAt),
                 listedAt = if (leads) a.listedAt else b.listedAt,
@@ -150,13 +402,28 @@ internal object FollowRules {
         )
     }
 
-    /** The one of [rows] that is [s], of the same catalog: known by its address, or by its title if one of the two knows no more. */
-    fun same(rows: List<OnlineSeries>, s: OnlineSeries): OnlineSeries? {
-        val here = rows.filter { it.catalogId == s.catalogId && it.kind == s.kind }
-        here.firstOrNull { it.listKey == s.listKey }?.let { return it }
+    /**
+     * [from] (a backup's, or one that waited for its catalog) among the series [here] of its catalog: the row it becomes one with (null:
+     * none), and what is written. A series there with its number but not its name is another one: [from] then goes by its title.
+     */
+    fun arrived(here: List<HeldSeries>, from: HeldSeries, use: Boolean): Pair<HeldSeries?, HeldSeries> {
+        match(here, from)?.let { return it to joined(it, from, use) }
+        if (here.none { it.series.listKey == from.series.listKey }) return null to from
+        val other = apart(from)
+        val row = here.firstOrNull { it.series.listKey == other.series.listKey } ?: return null to other
+        return row to joined(row, other, use)
+    }
+
+    private fun match(here: List<HeldSeries>, from: HeldSeries): HeldSeries? {
+        val s = from.series
+        val rows = here.filter { it.series.kind == s.kind }
+        val titles = from.chapters.map { it.baseId to it.title }
+        val names = listOfNotNull(s.title, s.feedTitle)
+        rows.firstOrNull { it.series.listKey == s.listKey }?.let { return it.takeIf { isSame(it, names, titles) || (it.chapters.isEmpty() && isNamed(it.series, names)) } }
         if (s.kind != OnlineSeries.SERIES) return null
         val title = OnlineAddress.titleKey(s.title)
-        return here.firstOrNull { it.listKey == title } ?: if (s.listKey == title) here.singleOrNull { OnlineAddress.titleKey(it.title) == title } else null
+        return rows.firstOrNull { it.series.listKey == title }
+            ?: if (s.listKey == title) rows.singleOrNull { OnlineAddress.titleKey(it.series.title) == title } else null
     }
 
     /** [from] of a backup, for the catalog it belongs to here ([catalogFor]); none is set up: it waits, with its own. */
@@ -164,6 +431,10 @@ internal object FollowRules {
         val id = catalogFor(from.series.catalogId, from.series.server, catalogs) ?: from.series.catalogId
         return from.copy(series = from.series.copy(catalogId = id))
     }
+
+    /** Can [s] be the same as, or in the way of, [from] ([arrived])? So that only those have to be read. */
+    fun near(s: OnlineSeries, from: OnlineSeries): Boolean =
+        s.listKey == from.listKey || s.listKey == apartKey(from) || (s.kind == from.kind && OnlineAddress.titleKey(s.title) == OnlineAddress.titleKey(from.title))
 
     /** The place of one chapter known twice. */
     private fun place(a: OnlineChapter, b: OnlineChapter, use: Boolean): OnlineChapter {
@@ -202,6 +473,9 @@ internal object FollowRules {
         ),
         held.chapters.map { it.copy(id = 0, seriesId = 0, baseId = OnlineAddress.safeId(it.baseId), links = null) },
     )
+
+    /** Before an id that is another chapter's now. */
+    private const val GONE = "gone:"
 
     /** More than any series has; a list longer than this is cut. */
     const val MAX_CHAPTERS = 5000

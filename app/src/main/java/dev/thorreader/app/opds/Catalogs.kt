@@ -17,6 +17,7 @@ import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.Opds
+import dev.thorreader.app.engine.StreamLogic
 import dev.thorreader.app.megabytes
 import dev.thorreader.app.said
 import dev.thorreader.app.ui
@@ -240,11 +241,12 @@ class Catalogs(private val app: ThorApp) {
     /**
      * Download [link] of [entry] into Download/Thor Reader and add it to the library. [progress]
      * gets 0..1 (or -1 when the size is unknown). Returns null when done, else an error message.
+     * [source]: the online series it is part of; [of]: the name of the list it was found in, if that is all that is known.
      * [waiting]: its row on the Downloads screen, if it has one already; cancelled there, nothing is downloaded.
      */
     suspend fun download(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, series: String? = null,
-        after: (suspend () -> Unit)? = null, source: String? = null, waiting: Downloads.Job? = null, progress: (Float) -> Unit,
+        after: (suspend () -> Unit)? = null, source: String? = null, waiting: Downloads.Job? = null, of: String? = null, progress: (Float) -> Unit,
     ): UiText? = withContext(Dispatchers.IO) {
         // Never twice: still in the library from an earlier download, or being downloaded right
         // now (the catalog window and auto-download can ask for the same chapter at once). The
@@ -269,7 +271,7 @@ class Catalogs(private val app: ThorApp) {
             // On the Downloads screen, the badge and the notification, from start to end.
             val job = app.downloads.start(key, name.substringBeforeLast('.'), c.name, Downloads.Picture.of(c, entry), waiting) { row ->
                 app.scope.launch {
-                    val again = download(c, entry, link, series, after, source, row, progress)
+                    val again = download(c, entry, link, series, after, source, row, of, progress)
                     app.downloads.retried(key, again.takeIf { it != ALREADY })
                 }
             }
@@ -277,7 +279,7 @@ class Catalogs(private val app: ThorApp) {
                 result = CANCELLED
                 return@withContext result
             }
-            val err = fetch(c, entry, link, name, after, source, job) { done, total ->
+            val err = fetch(c, entry, link, name, after, source, of, job) { done, total ->
                 app.downloads.progress(job, done, total)
                 progress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
             }
@@ -296,7 +298,7 @@ class Catalogs(private val app: ThorApp) {
 
     private suspend fun fetch(
         c: Catalog, entry: Opds.Entry, link: Opds.Link, name: String,
-        after: (suspend () -> Unit)?, source: String?, job: Downloads.Job, bytes: (Long, Long) -> Unit,
+        after: (suspend () -> Unit)?, source: String?, of: String?, job: Downloads.Job, bytes: (Long, Long) -> Unit,
     ): UiText? = withContext(Dispatchers.IO) {
         val resolver = app.contentResolver
         var target: Uri? = null
@@ -306,7 +308,7 @@ class Catalogs(private val app: ThorApp) {
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
                 prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
                 source?.let { recordSource(c, saved.toString(), it) }
-                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, after))
+                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source ?: of, after))
                 return@withContext null
             }
             var hops = 0
@@ -361,7 +363,7 @@ class Catalogs(private val app: ThorApp) {
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
             prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
             source?.let { recordSource(c, target.toString(), it) }
-            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, after))
+            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source ?: of, after))
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
@@ -379,9 +381,9 @@ class Catalogs(private val app: ThorApp) {
     }
 
     /** Once the file [uri] of [entry] is in the library: [after], then the place the chapter had if it was read online. */
-    private fun inPlace(c: Catalog, entry: Opds.Entry, uri: Uri, after: (suspend () -> Unit)?): suspend () -> Unit = {
+    private fun inPlace(c: Catalog, entry: Opds.Entry, uri: Uri, series: String?, after: (suspend () -> Unit)?): suspend () -> Unit = {
         after?.invoke()
-        app.follows.downloaded(c, entry.baseId, uri.toString())
+        app.follows.downloaded(c, SeenChapter(entry, listOfNotNull(series, StreamLogic.seriesOf(entry, null))), uri.toString())
     }
 
     /**

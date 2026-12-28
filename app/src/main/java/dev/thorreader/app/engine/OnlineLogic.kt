@@ -133,22 +133,26 @@ object OnlineLogic {
         val pos = (done + begun).maxOf { it.second.second }
         val unreadAfter = same.count { !it.first.completed && it.second.second > pos }
         val download = if (ahead > 0) (ahead - unreadAfter).coerceAtLeast(0) else 0
-        val remove = if (keep < 0) emptyList() else done.sortedByDescending { it.second.second }.drop(keep)
+        // (Not a file nobody got to the end of: read from its catalog only. Nor does it count among those kept.)
+        val remove = if (keep < 0) emptyList() else done.filterNot { it.first.fromOnline }.sortedByDescending { it.second.second }.drop(keep)
             .map { it.first }.filter { it.id != open }
         return Plan(remove, kind, pos, download)
     }
 
     /**
      * The next [count] online chapters to download: same kind, numbered after [after], not
-     * in the library ([owned]), in order.
+     * in the library ([owned]), in order. Not one that was read from the catalog, or its copy ([read]: [Opds.Entry.baseId]).
      */
-    fun nextToDownload(chapters: List<Opds.Entry>, kind: MangaUnits.Kind, after: Float, count: Int, owned: (Opds.Entry) -> Boolean): List<Opds.Entry> {
+    fun nextToDownload(
+        chapters: List<Opds.Entry>, kind: MangaUnits.Kind, after: Float, count: Int, read: Set<String> = emptySet(), owned: (Opds.Entry) -> Boolean,
+    ): List<Opds.Entry> {
         if (count <= 0) return emptyList()
+        val done = if (read.isEmpty()) emptySet() else chapters.filter { it.baseId in read }.mapTo(HashSet()) { titleKey(it.title) }
         return chapters.mapNotNull { e -> unitOfTitle(e.title)?.takeIf { it.kind == kind }?.number()?.let { e to it } }
             .filter { it.second > after }
             .sortedBy { it.second }
             .distinctBy { it.second }
-            .filterNot { owned(it.first) }
+            .filterNot { it.first.baseId in read || titleKey(it.first.title) in done || owned(it.first) }
             .take(count).map { it.first }
     }
 
