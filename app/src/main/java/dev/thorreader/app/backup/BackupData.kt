@@ -31,6 +31,7 @@ import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.journal.JournalData
+import dev.thorreader.app.metadata.ServerRules
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.FollowRules
 import dev.thorreader.app.ui.KeyboardLayout
@@ -302,7 +303,7 @@ object BackupJson {
             .putOpt("seriesNumber", k.seriesNumber?.toDouble()).putOpt("genres", k.genres).putOpt("description", k.description)
             .put("isManga", k.isManga).put("mangaRtl", k.mangaRtl).putOpt("country", k.country).putOpt("publisher", k.publisher)
             .putOpt("year", k.year).putOpt("isbn", k.isbn).putOpt("storyArc", k.storyArc).putOpt("typeOverride", k.typeOverride)
-            .putOpt("editedFields", k.editedFields).putOpt("lookupState", k.lookupState).put("needsReview", k.needsReview)
+            .putOpt("editedFields", k.editedFields).putOpt("serverFields", k.serverFields).putOpt("rating", k.rating?.toDouble()).putOpt("lookupState", k.lookupState).put("needsReview", k.needsReview)
             .put("lookupAt", k.lookupAt).put("addedAt", k.addedAt)
             .putOpt("mode", k.mode).put("modeChosen", b.modeChosen).putOpt("rtlOverride", k.rtlOverride)
             .putOpt("fontTop", k.fontTop?.toDouble()).putOpt("fontBottom", k.fontBottom?.toDouble())
@@ -489,6 +490,9 @@ object BackupJson {
             storyArc = o.str("storyArc"),
             typeOverride = o.str("typeOverride")?.takeIf { it in TYPES },
             editedFields = o.str("editedFields"),
+            // (Not "cover": the picture isn't in here.)
+            serverFields = ServerRules.join(ServerRules.split(o.str("serverFields")).filter { it in ServerRules.FIELDS }),
+            rating = o.number("rating")?.toFloat()?.takeIf { it > 0f && it <= 5f },
             lookupState = o.str("lookupState")?.takeIf { it in LOOKUP_STATES },
             needsReview = o.opt("needsReview") == true,
             lookupAt = o.count("lookupAt"),

@@ -2570,6 +2570,22 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 
+## Book info from the servers (T44, 6.1)
+- **Who wins**: typed by hand, the server, the file, the online lookup (`metadata/ServerInfo.kt`: `ServerInfo`, `ServerRules`, pure). `Book.serverFields` = the fields
+  the server gave, `Book.rating` out of 5 (database 10). Whatever writes book info asks `Book.held(field)`, not `edited`. A slow writer (lookup, Edit info) reads
+  the row again and goes through `ServerRules.keep` / `byHand`. "cover" in `serverFields` is never in a backup.
+- **Reading**: `engine/CalibreServer.kt` (pure): addresses, `/ajax/books` and the description lines of Calibre and Calibre-Web. `Opds.Entry.details` has the rest;
+  null for Suwayomi, folders and lists saved before 6.1 (`OnlineIndex.LIST_FORM`: fetched again once). `published` is the day a book was added at Calibre, its publication
+  at Calibre-Web; year 101 is "no date"; Calibre's dates are in UTC (31 December, late = 1 January). `custom_column:` categories are no tags.
+- **Asking** (`opds/ServerLookup.kt`, pure but for `ServerAsk`): Calibre by uuid, 25 at once, in the libraries its first page names; a bad answer is asked for again in
+  halves. Others: search by title, and only the very same id is taken. Requests go through `Catalogs.asking`, closed when cancelled.
+- **`opds/ServerUpdate.kt`** (`app.serverInfo`): `start(target)`, `cancel()`, `now`, `results`, `catalogOf(s)`, `clear()`; one update at a time, no timer. `stepFor` is the step
+  of a download: `Importer.importFiles(server = …)` runs it before the online lookup, one minute at most, and its failure changes nothing for the book.
+- **A new series**: `followingSeries` when all its books move; else the book is put on the shelves its old series was on (taken off again if the whole series followed)
+  and the direction is copied.
+- Not done: the series of Calibre-Web 0.6.25 and older (its catalog doesn't name them), custom columns. Never tried with a real server or on a Thor.
+- Tests: `ServerInfoTest`, `ServerLookupTest`. `ServerUpdate` has none (it needs Room).
+
 ## Languages
 - **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,
   online, series, import, sync, journal, backup). `strings.xml` has what is never translated (the app's name, the names of the

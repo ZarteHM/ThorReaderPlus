@@ -1008,7 +1008,11 @@ fun EditInfoPanel(book: Book) {
         val final = updated.copy(editedFields = edited, needsReview = false, lookupState = if (changed.isNotEmpty() || picked != null) "done" else book.lookupState)
         // (The app's scope: closing this window must not stop the save.)
         app.scope.launch(Dispatchers.IO) {
-            app.shelves.followingSeries { app.db.books().saveMeta(final) }
+            app.shelves.followingSeries {
+                // (Its server's info may have come while this was open: only what was changed here is written over it.)
+                val now = app.db.books().get(final.id) ?: return@followingSeries
+                app.db.books().saveMeta(dev.thorreader.app.metadata.ServerRules.byHand(now, final, changed))
+            }
             android.util.Log.i(dev.thorreader.app.TAG, "Edit info saved for '${final.title}': edited ${changed.ifEmpty { listOf("nothing") }}")
         }
         close()

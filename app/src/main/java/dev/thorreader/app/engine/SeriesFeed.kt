@@ -147,10 +147,11 @@ object SeriesFeed {
 
     /** By the number in the series that Calibre writes in each book's description, then by the one in its title. */
     private fun byPosition(series: String, entries: List<Opds.Entry>): List<Opds.Entry> {
-        // "SERIES: Dune [2]" (the word is in the server's language).
+        // What each entry says itself, else "SERIES: Dune [2]" in its description (the word is in the server's language).
+        val key = OnlineLogic.key(series)
         val name = series.trim().split(SPACES).joinToString(" ")
         val line = Regex("""[:：]\s*""" + Regex.escape(name) + """\s*\[(\d+(?:\.\d+)?)\]""", RegexOption.IGNORE_CASE)
-        val at = entries.map { e -> e to (e.summary?.let { line.find(it) }?.groupValues?.get(1)?.toFloatOrNull() ?: return entries) }
+        val at = entries.map { e -> e to (e.seriesNumber?.takeIf { OnlineLogic.key(e.series) == key } ?: e.summary?.let { line.find(it) }?.groupValues?.get(1)?.toFloatOrNull() ?: return entries) }
         return at.map { (e, n) -> Triple(e, n, OnlineLogic.numberOf(e.title)) }.sortedWith(
             compareBy({ it.second }, { it.third?.first?.ordinal ?: Int.MAX_VALUE }, { it.third?.second ?: 0f }),
         ).map { it.first }

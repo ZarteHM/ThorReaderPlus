@@ -60,6 +60,8 @@
 >   "Series - Chapter", also those Suwayomi hasn't downloaded itself (fetched page by page, without
 >   touching its reading progress), and a series lists them first to last. Plain http is allowed for
 >   catalogs on your own network only.
+> - **Book info from your server**: a book downloaded from Calibre, Calibre-Web or Komga keeps the title,
+>   series, tags, year and summary it has there. What you type yourself always wins.
 > - **Online shelf** (Library | Completed | Online): every series and book of your catalogs, with
 >   what is already in the library; filters per catalog, Series / Books, "Not in library".
 >   **Series info** gives an online series the series name and author its chapters take in the

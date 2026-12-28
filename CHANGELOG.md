@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.1
+
+### Book info from your server
+- A book **downloaded from a catalog** takes the info the catalog has: title, authors, series and number, tags, year and summary. **Calibre** also
+  gives the publisher. Calibre, Calibre-Web and Komga are read this way; other servers give what they name.
+- What you typed in **Edit info** always stays. Then comes the server, then the file, and the online lookup only fills what is still empty.
+- What the server doesn't say never empties anything.
+- A book without a cover, or with a very small one, takes the server's. A cover you picked is never replaced.
+- The summary of a Calibre book no longer starts with its rating, tags and series.
+- Backups remember which info came from the server. Older backups can still be restored.
+
 ## 6.0
 
 ### A number of its own

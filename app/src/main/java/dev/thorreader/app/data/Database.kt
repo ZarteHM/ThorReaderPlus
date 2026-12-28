@@ -89,8 +89,18 @@ data class Book(
      * Until its last page is reached, or the reader marks it by hand.
      */
     @ColumnInfo(defaultValue = "0") val fromOnline: Boolean = false,
+    /** Fields that come from the server it was downloaded from, comma-separated, by the names of [editedFields] ([dev.thorreader.app.metadata.ServerRules]). */
+    val serverFields: String? = null,
+    /** The server's rating, out of 5. */
+    val rating: Float? = null,
 ) {
     fun edited(field: String): Boolean = editedFields?.split(',')?.contains(field) == true
+
+    /** Said by its server, and not changed by hand since. */
+    fun fromServer(field: String): Boolean = !edited(field) && serverFields?.split(',')?.contains(field) == true
+
+    /** By hand or from its server: neither its file nor the online lookup changes it. */
+    fun held(field: String): Boolean = edited(field) || fromServer(field)
 
     val rtl: Boolean get() = rtlOverride ?: mangaRtl
     val readingMode: ReadingMode? get() = mode?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() }
@@ -217,12 +227,14 @@ interface BookDao {
         "UPDATE books SET title = :title, author = :author, series = :series, seriesNumber = :number, genres = :genres, " +
             "description = :description, isManga = :isManga, mangaRtl = :mangaRtl, country = :country, publisher = :publisher, " +
             "year = :year, isbn = :isbn, storyArc = :storyArc, typeOverride = :typeOverride, editedFields = :editedFields, " +
-            "lookupState = :lookupState, needsReview = :needsReview, lookupAt = :lookupAt, coverPath = :coverPath WHERE id = :id",
+            "lookupState = :lookupState, needsReview = :needsReview, lookupAt = :lookupAt, coverPath = :coverPath, " +
+            "serverFields = :serverFields, rating = :rating WHERE id = :id",
     )
     suspend fun updateMeta(
         id: Long, title: String, author: String?, series: String?, number: Float?, genres: String?, description: String?,
         isManga: Boolean, mangaRtl: Boolean, country: String?, publisher: String?, year: Int?, isbn: String?, storyArc: String?,
         typeOverride: String?, editedFields: String?, lookupState: String?, needsReview: Boolean, lookupAt: Long, coverPath: String?,
+        serverFields: String?, rating: Float?,
     )
 
     @Query("UPDATE books SET lookupState = :state, needsReview = :review, lookupAt = :at WHERE id = :id")
@@ -256,7 +268,7 @@ fun seriesKey(series: String?): String? =
     entities = [
         Book::class, SeriesDirection::class, BookMark::class, UserShelf::class, ShelfBook::class, ShelfSeries::class, OnlineSeries::class, OnlineChapter::class,
     ],
-    version = 9, exportSchema = false,
+    version = 10, exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun books(): BookDao
@@ -365,6 +377,16 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_online_chapters_seriesId_baseId` ON `online_chapters` (`seriesId`, `baseId`)",
             "ALTER TABLE `books` ADD COLUMN `fromOnline` INTEGER NOT NULL DEFAULT 0",
         )
+
+        /** v9 -> v10 (6.1): which fields of a book come from its server, and that server's rating. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) = SERVER_SQL.forEach(db::execSQL)
+        }
+
+        internal val SERVER_SQL = listOf(
+            "ALTER TABLE `books` ADD COLUMN `serverFields` TEXT",
+            "ALTER TABLE `books` ADD COLUMN `rating` REAL",
+        )
     }
 }
 
@@ -372,4 +394,5 @@ abstract class AppDatabase : RoomDatabase() {
 suspend fun BookDao.saveMeta(b: Book) = updateMeta(
     b.id, b.title, b.author, b.series, b.seriesNumber, b.genres, b.description, b.isManga, b.mangaRtl, b.country,
     b.publisher, b.year, b.isbn, b.storyArc, b.typeOverride, b.editedFields, b.lookupState, b.needsReview, b.lookupAt, b.coverPath,
+    b.serverFields, b.rating,
 )

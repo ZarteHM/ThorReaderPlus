@@ -6,6 +6,7 @@ import dev.thorreader.app.data.MarkRules
 import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.UserShelf
 import dev.thorreader.app.data.seriesKey
+import dev.thorreader.app.metadata.ServerRules
 
 /** A library book and the name of the folder its file is in. */
 data class HereBook(val book: Book, val folder: String? = null)
@@ -63,7 +64,8 @@ fun takesReading(here: Book, hereMarked: Boolean, backup: BackupBook, how: Resto
 
 /** Do the backup's book details replace the ones [here]? */
 fun takesInfo(here: Book, backup: Book, how: Restore): Boolean = when (how) {
-    Restore.KEEP_HERE -> here.editedFields.isNullOrBlank() && !backup.editedFields.isNullOrBlank()
+    Restore.KEEP_HERE -> here.editedFields.isNullOrBlank() &&
+        (!backup.editedFields.isNullOrBlank() || !backup.serverFields.isNullOrBlank() && here.serverFields.isNullOrBlank())
     else -> true
 }
 
@@ -94,22 +96,31 @@ fun mergeBook(here: Book, hereMarked: Boolean, from: BackupBook, how: Restore): 
     }
     if (takesInfo(here, backup, how)) {
         val edited = (here.editedFields.fields() + backup.editedFields.fields()).distinct()
+        // What the server says here stays, unless the backup's was typed by hand, or came from the server too (then as [how] says).
+        val server = here.serverFields.fields().filter { it !in ServerRules.FIELDS }.toMutableList()
+        fun <T : Any> take(field: String, mine: T?, theirs: T?): T? {
+            val keep = theirs == null || here.fromServer(field) && !backup.edited(field) && (how == Restore.KEEP_HERE || !backup.fromServer(field))
+            if (field in (if (keep) here else backup).serverFields.fields()) server += field
+            return if (keep) mine else theirs
+        }
         b = b.copy(
-            title = backup.title.ifBlank { here.title },
-            author = backup.author ?: here.author,
-            series = backup.series ?: here.series,
-            seriesNumber = backup.seriesNumber ?: here.seriesNumber,
-            genres = backup.genres ?: here.genres,
-            description = backup.description ?: here.description,
+            title = take("title", here.title, backup.title.ifBlank { null }) ?: here.title,
+            author = take("authors", here.author, backup.author),
+            series = take("series", here.series, backup.series),
+            seriesNumber = take("number", here.seriesNumber, backup.seriesNumber),
+            genres = take("genres", here.genres, backup.genres),
+            description = take("description", here.description, backup.description),
+            rating = take("rating", here.rating, backup.rating),
             isManga = backup.isManga || here.isManga,
             mangaRtl = backup.mangaRtl || here.mangaRtl,
             country = backup.country ?: here.country,
-            publisher = backup.publisher ?: here.publisher,
-            year = backup.year ?: here.year,
+            publisher = take("publisher", here.publisher, backup.publisher),
+            year = take("year", here.year, backup.year),
             isbn = backup.isbn ?: here.isbn,
             storyArc = backup.storyArc ?: here.storyArc,
             typeOverride = backup.typeOverride ?: here.typeOverride,
             editedFields = edited.joinToString(",").ifEmpty { null },
+            serverFields = ServerRules.join(server),
             // Already looked up in the backup: not looked up again.
             lookupState = backup.lookupState ?: here.lookupState,
             needsReview = if (backup.lookupState != null) backup.needsReview else here.needsReview,

@@ -95,18 +95,36 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         s.removeAll(uris.toSet()) or (treePrefix != null && s.removeAll { it.startsWith(treePrefix) })
     }
 
-    /** [after]: run once they are in the library (an online series' info applied to them). */
-    fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null) {
+    /** A book just added. [madeCover]: its file has no cover, the one shown is only its first page. [lookUp]: the online lookup is to be asked. */
+    class Added(val id: Long, val madeCover: Boolean, var lookUp: Boolean = true)
+
+    /** What the server of downloaded files says of them, before the online lookup is asked. */
+    interface ServerStep {
+        /** What is already known. Nothing slow. */
+        suspend fun known(book: Added)
+
+        /** What has to be asked for. */
+        suspend fun ask(book: Added)
+    }
+
+    /** [after]: run once they are in the library (an online series' info applied to them). [server]: before and after that. */
+    fun importFiles(uris: List<Uri>, after: (suspend () -> Unit)? = null, server: ServerStep? = null) {
         if (uris.isEmpty()) return
         scope.launch(dev.thorreader.app.Background.dispatcher) {
             allowAgain(uris.map { it.toString() })
+            val added = if (server != null) ArrayList<Added>() else null
             mutex.withLock {
                 guarded {
                     val cands = uris.mapNotNull { u -> queryFileInfo(context, u)?.let { Candidate(u, it.name, it.size) } }
-                    run(cands)
+                    run(cands, hold = added)
                 }
             }
+            added?.forEach { b -> runCatching { server?.known(b) }.onFailure { e -> Log.w(TAG, "The catalog's info wasn't kept (${e.javaClass.simpleName})") } }
             after?.let { runCatching { it() }.onFailure { e -> Log.w(TAG, "After import failed", e) } }
+            if (added.isNullOrEmpty()) return@launch
+            // (Whatever happens there, the books are in the library and get their lookup.)
+            added.forEach { b -> runCatching { server?.ask(b) }.onFailure { e -> Log.w(TAG, "The server's info didn't come (${e.javaClass.simpleName})") } }
+            ThorApp.instance.lookup.enqueue(added.filter { it.lookUp }.map { it.id }, "download")
         }
     }
 
@@ -278,7 +296,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
             Log.w(TAG, "Changed file '${c.name}' unreadable: ${t.message}")
             return false
         }
-        val cover = saveCover(meta)
+        // (The server's was better than the file's.)
+        val cover = if (dev.thorreader.app.metadata.ServerRules.hasServerCover(b)) null else saveCover(meta)
         if (cover != null) b.coverPath?.let { File(it).delete() }
         dao.setFileInfo(b.id, c.size, meta.pageCount, cover ?: b.coverPath)
         if (cover != null) ThorApp.instance.palettes.of(b.copy(coverPath = cover))
@@ -332,8 +351,10 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         }
     }
 
-    /** Imports [cands]; returns how many were added. [report] = false: no final status. */
-    private suspend fun run(cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null, lockedOut: IntArray? = null): Int {
+    /** Imports [cands]; returns how many were added. [report] = false: no final status. [hold]: gets them, and the online lookup isn't asked yet. */
+    private suspend fun run(
+        cands: List<Candidate>, report: Boolean = true, drmOut: IntArray? = null, lockedOut: IntArray? = null, hold: MutableList<Added>? = null,
+    ): Int {
         val existing = ImportIndex()
         dao.importKeys().forEach { k -> existing.add(k.uri, docKey(Uri.parse(k.uri)), k.fileName, k.sizeBytes) }
         var added = 0
@@ -400,6 +421,7 @@ class Importer(private val context: Context, private val dao: BookDao, private v
                 if (newId > 0) {
                     added++
                     newIds += newId
+                    hold?.add(Added(newId, madeCover = format.reflowable && meta.coverBytes == null))
                     existing.add(c.uri.toString(), doc, c.name, c.size)
                     if (format.comic && !book.isManga) comicsAdded++
                     Log.i(TAG, "Imported '${book.title}' (${format.label}, ${book.pageCount} pages, series=${book.series} #${book.seriesNumber}, manga flag=${book.mangaRtl}, series direction=${seriesRtl ?: "none"})")
@@ -420,7 +442,8 @@ class Importer(private val context: Context, private val dao: BookDao, private v
         // Books a restored backup was waiting for get their place and details back (no lookup then).
         val restored = runCatching { ThorApp.instance.backup.adopt(newIds) }
             .onFailure { Log.w(TAG, "Backup: couldn't restore the new books", it) }.getOrDefault(emptySet())
-        ThorApp.instance.lookup.enqueue(newIds.filterNot { it in restored }, "import")
+        if (hold != null) hold.forEach { it.lookUp = it.id !in restored }
+        else ThorApp.instance.lookup.enqueue(newIds.filterNot { it in restored }, "import")
         if (comicsAdded > 0) ThorApp.instance.lookup.comicsImported()
         drmOut?.set(0, drm)
         lockedOut?.set(0, locked)
@@ -673,7 +696,7 @@ class ImportIndex {
 /**
  * Book fields from what the file itself says ([meta]) plus the file name, using the v0.2.0
  * rules: genres are clean short tags, long text is the description, writers then artists are the
- * authors. Fields edited by hand are kept. Used on import and by the one-time re-scan.
+ * authors. Fields edited by hand or said by the book's server are kept. Used on import and by the one-time re-scan.
  */
 fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
     val format = runCatching { BookFormat.valueOf(b.format) }.getOrNull()
@@ -685,7 +708,7 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
     val genres = dev.thorreader.app.metadata.Genres.normalize(meta.genres, trusted = meta.trustedGenres)
     val description = meta.description?.takeIf { it.isNotBlank() } ?: dev.thorreader.app.metadata.Genres.descriptionFrom(meta.genres)
     val people = (meta.authors + meta.artists).distinct().joinToString(", ").ifEmpty { null }
-    fun <T> keep(field: String, old: T, new: T): T = if (b.edited(field)) old else new
+    fun <T> keep(field: String, old: T, new: T): T = if (b.held(field)) old else new
     return b.copy(
         title = keep("title", b.title, meta.title ?: parsed.title),
         author = keep("authors", b.author, people ?: parsed.author),
@@ -707,7 +730,7 @@ fun withFileMeta(b: Book, meta: ExtractedMeta): Book {
         description = keep("description", b.description, description),
         mangaRtl = meta.mangaRtl || b.mangaRtl,
         isManga = meta.isManga || b.isManga,
-        publisher = meta.publisher ?: b.publisher,
+        publisher = keep("publisher", b.publisher, meta.publisher ?: b.publisher),
         year = keep("year", b.year, meta.year ?: parsed.year ?: b.year),
         isbn = meta.isbn ?: b.isbn,
     )

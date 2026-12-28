@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.room.withTransaction
 import dev.thorreader.app.R
 import dev.thorreader.app.TAG
 import dev.thorreader.app.ThorApp
@@ -149,7 +150,7 @@ class MetadataLookup(private val app: ThorApp) {
 
     /** "None of these": stop asking about [book] (its own info stays). */
     suspend fun dismissMatch(book: Book) {
-        app.db.books().saveMeta(book.copy(lookupState = "nomatch", needsReview = false, lookupAt = System.currentTimeMillis()))
+        app.db.books().setLookupState(book.id, "nomatch", false, System.currentTimeMillis())
     }
 
     /**
@@ -158,12 +159,12 @@ class MetadataLookup(private val app: ThorApp) {
      * (Refresh info, the match chooser), not in the automatic pass over many books.
      */
     /**
-     * [book] with only its file's own description and genres (and those typed by hand): asked for again, the
+     * [book] with only its file's own description and genres (and those typed by hand, or of its server): asked for again, the
      * ones from an earlier match, maybe a wrong one, give way. The file can't be read: as it is.
      */
     private fun withoutEarlierMatch(book: Book): Book {
         val bare = book.copy(
-            description = book.description.takeIf { book.edited("description") }, genres = book.genres.takeIf { book.edited("genres") },
+            description = book.description.takeIf { book.held("description") }, genres = book.genres.takeIf { book.held("genres") },
         )
         val own = app.importer.rescan(bare) ?: return book
         return book.copy(description = bare.description ?: own.description, genres = bare.genres ?: own.genres)
@@ -179,9 +180,16 @@ class MetadataLookup(private val app: ThorApp) {
         if (updated.description == null) updated = updated.copy(description = book.description)
         if (updated.genres == null) updated = updated.copy(genres = book.genres)
         if (updated.coverPath == null) full.coverUrl?.let { url -> downloadCover(url)?.let { updated = updated.copy(coverPath = it) } }
-        // (Without a series, the one in its file's name counts.)
-        if (updated.series != book.series || book.series.isNullOrBlank()) app.shelves.followingSeries { dao.saveMeta(updated) }
-        else dao.saveMeta(updated)
+        // (Asking took a while: what was typed, or came from the book's server, meanwhile stays.)
+        val worked = updated
+        app.db.withTransaction {
+            val now = dao.get(book.id) ?: book
+            updated = ServerRules.keep(now, worked).copy(coverPath = if (now.coverPath != book.coverPath) now.coverPath else worked.coverPath)
+            // (Without a series, the one in its file's name counts.)
+            if (updated.series != now.series || now.series.isNullOrBlank()) app.shelves.followingSeries { dao.saveMeta(updated) }
+            else dao.saveMeta(updated)
+        }
+        if (updated.coverPath != worked.coverPath && worked.coverPath != book.coverPath) worked.coverPath?.let { File(it).delete() } // not used
         if (updated.coverPath != book.coverPath) app.palettes.of(updated) // the new cover's colours
         // Japanese manga: the rest of the series reads right-to-left too (unless set by hand).
         if (updated.mangaRtl && !book.mangaRtl) seriesKey(updated.series)?.let { dao.setSeriesAutoRtl(it) }
@@ -253,11 +261,11 @@ class MetadataLookup(private val app: ThorApp) {
                     ", ${if (confident) "APPLIED" else if (result.source == "none") "skipped: ${result.note}" else "not applied (needs review)"}",
             )
             when {
-                result.source == "none" -> dao.saveMeta(book.copy(lookupState = result.note, needsReview = false, lookupAt = now))
+                result.source == "none" -> dao.setLookupState(id, result.note, false, now)
                 // force: "Refresh info" for this one book (the volume's own info too).
                 confident -> applyMatch(book, best!!, useCache = !force, volumeOnline = force)
                 else -> {
-                    dao.saveMeta(book.copy(lookupState = if (best == null) "nomatch" else "review", needsReview = true, lookupAt = now))
+                    dao.setLookupState(id, if (best == null) "nomatch" else "review", true, now)
                     if (collecting) synchronized(unsure) { unsure += id }
                 }
             }
@@ -565,13 +573,23 @@ class MetadataLookup(private val app: ThorApp) {
                 setRequestProperty("User-Agent", Http.USER_AGENT)
             }
             val bytes = try { conn.inputStream.use { dev.thorreader.app.io.Limits.readCapped(it, Http.MAX_IMAGE, "a cover") } } finally { conn.disconnect() }
-            // Size-checked (no image bombs), kept at a cover's useful size.
-            val bmp = dev.thorreader.app.io.SafeImages.decode(bytes, 1400) ?: return@runCatching null
-            val dir = File(app.filesDir, "covers").apply { mkdirs() }
-            val out = File(dir, UUID.randomUUID().toString() + ".jpg")
-            out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            out.absolutePath
+            keepCover(bytes)?.first
         }.getOrNull()
+    }
+
+    /** The picture [bytes] kept as a book's cover: its file and height. Null: not a picture. Not on the main thread. */
+    fun keepCover(bytes: ByteArray): Pair<String, Int>? {
+        // Size-checked (no image bombs), kept at a cover's useful size.
+        val bmp = dev.thorreader.app.io.SafeImages.decode(bytes, 1400) ?: return null
+        val dir = File(app.filesDir, "covers").apply { mkdirs() }
+        val out = File(dir, UUID.randomUUID().toString() + ".jpg")
+        try {
+            out.outputStream().use { if (!bmp.compress(Bitmap.CompressFormat.JPEG, 85, it)) throw java.io.IOException("Cover not saved") }
+        } catch (t: Throwable) {
+            out.delete()
+            throw t
+        }
+        return out.absolutePath to bmp.height
     }
 
     /** Small picture for the Edit info candidate list. */

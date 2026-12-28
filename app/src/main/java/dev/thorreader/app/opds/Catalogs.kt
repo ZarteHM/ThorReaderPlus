@@ -38,6 +38,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -47,8 +51,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The server is there, but not with what was asked for. */
-internal class Refused(said: UiText) : SaidException(said)
+/** The server is there, but not with what was asked for. [gone]: it has nothing at that address. */
+internal class Refused(said: UiText, val gone: Boolean = false) : SaidException(said)
+
+/** The server wants a sign-in, or another one. */
+internal class SignInRefused(said: UiText) : SaidException(said)
+
+/** The requests about books to one catalog; given up when the coroutine is cancelled. */
+internal interface CatalogAsk : ServerAsk {
+    suspend fun picture(url: String): ByteArray
+}
 
 /** One saved OPDS catalog. The password is kept encrypted (Android Keystore), never in the clear. */
 data class Catalog(val id: String, val name: String, val url: String, val user: String?, val password: String?) {
@@ -175,14 +187,38 @@ class Catalogs(private val app: ThorApp) {
     private val digests = java.util.concurrent.ConcurrentHashMap<String, DigestAuth>()
 
     /** One feed page (OPDS 1 or 2). */
-    suspend fun feed(c: Catalog, url: String): Opds.Feed = withContext(Dispatchers.IO) {
-        val (body, finalUrl) = get(c, url, MAX_FEED, "application/atom+xml, application/opds+json, application/json;q=0.9, */*;q=0.5")
-        try {
+    suspend fun feed(c: Catalog, url: String): Opds.Feed = withContext(Dispatchers.IO) { readFeed(c, url) }
+
+    private fun readFeed(c: Catalog, url: String, call: PageCall? = null): Opds.Feed {
+        val (body, finalUrl) = get(c, url, MAX_FEED, "application/atom+xml, application/opds+json, application/json;q=0.9, */*;q=0.5", call)
+        return try {
             val words = ThorApp.instance.words
             Opds.parse(body, finalUrl, Opds.Fallback(words.getString(R.string.untitled), words.getString(R.string.more), words.getString(R.string.filters_catalog)))
         } catch (e: Exception) {
             Log.w(TAG, "Catalogs: '${c.host}' answered something that isn't a catalog", e)
             throw Refused(ui(R.string.not_a_catalog))
+        }
+    }
+
+    /** Asks [c] about its books, one request at a time by whoever holds it. */
+    internal fun asking(c: Catalog): CatalogAsk = object : CatalogAsk {
+        override suspend fun feed(url: String) = givenUp { readFeed(c, url, it) }
+        override suspend fun template(root: Opds.Feed) = searchTemplate(c, root)
+        override suspend fun text(url: String) = givenUp { String(get(c, url, MAX_FEED, "application/json, */*;q=0.5", it).first, Charsets.UTF_8) }
+        override suspend fun picture(url: String) = givenUp { get(c, url, MAX_COVER, "image/*", it).first }
+    }
+
+    /** [block] off the main thread; its connection is closed as soon as the coroutine is cancelled. */
+    private suspend fun <T> givenUp(block: (PageCall) -> T): T {
+        val call = PageCall()
+        return try {
+            coroutineScope {
+                val watch = launch(Dispatchers.IO) { try { awaitCancellation() } finally { call.cancel() } }
+                withContext(Dispatchers.IO) { block(call) }.also { watch.cancel() }
+            }
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive() // (the connection closed by us is no failure)
+            throw e
         }
     }
 
@@ -330,7 +366,7 @@ class Catalogs(private val app: ThorApp) {
                 Log.i(TAG, "Catalogs: saved '$name' page by page from '${c.host}'; adding to the library")
                 prefs.edit().putString("file_${c.id}_${entry.baseId}", saved.toString()).apply()
                 source?.let { recordSource(c, saved.toString(), it) }
-                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source, after))
+                app.importer.importFiles(listOf(saved), inPlace(c, entry, saved, source, after), app.serverInfo.stepFor(c, entry))
                 return@withContext null
             }
             var hops = 0
@@ -385,7 +421,7 @@ class Catalogs(private val app: ThorApp) {
             Log.i(TAG, "Catalogs: downloaded '$name' from '${c.host}'; adding to the library")
             prefs.edit().putString("file_${c.id}_${entry.baseId}", target.toString()).apply()
             source?.let { recordSource(c, target.toString(), it) }
-            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source, after))
+            app.importer.importFiles(listOf(target!!), inPlace(c, entry, target!!, source, after), app.serverInfo.stepFor(c, entry))
             null
         } catch (e: IOException) {
             target?.let { runCatching { resolver.delete(it, null, null) } }
@@ -522,6 +558,18 @@ class Catalogs(private val app: ThorApp) {
         list.toList().firstOrNull { k.startsWith("file_${it.id}_") }?.let { it.id to k.removePrefix("file_${it.id}_").removeSuffix(":metadata") }
     }
 
+    /** Every file downloaded from a saved catalog: its uri -> the catalogs and the ids it has there ([Opds.Entry.baseId]). Not on the main thread. */
+    fun downloads(): Map<String, List<Pair<Catalog, String>>> {
+        val saved = list.toList()
+        val out = HashMap<String, MutableList<Pair<Catalog, String>>>()
+        for ((k, v) in prefs.all) {
+            if (v !is String || !k.startsWith("file_")) continue
+            val c = saved.firstOrNull { k.startsWith("file_${it.id}_") } ?: continue
+            out.getOrPut(v) { ArrayList(1) } += c to k.removePrefix("file_${c.id}_").removeSuffix(":metadata")
+        }
+        return out
+    }
+
     /**
      * Remember that the file [uri] is a chapter of the online series [onlineTitle] of [c]: it
      * stays part of it whatever the library later calls its series.
@@ -574,8 +622,8 @@ class Catalogs(private val app: ThorApp) {
         }
     }
 
-    private fun get(c: Catalog, url: String, cap: Long, accept: String): Pair<ByteArray, String> =
-        open(c, url, accept).use { o -> dev.thorreader.app.io.Limits.readCapped(o.stream, cap, "a catalog answer") to o.conn.url.toString() }
+    private fun get(c: Catalog, url: String, cap: Long, accept: String, call: PageCall? = null): Pair<ByteArray, String> =
+        open(c, url, accept, call).use { o -> dev.thorreader.app.io.Limits.readCapped(o.stream, cap, "a catalog answer") to o.conn.url.toString() }
 
     /**
      * Open [url] (redirects followed here, at most 5). The catalog's sign-in (HTTP Basic) is only
@@ -651,7 +699,7 @@ class Catalogs(private val app: ThorApp) {
                         answered = true
                         return@repeat
                     }
-                    throw SaidException(
+                    throw SignInRefused(
                         when {
                             withheld -> HTTP_SIGN_IN
                             c.user == null -> ui(R.string.catalog_needs_sign_in)
@@ -667,7 +715,7 @@ class Catalogs(private val app: ThorApp) {
                         else -> ui(R.string.http_answered, c.host, code)
                     }
                     // 502 to 504: a gateway, the server behind it doesn't answer.
-                    throw if (code in 502..504) SaidException(said) else Refused(said)
+                    throw if (code in 502..504) SaidException(said) else Refused(said, gone = code == 404 || code == 410)
                 }
                 else -> return Open(conn, conn.inputStream)
             }
@@ -749,6 +797,7 @@ class Catalogs(private val app: ThorApp) {
         private val NOT_A_BOOK = ui(R.string.not_a_book)
         private const val MAX_FEED = 8L shl 20
         private const val MAX_THUMB = 3L shl 20
+        private const val MAX_COVER = 10L shl 20
         internal const val MAX_BOOK = 500L shl 20
         private const val MAX_PAGE = 30L shl 20
         internal const val MAX_PAGES = 2000

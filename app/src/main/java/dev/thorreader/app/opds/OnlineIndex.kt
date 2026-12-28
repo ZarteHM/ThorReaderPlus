@@ -805,11 +805,11 @@ class OnlineIndex(private val app: ThorApp) {
                 links.put(JSONObject().put("h", l.href).put("r", l.rel ?: "").put("t", l.type ?: "").put("n", l.title ?: "").put("c", l.pseCount ?: 0))
             }
             arr.put(JSONObject().put("id", e.id).put("title", e.title).put("authors", JSONArray(e.authors)).put("summary", e.summary ?: "").put("links", links)
-                .putOpt("series", e.series).putOpt("seriesNumber", e.seriesNumber?.toDouble()))
+                .putOpt("series", e.series).putOpt("seriesNumber", e.seriesNumber?.toDouble()).putOpt("details", e.details?.toJson()))
         }
         val cats = JSONArray()
         categories[c.id].orEmpty().forEach { k -> cats.put(JSONObject().put("name", k.name).put("ids", JSONArray(k.ids.toList()))) }
-        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("items", arr).put("categories", cats).toString())
+        File(dir, "${c.id}.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("form", LIST_FORM).put("items", arr).put("categories", cats).toString())
     }.onFailure { Log.w(TAG, "Online: couldn't save the list of '${c.host}'", it) }
 
     private fun readCache(c: Catalog) = runCatching {
@@ -831,6 +831,7 @@ class OnlineIndex(private val app: ThorApp) {
                 },
                 e.optString("series").ifEmpty { null },
                 e.optDouble("seriesNumber").takeIf { !it.isNaN() }?.toFloat(),
+                e.optJSONObject("details")?.let(Opds.Details::fromJson),
             )
         }
         entries[c.id] = list
@@ -842,8 +843,8 @@ class OnlineIndex(private val app: ThorApp) {
             }
         }
         // Saved lists count as fresh for a while (no refetch on every start) - except one saved
-        // before categories were read, fetched again once to get them.
-        fetchedAt[c.id] = if (o.has("categories")) o.optLong("at") else 0L
+        // categories or the books' details were read, fetched again once to get them.
+        fetchedAt[c.id] = if (o.has("categories") && o.optInt("form") >= LIST_FORM) o.optLong("at") else 0L
     }.onFailure { Log.w(TAG, "Online: couldn't read the saved list of '${c.host}'", it) }
 
     companion object {
@@ -854,6 +855,9 @@ class OnlineIndex(private val app: ThorApp) {
         internal fun stale(at: Long?, now: Long): Boolean = now - (at ?: 0L) >= STALE_MS
 
         const val DONE = 2f
+
+        /** What a saved list holds of each book: 2 since 6.1 ([Opds.Details]). */
+        private const val LIST_FORM = 2
 
         /** In [errors]: it answers, but only has shelves. */
         val NO_LIST = ui(R.string.no_list)

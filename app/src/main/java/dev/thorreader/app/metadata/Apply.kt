@@ -44,7 +44,7 @@ object MetaApply {
     }
 
     /**
-     * [b] with [c] applied. Fields edited by hand never change. Comics/manga take the online
+     * [b] with [c] applied. Fields edited by hand, or said by the book's server, never change. Comics/manga take the online
      * series, people and a "Series Vol. 1" style title (when the title was only the file
      * name); books keep what their file says and only fill gaps.
      */
@@ -53,7 +53,7 @@ object MetaApply {
         val comic = format?.comic == true
         val fromName = titleFromFileName(b)
         val q = queryFor(b)
-        fun can(field: String) = !b.edited(field)
+        fun can(field: String) = !b.held(field)
 
         val series = if (can("series") && c.series != null && (comic || b.series == null)) c.series else b.series
         // A manga chapter file ("Series v05 c047" is chapter 47 of volume 5): never made a volume.
@@ -102,8 +102,8 @@ object MetaApply {
             mangaRtl = b.mangaRtl || (manga && c.country == "JP"),
             country = c.country ?: b.country, publisher = b.publisher ?: c.publisher,
             // First published / release year: the online one is the original, the file often has
-            // an edition date. A year typed in Edit info stays.
-            year = if (!b.edited("year") && c.year != null) c.year else b.year,
+            // an edition date. A year typed in Edit info, or from the server, stays.
+            year = if (can("year") && c.year != null) c.year else b.year,
             storyArc = c.storyArc ?: b.storyArc,
             isbn = b.isbn ?: c.isbn,
         )

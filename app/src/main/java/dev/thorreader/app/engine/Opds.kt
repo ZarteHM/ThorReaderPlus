@@ -31,6 +31,8 @@ object Opds {
         /** The series and number of a book, when the catalog says them (Calibre). */
         val series: String? = null,
         val seriesNumber: Float? = null,
+        /** The rest it says of a book. Null: a folder, a chapter of Suwayomi, or a list saved before 6.1. */
+        val details: Details? = null,
     ) {
         /** Where this row leads, if it is a folder (another feed). */
         val navigation: Link?
@@ -53,6 +55,10 @@ object Opds {
             get() = (links.firstOrNull { it.rel == "http://opds-spec.org/image/thumbnail" || it.rel == "http://opds-spec.org/thumbnail" }
                 ?: links.firstOrNull { it.rel == "http://opds-spec.org/image" || it.rel == "http://opds-spec.org/cover" })?.href
                 ?: suwayomiCover
+
+        /** Its cover in full, else its thumbnail. */
+        val cover: String?
+            get() = links.firstOrNull { it.rel == "http://opds-spec.org/image" || it.rel == "http://opds-spec.org/cover" }?.href ?: thumbnail
 
         /**
          * Suwayomi's chapter list has no pictures: a volume / chapter's cover is its first page,
@@ -82,6 +88,33 @@ object Opds {
 
         /** A Suwayomi chapter (its title then names the chapter only, not the series). */
         val isSuwayomiChapter: Boolean get() = id.startsWith("urn:suwayomi:chapter:")
+    }
+
+    /** Who sent an entry, by the addresses in it. */
+    enum class Server { CALIBRE, CALIBRE_WEB, OTHER }
+
+    /**
+     * What a catalog says of a book beside its title, authors and series. [own]: the title, authors and summary are the book's own
+     * (elsewhere they can be "Chapter 5" and "CBZ - 45 MB"). [rating] is out of 5.
+     */
+    data class Details(
+        val server: Server = Server.OTHER,
+        val own: Boolean = false,
+        val tags: List<String> = emptyList(),
+        val publisher: String? = null,
+        val year: Int? = null,
+        val rating: Float? = null,
+        val language: String? = null,
+    ) {
+        fun toJson(): org.json.JSONObject = org.json.JSONObject().put("server", server.name).put("own", own).put("tags", org.json.JSONArray(tags))
+            .putOpt("publisher", publisher).putOpt("year", year).putOpt("rating", rating?.toDouble()).putOpt("language", language)
+
+        companion object {
+            fun fromJson(o: org.json.JSONObject): Details = Details(
+                Server.entries.firstOrNull { it.name == o.optString("server") } ?: Server.OTHER, o.optBoolean("own"), names(o.opt("tags")),
+                o.opt("publisher") as? String, (o.opt("year") as? Number)?.toInt(), (o.opt("rating") as? Number)?.toFloat(), o.opt("language") as? String,
+            )
+        }
     }
 
     data class Feed(
@@ -119,18 +152,67 @@ object Opds {
             }
         }
         val entries = children(root, "entry").map { e ->
-            val series = calibreSeries(children(e, "content").firstOrNull())
-            Entry(
+            val title = text(e, "title")?.trim()?.ifEmpty { null }
+            val content = children(e, "content").firstOrNull()
+            val entry = Entry(
                 id = text(e, "id")?.trim() ?: "",
-                title = text(e, "title")?.trim()?.ifEmpty { null } ?: names.untitled,
+                title = title ?: names.untitled,
                 authors = children(e, "author").mapNotNull { a -> text(a, "name")?.trim()?.ifEmpty { null } },
                 summary = (text(e, "summary") ?: text(e, "content"))?.let(::plain)?.ifEmpty { null },
                 links = children(e, "link").map { link(it, base) },
-                series = series?.first,
-                seriesNumber = series?.second,
             )
+            withDetails(entry, e, content, titled = title != null)
         }
         return Feed(text(root, "title")?.trim() ?: names.catalog, withIds(entries), next, searchDesc, searchTemplate)
+    }
+
+    /** [entry] with the series and the other details in its element [e]. */
+    private fun withDetails(entry: Entry, e: Element, content: Element?, titled: Boolean): Entry {
+        val server = when {
+            CalibreServer.placeOf(entry) != null -> Server.CALIBRE
+            CalibreServer.uuidOf(entry.id) != null && entry.links.any(CalibreServer::isWeb) -> Server.CALIBRE_WEB
+            else -> Server.OTHER
+        }
+        if (server == Server.OTHER) {
+            val series = calibreSeries(content)
+            val told = entry.copy(series = series?.first, seriesNumber = series?.second)
+            return if (!entry.isBook || entry.id.startsWith("urn:suwayomi:")) told else told.copy(details = details(e, server, false, null))
+        }
+        val said = content?.let { CalibreServer.read(it, web = server == Server.CALIBRE_WEB) }
+        return entry.copy(
+            summary = if (said != null) said.about else entry.summary,
+            series = said?.series,
+            seriesNumber = said?.number,
+            details = details(e, server, titled, said),
+        )
+    }
+
+    private fun details(e: Element, server: Server, own: Boolean, said: CalibreServer.Content?): Details {
+        // (Calibre-Web Automated sends its custom columns as categories too.)
+        val tags = children(e, "category").filter { !it.getAttribute("scheme").startsWith("custom_column:") }
+            .mapNotNull { c -> c.getAttribute("label").ifBlank { c.getAttribute("term") }.trim().ifEmpty { null } }.distinct()
+        return Details(
+            server = server,
+            own = own,
+            tags = tags.ifEmpty { said?.tags.orEmpty() },
+            publisher = children(e, "publisher").firstOrNull()?.let { text(it, "name") ?: it.textContent }?.trim()?.ifEmpty { null },
+            // (In Calibre's own catalog "published" is the day the book was added; elsewhere, often the day it was put online.)
+            year = CalibreServer.yearOf(text(e, "date") ?: text(e, "issued") ?: if (server == Server.CALIBRE_WEB) text(e, "published") else null),
+            rating = said?.rating,
+            language = text(e, "language")?.trim()?.ifEmpty { null },
+        )
+    }
+
+    /** The names in [v], as OPDS 2 writes them: a text, {"name": …} (a text, or one per language), or a list of those. */
+    private fun names(v: Any?): List<String> = when (v) {
+        is String -> listOfNotNull(v.trim().ifEmpty { null })
+        is org.json.JSONObject -> when (val n = v.opt("name")) {
+            is org.json.JSONObject -> n.keys().asSequence().firstNotNullOfOrNull { n.opt(it) as? String }?.let(::names).orEmpty()
+            is String -> names(n)
+            else -> emptyList()
+        }
+        is org.json.JSONArray -> (0 until v.length()).flatMap { names(v.opt(it)) }
+        else -> emptyList()
     }
 
     // ---- OPDS 2 (JSON: Internet Archive, Komga, Thorium…) ------------------------------------------
@@ -162,12 +244,24 @@ object Opds {
                 else -> emptyList()
             }
             val images = links(o.optJSONArray("images")).mapIndexed { k, l -> l.copy(rel = if (k == 0) "http://opds-spec.org/image" else "http://opds-spec.org/image/thumbnail") }
+            val series = meta.optJSONObject("belongsTo")?.opt("series")
+            val first = (series as? org.json.JSONArray)?.opt(0) ?: series
+            val name = names(first).firstOrNull()
             return Entry(
                 meta.optString("identifier").trim(), // none: see withIds
                 meta.optString("title").ifEmpty { names.untitled },
                 authors,
                 meta.optString("description").ifEmpty { null }?.let(::plain),
                 links(o.optJSONArray("links")) + images.reversed(), // thumbnail (smaller) first
+                series = name,
+                seriesNumber = (first as? org.json.JSONObject)?.opt("position")?.toString()?.toFloatOrNull()?.takeIf { name != null && it.isFinite() && it >= 0f },
+                details = Details(
+                    own = meta.optString("title").isNotBlank(),
+                    tags = names(meta.opt("subject")).distinct(),
+                    publisher = names(meta.opt("publisher")).firstOrNull(),
+                    year = CalibreServer.yearOf(meta.opt("published") as? String),
+                    language = names(meta.opt("language")).firstOrNull(),
+                ),
             )
         }
         val entries = ArrayList<Entry>()
@@ -520,8 +614,14 @@ object Opds {
     }
 
     /** Summaries may be HTML: plain text for the list. */
-    private fun plain(s: String): String =
+    internal fun plain(s: String): String =
         s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ").replace(Regex("<[^>]*>"), " ")
-            .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+            .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+            .replace(CHARACTER) { m ->
+                val code = m.groupValues[2].ifEmpty { null }?.toIntOrNull(16) ?: m.groupValues[1].toIntOrNull()
+                if (code != null && code >= 32 && Character.isValidCodePoint(code)) String(Character.toChars(code)) else " "
+            }
             .replace(Regex("\\s+"), " ").trim()
+
+    private val CHARACTER = Regex("""&#(?:(\d{1,7})|[xX]([0-9a-fA-F]{1,6}));""")
 }

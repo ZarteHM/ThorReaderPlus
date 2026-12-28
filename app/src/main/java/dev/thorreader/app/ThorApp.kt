@@ -111,6 +111,9 @@ class ThorApp : Application() {
     /** Everything the catalogs hold, for the library's Online shelf. */
     lateinit var online: dev.thorreader.app.opds.OnlineIndex
 
+    /** Book info from the servers the books were downloaded from ("Update from server"). */
+    lateinit var serverInfo: dev.thorreader.app.opds.ServerUpdate
+
     /** Manga series chapter maps (Wikipedia + AniList), for the collection views. */
     lateinit var mangaSeries: dev.thorreader.app.manga.MangaSeries
     lateinit var bookSeries: dev.thorreader.app.manga.BookSeries
@@ -549,7 +552,7 @@ class ThorApp : Application() {
         language = AppLanguage.chosen(this)
         MuPdf.init()
         db = Room.databaseBuilder(this, AppDatabase::class.java, "thor_reader.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
             .build()
         marks = dev.thorreader.app.data.MarkStore(db, scope)
         backup = dev.thorreader.app.backup.BackupStore(this, db)
@@ -576,6 +579,7 @@ class ThorApp : Application() {
         tracking = dev.thorreader.app.tracking.Tracking(this)
         catalogs = dev.thorreader.app.opds.Catalogs(this)
         online = dev.thorreader.app.opds.OnlineIndex(this)
+        serverInfo = dev.thorreader.app.opds.ServerUpdate(this)
         // (Automatic downloads / removal run only when the reader moves on: a book closed or finished.)
         mangaSeries = dev.thorreader.app.manga.MangaSeries(this)
         bookSeries = dev.thorreader.app.manga.BookSeries(this)
