@@ -41,7 +41,7 @@ internal object ServerModel {
 
     /** While it is under way: "Updating 34/210". (How many there are isn't known at once.) */
     fun status(p: Progress): UiText =
-        if (p.target is Target.One || p.total == 0) ui(R.string.server_updating) else ui(R.string.server_updating_count, p.done, p.total)
+        if (p.target is Target.One || p.total == 0) ui(R.string.server_updating) else ui(R.string.server_updating_count, p.done + p.held, p.total)
 
     /** How it ended: "Updated: 12 · Up to date: 30". Null: there is nothing to say (its books have gone meanwhile). */
     fun result(p: Progress): UiText? {

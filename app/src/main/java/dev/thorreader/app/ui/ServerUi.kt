@@ -168,8 +168,10 @@ internal fun rememberBusyCatalog(): String? {
 @Composable
 internal fun CatalogUpdateButton(catalog: String, busy: Boolean, modifier: Modifier) {
     val info = ThorApp.instance.serverInfo
-    // (A double press must not stop what it has just started.)
-    val tooSoon = rememberTooSoon(busy)
+    // (A double press must not stop what it has just started; nor one meant for "Cancel", as the update ends, start it all again.)
+    val wasBusy = remember(catalog) { booleanArrayOf(false) }
+    if (busy) wasBusy[0] = true
+    val tooSoon = rememberTooSoon(busy, moment = if (!busy && wasBusy[0]) TooSoon.LATE else TooSoon.MOMENT)
     GlassButton(stringResource(if (busy) R.string.cancel else R.string.server_update), modifier, enabled = busy || !rememberUpdating()) {
         if (!tooSoon()) {
             if (busy) info.cancel() else info.start(ServerUpdate.Target.OfCatalog(catalog))

@@ -95,18 +95,21 @@ private fun PanelHost(modifier: Modifier, align: Alignment = Alignment.Center, c
  * A double press, or a double tap, must not answer what the first one has only just brought: the question in
  * its place, the next book, the keyboard. [at] is true for a moment after [since]. Times in ms. Pure, unit-tested.
  */
-internal class TooSoon(private val since: Long) {
-    fun at(now: Long): Boolean = now - since < MOMENT
+internal class TooSoon(private val since: Long, private val moment: Long = MOMENT) {
+    fun at(now: Long): Boolean = now - since < moment
 
     companion object {
         const val MOMENT = 400L
+
+        /** For a button that turns into another one by itself: a press meant for the first may come late. */
+        const val LATE = 1500L
     }
 }
 
 /** True for a moment after this comes on screen, and again when one of [keys] changes ([TooSoon]). */
 @Composable
-internal fun rememberTooSoon(vararg keys: Any?): () -> Boolean {
-    val t = remember(*keys) { TooSoon(SystemClock.uptimeMillis()) }
+internal fun rememberTooSoon(vararg keys: Any?, moment: Long = TooSoon.MOMENT): () -> Boolean {
+    val t = remember(*keys) { TooSoon(SystemClock.uptimeMillis(), moment) }
     return { t.at(SystemClock.uptimeMillis()) }
 }
 

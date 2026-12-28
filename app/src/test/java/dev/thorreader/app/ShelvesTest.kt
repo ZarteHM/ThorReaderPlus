@@ -7,6 +7,7 @@ import dev.thorreader.app.backup.BackupJson
 import dev.thorreader.app.backup.BackupShelf
 import dev.thorreader.app.backup.Restore
 import dev.thorreader.app.backup.addWaiting
+import dev.thorreader.app.backup.apartFromSeries
 import dev.thorreader.app.backup.restoreShelves
 import dev.thorreader.app.backup.worthKeeping
 import dev.thorreader.app.data.AppDatabase
@@ -180,6 +181,27 @@ class ShelvesTest {
     }
 
     @Test
+    fun aRestoredBookRenamesNoSeriesTheBackupHas() {
+        val here = mapOf(1L to "paper harbour", 2L to "dune", 3L to null)
+        val deluxe = BackupBook(book(0, "a").copy(uri = "", series = "Harbour Deluxe"))
+        val shelf = BackupShelf("Favourites", 1, listOf("paper harbour"))
+        fun apart(d: BackupData) = apartFromSeries(here, d)
+        assertEquals("on a shelf of the backup", mapOf(1L to "paper harbour"), apart(BackupData("x", 1, listOf(deluxe), shelves = listOf(shelf))))
+        assertEquals("other books of it", mapOf(2L to "dune"), apart(BackupData("x", 1, listOf(deluxe, BackupBook(book(0, "b").copy(series = "Dune"))))))
+        assertTrue("only another name: all follows", apart(BackupData("x", 1, listOf(deluxe))).isEmpty())
+        val after = here + mapOf(1L to "harbour deluxe")
+        assertTrue(ShelfLogic.moved(here, after, mapOf(1L to "paper harbour")).isEmpty())
+    }
+
+    @Test
+    fun theDirectionOfASeriesItLeavesIsNotItsOwn() {
+        assertEquals("a novel, out of a manga series", null, ShelfLogic.directionOf(own = true, from = true, to = null))
+        assertEquals(false, ShelfLogic.directionOf(own = true, from = true, to = false))
+        assertEquals(true, ShelfLogic.directionOf(own = null, from = null, to = true))
+        assertEquals("its own", true, ShelfLogic.directionOf(own = true, from = null, to = false))
+    }
+
+    @Test
     fun onlyAnotherNameTakesTheSettingsAlong() {
         fun renamed(before: Map<Long, String?>, after: Map<Long, String?>, origin: Map<Long, String> = emptyMap()) =
             ShelfLogic.renamed(ShelfLogic.moved(before, after), before, after, origin)
@@ -222,9 +244,9 @@ class ShelvesTest {
         assertTrue("lookup", "followingSeries { dao.saveMeta(updated) }" in code("metadata/Lookup.kt"))
         assertTrue("found on the web", "followingSeries { app.db.books().setSeriesIfBlank(" in code("manga/BookSeries.kt"))
         val backup = code("backup/BackupStore.kt")
-        assertEquals("restore, and a file that comes back", 2, backup.split("db.followingSeries {").size - 1)
+        assertEquals("restore, and a file that comes back", 2, backup.split("db.followingSeries(").size - 1)
         val apply = backup.substringAfter("private suspend fun apply(")
-        assertTrue("before the backup's shelves", apply.indexOf("db.followingSeries {") < apply.indexOf("restoreShelves("))
+        assertTrue("before the backup's shelves", apply.indexOf("db.followingSeries(") < apply.indexOf("restoreShelves("))
     }
 
     // ---- backups ----

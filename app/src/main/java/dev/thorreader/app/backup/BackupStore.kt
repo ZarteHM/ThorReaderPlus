@@ -30,6 +30,8 @@ import dev.thorreader.app.journal.JournalFile
 import dev.thorreader.app.opds.Catalogs
 import dev.thorreader.app.opds.FollowRules
 import dev.thorreader.app.tracking.Service
+import dev.thorreader.app.ui.MangaShelf
+import dev.thorreader.app.ui.ShelfLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -377,9 +379,15 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             data.seriesDirections.forEach { (key, rtl) ->
                 if (use || db.books().seriesRtl(key) == null) db.books().setSeriesDirection(SeriesDirection(key, rtl))
             }
-            // Before the backup's shelves are added: only those from here follow a series that takes the backup's name.
-            db.followingSeries {
+            // Before the backup's shelves are added: only those from here follow a series that takes the backup's name. (Not one the
+            // backup has as well: then its book goes, and stays on its shelves by itself.)
+            val known = MangaShelf.mangaSeriesIn(here.map { it.book })
+            val apart = apartFromSeries(found.values.associateWith { ShelfLogic.seriesOf(byId.getValue(it), known) }, data)
+            val change = db.followingSeries(apart) {
                 found.forEach { (i, id) -> db.books().update(mergeBook(byId.getValue(id), marks[id] != null, data.books[i], how)) }
+            }
+            apart.forEach { (id, from) ->
+                if (change != null && change.after[id] != from) db.shelves().shelvesWith(from).forEach { db.shelves().addBook(it, id) }
             }
             // Shelves are put together, whoever wins: nothing leaves them.
             val now = System.currentTimeMillis()
@@ -595,7 +603,8 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
         val waiting = pending() ?: return emptySet()
         if (waiting.books.isEmpty()) return emptySet()
         val wanted = ids?.toHashSet()
-        val books = db.books().all().filter { wanted == null || it.id in wanted }
+        val all = db.books().all()
+        val books = all.filter { wanted == null || it.id in wanted }
         // A book already here (not just added) keeps what was done with it since the restore.
         val how = if (wanted != null) Restore.NEW_FILE else Restore.KEEP_HERE
         val found = matchBackup(waiting.books, books.map { HereBook(it, folderOf(it.uri)) })
@@ -616,7 +625,18 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 }
                 merged
             }
-            db.followingSeries { merges.forEach { db.books().update(it) } }
+            // (They have just come, under the name their file gives: a series read online, or on a shelf, that has this name keeps it.)
+            val known = MangaShelf.mangaSeriesIn(all)
+            val came = merges.mapNotNull { b -> ShelfLogic.seriesOf(byId.getValue(b.id), known)?.let { b.id to it } }.toMap()
+            db.followingSeries(came) { merges.forEach { db.books().update(it) } }
+            found.forEach { (i, id) ->
+                val from = came[id] ?: return@forEach
+                val to = merges.first { it.id == id }.let { ShelfLogic.seriesOf(it, known) }
+                if (wanted == null || to == from || waiting.books[i].book.rtlOverride != null) return@forEach
+                val own = byId.getValue(id).rtlOverride
+                val rtl = ShelfLogic.directionOf(own, db.books().seriesRtl(from), to?.let { db.books().seriesRtl(it) })
+                if (rtl != own) db.books().setRtlOverride(id, rtl)
+            }
             found.forEach { (i, id) ->
                 db.shelves().putBook(id, waiting.books[i].shelves, System.currentTimeMillis())
                 MarkRules.restore(marks.getValue(id), waiting.books[i].marks, id, use = false).let { r ->

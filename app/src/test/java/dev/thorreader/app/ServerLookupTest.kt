@@ -3,6 +3,8 @@ package dev.thorreader.app
 import dev.thorreader.app.engine.CalibreServer
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.metadata.ServerInfo
+import dev.thorreader.app.opds.Answered
+import dev.thorreader.app.opds.BySeries
 import dev.thorreader.app.opds.Refused
 import dev.thorreader.app.opds.ServerAsk
 import dev.thorreader.app.opds.ServerLookup
@@ -184,6 +186,23 @@ class ServerLookupTest {
         assertEquals(End.TROUBLE, endOf(Unanswered(plain("503"))))
         assertEquals(End.SIGN_IN, endOf(SignInRefused(plain("no"))))
         assertEquals(End.UNREACHED, endOf(SaidException(plain("timeout"))))
+    }
+
+    @Test
+    fun aSeriesIsRenamedInOneGo() {
+        val w = BySeries<Int>(listOf("dune", "dune", "dune", "emma", ""))
+        assertTrue(w.asked("dune", 1).isEmpty())
+        assertEquals("nothing to change", emptyList<Int>(), w.asked("emma", null))
+        assertTrue("not found, or already done", w.asked("dune", null).isEmpty())
+        assertEquals("the last one is there", listOf(1, 3), w.asked("dune", 3))
+        assertEquals("alone", listOf(5), BySeries<Int>(listOf("x")).asked("x", 5))
+    }
+
+    @Test
+    fun anErrorNamesTheCatalog() {
+        val e: IOException = Refused(plain("10.0.2.2"), named = plain("Attic"))
+        assertEquals(plain("Attic"), (e as Answered).named)
+        assertEquals(plain("503"), Unanswered(plain("503")).named)
     }
 
     @Test

@@ -2587,6 +2587,9 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
   `ShelfLogic.renamed` (all the books of the new name come from the old one, also one after the other since the app started): `SeriesThings.carry` copies the reading lists' link, the
   page settings and the pictures, never over what is there. `justCame`: a book added to a series already on a shelf, read online or set up takes nothing of it along
   (kept in memory: not after a restart). `byHand`: the reader's own change, where that doesn't count.
+- **A series renamed on the server** is written whole or not at all: `BySeries` keeps what is to be written until all its books have been asked for (`Progress.held`). Cancelled, or the
+  app closed before that, nothing of it has changed. Its books from two catalogs, updated one after the other with a restart between, are still two halves.
+- **A restore** (`BackupStore`): a waiting book that comes takes no series along; nor does one here whose series the backup has too (`apartFromSeries`).
 - **A name the app gives** to a book that comes (`ServerRules.inSeries`) is in `serverFields`, not `editedFields`, unless it was chosen in Series info. Books of 6.0 keep their mark.
 - **A catalog removed**: its `file_` lines become `old_` (`OnlineLogic.leftRows`), which nothing reads until `cameBack` (`backRows`). As `file_`, they would let files be deleted.
 - **"Remove finished"** needs the file's own `src_`; in a series its server gave it, the one it was downloaded from (`OnlineLogic.isChapterOf`).

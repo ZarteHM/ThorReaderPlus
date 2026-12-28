@@ -7,6 +7,7 @@ import dev.thorreader.app.data.ShelfRules
 import dev.thorreader.app.data.UserShelf
 import dev.thorreader.app.data.seriesKey
 import dev.thorreader.app.metadata.ServerRules
+import dev.thorreader.app.ui.ShelfLogic
 
 /** A library book and the name of the folder its file is in. */
 data class HereBook(val book: Book, val folder: String? = null)
@@ -57,6 +58,17 @@ fun Book.wasRead(marked: Boolean): Boolean = lastOpenedAt > 0 || completedAt != 
 /** A book whose file is gone: is there anything to give back if it returns? */
 fun worthKeeping(b: BackupBook): Boolean = b.book.wasRead(b.marks.isNotEmpty()) || !b.book.editedFields.isNullOrBlank() ||
     b.shelves.isNotEmpty() || b.images.keys.any { it != "cover" }
+
+/**
+ * Of the books [here] (id -> their series), found in [backup], those that are only in a series there under another name: the backup has that series
+ * too, so it isn't called otherwise. It keeps its name, its shelves and what is read of it online.
+ */
+fun apartFromSeries(here: Map<Long, String?>, backup: BackupData): Map<Long, String> {
+    val kept = backup.shelves.flatMapTo(HashSet()) { it.series }
+    backup.online.mapTo(kept) { it.series.seriesKey }
+    backup.books.mapNotNullTo(kept) { ShelfLogic.seriesOf(it.book, emptySet()) }
+    return buildMap { here.forEach { (id, key) -> if (key != null && key in kept) put(id, key) } }
+}
 
 /** Does the backup's reading place replace the one [here]? [hereMarked]: that book has marks. */
 fun takesReading(here: Book, hereMarked: Boolean, backup: BackupBook, how: Restore): Boolean =

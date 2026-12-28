@@ -47,6 +47,12 @@ object ShelfLogic {
             after.all { (id, key) -> if (key == to) before[id] == from || before[id] == to && origin[id] == from else origin[id] != from || key == from }
         }
 
+    /**
+     * The direction of a book that has just come and goes from one series to another: the one it took from the first ([from]) as it was
+     * added isn't its [own]. [to]: that of the second. Null: none chosen.
+     */
+    fun directionOf(own: Boolean?, from: Boolean?, to: Boolean?): Boolean? = if (own == null || own == from) to else own
+
     /** The books that had no series and are alone in theirs now. [before], [after]: the key of each one's own series. */
     fun named(before: Map<Long, String?>, after: Map<Long, String?>): Map<Long, String> {
         val count = after.values.groupingBy { it }.eachCount()

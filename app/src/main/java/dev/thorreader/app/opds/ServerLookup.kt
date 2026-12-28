@@ -20,6 +20,23 @@ internal interface ServerAsk {
 internal class Wanted(val baseId: String, val titles: List<String>, val comic: Boolean)
 
 /**
+ * What is to be written of the books of a series whose name changes waits until all its books have been asked for, and is then written in
+ * one go: stopped before that, the series is whole under its old name. [series]: that of each book to ask for. Pure, unit-tested.
+ */
+internal class BySeries<T>(series: List<String>) {
+    private val left = series.groupingBy { it }.eachCount().toMutableMap()
+    private val held = HashMap<String, MutableList<T>>()
+
+    /** A book of [key] has been asked for. [wait]: what is to be written of it; null: nothing, or it is done already. Gives what can be written now. */
+    fun asked(key: String, wait: T?): List<T> {
+        if (wait != null) held.getOrPut(key) { ArrayList() } += wait
+        val n = (left[key] ?: 1) - 1
+        left[key] = n
+        return if (n > 0) emptyList() else held.remove(key).orEmpty()
+    }
+}
+
+/**
  * What the catalog at [address] says of books downloaded from it, asked for one request at a time. Calibre's content server gives
  * many at once by their uuid. The others are searched by title, and a book is only taken with the very same id.
  * What was read is kept as long as this object: one per update. Pure but for [ask], unit-tested.

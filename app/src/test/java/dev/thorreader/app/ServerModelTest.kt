@@ -29,6 +29,7 @@ class ServerModelTest {
     @Test
     fun theCountOfWhatIsDone() {
         assertEquals("Updating 34/210", ServerModel.status(Progress(many, 210, updated = 4, same = 28, missing = 2)))
+        assertEquals("a series waits to be written whole", "Updating 25/29", ServerModel.status(Progress(Target.Series("dune"), 29, held = 25)).en)
         assertEquals("Updating 0/12", ServerModel.status(Progress(Target.Series("dune"), 12)))
     }
 

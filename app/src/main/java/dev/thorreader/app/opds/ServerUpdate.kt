@@ -19,6 +19,7 @@ import dev.thorreader.app.engine.CalibreServer
 import dev.thorreader.app.engine.Opds
 import dev.thorreader.app.importer.BookFormat
 import dev.thorreader.app.importer.Importer
+import dev.thorreader.app.io.CustomCovers
 import dev.thorreader.app.metadata.ServerInfo
 import dev.thorreader.app.metadata.ServerRules
 import dev.thorreader.app.said
@@ -53,12 +54,12 @@ class ServerUpdate(private val app: ThorApp) {
     enum class End { DONE, CANCELLED, OFFLINE, UNREACHED, TROUBLE, SIGN_IN }
 
     /**
-     * An update under way ([end] null), or its result. [same]: up to date already. [missing]: not found on the server.
+     * An update under way ([end] null), or its result. [held]: asked for, but not written yet ([BySeries]). [same]: up to date already. [missing]: not found on the server.
      * [why]: what to say for [End.OFFLINE], [End.UNREACHED], [End.TROUBLE] and [End.SIGN_IN]; [catalog]: the name of the catalog that stopped it.
      */
     data class Progress(
         val target: Target, val total: Int, val updated: Int = 0, val same: Int = 0, val missing: Int = 0,
-        val end: End? = null, val why: UiText? = null, val catalog: String? = null,
+        val end: End? = null, val why: UiText? = null, val catalog: String? = null, val held: Int = 0,
     ) {
         val done: Int get() = updated + same + missing
         val running: Boolean get() = end == null
@@ -132,7 +133,7 @@ class ServerUpdate(private val app: ThorApp) {
 
     /** [end] null: its catalog was removed meanwhile, there is nothing to say. */
     private fun over(target: Target, end: Pair<End, UiText?>?) {
-        val last = end?.let { now?.copy(end = it.first, why = it.second) }
+        val last = end?.let { now?.copy(end = it.first, why = it.second, held = 0) }
         now = last
         if (last == null) return
         if (target is Target.OfCatalog) results[target.id] = last
@@ -152,15 +153,16 @@ class ServerUpdate(private val app: ThorApp) {
                 is Target.OfCatalog -> rows.getValue(b.id).first.id == target.id
             }
         }
-            // (Series after series: stopped on the way, at most one is left half changed.)
+            // (Series after series: the least waits for the rest of its series.)
             .sortedBy { ShelfLogic.seriesOf(it, emptySet()).orEmpty() }
         tell { it.copy(total = books.size) }
         if (app.online.offline) return End.OFFLINE to ui(R.string.offline)
         var end: Pair<End, UiText?> = End.DONE to null
         val lent = ArrayList<Lent>()
+        val waiting = BySeries<Told>(books.map { ShelfLogic.seriesOf(it, emptySet()).orEmpty() })
         try {
             for ((catalog, some) in books.groupBy { rows.getValue(it.id).first }) {
-                val r = ofOne(catalog, some.map { it to rows.getValue(it.id).second }, lent, coverAgain = target is Target.One)
+                val r = ofOne(catalog, some.map { it to rows.getValue(it.id).second }, lent, waiting, coverAgain = target is Target.One)
                 if (r == null && target is Target.OfCatalog) return null
                 if (r != null && end.first == End.DONE && r.first != End.DONE) {
                     end = r
@@ -173,8 +175,11 @@ class ServerUpdate(private val app: ThorApp) {
         return end
     }
 
+    /** What the server asked with [ask] says of [book]. */
+    private class Told(val book: Book, val info: ServerInfo, val ask: CatalogAsk)
+
     /** [coverAgain]: see [ServerRules.wantsCover]. */
-    private suspend fun ofOne(c: Catalog, books: List<Pair<Book, String>>, lent: MutableList<Lent>, coverAgain: Boolean): Pair<End, UiText?>? {
+    private suspend fun ofOne(c: Catalog, books: List<Pair<Book, String>>, lent: MutableList<Lent>, waiting: BySeries<Told>, coverAgain: Boolean): Pair<End, UiText?>? {
         val ask = app.catalogs.asking(c)
         val server = ServerLookup(c.url, ask)
         val names = app.online.entries[c.id].orEmpty().associate { it.baseId to it.title }
@@ -194,31 +199,50 @@ class ServerUpdate(private val app: ThorApp) {
                 return stopped(e)
             }
             left = left.drop(chunk.size)
-            val given = withContext(NonCancellable) { give(chunk.mapNotNull { (b, id) -> said[id]?.let { b.id to it } }.toMap(), lent) }
+            val ready = ArrayList<Told>()
+            val done = ArrayList<Told>()
+            var missing = 0
             for ((b, id) in chunk) {
-                if (id !in said) continue
                 val info = said[id]
-                val got = given[b.id]
-                if (info != null && got == null) { // removed from the library meanwhile
-                    tell { it.copy(total = it.total - 1) }
-                    continue
-                }
-                val cover = info != null && got != null && cover(ask, got.book, info, made = false, again = coverAgain)
-                tell {
-                    when {
-                        info == null -> it.copy(missing = it.missing + 1)
-                        cover || got?.changed == true -> it.copy(updated = it.updated + 1)
-                        else -> it.copy(same = it.same + 1)
-                    }
-                }
+                if (info == null && id in said) missing++
+                val told = info?.let { Told(b, it, ask) }
+                val key = ShelfLogic.seriesOf(b, emptySet()).orEmpty()
+                val leaves = info != null && key.isNotEmpty() && ServerRules.changesSeries(b, info)
+                if (told != null && !leaves) ready += told
+                done += waiting.asked(key, told.takeIf { leaves })
+                if (leaves) tell { it.copy(held = it.held + 1) }
             }
+            if (missing > 0) tell { it.copy(missing = it.missing + missing) }
+            write(ready, lent, coverAgain)
+            if (done.isNotEmpty()) write(done, lent, coverAgain, held = true)
         }
         return End.DONE to null
     }
 
+    /** Writes [books] in one go, then asks for their covers. [held]: they are counted as such. */
+    private suspend fun write(books: List<Told>, lent: MutableList<Lent>, coverAgain: Boolean, held: Boolean = false) {
+        // (Counted in the same breath: cancelled during the covers, what is written isn't said not to be.)
+        val given = withContext(NonCancellable) {
+            give(books.associate { it.book.id to it.info }, lent).also { given ->
+                tell { p ->
+                    p.copy(
+                        total = p.total - books.count { it.book.id !in given }, // removed from the library meanwhile
+                        updated = p.updated + given.values.count { it.changed },
+                        held = if (held) p.held - books.size else p.held,
+                    )
+                }
+            }
+        }
+        for (t in books) {
+            val got = given[t.book.id] ?: continue
+            val cover = cover(t.ask, got.book, t.info, made = false, again = coverAgain)
+            if (!got.changed) tell { if (cover) it.copy(updated = it.updated + 1) else it.copy(same = it.same + 1) }
+        }
+    }
+
     private suspend fun stopped(e: IOException): Pair<End, UiText?> {
         currentCoroutineContext().ensureActive()
-        return endOf(e) to (e.said ?: ui(R.string.cant_be_reached))
+        return endOf(e) to ((e as? Answered)?.named ?: e.said ?: ui(R.string.cant_be_reached))
     }
 
     /** [block], and once more if the server didn't answer. */
@@ -303,7 +327,13 @@ class ServerUpdate(private val app: ThorApp) {
             }
             if (moved.isEmpty() || lent == null) {
                 writes.forEach { dao.saveMeta(it) }
-                moved.forEach { (book, _, to) -> if (book.rtlOverride == null) dao.seriesRtl(to)?.let { dao.setRtlOverride(book.id, it) } }
+                moved.forEach { (book, from, to) ->
+                    val rtl = ShelfLogic.directionOf(book.rtlOverride, from?.let { dao.seriesRtl(it) }, dao.seriesRtl(to))
+                    if (rtl != book.rtlOverride) {
+                        dao.setRtlOverride(book.id, rtl)
+                        out[book.id] = Given(book.copy(rtlOverride = rtl), true)
+                    }
+                }
                 return@withTransaction
             }
             app.shelves.followingSeries { writes.forEach { dao.saveMeta(it) } }
@@ -336,7 +366,9 @@ class ServerUpdate(private val app: ThorApp) {
     private suspend fun cover(ask: CatalogAsk, b: Book, info: ServerInfo, made: Boolean, again: Boolean): Boolean {
         val url = info.cover ?: return false
         val height = withContext(Dispatchers.IO) { heightOf(b.coverPath) }
-        if (!ServerRules.wantsCover(b, height, made, again)) return false
+        // (Nobody would see it under one chosen by hand.)
+        val anew = again && !CustomCovers.has(b.id, CustomCovers.Part.FRONT)
+        if (!ServerRules.wantsCover(b, height, made, anew)) return false
         val kept = try {
             val bytes = ask.picture(url)
             withContext(Dispatchers.IO) { app.lookup.keepCover(bytes) }
@@ -347,7 +379,7 @@ class ServerUpdate(private val app: ThorApp) {
         return withContext(NonCancellable + Dispatchers.IO) {
             val (path, high) = kept
             val other = b.coverPath?.let { old -> runCatching { !File(old).readBytes().contentEquals(File(path).readBytes()) }.getOrNull() } ?: true
-            val done = ServerRules.takesCover(b, height, made, high, other) && app.db.withTransaction {
+            val done = ServerRules.takesCover(b, height, made, high, other, anew) && app.db.withTransaction {
                 val now = app.db.books().get(b.id)?.takeIf { it.coverPath == b.coverPath } ?: return@withTransaction false
                 app.db.books().saveMeta(ServerRules.withCover(now, path))
                 true

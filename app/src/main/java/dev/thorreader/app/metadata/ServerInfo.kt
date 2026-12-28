@@ -123,6 +123,10 @@ object ServerRules {
         )
     }
 
+    /** Would [apply] put [b] in another series than the one its stack in the library has? */
+    fun changesSeries(b: Book, s: ServerInfo): Boolean =
+        seriesKey(apply(b, s).series).let { it != null && it != dev.thorreader.app.ui.ShelfLogic.seriesOf(b, emptySet()) }
+
     /** Do [a] and [b] say the same? (Whoever said it.) */
     fun same(a: Book, b: Book): Boolean = FIELDS.fold(a) { x, f -> x.with(f, b) } == a
 
@@ -155,14 +159,14 @@ object ServerRules {
 
     /**
      * Is the server's cover worth asking for? [height]: of the one here, null if there is none, or its file is gone. [made]: that one is only
-     * the first page of a text. [again]: this very book is updated, so a cover that came from the server is asked for again.
+     * the first page of a text. [again]: this very book is updated, so it is always asked for.
      */
     fun wantsCover(b: Book, height: Int?, made: Boolean, again: Boolean): Boolean =
-        height == null || if (hasServerCover(b)) again else made || height < SMALL
+        height == null || again || !hasServerCover(b) && (made || height < SMALL)
 
-    /** And is it to be taken? [server]: its height. [other]: it isn't the same picture. */
-    fun takesCover(b: Book, height: Int?, made: Boolean, server: Int, other: Boolean): Boolean =
-        height == null || if (hasServerCover(b)) other else (made && server >= SMALL) || server > height
+    /** And is it to be taken? [server]: its height. [other]: it isn't the same picture. Over a file's own, it must not be a thumbnail. */
+    fun takesCover(b: Book, height: Int?, made: Boolean, server: Int, other: Boolean, again: Boolean): Boolean =
+        height == null || if (hasServerCover(b)) other else ((made || again && other) && server >= SMALL) || server > height
 
     fun hasServerCover(b: Book): Boolean = b.fromServer(COVER)
     fun withCover(b: Book, path: String): Book = b.copy(coverPath = path, serverFields = join(split(b.serverFields) + COVER))

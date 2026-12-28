@@ -107,6 +107,8 @@ class PopupTest {
     @Test
     fun aQuestionIsNotAnsweredByTheTapThatAskedIt() {
         val asked = TooSoon(5000)
+        assertTrue("meant for the button that was there", TooSoon(5000, TooSoon.LATE).at(6400))
+        assertFalse(TooSoon(5000, TooSoon.LATE).at(6500))
         assertTrue(asked.at(5000))
         assertTrue("a quick double tap", asked.at(5300))
         assertTrue(asked.at(5399))

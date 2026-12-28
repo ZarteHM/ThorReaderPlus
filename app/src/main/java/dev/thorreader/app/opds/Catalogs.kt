@@ -52,10 +52,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The server is there, but not with what was asked for. [gone]: it has nothing at that address. */
-internal class Refused(said: UiText, val gone: Boolean = false) : SaidException(said)
+internal class Refused(said: UiText, val gone: Boolean = false, named: UiText = said) : Answered(said, named)
+
+/** The server, or what stands before it, answered with an error. [named]: the same as [said], with the catalog's name for its address. */
+internal sealed class Answered(said: UiText, val named: UiText) : SaidException(said)
 
 /** A gateway answers for a server that doesn't. */
-internal class Unanswered(said: UiText) : SaidException(said)
+internal class Unanswered(said: UiText, named: UiText = said) : Answered(said, named)
 
 /** The server wants a sign-in, or another one. */
 internal class SignInRefused(said: UiText) : SaidException(said)
@@ -720,13 +723,15 @@ class Catalogs(private val app: ThorApp) {
                 }
                 code >= 400 -> {
                     conn.disconnect()
-                    val said = when {
-                        code == 404 || code == 410 -> ui(R.string.http_gone, c.host, code)
-                        code >= 500 -> ui(HAD_A_PROBLEM_LATER, c.host, code)
-                        else -> ui(R.string.http_answered, c.host, code)
+                    val text = when {
+                        code == 404 || code == 410 -> R.string.http_gone
+                        code >= 500 -> HAD_A_PROBLEM_LATER
+                        else -> R.string.http_answered
                     }
+                    val said = ui(text, c.host, code)
+                    val named = ui(text, c.name, code)
                     // 502 to 504: a gateway, the server behind it doesn't answer.
-                    throw if (code in 502..504) Unanswered(said) else Refused(said, gone = code == 404 || code == 410)
+                    throw if (code in 502..504) Unanswered(said, named) else Refused(said, gone = code == 404 || code == 410, named)
                 }
                 else -> return Open(conn, conn.inputStream)
             }

@@ -11,11 +11,12 @@
 - The summary of a Calibre book no longer starts with its rating, tags and series.
 - When a whole series gets another name, its shelves, its link to AniList / MyAnimeList (**Not tracked** too), its page settings and its pictures
   follow. This is also true when you rename it yourself.
-- **Update from server** on one book also takes its cover again if it was changed on the server.
+- **Update from server** on one book also takes the server's cover if it is another one. A cover you picked stays.
 - A catalog removed, then added again, finds the books you downloaded from it: they can be updated.
 - "Remove finished" only removes files that were downloaded as part of a series.
 - Fixed: a book that has just come no longer renames a series you read online, or moves its shelves.
 - Fixed: saving **Edit info** no longer undoes what the online lookup found while it was open.
+- Fixed: a restored book no longer renames a series you read online that has the name written in its file.
 - Backups remember which info came from the server. Older backups can still be restored.
 - **Update from server** asks the server again: in the menu (X) of a book or a series, or for a whole catalog in **Settings → Catalogs**. You can go
   on reading meanwhile. The library shows how far it is; press that to find **Cancel**. What is already updated stays.
