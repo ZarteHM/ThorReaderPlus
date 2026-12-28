@@ -149,4 +149,15 @@
     <string name="forget">Olvidar</string>
     <string name="forget_them">Olvidarlos</string>
     <string name="restore_set_up">Configurar</string>
+
+    <string name="backup_auto">Copia automática</string>
+    <string name="backup_auto_choose">Elegir carpeta</string>
+    <string name="backup_auto_change">Cambiar carpeta</string>
+    <string name="backup_auto_off">Desactivar</string>
+    <string name="backup_auto_saving">Guardando…</string>
+    <string name="backup_auto_checked">Última comprobación el %1$s</string>
+    <string name="backup_auto_unavailable">Carpeta no disponible. Vuelve a conectar la unidad o elige otra carpeta.</string>
+    <string name="backup_auto_denied">No se pudo conservar el permiso de escritura. Elige otra carpeta.</string>
+    <string name="backup_auto_failed">Error en la copia automática. Consulta Ajustes → Copia.</string>
+    <string name="backup_auto_help">Como máximo una vez al día con la aplicación abierta y ningún libro abierto. Se conservan las 5 últimas copias. El archivo no está cifrado. Tras reinstalar la aplicación, vuelve a elegir la carpeta. Las copias anteriores se quedan allí.</string>
 </resources>

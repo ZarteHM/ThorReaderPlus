@@ -58,6 +58,7 @@ class ThorApp : Application() {
         private set
     lateinit var backup: dev.thorreader.app.backup.BackupStore
     lateinit var journal: dev.thorreader.app.journal.ReadingJournal
+    val automatic by lazy { dev.thorreader.app.backup.AutomaticBackup(this) }
     val backupModel by lazy { dev.thorreader.app.ui.BackupModel(this) }
     lateinit var importer: Importer
         private set
@@ -1063,6 +1064,10 @@ class ThorApp : Application() {
     private fun useHinge(mode: ReadingMode, fade: Boolean): Boolean =
         !fade && mode.isBook && settings.bookAnimStyle == BookAnimStyle.HINGE
 
+    internal fun canBackUp() = shown && Background.awake && session == null && opening == null &&
+        openingChapter == null && openingOnline == null && bookAnim == null && !bookAnimStarting &&
+        !backupModel.arriving && backupModel.busy == null && backupModel.question == null && serverInfo.now?.running != true
+
     /** Between a tap that opens / closes a book and its animation starting (a few frames). */
     private var bookAnimStarting = false
 
@@ -1678,6 +1683,7 @@ class ThorApp : Application() {
             onReturn("$who started again")
             ambient.shown("app shown")
             refreshFoldersIfDue("app visible again")
+            automatic.schedule()
             updates.shown()
         }
     }
@@ -1686,6 +1692,7 @@ class ThorApp : Application() {
         startedActivities = (startedActivities - 1).coerceAtLeast(0)
         if (startedActivities > 0) return
         Background.setVisible(false) // background work pauses until we're visible again
+        automatic.stopWaiting()
         ambient.hidden("app hidden")
         if (SystemClock.uptimeMillis() - lastModeChangeAt < HANDOVER_GUARD_MS) {
             Log.i(TAG, "$who stopped during a mode change: not leaving")
@@ -1802,6 +1809,7 @@ class ThorApp : Application() {
         menuScreen = null
         if (returnToLibrary) setMode(ReadingMode.TOP, showLabel = false)
         if (!returnToLibrary) return // another book opens: these wait until it closes
+        automatic.schedule()
         refreshFoldersIfDue("book closed") // skipped while it was open
         if (startedActivities > 0) updates.checkIfDue() // same
     }
@@ -1885,7 +1893,7 @@ class ThorApp : Application() {
                 java.io.File(f.parentFile, f.name.removeSuffix(".epub") + ".clean").delete()
             }
             runCatching {
-                contentResolver.releasePersistableUriPermission(
+                if (book.uri != automatic.folder) contentResolver.releasePersistableUriPermission(
                     android.net.Uri.parse(book.uri), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }

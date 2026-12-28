@@ -149,4 +149,15 @@
     <string name="forget">Dimentica</string>
     <string name="forget_them">Dimenticali</string>
     <string name="restore_set_up">Configura</string>
+
+    <string name="backup_auto">Backup automatico</string>
+    <string name="backup_auto_choose">Scegli cartella</string>
+    <string name="backup_auto_change">Cambia cartella</string>
+    <string name="backup_auto_off">Disattiva</string>
+    <string name="backup_auto_saving">Salvataggio…</string>
+    <string name="backup_auto_checked">Ultima verifica il %1$s</string>
+    <string name="backup_auto_unavailable">Cartella non disponibile. Ricollega il dispositivo di archiviazione o scegli un’altra cartella.</string>
+    <string name="backup_auto_denied">Impossibile mantenere il permesso di scrittura. Scegli un’altra cartella.</string>
+    <string name="backup_auto_failed">Backup automatico non riuscito. Vedi Impostazioni → Backup.</string>
+    <string name="backup_auto_help">Al massimo una volta al giorno con l’app aperta e nessun libro aperto. Si conservano le ultime 5 copie. Il file non è cifrato. Dopo aver reinstallato l’app, scegli di nuovo la cartella. Le copie precedenti restano lì.</string>
 </resources>

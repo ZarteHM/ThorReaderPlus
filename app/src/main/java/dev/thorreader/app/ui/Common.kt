@@ -55,6 +55,7 @@ interface HostActions {
     fun pickImage(onPicked: (android.net.Uri) -> Unit)
 
     /** Settings → Backup: where to save it, which one to read, and a folder to give access to again. */
+    fun pickAutomaticFolder()
     fun pickBackupToWrite(name: String)
     fun pickBackupToRead()
     fun pickRestoreFolder(source: String, start: android.net.Uri?)

@@ -46,9 +46,11 @@ object Background {
         lastBusyAt = SystemClock.uptimeMillis()
     }
 
+    val awake: Boolean get() = state.value.let { it.visible && it.screenOn }
+
     /** True if background work could run right now. */
     val allowed: Boolean
-        get() = state.value.let { it.visible && it.screenOn } && SystemClock.uptimeMillis() - lastBusyAt >= BUSY_MS
+        get() = awake && SystemClock.uptimeMillis() - lastBusyAt >= BUSY_MS
 
     /** Suspend until background work may run (app visible, screen on, no page turning). */
     suspend fun awaitAllowed() {

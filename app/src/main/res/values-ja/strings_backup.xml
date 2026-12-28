@@ -112,4 +112,15 @@
     <string name="forget">忘れる</string>
     <string name="forget_them">忘れる</string>
     <string name="restore_set_up">設定する</string>
+
+    <string name="backup_auto">自動バックアップ</string>
+    <string name="backup_auto_choose">フォルダを選択</string>
+    <string name="backup_auto_change">フォルダを変更</string>
+    <string name="backup_auto_off">オフにする</string>
+    <string name="backup_auto_saving">保存中…</string>
+    <string name="backup_auto_checked">最終確認日時：%1$s</string>
+    <string name="backup_auto_unavailable">フォルダにアクセスできません。ストレージを接続し直すか、別のフォルダを選んでください。</string>
+    <string name="backup_auto_denied">書き込み権限を保持できませんでした。別のフォルダを選んでください。</string>
+    <string name="backup_auto_failed">自動バックアップに失敗しました。設定 → バックアップをご確認ください。</string>
+    <string name="backup_auto_help">アプリを開いていて本を開いていないときに、1日1回まで実行し、最新の5件を残します。ファイルは暗号化されません。アプリを再インストールしたら、フォルダを選び直してください。以前のバックアップはそのまま残ります。</string>
 </resources>

@@ -119,4 +119,15 @@
     <string name="forget">Vergessen</string>
     <string name="forget_them">Alle vergessen</string>
     <string name="restore_set_up">Einrichten</string>
+
+    <string name="backup_auto">Automatisches Backup</string>
+    <string name="backup_auto_choose">Ordner wählen</string>
+    <string name="backup_auto_change">Ordner wechseln</string>
+    <string name="backup_auto_off">Ausschalten</string>
+    <string name="backup_auto_saving">Speichern…</string>
+    <string name="backup_auto_checked">Zuletzt geprüft am %1$s</string>
+    <string name="backup_auto_unavailable">Ordner nicht erreichbar. Speicher wieder anschließen oder anderen Ordner wählen.</string>
+    <string name="backup_auto_denied">Schreibzugriff konnte nicht dauerhaft gespeichert werden. Bitte anderen Ordner wählen.</string>
+    <string name="backup_auto_failed">Automatisches Backup fehlgeschlagen. Siehe Einstellungen → Backup.</string>
+    <string name="backup_auto_help">Höchstens einmal täglich, wenn die App geöffnet und kein Buch offen ist. Die 5 neuesten Kopien bleiben erhalten. Die Datei ist nicht verschlüsselt. Nach einer Neuinstallation den Ordner erneut wählen. Ältere Kopien bleiben dort.</string>
 </resources>

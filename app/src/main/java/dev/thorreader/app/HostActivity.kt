@@ -74,6 +74,11 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         app.backupModel.folderGiven(source, uri)
     }
 
+    private val automaticFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) app.automatic.choose(uri)
+    }
+
+    override fun pickAutomaticFolder() = automaticFolder.launch(null)
     override fun pickBackupToWrite(name: String) = saveBackup.launch(name)
     override fun pickBackupToRead() = openBackup.launch(arrayOf("*/*"))
     override fun pickRestoreFolder(source: String, start: Uri?) {
