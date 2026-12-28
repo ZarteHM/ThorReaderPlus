@@ -68,6 +68,7 @@ import dev.thorreader.app.said
 import dev.thorreader.app.ui
 import dev.thorreader.app.uiCount
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -989,7 +990,7 @@ fun ReviewPanel(ids: List<Long>) {
 /** Edit a book's info by hand; edited fields are never changed by the online lookup. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun EditInfoPanel(book: Book) {
+fun EditInfoPanel(book: Book, say: (UiText) -> Unit) {
     val app = ThorApp.instance
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(book.title) }
@@ -1005,9 +1006,16 @@ fun EditInfoPanel(book: Book) {
     var searchError by remember { mutableStateOf<UiText?>(null) }
     var picked by remember { mutableStateOf<Candidate?>(null) }
 
+    val offerSend by produceState(false, book.uri) {
+        value = withContext(Dispatchers.Default) { app.serverSend.hasDestination(book) }
+    }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<UiText?>(null) }
     fun close() { app.editInfoBook = null }
 
-    fun save() {
+    fun save(send: Boolean = false) {
+        if (saving || app.editInfoBook !== book) return
+        saving = true
         val newGenres = Genres.join(genres.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() && Genres.isTag(it) })
         val updated = book.copy(
             title = title.trim().ifEmpty { book.title },
@@ -1032,8 +1040,7 @@ fun EditInfoPanel(book: Book) {
             if (updated.typeOverride != book.typeOverride) add("type")
         }
         val done = changed.isNotEmpty() || picked != null
-        // (The app's scope: closing this window must not stop the save.)
-        app.scope.launch(Dispatchers.IO) {
+        suspend fun write() {
             app.shelves.followingSeries(byHand = true) {
                 // (Its server's info may have come while this was open: only what was changed here is written over it.)
                 val now = app.db.books().get(updated.id) ?: return@followingSeries
@@ -1041,15 +1048,50 @@ fun EditInfoPanel(book: Book) {
             }
             android.util.Log.i(dev.thorreader.app.TAG, "Edit info saved for '${updated.title}': edited ${changed.ifEmpty { listOf("nothing") }}")
         }
-        close()
+        // Closing the panel can cancel the preview, but never the save.
+        if (!send) {
+            app.scope.launch(Dispatchers.IO) { write() }
+            close()
+            return
+        }
+        val writeAndRead = app.scope.async(Dispatchers.IO) {
+            runCatching {
+                write()
+                app.db.books().get(book.id)?.takeIf { it.uri == book.uri }
+            }.getOrNull()
+        }
+        scope.launch {
+            val saved = writeAndRead.await()
+            if (app.editInfoBook !== book) return@launch
+            val message = SendModel.afterSave(saved)
+            if (saved == null) {
+                saveError = message
+                saving = false
+                return@launch
+            }
+            close()
+            if (message != null) say(message) else app.serverSend.prepare(saved)
+        }
     }
 
+    if (saving) {
+        OverlayPanel(stringResource(R.string.edit_info), ::close, showClose = false) {
+            GlassButton(stringResource(R.string.saving), Modifier.panelStart(), enabled = false) {}
+        }
+        return
+    }
     OverlayPanel(
         stringResource(R.string.edit_info), onClose = ::close,
+        header = saveError?.let { error -> { Text(error.read(), color = Ink.WarningOnRow, style = TypeScale.Label) } },
         footer = {
             GlassButton(stringResource(R.string.cancel)) { close() }
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(stringResource(R.string.save)) { save() }
+            FlowRow(
+                Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (offerSend) GlassButton(stringResource(R.string.send_save)) { save(send = true) }
+                PrimaryButton(stringResource(R.string.save)) { save() }
+            }
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

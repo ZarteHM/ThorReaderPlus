@@ -64,7 +64,7 @@ internal fun FollowedCollection(e: FollowedEntry, library: LibraryFrame) = Compo
             when {
                 app.typing != null -> Unit
                 // What was opened from here is on top: that first.
-                app.editInfoBook != null -> app.editInfoBook = null
+                app.bookInfoOpen -> app.closeBookInfo()
                 app.settingsOpen -> app.backInSettings()
                 else -> close()
             }

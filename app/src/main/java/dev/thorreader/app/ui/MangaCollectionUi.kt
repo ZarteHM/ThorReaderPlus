@@ -413,7 +413,7 @@ fun CollectionScreen(series: String, all: List<Book>, library: LibraryFrame) = C
             when {
                 app.typing != null -> Unit
                 // Edit info (from a book's menu) or Settings is on top of the collection: close that first.
-                app.editInfoBook != null -> app.editInfoBook = null
+                app.bookInfoOpen -> app.closeBookInfo()
                 app.settingsOpen -> app.backInSettings()
                 else -> close()
             }

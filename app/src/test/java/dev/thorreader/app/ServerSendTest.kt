@@ -45,13 +45,16 @@ class ServerSendTest {
 
     @Test
     fun datesAndPlainText() {
-        for (old in listOf(null, "None", "101-04-04", "0101-01-01", remote.date, "2024-12-31T03:00:00Z")) {
+        for (old in listOf(null, "None", "101-04-04", "0101-01-01", remote.date)) {
             val date = SendRules.date(2023, old)
             assertEquals(2023, CalibreServer.yearOf(date))
             assertTrue(date.endsWith("T12:00:00+00:00"))
             if (CalibreServer.yearOf(old) == null) assertTrue(date.startsWith("2023-01-01"))
         }
         assertTrue(SendRules.date(2023, "2000-02-29").startsWith("2023-02-28"))
+        val lastDay = SendRules.date(2023, "2024-12-31T03:00:00Z")
+        assertEquals(2023, CalibreServer.yearOf(lastDay))
+        assertEquals("2023-12-31T09:00:00+00:00", lastDay)
         assertEquals("2023-12-31T09:00:00+00:00", SendRules.date(2023, "2014-12-31T00:00:00+00:00"))
         assertEquals("2023-05-17T12:00:00+00:00", SendRules.date(2023, "2014-05-16T22:00:00+00:00"))
         assertEquals("2023-05-17T12:00:00+00:00", SendRules.date(2023, "2014-05-17T12:00:00+00:00"))
@@ -124,6 +127,36 @@ class ServerSendTest {
     private fun test(block: suspend Server.() -> Unit) = runBlocking { Server(this).block() }
 
     @Test
+    fun aDestinationAloneIsEnoughInEditInfo() = test {
+        local = book.copy(editedFields = null)
+        assertTrue(send.hasDestination(local))
+        assertEquals(0, send.count(local))
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun previewKeepsTheOriginalTagsAndTheTitle() = test {
+        local = book.copy(genres = "SF", editedFields = "genres")
+        val tags = listOf("SF", "History, Europe")
+        row.put("tags", org.json.JSONArray(tags))
+        val state = prepare()
+        assertEquals(local.title, state.title)
+        assertEquals(tags, state.rows.single().serverTags)
+    }
+
+    @Test
+    fun aConflictCanRemoveTheLastDifference() = test {
+        local = book.copy(editedFields = "title")
+        prepare()
+        row.put("title", local.title)
+        val state = confirm()
+        assertEquals(End.SAME, state.end)
+        assertEquals(setOf("title"), state.conflicts)
+        assertTrue(state.rows.isEmpty())
+        assertEquals(0, posts)
+    }
+
+    @Test
     fun emptyValuesAreOffAndFormattingIsShown() = test {
         local = book.copy(author = null, description = "New", editedFields = "authors,description,year")
         row.put("comments", "<b>Rich</b>")
@@ -164,6 +197,7 @@ class ServerSendTest {
         local = book.copy(title = "Later")
         val state = confirm()
         assertTrue(state.localChanged)
+        assertFalse(state.rows.any { it.checked })
         assertEquals("Later", state.rows.first().thor)
         assertEquals(0, posts)
     }

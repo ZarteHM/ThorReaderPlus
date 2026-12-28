@@ -1,7 +1,14 @@
 # Changelog
 
-## Next
+## 6.2
 
+- **Send to Calibre** lets you send changes you made in Edit info back to the Calibre content server you downloaded the book from.
+  Open the book menu or choose **Save and send…** in Edit info. Compare the two copies and choose which fields to send.
+  The preview warns you about tags you would remove, formatting you would lose and fields you would clear.
+- The app checks for changes before sending and reads the book details back afterwards. Only fields confirmed in Calibre
+  follow future updates from the server. Your other edits stay on this device.
+- **Backups** now keep the link between a downloaded book and its catalog. Restore reconnects them when it can identify both.
+  You may need to sign in again.
 - New CBZ and CBR downloads from OPDS catalogs keep the author separate from the library title when the file has no title.
 
 ## 6.1

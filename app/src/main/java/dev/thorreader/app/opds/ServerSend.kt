@@ -92,6 +92,7 @@ class ServerSend internal constructor(
     data class Row(
         val field: String, val server: String, val thor: String, val checked: Boolean,
         val enabled: Boolean, val conflict: Boolean, val warning: UiText?,
+        val serverTags: List<String> = emptyList(),
     )
 
     /** [conflicts] includes fields that have ceased to differ. [sent] only holds fields verified by reading them back. */
@@ -99,6 +100,7 @@ class ServerSend internal constructor(
         val bookId: Long, val step: Step, val rows: List<Row> = emptyList(),
         val conflicts: Set<String> = emptySet(), val localChanged: Boolean = false,
         val end: End? = null, val sent: Set<String> = emptySet(), val why: UiText? = null,
+        val title: String = "",
     ) {
         val canConfirm get() = step == Step.PREVIEW && rows.any { it.checked }
         val canClose get() = step != Step.SENDING
@@ -112,7 +114,8 @@ class ServerSend internal constructor(
     private var job: Job? = null
 
     /** No network. A uuid alone does not establish that the catalog supports writing. */
-    fun count(book: Book): Int = SendRules.possible(book).size.takeIf { it > 0 && destination(book) != null } ?: 0
+    fun hasDestination(book: Book) = destination(book) != null
+    fun count(book: Book): Int = SendRules.possible(book).size.takeIf { it > 0 && hasDestination(book) } ?: 0
     fun canSend(book: Book) = count(book) > 0
 
     /** Before the preview, only name Calibre if its download link is still in the saved catalog. */
@@ -120,11 +123,11 @@ class ServerSend internal constructor(
 
     fun prepare(book: Book) {
         if (now != null) return
-        now = Progress(book.id, Step.READING)
+        now = Progress(book.id, Step.READING, title = book.title)
         run {
             val to = destination(book) ?: return@run done(End.UNSUPPORTED)
             val r = withContext(Dispatchers.Default) { to.find() } ?: return@run done(End.MISSING)
-            val b = current(book.id)?.takeIf { it.uri == book.uri } ?: return@run done(End.MISSING)
+            val b = current(book.id)?.takeIf { it.uri == book.uri } ?: return@run done(End.MISSING, ui(R.string.send_missing_here))
             currentCoroutineContext().ensureActive()
             show(Preview(to, b, r))
         }
@@ -137,10 +140,12 @@ class ServerSend internal constructor(
             val value = SendRules.display(b, f)
             val checked = if (changed) false else now?.rows?.find { it.field == f }?.checked ?: (value.isNotEmpty())
             val warning = if (f == "description" && p.remote.formatted) ui(R.string.send_formatting) else null
-            Row(f, SendRules.display(remote, f), value, checked && f !in conflicts, true, f in conflicts, warning)
+            // A tag can itself contain a separator. Keep the original list for the warning.
+            val tags = if (f == "genres") p.remote.tags else emptyList()
+            Row(f, SendRules.display(remote, f), value, checked && f !in conflicts, true, f in conflicts, warning, tags)
         }
         preview = p
-        now = Progress(b.id, Step.PREVIEW, enabled(p, rows), conflicts, changed)
+        now = Progress(b.id, Step.PREVIEW, enabled(p, rows), conflicts, changed, title = b.title)
         if (rows.isEmpty()) done(End.SAME)
     }
 
@@ -167,7 +172,7 @@ class ServerSend internal constructor(
             if (b == null || b.uri != p.book.uri || r == null) {
                 val rows = state.rows.map { it.copy(server = "", checked = false, enabled = false, conflict = it.field in selected) }
                 now = state.copy(step = Step.CHECKING, rows = rows, conflicts = selected)
-                return@run done(End.MISSING)
+                return@run if (b == null || b.uri != p.book.uri) done(End.MISSING, ui(R.string.send_missing_here)) else done(End.MISSING)
             }
             val to = destination(b)
             if (to == null || to.catalog != p.to.catalog || to.uuid != p.to.uuid || to.known != null && to.known != r.place) return@run done(End.UNSUPPORTED)

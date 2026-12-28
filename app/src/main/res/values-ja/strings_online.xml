@@ -142,7 +142,39 @@
     <string name="server_info_from">%1$sの情報</string>
 
     <string name="send_unsupported">このサーバーはサポートされていません。送信には Calibre コンテンツサーバーが必要です。</string>
-    <string name="send_no_write">このアカウントでは本を編集できません。書き込み権限のあるアカウントでログインしてください。</string>
+    <string name="send_no_write">このアカウントでは本を編集できません。Calibre の「環境設定」→「ネットワークを通じて共有」→「ユーザーアカウント」で書き込みを許可してください。</string>
     <string name="send_unverified">保存された内容を確認できませんでした。再送信する前に Calibre で本の情報を確認してください。</string>
     <string name="send_formatting">Calibre のあらすじの書式は失われます。</string>
+
+    <!-- Send to Calibre -->
+    <string name="send_calibre">Calibre に送信</string>
+    <string name="send_save">保存して送信…</string>
+    <plurals name="send_count">
+        <item quantity="other">%1$d項目</item>
+    </plurals>
+    <plurals name="send_fields">
+        <item quantity="other">%1$d項目を送信</item>
+    </plurals>
+    <string name="send_toggle">選択</string>
+    <string name="send_action">送信</string>
+    <string name="send_reading">Calibre から本の情報を読み込んでいます…</string>
+    <string name="send_in_calibre">Calibre の内容</string>
+    <string name="send_on_device">この端末の内容</string>
+    <string name="send_empty">空欄</string>
+    <string name="send_erase">Calibre のこの項目が空になります。</string>
+    <string name="send_removes">Calibre から削除されるタグ：%1$s</string>
+    <string name="send_needs_series">先にシリーズを選択してください。</string>
+    <string name="send_sending">送信中…</string>
+    <string name="send_conflict">その間に Calibre の情報が変わりました。何も送信していません。</string>
+    <string name="send_changed">Calibre で変更されました</string>
+    <string name="send_local_changed">この端末で本の情報が変わりました。何も送信していません。</string>
+    <string name="send_no_difference">両方で同じ内容になった項目：%1$s</string>
+    <string name="send_sent">Calibre に送信しました：%1$s</string>
+    <string name="send_not_sent">送信できなかった項目：%1$s</string>
+    <string name="send_none">選択した項目はどれも Calibre に保存されませんでした。</string>
+    <string name="send_kept">変更内容はこの端末に残っています。</string>
+    <string name="send_failed">本の情報を Calibre に送信できませんでした。</string>
+    <string name="send_save_failed">この端末に本の情報を保存できませんでした。何も送信していません。</string>
+    <string name="send_record_failed">送信した項目をこの端末で更新済みにできませんでした。</string>
+    <string name="send_missing_here">この端末に本が見つかりません。</string>
 </resources>

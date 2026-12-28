@@ -780,6 +780,9 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   current book's colours, the moving background; its maths in `AmbientMotion`), `GlassPanel`, `PaletteCache` (covers' palettes, from `engine/CoverPalette.kt`),
   `CardModel` / `LiveCard` (the bottom screen's book card and Inspect's details), `OnlineModel` / `OnlineShelf` /
   `OnlineCard` (the catalogs' items and their card), `NextModel` / `NextRow` (what comes after the card's book), `CatalogBrowser`, `DownloadsPanel`.
+- `opds/ServerUpdate.kt` reads book info from catalogs. `opds/ServerSend.kt` and `engine/CalibreEdit.kt` send edits back to Calibre.
+  The library uses `ui/ServerModel.kt` and `ui/ServerUi.kt` for updates, `ui/SendModel.kt` and `ui/SendUi.kt` for sending.
+  `backup/DownloadRows.kt` keeps the link to the catalog. See "Book info from the servers".
 - `update/` — updates of the app itself (see "Updates from the app").
 - `journal/` — reading journal (`files/journal.json`, day -> book; `ui/JournalUi.kt`). No timer: time is
   counted between touches / buttons while a book is open (more than 5 minutes of silence counts
@@ -2570,7 +2573,7 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - Seen on the emulator with a made-up Komga catalog, never on a Thor or with a real server. `FollowStore` itself has no test (it needs Room): its decisions are in `FollowRules`
   (`OnlineReadTest`: from one step to the next).
 
-## Book info from the servers (T44, 6.1)
+## Book info from the servers (T44, 6.1 and T45, 6.2)
 - **Who wins**: typed by hand, the server, the file, the online lookup (`metadata/ServerInfo.kt`: `ServerInfo`, `ServerRules`, pure). `Book.serverFields` = the fields
   the server gave, `Book.rating` out of 5 (database 10). Whatever writes book info asks `Book.held(field)`, not `edited`. A slow writer (lookup, Edit info) reads
   the row again and goes through `ServerRules.keep` / `byHand`. "cover" in `serverFields` is never in a backup.
@@ -2595,8 +2598,8 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - **"Remove finished"** needs the file's own `src_`; in a series its server gave it, the one it was downloaded from (`OnlineLogic.isChapterOf`).
 - `End.UNREACHED`: no answer. `End.TROUBLE`: an error for an answer, said in its own words. Nowhere to search: "not checked", never "not found".
 - **Limits**: a cover being saved when the minute is over, or whose book is removed during the lookup, stays in `covers/` (some dozens of KB, nothing cleans it). The sign-in goes to
-  the catalog's host whatever the port (already so in 6.0). A book restored on a new installation has its `serverFields` but not its `file_` line: only Edit info changes those fields,
-  until it is downloaded again. Catalogs removed before 6.1, or added again at another address, don't find their files.
+  the catalog's host whatever the port (already so in 6.0). Backups made before 6.2 lack the download link. Catalogs removed before 6.1,
+  or added again at another address, don't find their files.
 - Not done: the series of Calibre-Web 0.6.25 and older (its catalog doesn't name them), custom columns. Never tried with a real server or on a Thor.
 - **On screen**: `ui/ServerModel.kt` (pure: where it is offered, the texts of the count and the result, which row has "Cancel") and `ui/ServerUi.kt`: `ServerUpdateRow` (menus
   of a book, a stack and a followed series that has files), `ServerBadge` (`LibraryStatus`), `ServerResult` (gives the result to the library's notice), `ServerLineOr` (header of a
@@ -2607,6 +2610,22 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - `app.settingsToUpdate`: Settings opens on "Cancel" (`CatalogRow` takes the gamepad there). For a book or a series, "Cancel" is in the row of the first catalog its books come from.
 - `EntryRow(under = true)`: the buttons under the name.
 - Tests: `ServerInfoTest`, `ServerLookupTest`, `ServerModelTest`. `ServerUpdate` has none (it needs Room). The screens were never seen on a device.
+
+### Send to Calibre (6.2)
+- The book menu offers **Send to Calibre** for a linked book with edits the server can take. **Save and send…** in Edit info
+  also works for the first edit. It waits for the write and reads the book again. Both entry points need a saved catalog and a unique UUID link.
+- `app.serverSend` holds one preview. `SendPanel` opens over the library or collection. A toggles a field, X sends the selection
+  and B cancels until the write starts. `SendModel` compares the original tags with the outgoing list, including tags too long for the app.
+- `SendRules` compares the title, authors, series, number, genres, description and year. Empty values start unchecked.
+  The preview warns about clearing a field and losing formatting. Covers, ratings and files stay out of the request.
+- `ServerSend` reads the book again before writing. A change here or a conflict in Calibre brings back the preview.
+  After the write it checks each selected field against a fresh copy. Only verified fields move from `editedFields` to `serverFields`
+  if they still match the local edit. A lost reply never triggers a second write.
+- `LibraryNotice` lists the fields when all selected changes are confirmed. It also says when both copies already agree.
+  Conflicts and other results stay in the panel until Close.
+- `BackupDownload` links a book to a catalog entry. Restore needs a unique match by file name and size and checks the catalog fingerprint.
+  A link can wait for its catalog to come back. The backup leaves out passwords.
+- Tests cover the engine in `ServerSendTest` and the preview and results in `SendModelTest`.
 
 ## Languages
 - **Every text the reader sees is a resource**: `res/values/strings_*.xml`, one file per part (common, settings, edit, reader, library,

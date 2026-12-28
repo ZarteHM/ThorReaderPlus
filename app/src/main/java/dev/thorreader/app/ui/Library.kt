@@ -129,6 +129,12 @@ fun LibraryScreen() {
     var addFlow by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<Pair<UiText, (() -> Unit)?>?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
+    var bookNoticeSeq by remember { mutableStateOf(-1) }
+    fun bookNotice(text: UiText) {
+        notice = text to null
+        noticeSeq++
+        bookNoticeSeq = noticeSeq
+    }
     LaunchedEffect(noticeSeq) {
         if (notice != null) {
             delay(4000)
@@ -161,8 +167,8 @@ fun LibraryScreen() {
     DisposableEffect(Unit) {
         app.libraryBack = {
             when {
+                app.bookInfoOpen -> { app.closeBookInfo(); true }
                 revealed != null -> { revealed = null; true }
-                app.editInfoBook != null -> { app.editInfoBook = null; true }
                 app.settingsOpen -> { app.backInSettings(); true }
                 reviewOnly -> { reviewOnly = false; true }
                 addOpen -> { addOpen = false; true }
@@ -231,7 +237,7 @@ fun LibraryScreen() {
     }
     // Another pop-up is open (app-wide panels, or this screen's own: "+" menu, Add author /
     // series, the sort menu, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
-    fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
+    fun otherPopupOpen() = app.settingsOpen || app.browsing != null || app.collection != null || app.bookInfoOpen ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.updateOpen ||
         app.shelfFor != null || app.namingShelf != null || addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
@@ -266,12 +272,12 @@ fun LibraryScreen() {
     // Leaving a group: the gamepad goes back to its name in the list.
     var left by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(category) { category?.let { left = it } }
-    val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.editInfoBook != null ||
+    val popupOver = app.settingsOpen || app.browsing != null || app.collection != null || app.bookInfoOpen ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
 
     // Things to fill in are open: the card's buttons are off meanwhile.
-    val filling = app.settingsOpen || app.editInfoBook != null || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
+    val filling = app.settingsOpen || app.bookInfoOpen || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
     DisposableEffect(filling) {
         app.card.locked = filling
@@ -395,7 +401,7 @@ fun LibraryScreen() {
         noticeSeq++
     }
     // "Hidden · Undo" / result of Add author/series or of an update from a server, for about 4 s.
-    notice?.let { (text, undo) ->
+    if (noticeSeq != bookNoticeSeq) notice?.let { (text, undo) ->
         LibraryNotice(text.read(), undo, Modifier.align(Alignment.BottomCenter).padding(bottom = HintStrip + 6.dp))
     }
     if (addFlow) {
@@ -416,9 +422,14 @@ fun LibraryScreen() {
         val own = entries.firstOrNull { !it.single && it.key == seriesKey(s) }
         androidx.compose.runtime.key(s) { if (own != null) FollowedCollection(own, frame) else CollectionScreen(s, books, frame) }
     }
+    // A book can also be sent from a collection. Keep its notice above the collection.
+    if (noticeSeq == bookNoticeSeq) notice?.let { (text, _) ->
+        LibraryNotice(text.read(), null, Modifier.align(Alignment.BottomCenter).padding(bottom = HintStrip + 6.dp))
+    }
     // After the collection: it can open from there too.
     app.seriesInfo?.let { (c, t) -> androidx.compose.runtime.key(c.id, t) { SeriesInfoPanel(c, t, books) } }
-    app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b) } }
+    app.editInfoBook?.let { b -> androidx.compose.runtime.key(b.id) { EditInfoPanel(b, ::bookNotice) } }
+    SendPanel(frame.wide, ::bookNotice)
     app.shelfFor?.let { t -> androidx.compose.runtime.key(t) { ShelvesPanel(t, shelves.orEmpty()) } }
     app.namingShelf?.let { n ->
         androidx.compose.runtime.key(n) {
@@ -732,6 +743,7 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                     close()
                 }
                 ServerUpdateRow(remember(book.id) { ServerUpdate.Target.One(book.id) }, close)
+                ServerSendRow(book, close)
                 MenuRow(ThorIcons.Refresh, stringResource(R.string.refresh_info)) {
                     app.lookup.refresh(book)
                     close()

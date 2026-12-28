@@ -151,7 +151,41 @@
     <string name="server_info_from">Infos von %1$s</string>
 
     <string name="send_unsupported">Dieser Server wird nicht unterstützt. Zum Senden ist ein Calibre-Inhaltsserver erforderlich.</string>
-    <string name="send_no_write">Dieses Konto darf keine Bücher bearbeiten. Melde dich mit einem Konto mit Schreibzugriff an.</string>
+    <string name="send_no_write">Dieses Konto darf keine Bücher bearbeiten. Erlaube Änderungen in Calibre unter Einstellungen → Freigabe über das Netz → Benutzerkonten.</string>
     <string name="send_unverified">Es ließ sich nicht prüfen, was gespeichert wurde. Prüfe die Buchdaten in Calibre vor dem erneuten Senden.</string>
     <string name="send_formatting">Die Formatierung der Beschreibung in Calibre geht verloren.</string>
+
+    <!-- Send to Calibre -->
+    <string name="send_calibre">An Calibre senden</string>
+    <string name="send_save">Speichern und senden…</string>
+    <plurals name="send_count">
+        <item quantity="one">%1$d Feld</item>
+        <item quantity="other">%1$d Felder</item>
+    </plurals>
+    <plurals name="send_fields">
+        <item quantity="one">%1$d Feld senden</item>
+        <item quantity="other">%1$d Felder senden</item>
+    </plurals>
+    <string name="send_toggle">Auswählen</string>
+    <string name="send_action">Senden</string>
+    <string name="send_reading">Buchdaten werden aus Calibre gelesen…</string>
+    <string name="send_in_calibre">In Calibre</string>
+    <string name="send_on_device">Auf diesem Gerät</string>
+    <string name="send_empty">leer</string>
+    <string name="send_erase">Dieses Feld wird in Calibre geleert.</string>
+    <string name="send_removes">Diese Schlagwörter werden in Calibre entfernt: %1$s</string>
+    <string name="send_needs_series">Wähle zuerst die Reihe aus.</string>
+    <string name="send_sending">Wird gesendet…</string>
+    <string name="send_conflict">Die Daten in Calibre haben sich inzwischen geändert. Es wurde nichts gesendet.</string>
+    <string name="send_changed">Gerade in Calibre geändert</string>
+    <string name="send_local_changed">Die Buchdaten auf diesem Gerät haben sich geändert. Es wurde nichts gesendet.</string>
+    <string name="send_no_difference">Jetzt gleich: %1$s</string>
+    <string name="send_sent">An Calibre gesendet: %1$s</string>
+    <string name="send_not_sent">Nicht gesendet: %1$s</string>
+    <string name="send_none">Calibre hat keines der ausgewählten Felder gespeichert.</string>
+    <string name="send_kept">Deine Änderungen sind weiterhin auf diesem Gerät gespeichert.</string>
+    <string name="send_failed">Die Buchdaten konnten nicht an Calibre gesendet werden.</string>
+    <string name="send_save_failed">Die Buchdaten konnten auf diesem Gerät nicht gespeichert werden. Es wurde nichts gesendet.</string>
+    <string name="send_record_failed">Die gesendeten Felder konnten auf diesem Gerät nicht als aktuell markiert werden.</string>
+    <string name="send_missing_here">Das Buch ist nicht mehr auf diesem Gerät.</string>
 </resources>

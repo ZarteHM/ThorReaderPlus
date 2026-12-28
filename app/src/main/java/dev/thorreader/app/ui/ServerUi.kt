@@ -107,7 +107,7 @@ internal fun ServerLineOr(key: String?, books: Collection<Long>, other: @Composa
     val ended = now?.takeIf { !it.running }
     var said by remember { mutableStateOf<UiText?>(null) }
     var turn by remember { mutableIntStateOf(0) }
-    val covered = app.editInfoBook != null || app.settingsOpen || app.seriesInfo != null || app.shelfFor != null || app.namingShelf != null ||
+    val covered = app.bookInfoOpen || app.settingsOpen || app.seriesInfo != null || app.shelfFor != null || app.namingShelf != null ||
         app.downloads.screenOpen || app.lookup.reviewing != null || app.updateOpen || app.inspecting != null || app.bookAnim != null || keyboardOverLibrary(app)
     val ready = !covered && shown()
     LaunchedEffect(ended, ready) {

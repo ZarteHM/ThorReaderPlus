@@ -690,12 +690,15 @@ class Catalogs(private val app: ThorApp) {
         var u = secure(url, c)
         var withheld = false
         var answered = false
+        var bare = false
         repeat(8) {
+            var basic = false
             val conn = try {
                 val own = c.user != null && c.password != null && URL(u).host.equals(c.host, ignoreCase = true)
                 val signed = own && signInAllowed(u)
                 if (own && !signed) withheld = true
-                connection(c, u, accept, call, signed, "GET").apply {
+                basic = signed && !bare && digests[c.id] == null
+                connection(c, u, accept, call, signed && !(bare && digests[c.id] == null), "GET").apply {
                     if (fresh) {
                         useCaches = false
                         setRequestProperty("Cache-Control", "no-cache")
@@ -752,6 +755,11 @@ class Catalogs(private val app: ThorApp) {
                             else -> ui(R.string.catalog_wrong_sign_in)
                         },
                     )
+                }
+                // Calibre over http only takes Digest, and refuses Basic with 400 and no challenge: ask again with no sign-in, once, to get it.
+                code == 400 && basic -> {
+                    conn.disconnect()
+                    bare = true
                 }
                 code >= 400 -> {
                     conn.disconnect()

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -420,6 +421,11 @@ class ThorApp : Application() {
     }
 
     var editInfoBook by mutableStateOf<Book?>(null)
+    val bookInfoOpen by derivedStateOf { editInfoBook != null || serverSend.now != null }
+
+    fun closeBookInfo() {
+        if (serverSend.now != null) serverSend.close() else editInfoBook = null
+    }
 
     /** "Add to shelf": the book or series it is about, or null. */
     var shelfFor by mutableStateOf<dev.thorreader.app.ui.ShelfTarget?>(null)
@@ -1803,7 +1809,7 @@ class ThorApp : Application() {
     /** Something drawn over Settings (the library draws these after it), or typing in it. */
     private fun popupOverSettings(): Boolean =
         browsing != null || seriesInfo != null || downloads.screenOpen || filtersOpen || updateOpen || collection != null ||
-            editInfoBook != null || shelfFor != null || namingShelf != null || lookup.reviewing != null || typing != null || inspecting != null
+            bookInfoOpen || shelfFor != null || namingShelf != null || lookup.reviewing != null || typing != null || inspecting != null
 
     /** Uptime of the last automatic watched-folder refresh (0: none yet). */
     private var foldersRefreshedAt = 0L

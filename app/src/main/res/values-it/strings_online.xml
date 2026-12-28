@@ -188,7 +188,43 @@
     <string name="server_info_from">Info da %1$s</string>
 
     <string name="send_unsupported">Server non supportato. Per l’invio è necessario un server dei contenuti di Calibre.</string>
-    <string name="send_no_write">Questo account non può modificare i libri. Accedi con un account con permessi di scrittura.</string>
+    <string name="send_no_write">Questo account non può modificare i libri. Consenti le modifiche in Calibre in Preferenze → Condivisione via rete → Account utente.</string>
     <string name="send_unverified">Impossibile verificare cosa è stato salvato. Controlla la scheda in Calibre prima di inviarla di nuovo.</string>
     <string name="send_formatting">La formattazione della descrizione in Calibre andrà persa.</string>
+
+    <!-- Send to Calibre -->
+    <string name="send_calibre">Invia a Calibre</string>
+    <string name="send_save">Salva e invia…</string>
+    <plurals name="send_count">
+        <item quantity="one">%1$d campo</item>
+        <item quantity="many">%1$d campi</item>
+        <item quantity="other">%1$d campi</item>
+    </plurals>
+    <plurals name="send_fields">
+        <item quantity="one">Invia %1$d campo</item>
+        <item quantity="many">Invia %1$d campi</item>
+        <item quantity="other">Invia %1$d campi</item>
+    </plurals>
+    <string name="send_toggle">Seleziona</string>
+    <string name="send_action">Invia</string>
+    <string name="send_reading">Lettura dei dati del libro da Calibre…</string>
+    <string name="send_in_calibre">In Calibre</string>
+    <string name="send_on_device">Su questo dispositivo</string>
+    <string name="send_empty">vuoto</string>
+    <string name="send_erase">Il campo verrà svuotato in Calibre.</string>
+    <string name="send_removes">Etichette rimosse da Calibre: %1$s</string>
+    <string name="send_needs_series">Seleziona prima la serie.</string>
+    <string name="send_sending">Invio in corso…</string>
+    <string name="send_conflict">Nel frattempo i dati in Calibre sono cambiati. Non è stato inviato nulla.</string>
+    <string name="send_changed">Appena modificato in Calibre</string>
+    <string name="send_local_changed">I dati del libro sono cambiati su questo dispositivo. Non è stato inviato nulla.</string>
+    <string name="send_no_difference">Ora coincidono: %1$s</string>
+    <string name="send_sent">Inviato a Calibre: %1$s</string>
+    <string name="send_not_sent">Non inviato: %1$s</string>
+    <string name="send_none">Calibre non ha salvato nessuno dei campi selezionati.</string>
+    <string name="send_kept">Le modifiche restano su questo dispositivo.</string>
+    <string name="send_failed">Impossibile inviare i dati del libro a Calibre.</string>
+    <string name="send_save_failed">Impossibile salvare i dati del libro su questo dispositivo. Non è stato inviato nulla.</string>
+    <string name="send_record_failed">Impossibile contrassegnare i campi inviati come aggiornati su questo dispositivo.</string>
+    <string name="send_missing_here">Il libro non è più su questo dispositivo.</string>
 </resources>

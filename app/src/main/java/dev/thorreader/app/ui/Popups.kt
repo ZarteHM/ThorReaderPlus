@@ -149,13 +149,19 @@ internal fun OverlayPanel(
     maxWidth: Dp = 640.dp,
     /** Nothing in the content is marked with [panelStart]. */
     startOnClose: Boolean = false,
+    /** A panel with its only Close in the footer. */
+    showClose: Boolean = true,
     /** Stays put under it. */
     footer: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     PopupPanel(onClose, maxWidth) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (header != null) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelHeader(title, onClose, startOnClose)
+            if (showClose) PanelHeader(title, onClose, startOnClose)
+            else Row {
+                PopupFocusAnchor()
+                Text(title, color = Ink.Primary, style = TypeScale.TitleS)
+            }
             header?.invoke()
         }
         key(scrollKey) {
