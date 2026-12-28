@@ -9,6 +9,8 @@
   follow future updates from the server. Your other edits stay on this device.
 - **Backups** now keep the link between a downloaded book and its catalog. Restore reconnects them when it can identify both.
   You may need to sign in again.
+- A Calibre server with user accounts on plain http, with its default settings, can be added again: signing in no longer ends with
+  "HTTP 400".
 - New CBZ and CBR downloads from OPDS catalogs keep the author separate from the library title when the file has no title.
 
 ## 6.1
