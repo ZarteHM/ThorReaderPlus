@@ -74,7 +74,7 @@
     <string name="mark_completed">Marquer comme terminé</string>
     <string name="remove_from_library">Retirer de la bibliothèque</string>
     <string name="remove_file_stays">Le fichier reste sur votre appareil.</string>
-    <string name="remove_marks_too">Ses marque-pages et notes sont aussi supprimés.</string>
+    <string name="remove_marks_too">Ses marque-pages et surlignages restent dans le carnet.</string>
     <string name="remove_shelves_too">Il quitte aussi vos étagères.</string>
     <string name="empty_library">Ajoutez vos livres pour commencer</string>
     <string name="tutorial_add_books">Ajoutez vos livres ici</string>

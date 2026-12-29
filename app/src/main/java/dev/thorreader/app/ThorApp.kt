@@ -1900,6 +1900,13 @@ class ThorApp : Application() {
         if (session?.book?.id == book.id) closeBook("book removed from library")
         if (remember) importer.rememberRemoved(book.uri)
         scope.launch(Dispatchers.IO) {
+            // Its bookmarks and highlights stay in the notebook, and come back with the book.
+            if (remember && dev.thorreader.app.data.MarkRules.keepsBook(withContext(Dispatchers.Main) { marks.of(book.id) }, onShelf = false)) {
+                runCatching { backup.keepGone(listOf(book.id)) }.onFailure {
+                    Log.e(TAG, "'${book.title}' stays: its marks couldn't be kept", it)
+                    return@launch
+                }
+            }
             withContext(Dispatchers.Main) {
                 // (A chapter of a catalog: read from there again, with its place.)
                 runCatching { follows.fileGone(book) }.onFailure { Log.e(TAG, "The place of '${book.title}' couldn't go back to its catalog's chapter", it) }

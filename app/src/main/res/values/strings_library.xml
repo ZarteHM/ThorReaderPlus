@@ -70,7 +70,7 @@
     <string name="mark_completed">Mark as completed</string>
     <string name="remove_from_library">Remove from library</string>
     <string name="remove_file_stays">The file itself stays on your device.</string>
-    <string name="remove_marks_too">Its bookmarks and notes are removed too.</string>
+    <string name="remove_marks_too">Its bookmarks and highlights stay in the notebook.</string>
     <string name="remove_shelves_too">It leaves your shelves too.</string>
     <string name="empty_library">Add your books to get started</string>
     <string name="tutorial_add_books">Add your books here</string>

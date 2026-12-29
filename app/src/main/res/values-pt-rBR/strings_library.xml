@@ -74,7 +74,7 @@
     <string name="mark_completed">Marcar como concluído</string>
     <string name="remove_from_library">Remover da biblioteca</string>
     <string name="remove_file_stays">O arquivo continua no seu aparelho.</string>
-    <string name="remove_marks_too">Os marcadores e notas dele também são removidos.</string>
+    <string name="remove_marks_too">Os marcadores e destaques dele continuam no caderno.</string>
     <string name="remove_shelves_too">Ele também sai das suas estantes.</string>
     <string name="empty_library">Adicione seus livros para começar</string>
     <string name="tutorial_add_books">Adicione seus livros aqui</string>

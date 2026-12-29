@@ -3,6 +3,7 @@
 ## 6.4.3
 
 - A series of a catalog is in order also when Calibre gives the same number to all its books: then by their titles.
+- Removing a book from the library keeps its bookmarks and highlights in the notebook; they come back if you add the book again.
 
 ## 6.4.2
 

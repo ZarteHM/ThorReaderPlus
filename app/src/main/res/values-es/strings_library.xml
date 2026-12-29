@@ -74,7 +74,7 @@
     <string name="mark_completed">Marcar como terminado</string>
     <string name="remove_from_library">Quitar de la biblioteca</string>
     <string name="remove_file_stays">El archivo se queda en tu dispositivo.</string>
-    <string name="remove_marks_too">También se quitan sus marcadores y notas.</string>
+    <string name="remove_marks_too">Sus marcadores y subrayados se quedan en el cuaderno.</string>
     <string name="remove_shelves_too">También sale de tus estanterías.</string>
     <string name="empty_library">Añade tus libros para empezar</string>
     <string name="tutorial_add_books">Añade tus libros aquí</string>

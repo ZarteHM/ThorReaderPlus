@@ -63,7 +63,7 @@
     <string name="mark_completed">Als beendet markieren</string>
     <string name="remove_from_library">Aus Bibliothek entfernen</string>
     <string name="remove_file_stays">Die Datei bleibt auf deinem Gerät.</string>
-    <string name="remove_marks_too">Lesezeichen und Notizen werden auch entfernt.</string>
+    <string name="remove_marks_too">Lesezeichen und Markierungen bleiben im Notizbuch.</string>
     <string name="remove_shelves_too">Das Buch verschwindet auch aus deinen Regalen.</string>
     <string name="empty_library">Füge Bücher hinzu, um zu beginnen</string>
     <string name="tutorial_add_books">Füge hier Bücher hinzu</string>

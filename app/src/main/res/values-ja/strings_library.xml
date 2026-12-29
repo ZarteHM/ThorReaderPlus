@@ -59,7 +59,7 @@
     <string name="mark_completed">読了にする</string>
     <string name="remove_from_library">ライブラリから削除</string>
     <string name="remove_file_stays">ファイル自体は端末に残ります。</string>
-    <string name="remove_marks_too">しおりとメモも削除されます。</string>
+    <string name="remove_marks_too">しおりとハイライトはノートに残ります。</string>
     <string name="remove_shelves_too">本棚からも外れます。</string>
     <string name="empty_library">本を追加して始めましょう</string>
     <string name="tutorial_add_books">ここから本を追加します</string>

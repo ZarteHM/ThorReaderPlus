@@ -74,7 +74,7 @@
     <string name="mark_completed">Segna come finito</string>
     <string name="remove_from_library">Rimuovi dalla libreria</string>
     <string name="remove_file_stays">Il file resta sul dispositivo.</string>
-    <string name="remove_marks_too">Vengono rimossi anche segnalibri e note.</string>
+    <string name="remove_marks_too">Segnalibri ed evidenziazioni restano nel taccuino.</string>
     <string name="remove_shelves_too">Esce anche dai tuoi scaffali.</string>
     <string name="empty_library">Aggiungi i tuoi libri per iniziare</string>
     <string name="tutorial_add_books">Aggiungi qui i tuoi libri</string>
