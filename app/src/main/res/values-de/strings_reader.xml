@@ -237,4 +237,12 @@
     <string name="book_not_opened">Dieses Buch konnte nicht geöffnet werden.\nDie Datei ist vielleicht beschädigt oder hat ein Format, das Thor Reader nicht lesen kann.</string>
     <string name="preparing_pages_percent">Seiten werden vorbereitet … %1$s</string>
     <string name="theme_named">Seitenfarbe %1$s</string>
+    <string name="recap_title">Wo Sie aufgehört haben</string>
+    <plurals name="recap_ago">
+        <item quantity="one">Zuletzt vor %1$d Tag geöffnet</item>
+        <item quantity="other">Zuletzt vor %1$d Tagen geöffnet</item>
+    </plurals>
+    <string name="recap_last_lines">Zuletzt gelesene Zeilen</string>
+    <string name="recap_last_page">Zuletzt gelesene Seite</string>
+    <string name="recap_notes">Ihre Notizen und Markierungen</string>
 </resources>

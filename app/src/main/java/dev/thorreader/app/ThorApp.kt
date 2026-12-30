@@ -395,6 +395,7 @@ class ThorApp : Application() {
                 session?.links?.close()
                 session?.marksPanel?.close()
                 session?.words?.close()
+                session?.recapAge = null
                 session?.finishTurnNow("menu opened")
             }
             menuScreenState.value = value
@@ -705,6 +706,7 @@ class ThorApp : Application() {
             Log.i(TAG, "Mode ${settings.mode.number} -> ${mode.number} (${mode.name}); open book: ${session?.book?.title}")
             lastModeChangeAt = SystemClock.uptimeMillis()
             stopRepeating() // the key-up may arrive at another window during the screen handover
+            session?.recapAge = null
             session?.finishTurnNow("mode change")
             session?.next?.close()
             session?.links?.close()
@@ -1228,6 +1230,9 @@ class ThorApp : Application() {
         openBook(book.id, again = book.completed)
     }
 
+    // A quick reopen must read the date and position written by close().
+    private var closingPosition: Pair<Long, Job>? = null
+
     /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: by "Read again", a finished one starts from its first page. */
     fun openBook(id: Long, again: Boolean = false) {
         opening = id
@@ -1235,6 +1240,7 @@ class ThorApp : Application() {
         notebookMark = null
         scope.launch {
             val book = try {
+                closingPosition?.takeIf { it.first == id }?.second?.join()
                 val b = db.books().get(id)
                 // (Not setCompleted: that is "Mark as completed", with today's date, and tells the reading lists.)
                 if (b?.restarts(again) == true) {
@@ -1248,6 +1254,7 @@ class ThorApp : Application() {
             closeBook("opening another book", returnToLibrary = false)
             val mode = settings.modeFor(book)
             if (book.readingMode != mode) launch(Dispatchers.IO) { db.books().setMode(book.id, mode.name) }
+            val days = recapAge(settings.recap, book.lastOpenedAt, System.currentTimeMillis(), book.completed, mark != null)
             applyBookText(book)
             Log.i(TAG, "Opening '${book.title}' (${book.format}) in mode ${mode.number}: ${book.uri}")
             session = ReaderSession(this@ThorApp, book.copy(mode = mode.name)).also { it.scroll = settings.scrollFor(book) }
@@ -1259,6 +1266,7 @@ class ThorApp : Application() {
             card.show(book.id)
             userActive()
             setMode(mode)
+            if (mode != ReadingMode.TOP || !cardYield.yielded) session?.recapAge = days
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
             // Inspect lets go of it now (no gap in between).
             inspecting?.takeIf { it.handingOff }?.let(::endHandoff)
@@ -1580,6 +1588,36 @@ class ThorApp : Application() {
     private var swallowingTouch = false
     private var swallowingKey = -1
 
+    internal val recapDays: Int?
+        get() {
+            val s = session ?: return null
+            val days = s.recapAge ?: return null
+            if (bookAnim != null || !s.firstViewShown || s.error != null || s.book.completed) return null
+            if (settings.mode == ReadingMode.TOP && cardYield.yielded) return null
+            val p = s.pagination ?: return null
+            return days.takeIf { hasPreviousPage(p.views, s.shownIndex) }
+        }
+
+    private val recapTouches = mutableSetOf<Screen>()
+    private val recapPresses = RecapPresses()
+
+    internal fun recapTakesTouch(screen: Screen, action: Int): Boolean {
+        when (action) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                recapTouches.remove(screen)
+                if (recapDays == null) return false
+                when (recapTouch(screen, settings.mode)) {
+                    RecapAction.IGNORE -> return false
+                    RecapAction.CLOSE -> recapTouches.add(screen)
+                    else -> Unit
+                }
+                session?.recapAge = null
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> return recapTouches.remove(screen)
+        }
+        return screen in recapTouches
+    }
+
     /** One loop sleeps until the idle time is up; each input only moves [lastInputAt]. */
     private fun restartScreenSaver() {
         lastInputAt = SystemClock.uptimeMillis()
@@ -1821,7 +1859,8 @@ class ThorApp : Application() {
             fromNotebook = false
         }
         returnJob?.cancel()
-        s.close()
+        val saving = s.close()
+        if (s.stream == null) closingPosition = saving?.let { s.book.id to it }
         if (s.instead != null) onlineTrouble = null // (it was said there)
         journal.left() // after it: closing also ends the listening, and counts its last pages
         session = null
@@ -1941,6 +1980,10 @@ class ThorApp : Application() {
      * change) are ignored, so a mode switch can never close the book.
      */
     fun handleBack(source: String): Boolean {
+        if (recapDays != null) {
+            session?.recapAge = null
+            return true
+        }
         val sinceModeChange = SystemClock.uptimeMillis() - lastModeChangeAt
         if (inspecting != null && session == null) {
             closeInspect("Back ($source)")
@@ -2053,6 +2096,7 @@ class ThorApp : Application() {
     /** Hardware buttons from either screen. Returns true if consumed. */
     fun handleKey(e: KeyEvent): Boolean {
         val code = e.keyCode
+        if (recapPresses.swallows(code, e.action == KeyEvent.ACTION_DOWN, e.repeatCount)) return true
         stopIfReleased(e)
         if (e.action == KeyEvent.ACTION_DOWN && code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) padMoves++
         if (!gamepadUsed && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) gamepadUsed = true
@@ -2066,6 +2110,15 @@ class ThorApp : Application() {
         if (bookAnim != null || bookAnimStarting) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER)) skipBookAnim()
             return code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && recapDays != null) {
+            val action = recapAction(code, settings.mode)
+            if (action != RecapAction.IGNORE) session?.recapAge = null
+            if (action == RecapAction.MENU || action == RecapAction.CLOSE) {
+                recapPresses.take(code)
+                if (action == RecapAction.MENU) toggleMenu(if (settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP)
+                return true
+            }
         }
         // Inspect book: the buttons turn the 3D book.
         inspecting?.let { s ->

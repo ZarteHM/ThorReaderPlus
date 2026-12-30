@@ -270,6 +270,9 @@ fun ScreenSaverRow() = ChoiceRow(
 fun SelectButtonRow() = OnOffRow(stringResource(R.string.setting_select_mode), settings.selectCyclesMode) { settings.updateSelectCyclesMode(it) }
 
 @Composable
+fun RecapRow() = OnOffRow(stringResource(R.string.setting_recap), settings.recap) { settings.updateRecap(it) }
+
+@Composable
 fun ModeBadgeRow() = OnOffRow(stringResource(R.string.setting_mode_badge), settings.modeBadge) { settings.updateModeBadge(it) }
 
 @Composable

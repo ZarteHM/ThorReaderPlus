@@ -319,4 +319,12 @@
     <string name="preparing_pages_percent">Préparation des pages… %1$s</string>
     <!-- Paper page theme; read aloud by TalkBack -->
     <string name="theme_named">Thème de page %1$s</string>
+    <string name="recap_title">Où vous en étiez</string>
+    <plurals name="recap_ago">
+        <item quantity="one">Dernière ouverture il y a %1$d jour</item>
+        <item quantity="other">Dernière ouverture il y a %1$d jours</item>
+    </plurals>
+    <string name="recap_last_lines">Dernières lignes lues</string>
+    <string name="recap_last_page">Dernière page lue</string>
+    <string name="recap_notes">Vos notes et surlignages</string>
 </resources>

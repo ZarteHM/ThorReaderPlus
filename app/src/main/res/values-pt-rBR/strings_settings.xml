@@ -186,4 +186,6 @@
     <string name="cache_clear">Limpar cache</string>
     <string name="cache_freed">%1$s liberados</string>
     <string name="cache_help">Quadrinhos extraídos, paginações, livros convertidos e respostas online salvas. São refeitos quando preciso (a primeira página de um livro pode demorar um pouco mais uma vez). Capas e sua biblioteca ficam.</string>
+    <string name="setting_recap">Lembrete “Onde você parou”</string>
+    <string name="setting_recap_help">Aparece ao reabrir um livro depois de 14 dias ou mais.</string>
 </resources>

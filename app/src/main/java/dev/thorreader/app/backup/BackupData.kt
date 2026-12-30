@@ -182,7 +182,7 @@ object BackupSettings {
         listOf(
             "bottom_two_page", "show_header", "auto_refresh_folders", "flat_asc", "group_asc", "select_cycles_mode",
             "turn_corner_bottom", "grid_mode_icons", "book_card", "update_check", "accent_from_cover", "swap_anim",
-            "edge_shadow", "book_anim", "turn_low_battery", "swipe_swap", "mode_badge", "lookup_online", "same_font",
+            "edge_shadow", "book_anim", "turn_low_battery", "swipe_swap", "mode_badge", "recap", "lookup_online", "same_font",
         ).forEach { put(it, bool) }
         put("download_ahead", int(0..100))
         put("warm_filter", int(0..Strength.entries.lastIndex))

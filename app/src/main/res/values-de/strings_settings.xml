@@ -175,4 +175,6 @@
     <string name="cache_clear">Cache leeren</string>
     <string name="cache_freed">%1$s freigegeben</string>
     <string name="cache_help">Entpackte Comics, Seitenumbrüche, konvertierte Bücher und gespeicherte Online-Antworten. Sie werden bei Bedarf neu erzeugt (die erste Seite eines Buchs kann einmal etwas länger dauern). Cover und Bibliothek bleiben.</string>
+    <string name="setting_recap">Erinnerung „Wo Sie aufgehört haben“</string>
+    <string name="setting_recap_help">Erscheint, wenn Sie ein Buch nach mindestens 14 Tagen wieder öffnen.</string>
 </resources>

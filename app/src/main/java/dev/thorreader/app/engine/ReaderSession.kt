@@ -71,6 +71,7 @@ class ReaderSession internal constructor(
         private set
     val format: BookFormat = BookFormat.valueOf(initialBook.format)
     val reflowable: Boolean = format.reflowable
+    internal var recapAge by mutableStateOf<Int?>(null)
 
     /** Small progress text; only blocks the screen before the first page exists. */
     var status by mutableStateOf<UiText?>(ui(R.string.opening))
@@ -282,6 +283,22 @@ class ReaderSession internal constructor(
         }
         return withContext(Dispatchers.Default) { text.build() }.also {
             Log.d(TAG, "Words: ${it.words} in chapter ${chapter + 1}, ${it.letters} letters, ${page + 1} pages (${SystemClock.uptimeMillis() - t0} ms)")
+        }
+    }
+
+    /** Walk just the MuPDF page that contains the previous screen page. */
+    internal suspend fun recapLines(page: SliceUnit, layout: String): String? {
+        return try {
+            val text = onEngineBackground {
+                val builder = ChapterText.Builder()
+                (engine as? ReflowEngine)?.addText(page.chapter, page.page, layout, builder) ?: return@onEngineBackground null
+                builder
+            } ?: return null
+            withContext(Dispatchers.Default) { text.build().lastLines(page) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -1221,6 +1238,7 @@ class ReaderSession internal constructor(
         if (viewIndex == t.to) return
         landing = null
         logTurn(viewIndex, t.to, p)
+        recapAge = null
         viewIndex = t.to
         next.pastEnd.turned()
         turnStartedAt = SystemClock.uptimeMillis()
@@ -1245,6 +1263,7 @@ class ReaderSession internal constructor(
         val p = pagination ?: return
         val target = index.coerceIn(0, p.views.size - 1)
         if (target == viewIndex) return
+        recapAge = null
         landing = by
         logTurn(viewIndex, target, p)
         viewIndex = target
@@ -1312,6 +1331,7 @@ class ReaderSession internal constructor(
         val p = pagination ?: return
         val t = i.coerceIn(0, p.views.size - 1)
         if (t == viewIndex) return
+        recapAge = null
         // (Near the end of the book the list can't put the page a link led to at the top: it comes to rest on another.)
         if (SystemClock.uptimeMillis() - turnStartedAt > SETTLE_MS) landing = null
         viewIndex = t
@@ -1793,7 +1813,8 @@ class ReaderSession internal constructor(
         app.scope.launch(Dispatchers.IO + NonCancellable) { app.db.books().setLastPage(id, n) }
     }
 
-    fun close() {
+    fun close(): Job? {
+        recapAge = null
         listen.close()
         find.bookClosed()
         links.bookClosed()
@@ -1808,7 +1829,7 @@ class ReaderSession internal constructor(
             scrubPos = null
             scrubScreen = null
         }
-        savePosition()
+        val saving = savePosition()
         app.progressSync.flush("book closed")
         if (stream == null) app.tracking.bookClosed(book, "book closed")
         showStatus(null)
@@ -1819,6 +1840,7 @@ class ReaderSession internal constructor(
         cache.evictAll()
         thumbs.evictAll()
         stream?.close()
+        return saving
     }
 
     private companion object {

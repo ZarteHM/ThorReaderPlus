@@ -186,4 +186,6 @@
     <string name="cache_clear">Clear cache</string>
     <string name="cache_freed">Freed %1$s</string>
     <string name="cache_help">Unpacked comics, page layouts, converted books and saved online answers. They are made again when needed (the first page of a book may take a little longer once). Covers and your library stay.</string>
+    <string name="setting_recap">“Where you were” reminder</string>
+    <string name="setting_recap_help">Shown when you open a book you left for 14 days or more.</string>
 </resources>

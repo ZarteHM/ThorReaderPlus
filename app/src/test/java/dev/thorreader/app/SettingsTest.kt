@@ -89,6 +89,17 @@ class SettingsTest {
     }
 
     @Test
+    fun recapIsOptionalInBackupsAndStartsOn() {
+        val prefs = TypeModeTest.Prefs()
+        assertTrue(Settings(prefs).recap)
+        val backup = dev.thorreader.app.backup.BackupSettings
+        assertFalse("recap" in backup.clean(emptyMap()))
+        Settings(prefs).updateRecap(false)
+        assertEquals(false, backup.clean(prefs.m)["recap"])
+        assertFalse(Settings(prefs).recap)
+    }
+
+    @Test
     fun theKeyboardChosenIsKeptAndAutomaticIsNothingSaved() {
         val prefs = TypeModeTest.Prefs()
         assertNull(Settings(prefs).keyboardLayout)

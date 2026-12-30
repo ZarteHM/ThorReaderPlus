@@ -186,4 +186,6 @@
     <string name="cache_clear">Vider le cache</string>
     <string name="cache_freed">%1$s libérés</string>
     <string name="cache_help">BD décompressées, mises en page, livres convertis et réponses en ligne enregistrées. Ils sont recréés au besoin (la première page d’un livre peut alors prendre un peu plus de temps). Les couvertures et votre bibliothèque restent.</string>
+    <string name="setting_recap">Rappel « Où vous en étiez »</string>
+    <string name="setting_recap_help">Affiché quand vous rouvrez un livre laissé de côté depuis au moins 14 jours.</string>
 </resources>

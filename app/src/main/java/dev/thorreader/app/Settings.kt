@@ -817,6 +817,14 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("swipe_swap", on).apply()
     }
 
+    var recap by mutableStateOf(prefs.getBoolean("recap", true))
+        private set
+
+    fun updateRecap(on: Boolean) {
+        recap = on
+        prefs.edit().putBoolean("recap", on).apply()
+    }
+
     /** The mode badge ("1 · Book" in the middle of each screen) when a book opens or the mode changes. */
     var modeBadge by mutableStateOf(prefs.getBoolean("mode_badge", true))
         private set

@@ -2693,3 +2693,10 @@ keeps the menu from scrolling to it until "Return to reading" has the focus.
 - To look for a text left in English, or cut: make a `values-fr` of every text with odd letters and a third longer, in `src/debug`,
   and `adb shell cmd locale set-app-locales <app id> --locales fr`. Done for this step on the emulator, not kept.
 - Tests read the English resources: `UiText.en`, `en(R.string.x)` (`EnglishWords.kt`).
+
+## Where you were (T41, 6.5)
+
+- Use the library date before saving the position. Wait for the page and the opening animation. Skip the first page, finished books, notebook jumps, errors and online reading without a download.
+- Show the previous page in reading order or its last words and the two newest highlights. Load them locally after opening. The Screen setting starts on and travels with backups.
+- Keep the card on the bottom screen until an action. In Top screen mode leave another app alone. A page turn goes through only when the card covers no page. B closes it and Start, Select or Menu opens the menu.
+- Check on Thor in both book orientations and both single-screen modes. Try a held R1, a swipe on each screen, a sync jump, a chapter boundary, a right-to-left spread and an immediate reopen.

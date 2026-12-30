@@ -111,6 +111,7 @@ class BottomScreenPresentation(
         val wakes = ThorApp.instance.cardTakesTouch(ev) // the library in the Book modes; never while reading
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) ThorApp.instance.userActive()
         if (wakes) return true
+        if (ThorApp.instance.recapTakesTouch(Screen.BOTTOM, ev.actionMasked)) return true
         return super.dispatchTouchEvent(ev)
     }
 

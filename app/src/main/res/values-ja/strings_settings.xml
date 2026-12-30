@@ -175,4 +175,6 @@
     <string name="cache_clear">キャッシュを消去</string>
     <string name="cache_freed">%1$sを解放しました</string>
     <string name="cache_help">展開したコミック、ページの組版、変換した本、保存したオンラインの応答です。必要になれば作り直します（本の最初のページが一度だけ少し遅くなることがあります）。表紙とライブラリは残ります。</string>
+    <string name="setting_recap">「前回の続き」を表示</string>
+    <string name="setting_recap_help">14 日以上開いていない本を開くと表示されます。</string>
 </resources>

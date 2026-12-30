@@ -186,4 +186,6 @@
     <string name="cache_clear">Vaciar caché</string>
     <string name="cache_freed">Liberado: %1$s</string>
     <string name="cache_help">Cómics descomprimidos, maquetaciones, libros convertidos y respuestas en línea guardadas. Se vuelven a crear cuando hacen falta (la primera página de un libro puede tardar un poco más una vez). Las portadas y tu biblioteca se quedan.</string>
+    <string name="setting_recap">Recordatorio «Dónde te quedaste»</string>
+    <string name="setting_recap_help">Se muestra al volver a abrir un libro después de 14 días o más.</string>
 </resources>

@@ -186,4 +186,6 @@
     <string name="cache_clear">Svuota cache</string>
     <string name="cache_freed">Liberati %1$s</string>
     <string name="cache_help">Fumetti estratti, impaginazioni, libri convertiti e risposte online salvate. Vengono ricreati quando serve (la prima pagina di un libro può richiedere un po’ di più una volta). Copertine e libreria restano.</string>
+    <string name="setting_recap">Promemoria «Dove eri rimasto»</string>
+    <string name="setting_recap_help">Appare quando riapri un libro dopo almeno 14 giorni.</string>
 </resources>

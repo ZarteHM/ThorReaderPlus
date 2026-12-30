@@ -223,6 +223,8 @@ private fun GeneralTab() {
         stringResource(R.string.setting_screen_saver_help),
     )
     ModeBadgeRow()
+    RecapRow()
+    HelpText(stringResource(R.string.setting_recap_help))
 
     SectionLabel(stringResource(R.string.settings_mark_colour), icon = ThorIcons.Bookmark)
     BookmarkColorPicker()

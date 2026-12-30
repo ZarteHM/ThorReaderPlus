@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.5
+
+- Reopen a library book after 14 days to see where you left off. The bottom screen shows the last lines or page you read and up to two recent highlights. Press B or touch the card to close it.
+
 ## 6.4.3
 
 - A series of a catalog is in order also when Calibre gives the same number to all its books: then by their titles.

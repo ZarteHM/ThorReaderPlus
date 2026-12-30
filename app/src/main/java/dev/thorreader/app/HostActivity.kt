@@ -151,7 +151,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
                 snapshotFlow {
                     listOf(
                         app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
-                        app.session != null, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded, app.lookUpOut,
+                        app.session != null, app.recapDays, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded, app.lookUpOut,
                     )
                 }.collect { reconcile() }
             }
@@ -237,6 +237,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (app.screenSaverTakesTouch(ev)) return true // black screens: this touch only wakes them
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) app.userActive()
+        if (app.recapTakesTouch(screen, ev.actionMasked)) return true
         return super.dispatchTouchEvent(ev)
     }
 

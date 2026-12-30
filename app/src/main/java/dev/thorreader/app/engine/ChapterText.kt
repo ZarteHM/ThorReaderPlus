@@ -163,12 +163,7 @@ class ChapterText private constructor(
         if (from !in 0 until until || until > letters) return ""
         val a = glyph(from)
         val b = last[wordAt(until - 1)].takeIf { rank[it + 1] == until } ?: glyph(until - 1)
-        val out = StringBuilder()
-        for (k in a..b) {
-            if (k > a && spaced[k] && !cut(k - 1) && !(alone(cps[k]) && alone(cps[k - 1]))) out.append(' ')
-            if (cps[k] != SOFT) out.appendCodePoint(cps[k])
-        }
-        return out.toString()
+        return readGlyphs(a, b)
     }
 
     /** Where the letters [from] until [until] are, a [Mark] for each line. [whole]: with the quotes, full stops... that touch them. */
@@ -307,6 +302,25 @@ class ChapterText private constructor(
         var w = start
         while (w != to && textLength(minOf(start, w + step), maxOf(start, w + step)) <= max) w += step
         return w
+    }
+
+    /** Keep whole words, including punctuation, without reading into the next page. */
+    internal fun lastLines(page: SliceUnit, limit: Int = 240): String? {
+        val range = wordsOn(page)
+        val end = range.lastOrNull { w ->
+            val l = line[last[w]]
+            linePage[l] == page.page && (lineY[l * 2] + lineY[l * 2 + 1]) / 2f < page.y1
+        } ?: return null
+        val start = reach(end, range.first(), limit)
+        if (textLength(start, end) > limit) return null
+        return readGlyphs(before(first[start]), after(last[end]))
+    }
+
+    private fun readGlyphs(a: Int, b: Int): String = buildString {
+        for (k in a..b) {
+            if (k > a && spaced[k] && !cut(k - 1) && !(alone(cps[k]) && alone(cps[k - 1]))) append(' ')
+            if (cps[k] != SOFT) appendCodePoint(cps[k])
+        }
     }
 
     /** At least as long as [text] of the words [a] to [b]. */

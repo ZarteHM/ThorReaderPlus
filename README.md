@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. It has its own version numbers since 6.0 (before: 0.3.1-plus.25). Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Where you were** shows the last lines or page you read when you reopen a library book after 14 days.
+>   For text books it also shows your latest highlights and notes. Turn it off in Settings → General → Screen.
 > - **The language of the app** (Settings → General): the one of the console, or another one just for the app. Titles, authors and
 >   genres stay as they are.
 > - **Notes and links** in EPUBs: touch the number of a note, or press A, to read it without leaving the page. Links go to their

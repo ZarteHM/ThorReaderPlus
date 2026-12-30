@@ -232,4 +232,11 @@
     <string name="book_not_opened">この本を開けませんでした。\nファイルが壊れているか、Thor Readerが読めない形式の可能性があります。</string>
     <string name="preparing_pages_percent">ページを準備中…%1$s</string>
     <string name="theme_named">ページの配色：%1$s</string>
+    <string name="recap_title">前回の続き</string>
+    <plurals name="recap_ago">
+        <item quantity="other">%1$d 日前に開きました</item>
+    </plurals>
+    <string name="recap_last_lines">前回読んだ最後の数行</string>
+    <string name="recap_last_page">前回読んだ最後のページ</string>
+    <string name="recap_notes">メモとハイライト</string>
 </resources>

@@ -278,7 +278,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             appVersion = BuildConfig.VERSION_NAME,
             madeAt = System.currentTimeMillis(),
             books = books,
-            settings = BackupSettings.clean(all),
+            settings = BackupSettings.clean(mapOf("recap" to true) + all),
             seriesDirections = directions,
             shoulderOffSeries = shoulder.filterNot { it.startsWith("book:") }.toSet(),
             firstAloneSeries = firstAlone.filterNot { it.startsWith("book:") }.toSet(),
