@@ -128,6 +128,7 @@ data class BackupBook(
     /** Scroll (true) or pages (false) chosen by hand; null = the type's default. */
     val scroll: Boolean? = null,
     val splitWide: String? = null,
+    val scrollZoom: Float? = null,
     val turnStyle: String? = null,
     /** Books: what was changed in the look of the text; null = "Book's own". */
     val textFont: String? = null,
@@ -329,7 +330,7 @@ object BackupJson {
             .putOpt("mode", k.mode).put("modeChosen", b.modeChosen).putOpt("rtlOverride", k.rtlOverride)
             .putOpt("fontTop", k.fontTop?.toDouble()).putOpt("fontBottom", k.fontBottom?.toDouble())
             .putOpt("sameFont", k.sameFont).putOpt("marginLevel", k.marginLevel)
-            .putOpt("scroll", b.scroll).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
+            .putOpt("scroll", b.scroll).putOpt("scrollZoom", b.scrollZoom).putOpt("splitWide", b.splitWide).putOpt("turnStyle", b.turnStyle)
             .putOpt("textFont", b.textFont).putOpt("lineSpacing", b.lineSpacing).putOpt("textAlign", b.textAlign)
             .put("shoulderOff", b.shoulderOff).put("firstAlone", b.firstAlone)
             .put("trimBorders", b.trimBorders).putOpt("contrast", b.contrast)
@@ -537,6 +538,7 @@ object BackupJson {
             movedAt = o.count("movedAt"),
             modeChosen = o.opt("modeChosen") == true,
             scroll = o.opt("scroll") as? Boolean,
+            scrollZoom = o.optDouble("scrollZoom").toFloat().takeIf { it in 0f..3f },
             splitWide = o.str("splitWide")?.takeIf { s -> SplitWide.entries.any { it.name == s } },
             turnStyle = o.str("turnStyle")?.takeIf { s -> TurnStyle.entries.any { it.name == s } },
             textFont = o.str("textFont")?.takeIf { s -> TextFont.entries.any { it.name == s } },

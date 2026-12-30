@@ -328,6 +328,19 @@ class ReaderSession internal constructor(
     /** The place the current layout was opened at (see [Pagination.placeToKeep]). */
     private var keptPlace: Anchor? = null
 
+    /** On a text pinch, keep the page on this screen or the first visible line of the list. */
+    internal var scrollTextPlace: (() -> Anchor?)? = null
+
+    internal fun keepTextPlace(screen: Screen) {
+        val p = pagination ?: return
+        val mode = p.config.mode
+        val index = if (mode.isBook) bookUnitIndexFor(screen, mode, p.config.rtl) else 0
+        val page = p.views.getOrNull(viewIndex)?.units?.getOrNull(index)
+        keptPlace = scrollTextPlace?.invoke() ?: page?.let { u ->
+            keptPlace?.takeIf { unitHolds(u, it) } ?: bookmarkAnchorOf(u)
+        } ?: keptPlace
+    }
+
     private fun currentAnchor(): Anchor = pagination?.anchorOf(viewIndex) ?: Anchor(book.posChapter, book.posFraction)
 
     private suspend fun relayout(cfg: LayoutConfig) {
@@ -796,7 +809,7 @@ class ReaderSession internal constructor(
                 val cur = scrollItemFor(items, viewIndex)
                 for (k in scrollPrefetchOrder(cur, items.size)) {
                     val it = items[k]
-                    render(p, it.unit, it.slot, 1f)?.bitmap?.prepareToDraw()
+                    render(p, it.unit, it.slot, scrollZoom.sharp)?.bitmap?.prepareToDraw()
                     if (!firstViewShown && k == cur) firstViewShown = true
                 }
                 if (items.isEmpty()) firstViewShown = true
@@ -1294,6 +1307,10 @@ class ReaderSession internal constructor(
     // The pages one under the other, scrolled; the buttons and taps that turn pages scroll by
     // about a screen instead. [viewIndex] follows the page at the top of the screen, so the
     // position, progress, bookmarks and "completed" work as with pages.
+
+    internal val scrollZoom = dev.thorreader.app.ui.ScrollZoom(
+        if (!reflowable && stream == null) app.settings.scrollZoomFor(initialBook.id) else 1f,
+    )
 
     /** This book is read by scrolling (its own choice, else its type's: Settings). */
     var scroll by mutableStateOf(false)

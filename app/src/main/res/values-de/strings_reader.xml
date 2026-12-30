@@ -27,7 +27,7 @@
     <string name="close_book">Schließen</string>
     <string name="more">Mehr</string>
     <string name="tutorial_choose_mode">Wähle, wie du deinen Thor hältst</string>
-    <string name="scroll_where">Scrollen gibt es in den Modi Oberer / Unterer Bildschirm</string>
+    <string name="scroll_where">Scrollen funktioniert in den Modi mit nur einem Bildschirm</string>
     <string name="on">Ein</string>
     <string name="tile_listen">Hören (X)</string>
     <string name="tile_bookmark">Lesezeichen</string>
@@ -245,4 +245,7 @@
     <string name="recap_last_lines">Zuletzt gelesene Zeilen</string>
     <string name="recap_last_page">Zuletzt gelesene Seite</string>
     <string name="recap_notes">Ihre Notizen und Markierungen</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_whole_page">Ganze Seite</string>
+    <string name="zoom_full_width">Volle Breite</string>
 </resources>

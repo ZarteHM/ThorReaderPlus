@@ -38,7 +38,7 @@
     <string name="close_book">Fechar livro</string>
     <string name="more">Mais</string>
     <string name="tutorial_choose_mode">Escolha como você segura o Thor</string>
-    <string name="scroll_where">A rolagem aparece nos modos Tela superior / inferior</string>
+    <string name="scroll_where">A rolagem funciona nos modos de uma tela</string>
     <string name="on">Ligado</string>
     <!-- Tile of the reader menu, 13 letters at most; X is a button -->
     <string name="tile_listen">Ouvir (X)</string>
@@ -327,4 +327,7 @@
     <string name="recap_last_lines">Últimas linhas lidas</string>
     <string name="recap_last_page">Última página lida</string>
     <string name="recap_notes">Suas notas e destaques</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_whole_page">Página inteira</string>
+    <string name="zoom_full_width">Largura total</string>
 </resources>

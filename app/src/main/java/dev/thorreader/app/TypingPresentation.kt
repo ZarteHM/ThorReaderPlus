@@ -12,6 +12,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.thorreader.app.ui.BottomKeyboard
+import dev.thorreader.app.ui.RotatedBox
 import dev.thorreader.app.ui.TypingSession
 
 /**
@@ -36,7 +37,15 @@ class TypingPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setViewTreeViewModelStoreOwner(activity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { InAppLanguage { dev.thorreader.app.ui.BurnInGuard { BottomKeyboard(session) } } }
+            setContent {
+                InAppLanguage {
+                    dev.thorreader.app.ui.BurnInGuard {
+                        val mode = ThorApp.instance.settings.mode
+                        if (mode.isSideways) RotatedBox(mode.contentRotation) { BottomKeyboard(session) }
+                        else BottomKeyboard(session)
+                    }
+                }
+            }
         }
         setContentView(view)
         window?.let { w ->
@@ -52,6 +61,18 @@ class TypingPresentation(
         }
         watchFirstFrame()
         Log.i(TAG, "Keyboard shown on the bottom screen (display ${display.displayId})")
+    }
+
+    private val rightStick = rightStickFor(::dispatchKeyEvent)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        rightStick.motion(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) rightStick.release()
     }
 
     /** The Thor's buttons and physical keyboards while this screen has focus. */

@@ -51,7 +51,7 @@
     <string name="settings_new_book_mode_help">La modalità in cui si aprono i libri, per tipo. Un libro di cui cambi modalità mentre leggi (o dal suo menu) mantiene quella.</string>
     <string name="mode_last_used">Ultima usata</string>
     <string name="settings_scroll">Scorrimento continuo</string>
-    <string name="settings_scroll_help">Leggi scorrendo, con le pagine una sotto l’altra (webtoon, strisce lunghe, libri), nelle modalità Schermo superiore e inferiore. Per tipo; ogni libro può anche cambiare dal menu di lettura.</string>
+    <string name="settings_scroll_help">Leggi scorrendo, con le pagine una sotto l’altra (webtoon, strisce lunghe, libri), nelle modalità a schermo singolo. Per tipo; ogni libro può anche cambiare dal menu di lettura.</string>
     <string name="read_scroll">Scorri</string>
     <!-- Page by page, as against Scroll -->
     <string name="read_pages">Pagine</string>

@@ -112,6 +112,11 @@ data class LayoutConfig(
                     fonts = listOf(fontPt, fontPt)
                     wide = SlotSize(screens.topW, screens.topH)
                 }
+                ReadingMode.TOP_UPRIGHT -> {
+                    wide = topRotated
+                    slots = listOf(wide)
+                    fonts = listOf(fontPt)
+                }
                 ReadingMode.BOTTOM -> {
                     wide = SlotSize(screens.bottomW, screens.bottomH)
                     slots = if (bottomTwoPage) {
@@ -479,8 +484,8 @@ fun screenPages(p: Pagination, i: Int, mode: ReadingMode, screen: Screen, swappe
             val idx = bookUnitIndexFor(screen, mode, rtl)
             listOf(v.units.getOrElse(if (swapped) 1 - idx else idx) { BlankUnit } to p.slotFor(v, idx))
         }
-        // Modes 3 and 4 use one screen only.
-        (mode == ReadingMode.TOP) != (screen == Screen.TOP) -> emptyList()
+        // Single-screen modes have no pages on the other screen.
+        mode.isTopOnly != (screen == Screen.TOP) -> emptyList()
         v.wide || v.units.size == 1 -> listOf(v.units[0] to p.slotFor(v, 0))
         else -> v.units.indices.map { k -> v.units[k] to p.slotFor(v, k) }
     }

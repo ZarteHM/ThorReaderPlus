@@ -394,7 +394,7 @@ internal fun BoxScope.NoteWriting(session: ReaderSession, screen: Screen, mode: 
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(1 - KeyboardFrame.SHARE), Alignment.Center) { NoteDraft(m.quote.orEmpty(), typing, low = true) }
         }
         screen == Screen.BOTTOM -> BottomKeyboard(typing)
-        mode == ReadingMode.TOP -> Box(Modifier.align(Alignment.TopCenter)) { NoteDraft(m.quote.orEmpty(), typing) }
+        mode.isTopOnly -> Box(Modifier.align(Alignment.TopCenter)) { NoteDraft(m.quote.orEmpty(), typing) }
         else -> Box(Modifier.align(Alignment.Center)) { NoteDraft(m.quote.orEmpty(), typing) }
     }
 }

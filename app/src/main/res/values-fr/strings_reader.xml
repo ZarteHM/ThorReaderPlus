@@ -38,7 +38,7 @@
     <string name="close_book">Fermer le livre</string>
     <string name="more">Plus</string>
     <string name="tutorial_choose_mode">Choisissez comment tenir votre Thor</string>
-    <string name="scroll_where">Le défilement s’affiche dans les modes Écran du haut / du bas</string>
+    <string name="scroll_where">Le défilement fonctionne dans les modes à un seul écran</string>
     <string name="on">Oui</string>
     <!-- Tile of the reader menu, 13 letters at most; X is a button -->
     <string name="tile_listen">Écouter (X)</string>
@@ -327,4 +327,7 @@
     <string name="recap_last_lines">Dernières lignes lues</string>
     <string name="recap_last_page">Dernière page lue</string>
     <string name="recap_notes">Vos notes et surlignages</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_whole_page">Page entière</string>
+    <string name="zoom_full_width">Pleine largeur</string>
 </resources>

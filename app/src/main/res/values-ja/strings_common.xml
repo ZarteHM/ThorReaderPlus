@@ -69,4 +69,6 @@
     <string name="size_kb">%1$s KB</string>
     <string name="size_b">%1$s B</string>
     <string name="charging">充電中</string>
+    <string name="mode_top_upright">上画面（縦）</string>
+    <string name="mode_short_top_upright">縦</string>
 </resources>

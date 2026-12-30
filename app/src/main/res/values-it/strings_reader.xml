@@ -38,7 +38,7 @@
     <string name="close_book">Chiudi libro</string>
     <string name="more">Altro</string>
     <string name="tutorial_choose_mode">Scegli come impugnare il tuo Thor</string>
-    <string name="scroll_where">Lo scorrimento funziona nelle modalità Schermo superiore / inferiore</string>
+    <string name="scroll_where">Lo scorrimento funziona nelle modalità a schermo singolo</string>
     <string name="on">On</string>
     <!-- Tile of the reader menu, 13 letters at most; X is a button -->
     <string name="tile_listen">Ascolta (X)</string>
@@ -327,4 +327,7 @@
     <string name="recap_last_lines">Ultime righe lette</string>
     <string name="recap_last_page">Ultima pagina letta</string>
     <string name="recap_notes">Le tue note ed evidenziazioni</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_whole_page">Pagina intera</string>
+    <string name="zoom_full_width">Tutta larghezza</string>
 </resources>

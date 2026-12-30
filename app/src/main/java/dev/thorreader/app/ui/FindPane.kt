@@ -156,7 +156,7 @@ fun FindPane(session: ReaderSession, first: Modifier, onJump: () -> Unit) {
 @Composable
 internal fun BoxScope.FindWriting(session: ReaderSession, screen: Screen, mode: ReadingMode) {
     val typing = ThorApp.instance.typing ?: return
-    if (session.words.editing != null || screen != Screen.BOTTOM || mode == ReadingMode.TOP) return
+    if (session.words.editing != null || screen != Screen.BOTTOM || mode.isTopOnly) return
     val high = if (mode == ReadingMode.BOTTOM) KeyboardFrame.SHARE else 1f
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(high).tapOnly {}) { BottomKeyboard(typing) }
 }

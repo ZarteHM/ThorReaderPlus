@@ -65,7 +65,13 @@ fun BookAnimOverlay(screen: Screen) {
             drawIntoCanvas { painter.draw(it.nativeCanvas, screen, t, size.width, size.height) }
         }
         if (app.bookAnimWaiting && (screen == Screen.TOP) != (anim.mode == ReadingMode.BOTTOM || (anim.mode.isBook && anim.rtl))) {
-            HouseProgressBadge(stringResource(R.string.opening), Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+            if (anim.mode == ReadingMode.TOP_UPRIGHT) {
+                RotatedBox(anim.mode.contentRotation) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        HouseProgressBadge(stringResource(R.string.opening), Modifier.padding(bottom = 24.dp))
+                    }
+                }
+            } else HouseProgressBadge(stringResource(R.string.opening), Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         }
     }
 }

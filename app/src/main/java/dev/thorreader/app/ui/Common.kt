@@ -144,18 +144,18 @@ fun ModeIcon(mode: ReadingMode, selected: Boolean, modifier: Modifier = Modifier
                     drawLine(Color.Black, Offset(w / 2, h * 0.06f), Offset(w / 2, sh - h * 0.06f), 2f)
                 }
             }
-            ReadingMode.BOOK, ReadingMode.BOOK_REVERSED -> {
+            ReadingMode.BOOK, ReadingMode.BOOK_REVERSED, ReadingMode.TOP_UPRIGHT -> {
                 // Held sideways: two tall screens side by side. Top screen is the bigger one.
                 val gap = w * 0.08f
                 val big = Size(w * 0.5f, h)
                 val small = Size(w * 0.5f - gap, h * 0.7f)
-                val topOnLeft = mode == ReadingMode.BOOK
+                val topOnLeft = mode != ReadingMode.BOOK_REVERSED
                 val leftSize = if (topOnLeft) big else small
                 val rightSize = if (topOnLeft) small else big
                 screen(Offset(0f, (h - leftSize.height) / 2), leftSize, on, true)
-                screen(Offset(w - rightSize.width, (h - rightSize.height) / 2), rightSize, on, true)
+                screen(Offset(w - rightSize.width, (h - rightSize.height) / 2), rightSize, if (mode.isBook) on else off, mode.isBook)
                 // Text lines showing upright pages.
-                for (side in 0..1) {
+                for (side in 0 until (if (mode.isBook) 2 else 1)) {
                     val sz = if (side == 0) leftSize else rightSize
                     val x0 = if (side == 0) 0f else w - sz.width
                     val y0 = (h - sz.height) / 2
@@ -302,11 +302,12 @@ val ReadingMode.shortLabel: Int
         ReadingMode.BOOK -> R.string.mode_short_book
         ReadingMode.BOOK_REVERSED -> R.string.mode_short_reversed
         ReadingMode.TOP -> R.string.mode_short_top
+        ReadingMode.TOP_UPRIGHT -> R.string.mode_short_top_upright
         ReadingMode.BOTTOM -> R.string.mode_short_bottom
     }
 
 /**
- * One of four equal compact mode buttons (icon + short label). The current one has a lighter fill, an
+ * One of five equal compact mode buttons (icon + short label). The current one has a lighter fill, an
  * accent edge and bold white text; with the focus only the ring is added, a lighter fill would be too light.
  */
 @Composable
@@ -323,6 +324,10 @@ fun androidx.compose.foundation.layout.RowScope.ModeTile(mode: ReadingMode, sele
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ModeIcon(mode, selected, Modifier.size(40.dp, 32.dp), AccentText)
-        Text(stringResource(mode.shortLabel), color = Ink.Primary, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(
+            stringResource(mode.shortLabel), color = Ink.Primary, fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }

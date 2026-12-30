@@ -86,7 +86,7 @@ fun voiceLanguageLabel(device: Boolean, language: java.util.Locale, names: java.
 
 /** Is the listening bar on [screen]? The bottom one in the book modes, else the one with the pages. */
 fun listenBarOn(screen: Screen, mode: dev.thorreader.app.ReadingMode): Boolean =
-    screen == if (mode == dev.thorreader.app.ReadingMode.TOP) Screen.TOP else Screen.BOTTOM
+    screen == if (mode.isTopOnly) Screen.TOP else Screen.BOTTOM
 
 /**
  * The bar in its place on a page screen: at the bottom, in the middle; under the right-hand page when

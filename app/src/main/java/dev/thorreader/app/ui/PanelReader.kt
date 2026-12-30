@@ -46,7 +46,7 @@ fun PanelReader(session: ReaderSession, p: Pagination, screen: Screen, mode: Rea
     val rtl = p.config.rtl
     val at = session.viewIndex.coerceIn(0, p.views.size - 1)
     // The mode is about to be the Top screen one (ThorApp.togglePanels).
-    if (mode != ReadingMode.TOP) return
+    if (!mode.isTopOnly) return
     // Looked for once per page, by one screen.
     val view = p.views[at] // (says how its pages are trimmed too)
     val missing = view.units.firstOrNull { !session.here(it) } as? FixedUnit

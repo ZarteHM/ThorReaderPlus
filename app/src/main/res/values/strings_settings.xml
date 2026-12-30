@@ -51,7 +51,7 @@
     <string name="settings_new_book_mode_help">The mode books open in, by type. A book whose mode you change while reading (or from its popup) keeps that one.</string>
     <string name="mode_last_used">Last used</string>
     <string name="settings_scroll">Endless scroll</string>
-    <string name="settings_scroll_help">Read by scrolling, the pages one under the other (webtoons, long strips, books), in the Top screen and Bottom screen modes. By type; each book can also switch in its reading menu.</string>
+    <string name="settings_scroll_help">Read by scrolling, the pages one under the other (webtoons, long strips, books), in any single-screen mode. By type; each book can also switch in its reading menu.</string>
     <string name="read_scroll">Scroll</string>
     <!-- Page by page, as against Scroll -->
     <string name="read_pages">Pages</string>

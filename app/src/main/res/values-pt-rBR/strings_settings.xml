@@ -51,7 +51,7 @@
     <string name="settings_new_book_mode_help">O modo em que os livros abrem, por tipo. Um livro cujo modo você muda durante a leitura (ou no menu dele) mantém o escolhido.</string>
     <string name="mode_last_used">Último usado</string>
     <string name="settings_scroll">Rolagem contínua</string>
-    <string name="settings_scroll_help">Leia rolando, com as páginas uma abaixo da outra (webtoons, tiras longas, livros), nos modos Tela superior e Tela inferior. Por tipo; cada livro também pode mudar no menu de leitura.</string>
+    <string name="settings_scroll_help">Leia rolando, com as páginas uma abaixo da outra (webtoons, tiras longas, livros), nos modos de uma tela. Por tipo; cada livro também pode mudar no menu de leitura.</string>
     <string name="read_scroll">Rolagem</string>
     <!-- Page by page, as against Scroll -->
     <string name="read_pages">Páginas</string>

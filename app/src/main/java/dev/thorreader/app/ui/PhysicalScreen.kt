@@ -39,7 +39,7 @@ fun PhysicalScreen(screen: Screen) {
     val mode = app.settings.mode
     val active = when (screen) {
         Screen.TOP -> mode != ReadingMode.BOTTOM
-        Screen.BOTTOM -> mode != ReadingMode.TOP || app.session?.panels?.on == true || app.session?.marksPanel?.open == true || app.recapDays != null
+        Screen.BOTTOM -> !mode.isTopOnly || app.session?.panels?.on == true || app.session?.marksPanel?.open == true || app.recapDays != null
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Burn-in protection: everything sits a pixel or two off and drifts slowly (BurnIn).
@@ -50,7 +50,7 @@ fun PhysicalScreen(screen: Screen) {
             },
         ) {
             if (active) {
-                if (mode.isBook) {
+                if (mode.isSideways) {
                     CompositionLocalProvider(LocalScreenTurn provides mode.contentRotation) {
                         RotatedBox(mode.contentRotation) { ScreenBody(screen, mode) }
                     }
@@ -67,7 +67,7 @@ fun PhysicalScreen(screen: Screen) {
                 when {
                     series == null -> InspectOverlay(inspect)
                     // (By series, not by book: tapping another volume leaves the list where it is.)
-                    mode.isBook -> CompositionLocalProvider(LocalScreenTurn provides mode.contentRotation) {
+                    mode.isSideways -> CompositionLocalProvider(LocalScreenTurn provides mode.contentRotation) {
                         RotatedBox(mode.contentRotation) { androidx.compose.runtime.key(series) { InspectCollectionTop(inspect, series) } }
                     }
                     else -> androidx.compose.runtime.key(series) { InspectCollectionTop(inspect, series) }
@@ -146,7 +146,7 @@ private fun ScreenBody(screen: Screen, mode: ReadingMode) {
             // (Another book opened from this one: nothing of its pages is kept.)
             val panel = screen == Screen.BOTTOM && session.marksPanel.open
             val days = app.recapDays.takeIf { screen == Screen.BOTTOM }
-            if ((!panel && days == null) || mode != ReadingMode.TOP || session.panels.on) {
+            if ((!panel && days == null) || !mode.isTopOnly || session.panels.on) {
                 key(session) { ReaderScreen(session, screen, mode) }
             }
             if (days != null) {

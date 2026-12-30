@@ -101,17 +101,39 @@ import kotlin.math.roundToInt
 fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
     val p = session.pagination
     val error = session.error
-    Box(Modifier.fillMaxSize()) {
+    val settings = ThorApp.instance.settings
+    val resize = session.reflowable && p != null && error == null && session.canPinch()
+    var points by remember(session, screen, resize) { mutableStateOf<Int?>(null) }
+    val pinch = if (!resize) Modifier else {
+        var initial = 0f
+        Modifier.readerPinch(
+            key = screen,
+            start = {
+                session.words.close()
+                initial = settings.fontFor(screen)
+                points = initial.roundToInt()
+            },
+            change = { scale, _ -> points = pinchedPoints(initial, scale) },
+            finish = {
+                points?.toFloat()?.takeIf { it != initial }?.let {
+                    session.keepTextPlace(screen)
+                    settings.updateFontFor(screen, it)
+                }
+                points = null
+            },
+        )
+    }
+    Box(Modifier.fillMaxSize().then(pinch)) {
         when {
             error != null -> ErrorMessage(session, error.read())
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 HouseProgressBadge((session.status ?: ui(R.string.opening)).read())
             }
             session.panels.on -> PanelReader(session, p, screen, mode)
-            // Endless scroll (Top screen / Bottom screen modes): the pages one under the other.
+            // Endless scroll (single-screen modes): the pages one under the other.
             session.scroll && !mode.isBook -> {
                 val here = if (mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP
-                if (screen == here) ScrollReader(session, p, screen)
+                if (screen == here) key(p.layoutId) { ScrollReader(session, p, screen) }
             }
             else -> {
                 // The view the screens show: it changes only once all its pages are rendered, so both
@@ -222,6 +244,9 @@ fun ReaderScreen(session: ReaderSession, screen: Screen, mode: ReadingMode) {
                 }
                 ListenBarOverlay(session, view, screen)
             }
+        }
+        points?.let {
+            HouseBadge(stringResource(R.string.text_size) + " · " + stringResource(R.string.points, "$it"), Modifier.align(Alignment.Center))
         }
     }
 }
@@ -381,6 +406,7 @@ fun PageSlot(
                 }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (reflow && down.isConsumed) return@awaitEachGesture
                     // "Try again" on a page that didn't load.
                     if (down.isConsumed && !session.here(unit)) {
                         do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed })
@@ -393,6 +419,7 @@ fun PageSlot(
                         var dx = 0f
                         while (true) {
                             val ev = awaitPointerEvent()
+                            if (reflow && ev.changes.any { it.isConsumed }) break
                             ev.changes.forEach { dy += it.positionChange().y; dx += it.positionChange().x; it.consume() }
                             if (ev.changes.none { it.pressed }) break
                             if (-dy > RIBBON_SWIPE_DP.dp.toPx() && -dy > abs(dx)) {
@@ -445,6 +472,14 @@ fun PageSlot(
                             continue
                         }
                         now = ev.changes.firstOrNull()?.uptimeMillis ?: now
+                        if (reflow && ev.changes.any { it.isConsumed }) {
+                            dragTurn?.let { session.endDrag(it, -Float.MAX_VALUE) }
+                            dragTurn = null
+                            hold = null
+                            lit = false
+                            multi = true
+                            break
+                        }
                         val pressed = ev.changes.count { it.pressed }
                         if (pressed == 0) break
                         if (menuOpened) {

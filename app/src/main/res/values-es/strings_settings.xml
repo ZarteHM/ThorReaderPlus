@@ -51,7 +51,7 @@
     <string name="settings_new_book_mode_help">El modo en que se abren los libros, según su tipo. Un libro al que le cambies el modo mientras lees (o desde su ventana) conserva el suyo.</string>
     <string name="mode_last_used">Último usado</string>
     <string name="settings_scroll">Desplazamiento continuo</string>
-    <string name="settings_scroll_help">Lee desplazando las páginas una debajo de otra (webtoons, tiras largas, libros) en los modos Pantalla superior y Pantalla inferior. Según el tipo; cada libro también puede cambiarlo en su menú de lectura.</string>
+    <string name="settings_scroll_help">Lee desplazando las páginas una debajo de otra (webtoons, tiras largas, libros) en los modos de una sola pantalla. Según el tipo; cada libro también puede cambiarlo en su menú de lectura.</string>
     <string name="read_scroll">Continuo</string>
     <!-- Page by page, as against Scroll -->
     <string name="read_pages">Páginas</string>

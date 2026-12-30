@@ -86,9 +86,19 @@ class BottomScreenPresentation(
     private var keepOnJob: kotlinx.coroutines.Job? = null
 
     /** As in HostActivity: a held button's release may go to another window. */
+    private val rightStick = rightStickFor(::dispatchKeyEvent)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        rightStick.motion(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) ThorApp.instance.stopRepeating()
+        if (!hasFocus) {
+            rightStick.release()
+            ThorApp.instance.stopRepeating()
+        }
     }
 
     override fun onStop() {

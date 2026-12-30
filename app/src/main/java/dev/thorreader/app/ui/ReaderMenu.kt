@@ -442,7 +442,7 @@ private fun RowScope.QuickTile(
         }
         ReaderTile.Mode -> opens(ReaderPane.Mode, ThorIcons.Mode, stringResource(R.string.tile_mode), stringResource(settings.mode.shortLabel))
         ReaderTile.Pages -> {
-            // Pages or endless scroll, for this book (it shows in the Top / Bottom screen modes).
+            // Pages or endless scroll, for this book (it shows in single-screen modes).
             val scroll = session.scroll
             Tile(if (scroll) ThorIcons.ViewList else ThorIcons.Read, stringResource(if (scroll) R.string.read_scroll else R.string.read_pages), stringResource(if (scroll) R.string.on else R.string.tile_scroll_off)) {
                 session.scroll = !scroll
@@ -748,6 +748,12 @@ private fun MoreRows(session: ReaderSession) {
         ) { settings.updateMangaShoulderSwap(book.id, book.series, it) }
     }
     if (!session.reflowable) {
+        if (session.scrolling) {
+            val zoom = session.scrollZoom
+            ChoiceRow(stringResource(R.string.zoom), ScrollPreset.entries, zoom.selected, { it.label() }) {
+                zoom.choose?.invoke(it)
+            }
+        }
         // Which wide pages count as double-page spreads (split across the two screens). The sizes must be known first.
         if (session.stream == null) ChoiceRow(stringResource(R.string.split_wide), SplitWide.entries, settings.splitWideFor(book.id), { stringResource(it.label) }) {
             settings.updateSplitWide(book.id, it)
@@ -758,7 +764,7 @@ private fun MoreRows(session: ReaderSession) {
         ) { settings.updateFirstPageAlone(book.id, book.series, it) }
         HelpText(stringResource(R.string.first_page_alone_help))
         SwipeSwapRow()
-        HelpText(stringResource(R.string.swap_help))
+        if (!session.scrolling) HelpText(stringResource(R.string.swap_help))
     }
     HeaderRow()
     PageTurnStyleRow()

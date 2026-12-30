@@ -101,7 +101,7 @@ object BookAnimMath {
         val (ox, oy) = bottomOffset(wt, wb, ht)
         val a = aspect.coerceIn(0.3f, 2f)
         return when (mode) {
-            ReadingMode.TOP, ReadingMode.BOTTOM -> {
+            ReadingMode.TOP, ReadingMode.TOP_UPRIGHT, ReadingMode.BOTTOM -> {
                 // Two pages side by side; the cover lies on the first page's half, spine on the centre line.
                 val bottom = mode == ReadingMode.BOTTOM
                 val sw = if (bottom) wb else wt

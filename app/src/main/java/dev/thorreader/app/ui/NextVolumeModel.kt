@@ -384,7 +384,7 @@ internal data class NextPanel(
 
         /** The screen the next page would be on: the panel comes there. */
         fun screen(mode: ReadingMode, rtl: Boolean): Screen = when (mode) {
-            ReadingMode.TOP -> Screen.TOP
+            ReadingMode.TOP, ReadingMode.TOP_UPRIGHT -> Screen.TOP
             ReadingMode.BOTTOM -> Screen.BOTTOM
             else -> Screen.entries.first { bookUnitIndexFor(it, mode, rtl) == 1 }
         }

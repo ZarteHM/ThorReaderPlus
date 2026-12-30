@@ -38,7 +38,7 @@ internal enum class RecapAction { IGNORE, CLOSE, CONTINUE, MENU }
 
 internal fun recapTouch(screen: Screen, mode: ReadingMode): RecapAction = when {
     screen == Screen.BOTTOM || mode.isBook -> RecapAction.CLOSE
-    mode == ReadingMode.TOP -> RecapAction.CONTINUE
+    mode.isTopOnly -> RecapAction.CONTINUE
     else -> RecapAction.IGNORE
 }
 
@@ -49,7 +49,7 @@ internal fun recapAction(code: Int, mode: ReadingMode): RecapAction = when (code
     KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
     KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
-        if (mode == ReadingMode.TOP) RecapAction.CONTINUE else RecapAction.CLOSE
+        if (mode.isTopOnly) RecapAction.CONTINUE else RecapAction.CLOSE
     else -> RecapAction.IGNORE
 }
 

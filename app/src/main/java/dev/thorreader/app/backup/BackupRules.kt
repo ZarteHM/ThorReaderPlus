@@ -189,6 +189,7 @@ fun mergeWaiting(here: BackupBook, from: BackupBook, how: Restore): BackupBook {
         listenPlace = reading.listenPlace,
         modeChosen = here.modeChosen || from.modeChosen,
         scroll = pick(here.scroll, from.scroll),
+        scrollZoom = pick(here.scrollZoom, from.scrollZoom),
         splitWide = pick(here.splitWide, from.splitWide),
         turnStyle = pick(here.turnStyle, from.turnStyle),
         textFont = text?.textFont,

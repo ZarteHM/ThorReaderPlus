@@ -220,6 +220,7 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
                 modeChosen = id in chosen,
                 scroll = if (id in scrollBooks) true else if (id in pageBooks) false else null,
                 splitWide = split[id],
+                scrollZoom = main.getString("scroll_zoom_$id", null)?.toFloatOrNull(),
                 turnStyle = turn[id],
                 textFont = text[id]?.font?.takeIf { it != TextFont.OWN }?.name,
                 lineSpacing = text[id]?.spacing?.takeIf { it != LineSpacing.OWN }?.name,
@@ -599,6 +600,9 @@ class BackupStore(private val app: Context, private val db: AppDatabase) {
             e.putStringSet(key, old.filterNot { it.startsWith("$id:") }.toSet() + "$id:$value")
         }
         choice("split_wide", b.splitWide)
+        if (b.scrollZoom != null && (use || !main.contains("scroll_zoom_$id"))) {
+            e.putString("scroll_zoom_$id", b.scrollZoom.toString())
+        }
         choice("turn_style_book", b.turnStyle)
         choice("text_style_book", BookTextStyle.of(b.textFont, b.lineSpacing, b.textAlign).takeIf { !it.isOwn }?.save())
         if (b.shoulderOff && seriesKey(book.series ?: b.book.series) == null) {

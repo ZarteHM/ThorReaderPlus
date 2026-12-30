@@ -14,7 +14,7 @@ enum class Turn(val label: String) {
  * The shoulder buttons (L1/L2, R1/R2). Normally they turn toward the page physically on that
  * side, so in right-to-left books R1 goes back. With "Swap L1/R1 for manga" on (default), in
  * right-to-left books the easy shoulder goes forward instead:
- * Mode 1: R1 next, L1 previous. Mode 2: L1 next, R1 previous. Modes 3 and 4: R1 next, L1 previous.
+ * Mode 1: R1 next, L1 previous. Mode 2: L1 next, R1 previous. Modes 3 to 5: R1 next, L1 previous.
  * Left-to-right books never change.
  */
 object ShoulderButtons {
@@ -70,7 +70,7 @@ object DPad {
         }
         return when (mode) {
             // Turned counter-clockwise: the device's "up" now points left, "down" points right.
-            ReadingMode.BOOK -> when (pressed) {
+            ReadingMode.BOOK, ReadingMode.TOP_UPRIGHT -> when (pressed) {
                 Dir.UP -> Dir.LEFT; Dir.DOWN -> Dir.RIGHT; Dir.LEFT -> Dir.DOWN; Dir.RIGHT -> Dir.UP
             }
             // Turned clockwise: "up" points right, "down" points left.

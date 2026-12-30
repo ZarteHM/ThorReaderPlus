@@ -27,7 +27,7 @@
     <string name="close_book">本を閉じる</string>
     <string name="more">その他</string>
     <string name="tutorial_choose_mode">Thorの持ち方を選んでください</string>
-    <string name="scroll_where">スクロールは上画面・下画面モードで表示されます</string>
+    <string name="scroll_where">スクロールは1画面のモードで使えます</string>
     <string name="on">オン</string>
     <string name="tile_listen">聴く (X)</string>
     <string name="tile_bookmark">しおり</string>
@@ -239,4 +239,7 @@
     <string name="recap_last_lines">前回読んだ最後の数行</string>
     <string name="recap_last_page">前回読んだ最後のページ</string>
     <string name="recap_notes">メモとハイライト</string>
+    <string name="zoom">ズーム</string>
+    <string name="zoom_whole_page">ページ全体</string>
+    <string name="zoom_full_width">幅いっぱい</string>
 </resources>

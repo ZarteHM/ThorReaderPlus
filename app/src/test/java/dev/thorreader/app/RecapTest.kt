@@ -34,7 +34,7 @@ class RecapTest {
     @Test
     fun firstTurnOnlyGoesThroughIfBothPagesAreVisible() {
         for (mode in ReadingMode.entries) {
-            val result = if (mode == ReadingMode.TOP) RecapAction.CONTINUE else RecapAction.CLOSE
+            val result = if (mode.isTopOnly) RecapAction.CONTINUE else RecapAction.CLOSE
             for (key in listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)) {
                 assertEquals(result, recapAction(key, mode))
@@ -53,6 +53,7 @@ class RecapTest {
     fun onlyAnUncoveredTopPageGetsTheTouch() {
         for (mode in ReadingMode.entries) assertEquals(RecapAction.CLOSE, recapTouch(Screen.BOTTOM, mode))
         assertEquals(RecapAction.CONTINUE, recapTouch(Screen.TOP, ReadingMode.TOP))
+        assertEquals(RecapAction.CONTINUE, recapTouch(Screen.TOP, ReadingMode.TOP_UPRIGHT))
         assertEquals(RecapAction.CLOSE, recapTouch(Screen.TOP, ReadingMode.BOOK))
         assertEquals(RecapAction.CLOSE, recapTouch(Screen.TOP, ReadingMode.BOOK_REVERSED))
         assertEquals(RecapAction.IGNORE, recapTouch(Screen.TOP, ReadingMode.BOTTOM))

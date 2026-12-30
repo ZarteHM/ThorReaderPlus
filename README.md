@@ -5,6 +5,11 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. It has its own version numbers since 6.0 (before: 0.3.1-plus.25). Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Top upright** shows one tall page on the top screen. Hold the Thor as in Book mode.
+> - **Zoom while scrolling** through pictures with a pinch, X or the reader menu → More → Zoom.
+>   Above full width, drag sideways or use left and right to pan. Each library book keeps its zoom.
+> - **Either stick** turns pages and scrolls while reading.
+> - **Pinch text** to change its size in pages or continuous scroll. Lift your fingers to apply the size.
 > - **Where you were** shows the last lines or page you read when you reopen a library book after 14 days.
 >   For text books it also shows your latest highlights and notes. Turn it off in Settings → General → Screen.
 > - **The language of the app** (Settings → General): the one of the console, or another one just for the app. Titles, authors and
@@ -97,7 +102,7 @@
 >   number in a box, the series in tall condensed type, author, publisher, a small picture from
 >   the cover); Edit info can set one back cover for a whole series.
 > - **Reading mode per type** (Settings → General): Books, Manga and Comics each open in the
->   mode you choose (Book, Book reversed, Top screen, Bottom screen, or the last one used); a
+>   mode you choose (Book, Book reversed, Top screen, Bottom screen, Top upright, or the last one used); a
 >   book whose mode you change yourself keeps its own.
 > - **Save page**: Select opens the reading menu, whose "Save page" puts the page(s) on screen
 >   in Pictures/Thor Reader.
@@ -170,6 +175,7 @@ Each book remembers its own mode. Switch from the reader menu.
 | 2. Book reversed | Sideways the other way | Left page on the bottom screen, right page on the top screen |
 | 3. Top screen | Normally | A two-page spread on the top screen; the bottom screen is free |
 | 4. Bottom screen | Normally | One page (or two) on the bottom screen; the top screen is free |
+| 5. Top upright | Sideways, top screen on the left | One tall page on the top screen, bottom screen free |
 
 ## Features
 

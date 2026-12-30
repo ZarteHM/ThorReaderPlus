@@ -215,8 +215,16 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         app.updates.resumed()
     }
 
+    private val rightStick = rightStickFor(::dispatchKeyEvent)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        rightStick.motion(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) rightStick.release()
         if (hasFocus) hideSystemBars() else app.stopRepeating()
     }
 

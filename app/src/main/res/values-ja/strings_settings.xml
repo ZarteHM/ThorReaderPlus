@@ -47,7 +47,7 @@
     <string name="settings_new_book_mode_help">種類ごとに、本を開くときのモードです。読書中（または本のメニュー）でモードを変えた本は、そのモードを保ちます。</string>
     <string name="mode_last_used">前回と同じ</string>
     <string name="settings_scroll">連続スクロール</string>
-    <string name="settings_scroll_help">上画面・下画面モードで、ページを縦に並べてスクロールして読みます（ウェブトゥーン、縦長の漫画、本）。種類ごとに設定でき、本ごとに読書メニューで切り替えることもできます。</string>
+    <string name="settings_scroll_help">1画面のモードで、ページを縦に並べてスクロールして読みます（ウェブトゥーン、縦長の漫画、本）。種類ごとに設定でき、本ごとに読書メニューで切り替えることもできます。</string>
     <string name="read_scroll">スクロール</string>
     <string name="read_pages">ページ</string>
     <string name="settings_controls">操作</string>

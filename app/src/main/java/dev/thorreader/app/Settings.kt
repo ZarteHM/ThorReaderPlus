@@ -16,12 +16,16 @@ import dev.thorreader.app.ui.KeyboardLayout
 /** A physical screen of the Thor. */
 enum class Screen { TOP, BOTTOM }
 
-/** The four manual reading modes. */
+/** The manual reading modes. */
 enum class ReadingMode(val number: Int, @StringRes val title: Int) {
     BOOK(1, R.string.mode_book),
     BOOK_REVERSED(2, R.string.mode_book_reversed),
     TOP(3, R.string.mode_top),
-    BOTTOM(4, R.string.mode_bottom);
+    BOTTOM(4, R.string.mode_bottom),
+    TOP_UPRIGHT(5, R.string.mode_top_upright);
+
+    val isSideways get() = isBook || this == TOP_UPRIGHT
+    val isTopOnly get() = this == TOP || this == TOP_UPRIGHT
 
     val isBook get() = this == BOOK || this == BOOK_REVERSED
 
@@ -34,7 +38,7 @@ enum class ReadingMode(val number: Int, @StringRes val title: Int) {
      */
     val contentRotation: Float
         get() = when (this) {
-            BOOK -> 90f
+            BOOK, TOP_UPRIGHT -> 90f
             BOOK_REVERSED -> -90f
             else -> 0f
         }
@@ -539,6 +543,14 @@ class Settings(private val prefs: SharedPreferences) {
     fun updateWarmFilter(level: Strength) {
         warmFilter = level
         prefs.edit().putInt("warm_filter", level.ordinal).apply()
+    }
+
+    /** Picture width in endless scroll. Zero remembers Whole page across screen sizes. */
+    fun scrollZoomFor(bookId: Long): Float =
+        prefs.getString("scroll_zoom_$bookId", null)?.toFloatOrNull()?.takeIf { it in 0f..3f } ?: 1f
+
+    fun updateScrollZoom(bookId: Long, zoom: Float) {
+        prefs.edit().putString("scroll_zoom_$bookId", zoom.toString()).apply()
     }
 
     /** "Split wide pages" per book (comics / PDF); books not listed use Auto. */

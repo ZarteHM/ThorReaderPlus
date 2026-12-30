@@ -44,7 +44,14 @@ must do is explained in plain words.
 
 ## How the app works (as of milestone 2)
 
-### Four manual reading modes (orientation sensor NOT used)
+### Reader controls in 6.7
+
+- T46 adds Top upright. `isBook` still means two screens, `isSideways` turns input and content and `isTopOnly` leaves the bottom free.
+- T47 uses X or More → Zoom in continuous picture scroll. Above full width, left and right pan. Up, down and the shoulders still scroll.
+- T48 routes the right stick through the same key handler as the left stick only while reading.
+- T49 previews 6–24 pt during a pinch. With separate text sizes, only the touched screen changes.
+
+### Five manual reading modes (orientation sensor NOT used)
 
 On-device testing showed gravity auto-detection was unreliable, so it was removed from the UI
 and startup. (The unused sensor code was deleted in step 20.)
@@ -60,14 +67,16 @@ and startup. (The unused sensor code was deleted in step 20.)
    Android allows: the reader activity moves to display 4 (`ActivityOptions.setLaunchDisplayId`).
    If the device refuses that, the app falls back to a black top screen + Presentation on the
    bottom screen (logged).
+5. **TOP UPRIGHT** uses the top screen alone, turned as in Book. It has one 1080 × 1920 slot.
+   The bottom screen works as in Top screen. Opening and closing use a fade.
 
 **Page sizes in book modes**: each screen uses its FULL area. Top page is 1080 wide x 1920
 tall (rotated); bottom page is 1080 x 1240. Reflowable books lay out each page to the exact size
 of the screen it lands on. Book title, chapter, progress and clock live in the tap-to-open
 reader menu (no permanent header/footer).
 
-**Switching modes**: (a) reader menu (opened by press-and-hold, see below), with four
-labelled mode buttons with icons; (b) the Thor's Select button cycles 1→2→3→4 with a brief
+**Switching modes**: (a) reader menu (opened by press-and-hold, see below), with five
+labelled mode buttons with icons, or (b) Select, when enabled, cycles 1→2→3→4→5 with a brief
 on-screen label. Last mode is remembered. Touch works on whichever screen(s) show pages; d-pad
 and shoulder buttons turn pages in every mode, and the direction follows the mode so "next
 page" always moves the right way physically.
@@ -134,7 +143,7 @@ page" always moves the right way physically.
   the library (modes belong to books now).
 - **Library row**: no mode-button row, no per-row Manga/Remove buttons. One square icon button at
   the right end of each row shows that book's mode icon. Tapping it opens a small popup beside it
-  (to the right; to the left if there's no room) with the four modes (current highlighted), a
+  (to the right; to the left if there's no room) with the five modes (current highlighted), a
   "Manga (right-to-left)" toggle (whole series), and "Remove from library" in a warning colour
   with a confirm step (never deletes the file). Tapping outside / Back closes it. D-pad + A work
   inside it.
@@ -742,7 +751,11 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   menu/toast state, screen metrics, mode switching, **all hardware-button handling**
   (`handleKey`: Select cycles modes, Start opens menu, d-pad mapped to physical directions per
   mode, L/R shoulders = page to the left/right, Page Up/Down).
-- `Settings.kt` — `Screen`, `ReadingMode` (4 modes + content rotation), `PageTheme` (colour
+- `RightStick.kt` sends d-pad presses and releases to the active reader window. Check Z and RZ on the Thor.
+- `ui/ReaderPinch.kt` takes two fingers before page and list gestures. `ui/Reader.kt` previews text size and applies it once on release.
+- `ui/ScrollZoom.kt` and `ui/ScrollReader.kt` keep the line under the fingers and sharpen pictures on release.
+  `Settings` and `BackupBook` keep the width factor per book. Zero means Whole page.
+- `Settings.kt` — `Screen`, `ReadingMode` (5 modes + content rotation), `PageTheme` (colour
   matrix: white->paper, black->ink), persisted `Settings`.
 - `HostActivity.kt` — shared activity base: SAF pickers (persisted permissions), back handling,
   key dispatch, `launchOnDisplay` (checks `isActivityStartAllowedOnDisplay`).

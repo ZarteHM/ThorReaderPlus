@@ -748,11 +748,13 @@ internal fun BookPopup(book: Book, series: String?, mode: ReadingMode, close: ()
                     ThorIcon(ThorIcons.Mode, null, 20.dp, Ink.Icon)
                     Text(stringResource(R.string.opens_in), color = Ink.Primary, style = TypeScale.Body)
                 }
-                Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReadingMode.entries.forEach { m ->
-                        ModeTile(m, m == mode) {
-                            app.setBookMode(book, m)
-                            close()
+                ReadingMode.entries.chunked(3).forEach { modes ->
+                    Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        modes.forEach { m ->
+                            ModeTile(m, m == mode) {
+                                app.setBookMode(book, m)
+                                close()
+                            }
                         }
                     }
                 }

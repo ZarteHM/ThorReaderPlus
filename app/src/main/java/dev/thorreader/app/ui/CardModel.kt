@@ -360,7 +360,7 @@ enum class BottomUse {
         ): BottomUse = when {
             // The words chosen are looked up in another app, there.
             reading && lookingUp && mode != ReadingMode.BOTTOM -> FREE
-            mode != ReadingMode.TOP || closingBook -> READER
+            !mode.isTopOnly || closingBook -> READER
             // Panel by panel: the whole page goes on the bottom screen. The panel of marks always does.
             reading && typing -> KEYBOARD // the note of a highlight
             reading && (panels || marks || (recap && !yielded)) -> READER
@@ -415,7 +415,7 @@ class CardYield {
     }
 
     /** The library has the button that brings the card back. */
-    fun offered(mode: ReadingMode, setting: Boolean): Boolean = yielded && setting && mode == ReadingMode.TOP
+    fun offered(mode: ReadingMode, setting: Boolean): Boolean = yielded && setting && mode.isTopOnly
 
     companion object {
         const val CHECK_MS = 400L

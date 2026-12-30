@@ -47,7 +47,7 @@
     <string name="settings_new_book_mode_help">Der Modus, in dem Bücher je nach Typ öffnen. Ein Buch, dessen Modus du beim Lesen (oder in seinem Menü) änderst, behält diesen.</string>
     <string name="mode_last_used">Zuletzt genutzt</string>
     <string name="settings_scroll">Endloses Scrollen</string>
-    <string name="settings_scroll_help">Scrollend lesen, die Seiten untereinander (Webtoons, lange Streifen, Bücher), in den Modi Oberer und Unterer Bildschirm. Je nach Typ; jedes Buch kann auch in seinem Lesemenü wechseln.</string>
+    <string name="settings_scroll_help">Scrollend lesen, die Seiten untereinander (Webtoons, lange Streifen, Bücher), in allen Modi mit nur einem Bildschirm. Je nach Typ; jedes Buch kann auch in seinem Lesemenü wechseln.</string>
     <string name="read_scroll">Scrollen</string>
     <string name="read_pages">Seiten</string>
     <string name="settings_controls">Steuerung</string>

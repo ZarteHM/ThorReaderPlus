@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The four ways to read. Book: held sideways like a book. -->
+    <!-- The five ways to read. Book: held sideways like a book. -->
     <string name="mode_book">Livre</string>
     <string name="mode_book_reversed">Livre inversé</string>
     <string name="mode_top">Écran du haut</string>
@@ -62,7 +62,7 @@
     <string name="strength_high">Fort</string>
     <string name="mode_numbered">%1$d. %2$s</string>
     <string name="mode_badge">Mode %1$d · %2$s</string>
-    <!-- One word, 10 letters at most: four side by side -->
+    <!-- One word, 10 letters at most: five side by side -->
     <string name="mode_short_book">Livre</string>
     <string name="mode_short_reversed">Inversé</string>
     <string name="mode_short_top">Haut</string>
@@ -80,4 +80,6 @@
     <string name="size_b">%1$s o</string>
     <!-- The battery -->
     <string name="charging">En charge</string>
+    <string name="mode_top_upright">Haut vertical</string>
+    <string name="mode_short_top_upright">Vertical</string>
 </resources>

@@ -51,7 +51,7 @@
     <string name="settings_new_book_mode_help">Le mode dans lequel les livres s’ouvrent, selon leur type. Un livre dont vous changez le mode en lisant (ou depuis ses options) garde celui-là.</string>
     <string name="mode_last_used">Dernier utilisé</string>
     <string name="settings_scroll">Défilement continu</string>
-    <string name="settings_scroll_help">Lire en faisant défiler, les pages les unes sous les autres (webtoons, longues bandes, livres), dans les modes Écran du haut et Écran du bas. Selon le type ; chaque livre peut aussi changer depuis son menu de lecture.</string>
+    <string name="settings_scroll_help">Lire en faisant défiler, les pages les unes sous les autres (webtoons, longues bandes, livres), dans les modes à un seul écran. Selon le type ; chaque livre peut aussi changer depuis son menu de lecture.</string>
     <string name="read_scroll">Défil.</string>
     <!-- Page by page, as against Scroll -->
     <string name="read_pages">Pages</string>

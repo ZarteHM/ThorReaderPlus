@@ -1,5 +1,14 @@
 # Changelog
 
+## Next
+
+## 6.7
+
+- Top upright shows one page on the top screen with the console held sideways.
+- Pinch pictures in continuous scroll or use X to cycle through Full width, Whole page and 2×. The book remembers the zoom.
+- Either stick turns pages and scrolls while reading.
+- Pinch text to preview a new size. The book changes size when you lift your fingers.
+
 ## 6.6
 
 - **Fluid background**: a third choice in Settings, where the colours of the cover flow past each other without mixing. Gentle remains the default.

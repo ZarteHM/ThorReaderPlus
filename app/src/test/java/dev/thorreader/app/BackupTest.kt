@@ -58,7 +58,7 @@ class BackupTest {
                     BookMark(bookId = 0, kind = BookMark.AUTO, chapter = 9, fraction = 0f, createdAt = 9),
                     BookMark(bookId = 0, kind = BookMark.HIGHLIGHT, chapter = 2, fraction = 0.1f, textStart = 40, textEnd = 52, quote = "words", note = "why?", createdAt = 6),
                 ),
-                folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, turnStyle = "CURL", firstAlone = true,
+                folder = "Blame", source = BackupBook.DOWNLOADS, modeChosen = true, scroll = false, scrollZoom = 1.4f, turnStyle = "CURL", firstAlone = true,
                 trimBorders = true, contrast = "HIGH",
                 textFont = "SANS", textAlign = "JUSTIFIED",
                 work = BackupWork("b:", "A", mapOf("HARDCOVER" to "4|A"), 200),
@@ -166,6 +166,10 @@ class BackupTest {
         assertNull(old.textAlign)
         assertTrue("nothing to write over what is chosen here", BookTextStyle.of(old.textFont, old.lineSpacing, old.textAlign).isOwn)
         assertEquals("CURL", old.turnStyle)
+        assertEquals(1.4f, old.scrollZoom)
+        assertNull(edited { it.remove("scrollZoom") }.scrollZoom)
+        assertNull(edited { it.put("scrollZoom", 4) }.scrollZoom)
+        assertEquals("TOP_UPRIGHT", edited { it.put("mode", "TOP_UPRIGHT") }.book.mode)
         // Nor does a value this version doesn't know.
         val odd = edited { b -> b.put("textFont", "COMIC").put("lineSpacing", 7) }
         assertNull(odd.textFont)

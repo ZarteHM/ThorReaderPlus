@@ -65,7 +65,7 @@ internal fun Recap(session: ReaderSession, days: Int, mode: ReadingMode) {
         if (session.reflowable) value = withContext(Dispatchers.Default) { recapMarks(marks) }
     }
 
-    val shade = if (mode == ReadingMode.TOP) Color.Black else Color.Black.copy(alpha = 0.6f)
+    val shade = if (mode.isTopOnly) Color.Black else Color.Black.copy(alpha = 0.6f)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(shade).padding(16.dp),
         contentAlignment = Alignment.Center,

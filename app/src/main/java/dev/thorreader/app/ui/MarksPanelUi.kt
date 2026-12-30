@@ -414,7 +414,7 @@ private fun PagesTab(session: ReaderSession, p: Pagination, toTabs: () -> Unit) 
     if (!p.complete) return Nothing(panel, toTabs, stringResource(R.string.laying_out))
     val cells = produceState<List<PageCell>?>(null, p) { value = withContext(Dispatchers.Default) { PageCell.of(p) } }.value ?: return
     if (cells.isEmpty()) return
-    val columns = if (ThorApp.instance.settings.mode.isBook) 3 else 4
+    val columns = if (ThorApp.instance.settings.mode.isSideways) 3 else 4
     val view = session.viewIndex
     val current = remember(cells, view) { cells.indexOfFirst { it.view >= view }.coerceAtLeast(0) }
     val state = rememberLazyGridState((current - columns).coerceAtLeast(0))

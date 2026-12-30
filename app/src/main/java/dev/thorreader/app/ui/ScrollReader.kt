@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -45,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thorreader.app.Screen
 import dev.thorreader.app.ThorApp
+import dev.thorreader.app.engine.Anchor
+import dev.thorreader.app.engine.SliceUnit
 import dev.thorreader.app.engine.FixedUnit
 import dev.thorreader.app.engine.Pagination
 import androidx.compose.foundation.layout.padding
@@ -96,6 +102,33 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
         // Picture heights once known (before that, a page-like guess), so the list doesn't jump.
         // (Kept across re-layouts: a page keeps its key, so its height stays known.)
         val heights = remember(widthPx) { mutableStateMapOf<String, Int>() }
+
+        // Keep full-width heights. Every item, including one still loading, scales from that size.
+        val zoom = session.scrollZoom
+        val gesture = remember(state, widthPx, heightPx) {
+            ZoomGesture(zoom, state, widthPx, heightPx, heights) {
+                if (session.stream == null) app.settings.updateScrollZoom(session.book.id, it)
+            }
+        }
+        val picture = !session.reflowable
+        val shownWidth = if (picture) (widthPx * zoom.scale).roundToInt().coerceAtLeast(1) else widthPx
+        val sharp = if (picture) zoom.sharp else 1f
+        if (picture) {
+            DisposableEffect(gesture) {
+                zoom.choose = gesture::choose
+                zoom.panByKey = gesture::panByKey
+                zoom.wholeIsWidth = gesture::wholeIsWidth
+                onDispose {
+                    zoom.choose = null
+                    zoom.panByKey = { false }
+                    zoom.wholeIsWidth = { false }
+                }
+            }
+            LaunchedEffect(gesture) {
+                val h = snapshotFlow { gesture.fullHeight() }.first { it != null } ?: return@LaunchedEffect
+                gesture.restore(h)
+            }
+        }
 
         // Pre-rendering follows this screen's sizes while it is shown.
         DisposableEffect(widthPx) {
@@ -177,6 +210,17 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             return Triple(page, Offset((o.x - (width - shownW) / 2f) * k, (o.y - item.offset) * k), k)
         }
         if (session.reflowable) {
+            DisposableEffect(state) {
+                session.scrollTextPlace = {
+                    val top = state.layoutInfo.visibleItemsInfo.firstOrNull()
+                    val slice = top?.let { currentPages.getOrNull(it.index)?.unit as? SliceUnit }
+                    if (top == null || slice == null) null else {
+                        val fraction = (-top.offset.toFloat() / top.size.coerceAtLeast(1)).coerceIn(0f, 0.999f)
+                        Anchor(slice.chapter, slice.fracStart + fraction * (slice.fracEnd - slice.fracStart))
+                    }
+                }
+                onDispose { session.scrollTextPlace = null }
+            }
             ShowWords(session, p, pages, state, heightPx)
             DisposableEffect(state, screen) {
                 val key = Any()
@@ -205,9 +249,15 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                 app.menuScreen = screen
             },
         )
+        val gestures = if (picture && session.canPinch()) {
+            DisposableEffect(gesture) {
+                onDispose { if (gesture.pinching) gesture.finish() }
+            }
+            Modifier.readerPinch(gesture, gesture::begin, gesture::move, gesture::finish, gesture::pan)
+        } else Modifier
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().swipesPastEnd(session, state).pointerInput(listen) {
+            modifier = Modifier.fillMaxSize().then(gestures).swipesPastEnd(session, state).pointerInput(listen) {
                 detectTapGestures(
                     onTap = { o ->
                         val on = if (session.reflowable) pictureAt(o, size.width) else null
@@ -230,8 +280,9 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
             // the one on screen (earlier chapters laid out) don't move what is shown.
             items(pages, key = { it.unit.key }) { it ->
                 val here = session.here(it.unit)
-                val bmp by produceState<ImageBitmap?>(null, it, here) {
-                    val b = session.render(p, it.unit, it.slot, 1f)?.bitmap
+                val bmp by produceState<ImageBitmap?>(null, it, here, sharp) {
+                    val b = (session.render(p, it.unit, it.slot, sharp)
+                        ?: if (sharp > 1f) session.render(p, it.unit, it.slot, 1f) else null)?.bitmap
                     // The page at the top cut another way is taller or shorter: the same line of it stays there.
                     val old = heights[it.unit.key]
                     if (value != null && b != null && old != null && it.unit is FixedUnit) {
@@ -244,19 +295,23 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                     value = b?.asImageBitmap()
                 }
                 val b = bmp
-                // A picture page fills the width; a text page is drawn at its own size (never
+                // A picture follows the zoom. A text page is drawn at its own size (never
                 // stretched: it would be blurry), centred.
                 val stretch = it.unit is FixedUnit
-                val shownW = if (b == null || stretch) widthPx else min(widthPx, b.width)
-                if (b != null) heights[it.unit.key] = (shownW.toFloat() * b.height / b.width.coerceAtLeast(1)).toInt()
-                val hPx = heights[it.unit.key] ?: (widthPx * 1.45f).toInt()
+                val shownW = if (b == null || stretch) shownWidth else min(widthPx, b.width)
+                if (b != null) {
+                    val base = if (stretch) widthPx else shownW
+                    heights[it.unit.key] = (base.toFloat() * b.height / b.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                }
+                val fullHeight = heights[it.unit.key] ?: (widthPx * 1.45f).toInt()
+                val hPx = (fullHeight * (shownWidth.toFloat() / widthPx)).roundToInt().coerceAtLeast(1)
                 Box(Modifier.fillMaxWidth().height(with(density) { hPx.toDp() }), contentAlignment = Alignment.Center) {
                     if (b != null) {
                         Image(
                             b, null,
                             contentScale = ContentScale.FillWidth,
                             colorFilter = colors.filter,
-                            modifier = Modifier.width(with(density) { shownW.toDp() }).drawWithContent {
+                            modifier = Modifier.offset { IntOffset(gesture.x.roundToInt(), 0) }.requiredWidth(with(density) { shownW.toDp() }).drawWithContent {
                                 drawContent()
                                 if (colors.tinted) drawRect(colors.tint, blendMode = BlendMode.Modulate)
                                 val picture = Size(b.width.toFloat(), b.height.toFloat())
@@ -283,6 +338,22 @@ fun ScrollReader(session: ReaderSession, p: Pagination, screen: Screen) {
                 }
             }
         }
+        if (picture) {
+            LaunchedEffect(gesture.badge) {
+                if (gesture.badge != 0) {
+                    kotlinx.coroutines.delay(1000)
+                    gesture.badge = 0
+                }
+            }
+            if (gesture.pinching || gesture.badge != 0) {
+                val label = when (zoom.selected) {
+                    ScrollPreset.WIDTH -> ScrollPreset.WIDTH.label()
+                    ScrollPreset.WHOLE -> ScrollPreset.WHOLE.label()
+                    else -> "${(zoom.scale * 100).roundToInt()} %"
+                }
+                HouseBadge(label, Modifier.align(Alignment.Center))
+            }
+        }
         // Trying to scroll past the first / last page: the usual edge shadow.
         EdgeShadow(session, setOf(Side.LEFT, Side.RIGHT))
     }
@@ -307,7 +378,7 @@ private fun Modifier.holdsWords(menuMs: Int, lights: (Offset) -> Boolean, drags:
             suspend fun AwaitPointerEventScope.leaves(ms: Long): Boolean = withTimeoutOrNull(ms) {
                 while (true) {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
-                    if (e.changes.size > 1 || e.changes.none { it.pressed } || (e.changes[0].position - down.position).getDistance() > slop) break
+                    if (e.changes.any { it.isConsumed } || e.changes.size > 1 || e.changes.none { it.pressed } || (e.changes[0].position - down.position).getDistance() > slop) break
                 }
                 true
             } == true
@@ -326,6 +397,7 @@ private fun Modifier.holdsWords(menuMs: Int, lights: (Offset) -> Boolean, drags:
                     nowMenu()
                     continue
                 }
+                if (e.changes.any { it.isConsumed }) return@awaitEachGesture
                 val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
                 now = c.uptimeMillis
                 e.changes.forEach { it.consume() }

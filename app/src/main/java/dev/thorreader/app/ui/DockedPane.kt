@@ -51,8 +51,8 @@ private const val DOCKED_HEIGHT = 0.55f
 private fun Modifier.sidewaysStays(): Modifier = this
     .focusProperties {
         exit = {
-            val book = ThorApp.instance.settings.mode.isBook
-            val sideways = if (book) it == FocusDirection.Up || it == FocusDirection.Down else it == FocusDirection.Left || it == FocusDirection.Right
+            val turned = ThorApp.instance.settings.mode.isSideways
+            val sideways = if (turned) it == FocusDirection.Up || it == FocusDirection.Down else it == FocusDirection.Left || it == FocusDirection.Right
             if (sideways) FocusRequester.Cancel else FocusRequester.Default
         }
     }

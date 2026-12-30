@@ -895,8 +895,8 @@ class ThorApp : Application() {
             }
             val shot = snapshot(Screen.TOP)
             onSnapshot?.invoke()
-            val fade = batteryLow() || shot == null
-            if (fade) Log.i(TAG, "Book opens with a quick fade (${if (shot == null) "no snapshot" else "low battery"})")
+            val fade = mode == ReadingMode.TOP_UPRIGHT || batteryLow() || shot == null
+            if (fade && mode != ReadingMode.TOP_UPRIGHT) Log.i(TAG, "Book opens with a quick fade (${if (shot == null) "no snapshot" else "low battery"})")
             startBookAnim(BookAnim(true, id, mode, book.rtl, cover, from, listOfNotNull(shot?.let { Screen.TOP to it }).toMap(), fade, fromRow = fromRect == null, hinge = useHinge(mode, fade), fromBox = fromBox))
             openBook(id, again)
         }
@@ -1068,7 +1068,7 @@ class ThorApp : Application() {
             if (mode != ReadingMode.BOTTOM) snapshot(Screen.TOP)?.let { shots[Screen.TOP] = it }
             if (mode.isBook || mode == ReadingMode.BOTTOM) snapshot(Screen.BOTTOM)?.let { shots[Screen.BOTTOM] = it }
             val cover = loadCover(book)
-            val fade = batteryLow() || shots.isEmpty()
+            val fade = mode == ReadingMode.TOP_UPRIGHT || batteryLow() || shots.isEmpty()
             // Where it was when opened: only a fallback. The cover lands where the re-sorted
             // library lays it out now (the painter reads coverBounds live), so drop the old place.
             val wasAt = coverBounds.remove(book.id)
@@ -1267,7 +1267,7 @@ class ThorApp : Application() {
             card.show(book.id)
             userActive()
             setMode(mode)
-            if (mode != ReadingMode.TOP || !cardYield.yielded) session?.recapAge = days
+            if (!mode.isTopOnly || !cardYield.yielded) session?.recapAge = days
             // Opened from Inspect: the reader takes the bottom screen in this same update, so
             // Inspect lets go of it now (no gap in between).
             inspecting?.takeIf { it.handingOff }?.let(::endHandoff)
@@ -1594,7 +1594,7 @@ class ThorApp : Application() {
             val s = session ?: return null
             val days = s.recapAge ?: return null
             if (bookAnim != null || !s.firstViewShown || s.error != null || s.book.completed) return null
-            if (settings.mode == ReadingMode.TOP && cardYield.yielded) return null
+            if (settings.mode.isTopOnly && cardYield.yielded) return null
             val p = s.pagination ?: return null
             return days.takeIf { hasPreviousPage(p.views, s.shownIndex) }
         }
@@ -2250,8 +2250,12 @@ class ThorApp : Application() {
                     KeyEvent.KEYCODE_PAGE_DOWN -> { { r.forward(TurnCause.BUTTON) } }
                     KeyEvent.KEYCODE_PAGE_UP -> { { r.back(TurnCause.BUTTON) } }
                     else -> when (DPad.physical(code, settings.mode)) {
-                        Dir.RIGHT -> { { r.physicalRight(TurnCause.BUTTON) } }
-                        Dir.LEFT -> { { r.physicalLeft(TurnCause.BUTTON) } }
+                        Dir.RIGHT -> {
+                            { if (r.scrolling && r.scrollZoom.scale > 1f) r.scrollZoom.panByKey(1) else r.physicalRight(TurnCause.BUTTON) }
+                        }
+                        Dir.LEFT -> {
+                            { if (r.scrolling && r.scrollZoom.scale > 1f) r.scrollZoom.panByKey(-1) else r.physicalLeft(TurnCause.BUTTON) }
+                        }
                         Dir.DOWN -> { { r.forward(TurnCause.BUTTON) } }
                         Dir.UP -> { { r.back(TurnCause.BUTTON) } }
                         null -> null
@@ -2283,8 +2287,10 @@ class ThorApp : Application() {
         val pressed = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
         val panels = s.panels
         if (code == KeyEvent.KEYCODE_BUTTON_X) {
-            if (s.reflowable || s.scrolling) return false
-            if (pressed) togglePanels()
+            if (s.reflowable) return false
+            if (pressed) {
+                if (s.scrolling) s.scrollZoom.cycle() else togglePanels()
+            }
             return true
         }
         if (!panels.on) return false

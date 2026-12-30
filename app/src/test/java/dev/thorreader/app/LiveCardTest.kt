@@ -262,7 +262,8 @@ class LiveCardTest {
 
     @Test
     fun theReaderKeepsTheBottomScreenInTheOtherModes() {
-        for (m in ReadingMode.entries.filter { it != ReadingMode.TOP }) {
+        assertEquals(BottomUse.FREE, use(mode = ReadingMode.TOP_UPRIGHT, reading = true))
+        for (m in ReadingMode.entries.filter { !it.isTopOnly }) {
             assertEquals(BottomUse.READER, use(mode = m, reading = true))
             assertEquals(BottomUse.READER, use(mode = m))
         }
@@ -323,7 +324,7 @@ class LiveCardTest {
         y.signal()
         assertTrue(y.offered(ReadingMode.TOP, true))
         assertFalse(y.offered(ReadingMode.TOP, false)) // the setting is off
-        for (m in ReadingMode.entries.filter { it != ReadingMode.TOP }) assertFalse(y.offered(m, true))
+        for (m in ReadingMode.entries.filter { !it.isTopOnly }) assertFalse(y.offered(m, true))
         y.recall()
         assertFalse(y.yielded)
         assertFalse(y.offered(ReadingMode.TOP, true))
