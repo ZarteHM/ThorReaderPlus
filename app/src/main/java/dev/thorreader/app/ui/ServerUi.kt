@@ -1,5 +1,8 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -177,7 +180,13 @@ internal fun CatalogUpdateButton(catalog: String, busy: Boolean, modifier: Modif
     val wasBusy = remember(catalog) { booleanArrayOf(false) }
     if (busy) wasBusy[0] = true
     val tooSoon = rememberTooSoon(busy, moment = if (!busy && wasBusy[0]) TooSoon.LATE else TooSoon.MOMENT)
-    GlassButton(stringResource(if (busy) R.string.cancel else R.string.server_update), modifier, enabled = busy || !rememberUpdating()) {
+    // (As wide as it has been: the buttons beside it don't move under the finger.)
+    var widest by remember(catalog) { mutableStateOf(0) }
+    val width = with(LocalDensity.current) { widest.toDp() }
+    GlassButton(
+        stringResource(if (busy) R.string.cancel else R.string.server_update),
+        modifier.widthIn(min = width).onSizeChanged { if (it.width > widest) widest = it.width }, enabled = busy || !rememberUpdating(),
+    ) {
         if (!tooSoon()) {
             if (busy) info.cancel() else info.start(ServerUpdate.Target.OfCatalog(catalog))
         }

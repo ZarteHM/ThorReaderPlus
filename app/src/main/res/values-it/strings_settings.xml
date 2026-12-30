@@ -59,7 +59,7 @@
     <string name="settings_screen">Schermo</string>
     <string name="setting_screen_saver_help">Protegge gli schermi dal burn-in: dopo questo tempo senza tocchi o tasti si attenuano, poi diventano neri (il primo tocco li risveglia soltanto). Ogni tanto tutto si sposta anche di un pixel o due, solo quando si cambia pagina, mai mentre leggi.</string>
     <string name="settings_mark_colour">Colore di segnalibri ed evidenziazioni</string>
-    <string name="setting_background_help">Leggero: i colori si muovono per circa 20 secondi dopo aver scelto un altro libro, poi restano fermi. Fermo: non si muovono mai. Lo vedrai dopo aver chiuso le Impostazioni e scelto un altro libro.</string>
+    <string name="setting_background_help">Leggero sfuma i colori. Fluido li mantiene separati. In entrambi i casi si muovono per circa 20 secondi dopo la scelta di un altro libro, poi si fermano. Con Fermo non si muovono mai. Chiudi le Impostazioni e scegli un altro libro per vedere l’effetto.</string>
     <string name="settings_page_turns">Cambio pagina</string>
     <string name="turn_no_curl">Ricciolo non è disponibile su questo dispositivo ora, quindi si usa Scorrimento.</string>
     <string name="settings_books_and_screens">Libri e schermi</string>

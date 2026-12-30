@@ -621,13 +621,17 @@ object Opds {
 
     /** Summaries may be HTML: plain text for the list. */
     internal fun plain(s: String): String =
-        s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ").replace(Regex("<[^>]*>"), " ")
+        // (In HTML a line break of the source is only a space.)
+        (if (TAG_SIGN.containsMatchIn(s)) s.replace(Regex("\\s+"), " ") else s)
+            .replace(BREAKS, "\n").replace(TAG_SIGN, "")
             .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
             .replace(CHARACTER) { m ->
                 val code = m.groupValues[2].ifEmpty { null }?.toIntOrNull(16) ?: m.groupValues[1].toIntOrNull()
                 if (code != null && code >= 32 && Character.isValidCodePoint(code)) String(Character.toChars(code)) else " "
             }
-            .replace(Regex("\\s+"), " ").trim()
+            .replace(Regex("[\\s&&[^\n]]+"), " ").replace(Regex(" ?\n[ \n]*"), "\n").trim()
 
+    private val TAG_SIGN = Regex("""</?[A-Za-z!][^>]*>""")
+    private val BREAKS = Regex("""</?(?:br|p|div|li|ul|ol|h[1-6]|blockquote|table|tr|hr)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val CHARACTER = Regex("""&#(?:(\d{1,7})|[xX]([0-9a-fA-F]{1,6}));""")
 }

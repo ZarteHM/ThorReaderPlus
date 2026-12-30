@@ -119,7 +119,7 @@ internal fun JournalTab() {
         TotalRow(stringResource(R.string.journal_all_time), data.total())
     }
 
-    if (all.days.isNotEmpty()) AskFirst(
+    if (streak.longest > 0) AskFirst(
         stringResource(R.string.journal_clear_ask), stringResource(R.string.journal_clear_detail), stringResource(R.string.journal_clear_yes),
         onYes = { journal.clear() },
     ) { button, ask -> ButtonRow { GlassButton(stringResource(R.string.journal_clear), button, onClick = ask) } }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.6
+
+- **Fluid background**: a third choice in Settings, where the colours of the cover flow past each other without mixing. Gentle remains the default.
+- Small fixes: a cover flow with only two books is centred; the journal no longer offers to clear an empty journal; the gamepad hints hide while you type, and in the notebook B says it closes the search; the "OK" key is less like the focus ring.
+- Catalogs: descriptions keep their paragraphs; "Update from server" says why some books could not be checked, and "Remove" no longer moves while it runs; editing a catalog clears an old error, and a new name alone no longer needs the server.
+- A chapter read online shows the cover of its series in the reader menu.
+
 ## 6.5
 
 - Reopen a library book after 14 days to see where you left off. The bottom screen shows the last lines or page you read and up to two recent highlights. Press B or touch the card to close it.

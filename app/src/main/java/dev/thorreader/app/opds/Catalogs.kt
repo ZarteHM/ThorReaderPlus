@@ -148,7 +148,9 @@ class Catalogs(private val app: ThorApp) {
             val (u, urlUser, urlPassword) = address(url)
             val signIn = CatalogEdit.signIn(was, u, user, password, urlUser, urlPassword)
             if (signIn.again) return ui(R.string.catalogs_password_again)
-            check(Catalog(was.id, name.trim(), u, signIn.user, signIn.password))
+            val next = Catalog(was.id, name.trim(), u, signIn.user, signIn.password)
+            // Only the name is new: nothing to ask the server. (An empty name is taken from it.)
+            if (next.name.isNotEmpty() && next.asks(was)) next to null else check(next)
         } catch (e: IOException) {
             return e.said ?: ui(R.string.catalog_not_opened)
         }

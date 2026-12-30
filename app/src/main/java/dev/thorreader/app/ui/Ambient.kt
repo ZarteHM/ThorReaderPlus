@@ -64,6 +64,7 @@ class Ambient(
     private val hold: () -> String? = { null },
     private val animate: () -> Boolean = { true },
     private var still: Boolean = false,
+    private var fluid: Boolean = false,
 ) {
     /** The current book's palette (at once; the fade is in [from] and [fade]). */
     var palette by mutableStateOf(CoverPalette.NEUTRAL)
@@ -89,6 +90,10 @@ class Ambient(
     var drift by mutableFloatStateOf(if (still) 0f else 1f)
         private set
 
+    /** Fluid over the aurora, read only while drawing. */
+    var fluidAlpha by mutableFloatStateOf(if (fluid) 1f else 0f)
+        private set
+
     /** The accent as faded right now. Only while drawing, like [fade]. */
     val accentShown: Int get() = if (fade >= 1f) accent else AmbientMath.mix(from.accent, accent, fade)
 
@@ -105,7 +110,7 @@ class Ambient(
     /** The background's place on screen, for the glass panels that show it again ([glassPanel]). */
     val host: LayoutCoordinates? get() = hosts.lastOrNull()?.place
 
-    private val motion = AmbientMotion().apply { settle(still); freeze() }
+    private val motion = AmbientMotion().apply { settle(still, fluid); freeze() }
     private val hosts = ArrayList<Host>(2)
     private var visible = true
 
@@ -179,11 +184,13 @@ class Ambient(
         wake()
     }
 
-    /** The setting changed: the spots glide to their own places ("Still") or back, without a jump. */
-    fun settle(still: Boolean) {
-        if (still == this.still) return
+    /** Fade between styles and glide the spots to or from their resting places. */
+    fun settle(still: Boolean, fluid: Boolean = false) {
+        if (still == this.still && fluid == this.fluid) return
+        this.fluid = fluid
+        if (still) stop("Still")
         this.still = still
-        motion.settle(still)
+        motion.settle(still, fluid)
         if (hosts.isNotEmpty() && visible && animate()) wake() else freeze()
     }
 
@@ -230,6 +237,7 @@ class Ambient(
     private fun freeze() {
         motion.freeze()
         drift = motion.drift
+        fluidAlpha = motion.fluidAlpha
         from = palette
         fade = 1f
     }
@@ -256,6 +264,7 @@ class Ambient(
                 phase = motion.phase.toFloat()
                 fade = motion.fade
                 drift = motion.drift
+                fluidAlpha = motion.fluidAlpha
                 if (moved && !stopped && !motion.drifting) log("Ambient: run end after ${motion.ran.roundToInt()} s")
             }
             if (!motion.active) from = palette
@@ -266,8 +275,8 @@ class Ambient(
 }
 
 /**
- * The aurora: the current book's three colours drifting slowly on black ([AmbientMath]), behind the
- * whole library. In its own layer and read only while drawing: a frame of it redraws nothing else
+ * The current book's colours drift slowly on black behind the whole library.
+ * In its own layer and read only while drawing: a frame of it redraws nothing else
  * and recomposes nothing.
  */
 @Composable
@@ -280,7 +289,7 @@ fun AmbientBackground(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .onGloballyPositioned { host.place = it }
             .graphicsLayer {}
-            .drawBehind { drawIntoCanvas { AmbientPainter.draw(it.nativeCanvas, size.width, size.height, app) } },
+            .drawBehind { drawIntoCanvas { AmbientPainter.draw(it.nativeCanvas, size.width, size.height, app, density) } },
     )
 }
 
@@ -296,8 +305,8 @@ private fun AmbientDriver(host: Ambient.Host) {
     }
     val hold = app.ambientHold()
     LaunchedEffect(hold) { if (hold != null) ambient.stop(hold) }
-    val still = app.settings.backgroundMotion == BackgroundMotion.STILL
-    LaunchedEffect(still) { ambient.settle(still) }
+    val mode = app.settings.backgroundMotion
+    LaunchedEffect(mode) { ambient.settle(mode == BackgroundMotion.STILL, mode == BackgroundMotion.FLUID) }
     LaunchedEffect(ambient.runId) { ambient.drive(host) }
     LaunchedEffect(Unit) {
         // Back from a book: once its cover has landed.
@@ -341,13 +350,24 @@ internal object AmbientPainter {
     }
 
     /** The background as it is now, [w] x [h]. */
-    fun draw(c: Canvas, w: Float, h: Float, app: ThorApp) {
+    fun draw(c: Canvas, w: Float, h: Float, app: ThorApp, density: Float) {
         val a = app.ambient
         val drift = a.drift
         val fade = a.fade
         val phase = a.phase
         c.save()
         c.clipRect(0f, 0f, w, h)
+        val fluid = a.fluidAlpha
+        if (fluid < 1f) drawAurora(c, w, h, a, phase, drift, fade)
+        if (fluid > 0f) {
+            if (fluid < 1f) c.saveLayerAlpha(0f, 0f, w, h, (fluid * 255).toInt())
+            FluidPainter.draw(c, w, h, density, phase, a.from, a.palette, fade)
+            if (fluid < 1f) c.restore()
+        }
+        c.restore()
+    }
+
+    private fun drawAurora(c: Canvas, w: Float, h: Float, a: Ambient, phase: Float, drift: Float, fade: Float) {
         if (fade < 1f) {
             // The new picture over the old one: exactly the colours in between.
             drawSpots(c, w, h, a.from, phase, drift)
@@ -358,14 +378,18 @@ internal object AmbientPainter {
             drawSpots(c, w, h, a.palette, phase, drift)
         }
         drawVeil(c, w, h)
-        c.restore()
     }
 
-    /** The open book's aurora, frozen and see-through ([alpha]): the reader menu's glass. */
-    fun drawFrozen(c: Canvas, w: Float, h: Float, app: ThorApp, alpha: Float) {
+    /** The open book's background, frozen and see-through ([alpha]): the reader menu's glass. */
+    fun drawFrozen(c: Canvas, w: Float, h: Float, app: ThorApp, alpha: Float, density: Float) {
         c.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt())
-        drawSpots(c, w, h, app.ambient.palette, 0f, 0f)
-        drawVeil(c, w, h)
+        val p = app.ambient.palette
+        if (app.settings.backgroundMotion == BackgroundMotion.FLUID) {
+            FluidPainter.draw(c, w, h, density, app.ambient.phase, p, p, 1f)
+        } else {
+            drawSpots(c, w, h, p, 0f, 0f)
+            drawVeil(c, w, h)
+        }
         c.restore()
     }
 

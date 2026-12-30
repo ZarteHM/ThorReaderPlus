@@ -54,7 +54,7 @@
     <string name="settings_screen">Bildschirm</string>
     <string name="setting_screen_saver_help">Schützt die Bildschirme vor Einbrennen: Nach dieser Zeit ohne Berührung oder Taste werden sie dunkler, dann schwarz (die erste Berührung weckt sie nur). Außerdem verschiebt sich ab und zu alles um ein, zwei Pixel, nur beim Umblättern, nie während du liest.</string>
     <string name="settings_mark_colour">Farbe für Lesezeichen und Markierungen</string>
-    <string name="setting_background_help">Sanft: Die Farben ziehen nach der Wahl eines anderen Buchs etwa 20 Sekunden lang und stehen dann still. Still: Sie bewegen sich nie. Du siehst es, wenn du die Einstellungen schließt und ein anderes Buch wählst.</string>
+    <string name="setting_background_help">Bei „Sanft“ gehen die Farben ineinander über. Bei „Fließend“ bleiben sie getrennt. In beiden Fällen bewegen sie sich nach der Wahl eines anderen Buchs etwa 20 Sekunden lang. Bei „Still“ bewegen sie sich nie. Schließe die Einstellungen und wähle ein anderes Buch, um den Effekt zu sehen.</string>
     <string name="settings_page_turns">Umblättern</string>
     <string name="turn_no_curl">Rollen ist auf diesem Gerät gerade nicht verfügbar, daher wird Schieben verwendet.</string>
     <string name="settings_books_and_screens">Bücher und Bildschirme</string>

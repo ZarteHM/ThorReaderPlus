@@ -300,7 +300,7 @@ internal fun NotebookPanel(books: List<Book>) {
                 }
                 // (Always there: nothing moves when the gamepad is taken up.)
                 if (!covered) Box(Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(horizontal = Margin, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    ControllerHints(HINTS)
+                    ControllerHints(if (nb.searching) SEARCH_HINTS else HINTS)
                 }
             }
         }
@@ -311,6 +311,8 @@ private val HINTS = listOf(
     PadHint(PadButton.A, R.string.hint_open), PadHint(PadButton.X, R.string.notebook_show_all), PadHint(PadButton.Y, R.string.notebook_hint_filter),
     PadHint(R.string.notebook_hint_book, listOf(PadButton.LB, PadButton.RB)), PadHint(PadButton.B, R.string.hint_close),
 )
+
+private val SEARCH_HINTS = HINTS.dropLast(1) + PadHint(PadButton.B, R.string.close_search)
 
 /** [empty]: nothing to export. */
 @Composable

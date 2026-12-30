@@ -59,7 +59,7 @@
     <string name="settings_screen">Écran</string>
     <string name="setting_screen_saver_help">Protège les écrans du marquage : passé ce délai sans toucher ni bouton, ils s’assombrissent puis s’éteignent (le premier toucher ne fait que les réveiller). Tout se décale aussi d’un pixel ou deux de temps en temps, seulement lorsqu’une page tourne, jamais pendant que vous lisez.</string>
     <string name="settings_mark_colour">Couleur des marque-pages et surlignages</string>
-    <string name="setting_background_help">Doux : les couleurs dérivent environ 20 secondes après le choix d’un autre livre, puis se figent. Fixe : elles ne bougent jamais. Vous le verrez après avoir fermé les Réglages et choisi un autre livre.</string>
+    <string name="setting_background_help">Doux mélange les couleurs. Fluide les fait glisser les unes contre les autres. Dans les deux cas, elles bougent environ 20 secondes après le choix d’un autre livre, puis se figent. Fixe désactive le mouvement. Fermez les Réglages et choisissez un autre livre pour voir l’effet.</string>
     <string name="settings_page_turns">Tourne de page</string>
     <string name="turn_no_curl">« Courbe » n’est pas disponible sur cet appareil pour l’instant : « Glissement » est utilisé.</string>
     <string name="settings_books_and_screens">Livres et écrans</string>

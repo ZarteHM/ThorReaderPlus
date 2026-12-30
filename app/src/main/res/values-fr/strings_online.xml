@@ -184,6 +184,7 @@
     <string name="server_same">Déjà à jour : %1$d</string>
     <string name="server_missing">Introuvables : %1$d</string>
     <string name="server_unchecked">Non vérifiés : %1$d</string>
+    <string name="server_no_search">Ce catalogue ne permet pas de retrouver ses livres</string>
     <string name="server_stopped">Arrêtée</string>
     <string name="server_info_from">Infos de %1$s</string>
 

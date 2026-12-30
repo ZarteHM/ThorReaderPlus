@@ -109,14 +109,16 @@ private data class GlassPlace(val x: Float, val y: Float, val turn: Float, val w
     }
 }
 
-private val grainPaint by lazy {
+internal fun makeGrainPaint(opacity: Float): Paint {
     val n = GlassMath.GRAIN_SIZE
     val b = Bitmap.createBitmap(GlassMath.grain(), n, n, Bitmap.Config.ARGB_8888)
-    Paint().apply {
+    return Paint().apply {
         shader = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        alpha = (GlassMath.GRAIN_ALPHA * 255).roundToInt()
+        alpha = (opacity * 255).roundToInt()
     }
 }
+
+private val grainPaint by lazy { makeGrainPaint(GlassMath.GRAIN_ALPHA) }
 
 /**
  * Frosted glass, without any blur: what is under it, a tint lit from the top right, a fine grain, a
@@ -161,14 +163,14 @@ fun Modifier.glassPanel(kind: GlassKind, shape: Shape, popup: Boolean = true, sh
                         c.save()
                         c.rotate(-at.turn)
                         c.translate(-at.x, -at.y)
-                        AmbientPainter.draw(c, at.w, at.h, app)
+                        AmbientPainter.draw(c, at.w, at.h, app, density)
                         c.restore()
                         c.drawColor(AuroraArgb.GLASS_VEIL)
                     } else {
                         // (No background to show: solid, so nothing behind disturbs the text.)
                         if (kind == GlassKind.Frosted) c.drawColor(AuroraArgb.INK_BASE)
                         c.drawColor(if (kind == GlassKind.Warm) AuroraArgb.GLASS_WARM else AuroraArgb.GLASS_OPAQUE)
-                        if (kind == GlassKind.AmbientOpaque) AmbientPainter.drawFrozen(c, w, h, app, GlassMath.AMBIENT_ALPHA)
+                        if (kind == GlassKind.AmbientOpaque) AmbientPainter.drawFrozen(c, w, h, app, GlassMath.AMBIENT_ALPHA, density)
                     }
                     c.drawRect(0f, 0f, w, h, tint)
                     c.drawRect(0f, 0f, w, h, grainPaint)

@@ -106,7 +106,8 @@
 >   screen's main button. Its own line icons instead of emoji and text signs. That colour can come
 >   from the book's cover (Settings → General → Theme colour → "From cover", the default). The
 >   library's background shows the cover's colours and drifts gently for 20 seconds after you pick
->   another book (Settings → Animations → Background: Gentle or Still); pop-ups are frosted glass.
+>   another book (Settings → Animations → Background: Gentle, Fluid - the colours flow past each other
+>   without mixing - or Still); pop-ups are frosted glass.
 >   The library has a new bar with one sort menu, an even grid of covers with titles and progress,
 >   the current book's details under the cover flow, and a gamepad help line; closing a pop-up puts
 >   the gamepad back where it was. The bottom screen shows the card of the book you're on, with

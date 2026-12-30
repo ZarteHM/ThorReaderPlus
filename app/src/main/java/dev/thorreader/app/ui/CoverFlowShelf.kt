@@ -169,7 +169,8 @@ internal fun BookFlow(items: List<ShelfItem>, frame: LibraryFrame, modifier: Mod
                 LazyRow(
                     state = state,
                     contentPadding = PaddingValues(start = FlowPadding, end = FlowPadding, top = LibraryFrame.FLOW_TOP.dp),
-                    horizontalArrangement = Arrangement.spacedBy(26.dp),
+                    // (A row shorter than the screen stands in the middle.)
+                    horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
                     // Left / right at an end stays there (it would jump to a button of the bar).
                     modifier = Modifier
                         .fillMaxWidth()

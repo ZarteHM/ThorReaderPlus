@@ -54,7 +54,7 @@
     <string name="settings_screen">画面</string>
     <string name="setting_screen_saver_help">画面の焼き付きを防ぎます。この時間タッチもボタン操作もないと画面が暗くなり、その後消えます（最初のタッチは画面を戻すだけです）。また、ときどき全体が1～2ピクセル動きます。ページをめくるときだけで、読んでいる間は動きません。</string>
     <string name="settings_mark_colour">しおりとハイライトの色</string>
-    <string name="setting_background_help">ゆるやか：別の本を選んだ後、約20秒間色が流れてから止まります。静止：まったく動きません。設定を閉じて別の本を選ぶと確認できます。</string>
+    <string name="setting_background_help">「ゆるやか」では色が混ざり合い、「流動」では色が混ざらずに流れます。どちらも別の本を選ぶと約20秒間動いてから止まります。「静止」では動きません。設定を閉じて別の本を選ぶと効果を確認できます。</string>
     <string name="settings_page_turns">ページめくり</string>
     <string name="turn_no_curl">この端末では現在カールが使えないため、スライドを使います。</string>
     <string name="settings_books_and_screens">本と画面</string>

@@ -138,6 +138,7 @@
     <string name="server_same">最新：%1$d</string>
     <string name="server_missing">見つからない：%1$d</string>
     <string name="server_unchecked">未確認：%1$d</string>
+    <string name="server_no_search">このカタログでは本を探し直せません</string>
     <string name="server_stopped">中止しました</string>
     <string name="server_info_from">%1$sの情報</string>
 

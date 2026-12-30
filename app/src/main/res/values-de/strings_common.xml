@@ -37,6 +37,7 @@
     <string name="speed_slow">Langsam</string>
     <string name="motion_gentle">Sanft</string>
     <string name="motion_still">Still</string>
+    <string name="motion_fluid">Fließend</string>
     <string name="anim_hinge">Scharnier</string>
     <string name="anim_classic">Klassisch</string>
     <string name="view_list">Liste</string>

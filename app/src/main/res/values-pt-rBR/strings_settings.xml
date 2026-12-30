@@ -59,7 +59,7 @@
     <string name="settings_screen">Tela</string>
     <string name="setting_screen_saver_help">Protege as telas contra marcas permanentes: após esse tempo sem toque ou botão, elas escurecem e depois apagam (o primeiro toque só as acorda). Tudo também se desloca um ou dois pixels de vez em quando - só ao virar a página, nunca enquanto você lê.</string>
     <string name="settings_mark_colour">Cor de marcadores e destaques</string>
-    <string name="setting_background_help">Suave: as cores se movem por uns 20 segundos depois que você escolhe outro livro e então param. Parado: nunca se movem. Você verá ao fechar os Ajustes e escolher outro livro.</string>
+    <string name="setting_background_help">Suave mistura as cores. Fluido mantém as cores separadas. Nos dois casos, elas se movem por cerca de 20 segundos quando você escolhe outro livro e depois param. Com Parado, elas não se movem. Feche os Ajustes e escolha outro livro para ver o efeito.</string>
     <string name="settings_page_turns">Virada de página</string>
     <string name="turn_no_curl">Curvar não está disponível neste aparelho agora, então Deslizar é usado.</string>
     <string name="settings_books_and_screens">Livros e telas</string>

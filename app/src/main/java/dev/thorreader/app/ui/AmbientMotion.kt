@@ -114,6 +114,11 @@ class AmbientMotion {
     /** How much of the drift shows: 1 = all of it ("Gentle"), 0 = every spot at its own place ("Still"). */
     val drift: Float get() = ((1 - cos(PI * sway)) / 2).toFloat()
 
+    /** Crossfade the two pictures independently of the book colours. */
+    val fluidAlpha: Float get() = ((1 - cos(PI * blend)) / 2).toFloat()
+
+    private var blend = 0.0
+    private var blendTo = 0.0
     private var sway = 1.0
     private var swayTo = 1.0
     private var left = 0.0
@@ -124,7 +129,7 @@ class AmbientMotion {
     val drifting: Boolean get() = left > 0 || level > 0
     /** Drifting and not told to [stop]. */
     val running: Boolean get() = drifting && !stopping
-    val active: Boolean get() = drifting || fadeAt < 1 || sway != swayTo
+    val active: Boolean get() = drifting || fadeAt < 1 || sway != swayTo || blend != blendTo
 
     /** Drift for [Motion.AmbientRun] from now; already drifting: the end moves back. */
     fun run() {
@@ -144,12 +149,14 @@ class AmbientMotion {
     }
 
     /** The spots glide to their own places ([still]) or back into the drift, as long as a fade takes. */
-    fun settle(still: Boolean) {
+    fun settle(still: Boolean, fluid: Boolean = false) {
+        blendTo = if (fluid) 1.0 else 0.0
         swayTo = if (still) 0.0 else 1.0
     }
 
     /** Stop where it is, with no more frames; a fade and a glide jump to their end. */
     fun freeze() {
+        blend = blendTo
         sway = swayTo
         left = 0.0
         level = 0.0
@@ -169,7 +176,12 @@ class AmbientMotion {
             ran += dt
         }
         if (fadeAt < 1) fadeAt = min(1.0, fadeAt + dt / FADE)
-        if (sway != swayTo) sway = if (sway < swayTo) min(swayTo, sway + dt / FADE) else max(swayTo, sway - dt / FADE)
+        sway = approach(sway, swayTo, dt / FADE)
+        blend = approach(blend, blendTo, dt / FADE)
+    }
+
+    private fun approach(value: Double, target: Double, step: Double): Double {
+        return value + (target - value).coerceIn(-step, step)
     }
 
     /** 0..1, with soft ends. */

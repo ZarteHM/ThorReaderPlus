@@ -126,7 +126,7 @@ class OpdsTest {
         assertEquals("https://archive.org/services/opds/catalog?section=open", f.entries[2].navigation?.href)
         val book = f.entries[1]
         assertEquals(listOf("Fanny Burney"), book.authors)
-        assertEquals("A novel .", book.summary)
+        assertEquals("A novel.", book.summary)
         assertEquals(1, book.downloads.size) // the PDF; not the sample web page, not the audiobook
         assertEquals("https://archive.org/download/x/thumb.jpg", book.thumbnail)
         assertEquals("https://archive.org/services/opds/catalog?page=2", f.next)
@@ -172,5 +172,13 @@ class OpdsTest {
     @Test(expected = IllegalArgumentException::class)
     fun notAFeed() {
         Opds.parse("<html><body>Login</body></html>".toByteArray(), base)
+    }
+
+    @Test
+    fun summariesKeepTheirParagraphs() {
+        assertEquals("The \"big book\".\nNext one.", Opds.plain("<p>The \"<i>big book</i>\".</p>\n  <p>Next\n one.</p>"))
+        assertEquals("One\nTwo", Opds.plain("One<br/>Two"))
+        assertEquals("One\nTwo three", Opds.plain("One\n\n  Two   three "))
+        assertEquals("2 < 3 > 1", Opds.plain("2 < 3 > 1"))
     }
 }

@@ -1,5 +1,7 @@
 package dev.thorreader.app.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,7 +105,9 @@ data class PadHint(@StringRes val label: Int, val buttons: List<PadButton>) {
 fun ControllerHints(hints: List<PadHint>, modifier: Modifier = Modifier, always: Boolean = false, notes: List<String> = emptyList()) {
     if (!always && (!ThorApp.instance.gamepadUsed || LocalInputModeManager.current.inputMode != InputMode.Keyboard)) return
     // (On two lines rather than off the screen: in some languages, in the Book modes.)
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // (While typing the buttons do other things: the hints keep their place, unseen.)
+    val place = if (ThorApp.instance.typing == null) modifier else modifier.alpha(0f).clearAndSetSemantics {}
+    FlowRow(place, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         hints.forEach { h ->
             Row(
                 Modifier.semantics(mergeDescendants = true) {},

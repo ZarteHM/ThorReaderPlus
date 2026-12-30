@@ -60,6 +60,8 @@ class ServerUpdate(private val app: ThorApp) {
     data class Progress(
         val target: Target, val total: Int, val updated: Int = 0, val same: Int = 0, val missing: Int = 0,
         val end: End? = null, val why: UiText? = null, val catalog: String? = null, val held: Int = 0,
+        /** Some books couldn't be looked for: their catalog has no search. */
+        val noSearch: Boolean = false,
     ) {
         val done: Int get() = updated + same + missing
         val running: Boolean get() = end == null
@@ -199,6 +201,7 @@ class ServerUpdate(private val app: ThorApp) {
                 return stopped(e)
             }
             left = left.drop(chunk.size)
+            if (server.noSearch) tell { it.copy(noSearch = true) }
             val ready = ArrayList<Told>()
             val done = ArrayList<Told>()
             var missing = 0

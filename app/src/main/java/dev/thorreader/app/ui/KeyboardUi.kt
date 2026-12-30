@@ -204,7 +204,7 @@ private fun KeyCap(s: TypingSession, cell: Cell, frame: KeyboardFrame, canPaste:
                 .background(if (white) ChipColors.On else if (solid) Color.Transparent else if (pale) Surface.Selected else if (letter) Surface.Key else Surface.Row)
                 .background(if (pressed) Surface.Pressed else Color.Transparent)
                 .border(
-                    if (idle || pale || key == Key.Shift && s.capital) 2.dp else 1.dp,
+                    if (idle || key == Key.Shift && s.capital) 2.dp else 1.dp,
                     if (idle) Ink.Tertiary else if (white || solid || letter) Color.Transparent else if (pale) Accent else if (key == Key.Shift && s.capital) Ink.Primary else Glass.Hairline, KeyShape,
                 ),
             contentAlignment = Alignment.Center,

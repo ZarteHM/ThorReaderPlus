@@ -59,7 +59,7 @@
     <string name="settings_screen">Pantalla</string>
     <string name="setting_screen_saver_help">Protege las pantallas del quemado: tras este tiempo sin tocar nada se atenúan y luego se apagan (el primer toque solo las despierta). Además, todo se mueve un píxel o dos de vez en cuando, solo al pasar página, nunca mientras lees.</string>
     <string name="settings_mark_colour">Color de marcadores y subrayados</string>
-    <string name="setting_background_help">Suave: los colores se mueven unos 20 segundos cuando eliges otro libro y luego se quedan quietos. Quieto: nunca se mueven. Lo verás al cerrar Ajustes y elegir otro libro.</string>
+    <string name="setting_background_help">Suave mezcla los colores. Fluido los mantiene separados. En ambos casos se mueven unos 20 segundos al elegir otro libro y luego se detienen. Con Quieto no se mueven. Cierra Ajustes y elige otro libro para ver el efecto.</string>
     <string name="settings_page_turns">Paso de página</string>
     <string name="turn_no_curl">Curvar no está disponible ahora en este dispositivo, así que se usa Deslizar.</string>
     <string name="settings_books_and_screens">Libros y pantallas</string>

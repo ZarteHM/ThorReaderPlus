@@ -790,6 +790,8 @@ private fun CatalogEditForm(c: dev.thorreader.app.opds.Catalog, start: Modifier,
     val draft = remember { CatalogDraft(c.name, c.url, c.user.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Said?>(null) }
+    // (An error is about what was typed then.)
+    LaunchedEffect(draft.name, draft.url, draft.user, draft.password) { message = null }
     CatalogForm(draft, start, R.string.save, busy, { message?.Show() }, keeps = c.password != null, onCancel = done) {
         busy = true
         message = null
@@ -841,7 +843,7 @@ private fun CatalogRow(c: dev.thorreader.app.opds.Catalog, updates: Boolean, bus
                 }
                 if (updates || busy) CatalogUpdateButton(c.id, busy, Modifier.bringIntoViewRequester(view).focusRequester(place).onFocusChanged { there = it.isFocused })
                 // (Not during an update: it is for the old address.)
-                if (!busy) GlassButton(stringResource(R.string.catalogs_edit), step.start) { editing = true }
+                GlassButton(stringResource(R.string.catalogs_edit), step.start, enabled = !busy) { editing = true }
                 GlassButton(stringResource(R.string.remove), button, onClick = ask)
             }
         }

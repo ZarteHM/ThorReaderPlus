@@ -170,7 +170,9 @@ internal class StreamReader(private val app: ThorApp) {
         if (app.session !== after || after?.next?.open == false && after.instead == null) return
         Log.i(TAG, "Online reading: '${book.title}' from '${c.host}', ${book.pageCount} pages, from page ${book.posChapter + 1}")
         val pages = StreamPages(app.catalogs, c, link, app, app.scope)
-        val reading = StreamReading(c, e, place, pages, book, this, directionKey)
+        // (For its menu: the picture the library has of the series, if it has one.)
+        val shown = book.copy(coverPath = library?.cover ?: place.cover)
+        val reading = StreamReading(c, e, place, pages, shown, this, directionKey)
         reading.library = library
         pages.opened = {
             app.follows.opened(c, e, place, asked) { new ->

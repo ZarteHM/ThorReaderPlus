@@ -74,7 +74,7 @@ class ServerInfoTest {
             ),
         )
         assertEquals("Dune" to 2f, e.series to e.seriesNumber)
-        assertEquals("Paul & the Fremen . It's war.", e.summary)
+        assertEquals("Paul & the Fremen.\nIt's war.", e.summary)
         val d = e.details!!
         assertEquals(Opds.Server.CALIBRE_WEB, d.server)
         assertEquals(listOf("Science Fiction", "Desert planet"), d.tags)
@@ -100,7 +100,7 @@ class ServerInfoTest {
     fun aDescriptionOfCalibreWebNamesNoSeries() {
         val e = web(content("TAGS: A<br/><p>WINNER: Hugo [1966]<br/>SERIES: Fake [3]</p>"))
         assertNull(e.series)
-        assertEquals("WINNER: Hugo [1966] SERIES: Fake [3]", e.summary)
+        assertEquals("WINNER: Hugo [1966]\nSERIES: Fake [3]", e.summary)
     }
 
     @Test
@@ -145,7 +145,7 @@ class ServerInfoTest {
         val e = calibre("RATING: ★★★½<br/>\nTAGS: Classics, Space opera<br/>\nSERIES: Foundation [1]<br/>\nMy Saga: Robots [9]<br/>\n<p class=\"description\">The Empire<br/>falls.</p>\n<p>Twice.</p>", author = "Isaac Asimov &amp; Robert Silverberg")
         assertEquals(Opds.Server.CALIBRE, e.details!!.server)
         assertEquals("Foundation" to 1f, e.series to e.seriesNumber)
-        assertEquals("The Empire falls. Twice.", e.summary)
+        assertEquals("The Empire\nfalls.\nTwice.", e.summary)
         assertEquals(listOf("Classics", "Space opera"), e.details!!.tags)
         assertEquals(3.5f, e.details!!.rating)
         assertEquals("not the day it was added", 1951, e.details!!.year)
@@ -198,7 +198,7 @@ class ServerInfoTest {
         assertEquals(setOf(uuid), got.keys)
         assertEquals(
             ServerInfo(
-                "Foundation", "Asimov, Isaac, Robert Silverberg", "Foundation", 1f, "Classics; Space opera", "Gnome Press", 1951, "The Empire falls & rises.",
+                "Foundation", "Asimov, Isaac, Robert Silverberg", "Foundation", 1f, "Classics; Space opera", "Gnome Press", 1951, "The Empire\nfalls & rises.",
                 4.5f, "https://nas.example/calibre/get/cover/7/Books",
             ),
             got[uuid],

@@ -52,6 +52,10 @@ internal class ServerLookup(private val address: String, private val ask: Server
     /** Its "/ajax" isn't let through (some proxies only know "/opds"). */
     private var searchOnly = false
 
+    /** A book couldn't be asked for: the catalog has no search. */
+    var noSearch = false
+        private set
+
     /** The books met in the searches, by id; null: two books have that id. */
     private val seen = HashMap<String, Opds.Entry?>()
 
@@ -91,7 +95,10 @@ internal class ServerLookup(private val address: String, private val ask: Server
         for (w in wanted) {
             if (w in byUuid && !searchOnly || w.baseId in out) continue
             // (Nowhere to search: it isn't known if the server has it.)
-            if (w.baseId !in seen && !MADE_ID.containsMatchIn(w.baseId) && template() == null) continue
+            if (w.baseId !in seen && !MADE_ID.containsMatchIn(w.baseId) && template() == null) {
+                noSearch = true
+                continue
+            }
             try {
                 out[w.baseId] = search(w)?.let { ServerInfo.of(it, w.comic) ?: ServerInfo() }
             } catch (e: IOException) {

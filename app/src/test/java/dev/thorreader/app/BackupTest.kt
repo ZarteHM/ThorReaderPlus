@@ -199,6 +199,13 @@ class BackupTest {
     }
 
     @Test
+    fun fluidSurvivesBackupAndUnknownStylesAreIgnored() {
+        val prefs = mapOf("ambient_motion" to "FLUID")
+        assertEquals(prefs, BackupSettings.clean(prefs))
+        assertTrue(BackupSettings.clean(mapOf("ambient_motion" to "FUTURE")).isEmpty())
+    }
+
+    @Test
     fun onlyListedSettingsAreKept() {
         val prefs = mapOf<String, Any?>(
             "theme" to "SEPIA", "password" to "s3cret", "token" to "s3cret", "remove_finished" to 0,

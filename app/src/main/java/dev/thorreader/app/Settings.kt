@@ -990,8 +990,10 @@ enum class AnimSpeed(@StringRes val label: Int, val bookMs: Int, val swapMs: Int
     SLOW(R.string.speed_slow, 1200, 500, 1800),
 }
 
-/** The library's background: it drifts for a while after a change ([GENTLE]), or never moves. */
-enum class BackgroundMotion(@StringRes val label: Int) { GENTLE(R.string.motion_gentle), STILL(R.string.motion_still) }
+/** The library's background: Gentle and Fluid drift for a while after a change. */
+enum class BackgroundMotion(@StringRes val label: Int) {
+    GENTLE(R.string.motion_gentle), FLUID(R.string.motion_fluid), STILL(R.string.motion_still),
+}
 
 /** Open & close book style: Hinge (book modes: centre, turn, travel to the hinge, open) or Classic. */
 enum class BookAnimStyle(@StringRes val label: Int) { HINGE(R.string.anim_hinge), CLASSIC(R.string.anim_classic) }

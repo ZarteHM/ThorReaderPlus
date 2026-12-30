@@ -42,6 +42,7 @@
     <!-- The background of the library: moves a little, or never -->
     <string name="motion_gentle">Suave</string>
     <string name="motion_still">Parado</string>
+    <string name="motion_fluid">Fluido</string>
     <!-- How a book opens: around the hinge between the two screens, or in place -->
     <string name="anim_hinge">Dobradiça</string>
     <string name="anim_classic">Clássica</string>

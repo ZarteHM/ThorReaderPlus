@@ -147,6 +147,7 @@
     <string name="server_same">Aktuell: %1$d</string>
     <string name="server_missing">Nicht gefunden: %1$d</string>
     <string name="server_unchecked">Nicht geprüft: %1$d</string>
+    <string name="server_no_search">Dieser Katalog kann seine Bücher nicht wiederfinden</string>
     <string name="server_stopped">Abgebrochen</string>
     <string name="server_info_from">Infos von %1$s</string>
 

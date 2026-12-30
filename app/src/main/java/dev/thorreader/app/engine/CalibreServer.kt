@@ -169,6 +169,7 @@ object CalibreServer {
         )
     }
 
+    private val SOURCE_BREAKS = Regex("""[\t\r\n]+""")
     private val LABEL = Regex("""^\s*[^:：]{1,80}[:：]""")
 
     private fun spaced(s: CharSequence) = s.toString().replace(Regex("[\\s\\u00A0\\u202F]+"), " ").trim()
@@ -182,11 +183,12 @@ object CalibreServer {
         if (depth > 200) return
         if (n is Element) {
             val apart = n.name == "br" || n.name in BLOCKS || n.name == "li"
-            if (apart) out.append(' ')
+            if (apart) out.append('\n')
             n.kids().forEach { say(it, out, depth + 1) }
-            if (apart) out.append(' ')
+            if (apart) out.append('\n')
         } else if (n.nodeType == Node.TEXT_NODE || n.nodeType == Node.CDATA_SECTION_NODE) {
-            out.append(n.nodeValue)
+            // (A line break of the source is only a space.)
+            out.append(n.nodeValue.replace(SOURCE_BREAKS, " "))
         }
     }
 }

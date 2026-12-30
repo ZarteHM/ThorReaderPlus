@@ -346,6 +346,7 @@ class ThorApp : Application() {
             scope, busy = { session != null || inspecting != null }, log = { Log.i(TAG, it) },
             hold = { ambientHold() ?: ambientStill() }, animate = { android.animation.ValueAnimator.areAnimatorsEnabled() },
             still = settings.backgroundMotion == BackgroundMotion.STILL,
+            fluid = settings.backgroundMotion == BackgroundMotion.FLUID,
         )
     }
 

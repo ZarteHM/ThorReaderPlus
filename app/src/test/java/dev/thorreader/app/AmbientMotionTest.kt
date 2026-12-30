@@ -384,6 +384,10 @@ class AmbientMotionTest {
         Settings(prefs).updateBackgroundMotion(BackgroundMotion.STILL)
         assertEquals("STILL", prefs.m["ambient_motion"])
         assertEquals(BackgroundMotion.STILL, Settings(prefs).backgroundMotion)
+        Settings(prefs).updateBackgroundMotion(BackgroundMotion.FLUID)
+        assertEquals(BackgroundMotion.FLUID, Settings(prefs).backgroundMotion)
+        prefs.m["ambient_motion"] = "FUTURE"
+        assertEquals(BackgroundMotion.GENTLE, Settings(prefs).backgroundMotion)
     }
 
     // ---- the picture -----------------------------------------------------------------------------

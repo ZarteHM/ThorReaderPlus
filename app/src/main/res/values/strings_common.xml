@@ -42,6 +42,7 @@
     <!-- The background of the library: moves a little, or never -->
     <string name="motion_gentle">Gentle</string>
     <string name="motion_still">Still</string>
+    <string name="motion_fluid">Fluid</string>
     <!-- How a book opens: around the hinge between the two screens, or in place -->
     <string name="anim_hinge">Hinge</string>
     <string name="anim_classic">Classic</string>

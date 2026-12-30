@@ -37,6 +37,7 @@
     <string name="speed_slow">遅い</string>
     <string name="motion_gentle">ゆるやか</string>
     <string name="motion_still">静止</string>
+    <string name="motion_fluid">流動</string>
     <string name="anim_hinge">ヒンジ</string>
     <string name="anim_classic">クラシック</string>
     <string name="view_list">リスト</string>

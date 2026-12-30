@@ -178,6 +178,7 @@
     <string name="server_same">Up to date: %1$d</string>
     <string name="server_missing">Not found: %1$d</string>
     <string name="server_unchecked">Not checked: %1$d</string>
+    <string name="server_no_search">This catalog has no way to find its books again</string>
     <!-- The update was cancelled -->
     <string name="server_stopped">Stopped</string>
     <!-- Edit info. The name of the catalog -->

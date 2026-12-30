@@ -184,6 +184,7 @@
     <string name="server_same">Al día: %1$d</string>
     <string name="server_missing">No encontrados: %1$d</string>
     <string name="server_unchecked">Sin comprobar: %1$d</string>
+    <string name="server_no_search">Este catálogo no permite volver a encontrar sus libros</string>
     <string name="server_stopped">Detenido</string>
     <string name="server_info_from">Información de %1$s</string>
 

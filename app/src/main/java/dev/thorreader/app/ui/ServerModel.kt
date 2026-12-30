@@ -48,6 +48,7 @@ internal object ServerModel {
         val counts = facts(
             count(R.string.server_updated, p.updated), count(R.string.server_same, p.same),
             count(R.string.server_missing, p.missing), count(R.string.server_unchecked, p.unchecked),
+            ui(R.string.server_no_search).takeIf { p.noSearch && p.unchecked > 0 },
         )
         val one = p.target is Target.One
         return when (p.end) {
