@@ -188,4 +188,8 @@
     <string name="cache_help">Cómics descomprimidos, maquetaciones, libros convertidos y respuestas en línea guardadas. Se vuelven a crear cuando hacen falta (la primera página de un libro puede tardar un poco más una vez). Las portadas y tu biblioteca se quedan.</string>
     <string name="setting_recap">Recordatorio «Dónde te quedaste»</string>
     <string name="setting_recap_help">Se muestra al volver a abrir un libro después de 14 días o más.</string>
+    <string name="setting_panel">Controles en la pantalla libre</string>
+    <string name="setting_panel_help">Si el libro ocupa una sola pantalla, la otra muestra los controles de lectura. Se apaga a los 15 segundos. Tócala para encenderla. Desactiva esta opción para dejarla libre para otras aplicaciones.</string>
+    <string name="setting_top_panel">Controles en la pantalla superior</string>
+    <string name="setting_top_panel_help">En el modo Pantalla inferior, esta opción controla los botones sobre el libro. Desactívala para liberar la pantalla superior.</string>
 </resources>

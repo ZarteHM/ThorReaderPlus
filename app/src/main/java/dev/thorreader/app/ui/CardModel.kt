@@ -345,7 +345,8 @@ enum class BottomUse {
     READER,
     KEYBOARD,
     /** The book card, or Inspect. */
-    CARD;
+    CARD,
+    PANEL;
 
     companion object {
         /**
@@ -356,7 +357,7 @@ enum class BottomUse {
         fun of(
             mode: ReadingMode, reading: Boolean, typing: Boolean, inspecting: Boolean, closing: Boolean, closingBook: Boolean,
             card: Boolean, ready: Boolean, yielded: Boolean, panels: Boolean = false, marks: Boolean = false, lookingUp: Boolean = false,
-            recap: Boolean = false,
+            recap: Boolean = false, panel: Boolean = false,
         ): BottomUse = when {
             // The words chosen are looked up in another app, there.
             reading && lookingUp && mode != ReadingMode.BOTTOM -> FREE
@@ -364,6 +365,7 @@ enum class BottomUse {
             // Panel by panel: the whole page goes on the bottom screen. The panel of marks always does.
             reading && typing -> KEYBOARD // the note of a highlight
             reading && (panels || marks || (recap && !yielded)) -> READER
+            reading && panel && !yielded && !closing -> PANEL
             reading -> FREE
             typing -> KEYBOARD
             inspecting -> CARD
@@ -384,6 +386,7 @@ class CardYield {
         private set
     private var asleep = false
     private var setting = true
+    private var panelSetting = true
 
     /**
      * Another app became the active one at [since], when the bottom screen was used for [before]. A moment
@@ -405,24 +408,25 @@ class CardYield {
         asleep = false
     }
 
-    /** The user wants the card back. */
+    /** The user wants the card or controls back. */
     fun recall() { yielded = false }
 
-    /** The setting, each time it is looked at: turned on again = [recall]. */
-    fun setting(on: Boolean) {
-        if (on && !setting) recall()
+    /** Turning either setting back on also brings the screen back. */
+    fun setting(on: Boolean, panel: Boolean = false) {
+        if ((on && !setting) || (panel && !panelSetting)) recall()
+        panelSetting = panel
         setting = on
     }
 
-    /** The library has the button that brings the card back. */
-    fun offered(mode: ReadingMode, setting: Boolean): Boolean = yielded && setting && mode.isTopOnly
+    /** The library can reclaim the screen for the card or the controls. */
+    fun offered(mode: ReadingMode, setting: Boolean, panel: Boolean = false): Boolean = yielded && (setting || panel) && mode.isTopOnly
 
     companion object {
         const val CHECK_MS = 400L
         const val OWN_TOUCH_MS = 1000L
 
         /** The reader's pages and the keyboard take Android's focus there themselves when touched. */
-        private fun free(use: BottomUse) = use == BottomUse.CARD || use == BottomUse.FREE
+        private fun free(use: BottomUse) = use == BottomUse.CARD || use == BottomUse.PANEL || use == BottomUse.FREE
     }
 }
 

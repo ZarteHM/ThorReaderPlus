@@ -91,11 +91,14 @@ private val ThumbShadow = Color.Black.copy(alpha = 0.35f)
  * ThorApp.handleScrubKey) the chapter's name is shown between the two numbers.
  */
 @Composable
-fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Boolean, onRelease: () -> Unit) {
+fun ScrubTrack(
+    session: ReaderSession, modifier: Modifier = Modifier, inMenu: Boolean,
+    interactive: Boolean = true, panel: Boolean = false, onRelease: () -> Unit,
+) {
     val p = session.pagination ?: return
     val count = p.views.size
     val rtl = p.config.rtl
-    val enabled = p.complete || !inMenu
+    val enabled = interactive && (p.complete || !inMenu)
     val pos = (session.scrubPos ?: session.viewIndex).coerceIn(0, count - 1)
     val place = placeOf(p, pos)
     // Read only while drawing. (The views of a book half laid out aren't the whole book.)
@@ -116,7 +119,12 @@ fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Bo
     Column(modifier) {
         val start = @Composable { Text(place.here.read(), color = Ink.Primary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
         val end = @Composable { Text(place.end.read(), color = Ink.Secondary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1) }
-        Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (panel) {
+            val page = p.pageNumberOfView(pos)
+            val total = p.pageCount
+            val label = if (page != null && total != null) stringResource(R.string.page_of_short, page, total) else place.here.read()
+            Text(label, Modifier.fillMaxWidth(), color = Ink.Primary, style = TypeScale.Caption, textAlign = TextAlign.Center)
+        } else Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (rtl) end() else start()
             val chapter = if (inMenu) null else p.labelAt(pos)?.let { chapterTitle(session, it) }
             Text(
@@ -158,20 +166,25 @@ fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Bo
                 )
                 .then(
                     if (!enabled) Modifier
-                    else Modifier.pointerInput(count, rtl) {
+                    else Modifier.pointerInput(session, count, rtl) {
                         fun viewAt(x: Float) = ScrubMath.viewAt(x, size.width.toFloat(), ThumbInset.toPx(), count, rtl)
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             down.consume()
                             session.scrubTo(viewAt(down.position.x))
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val c = ev.changes.firstOrNull() ?: break
-                                if (!c.pressed) break
-                                session.scrubTo(viewAt(c.position.x))
-                                c.consume()
+                            try {
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val c = ev.changes.firstOrNull() ?: break
+                                    if (!c.pressed) break
+                                    session.scrubTo(viewAt(c.position.x))
+                                    c.consume()
+                                }
+                                onRelease()
+                            } finally {
+                                // The controls can disappear mid-drag when another window takes over.
+                                if (panel && session.scrubScreen == null && session.scrubbing) session.endScrub(false)
                             }
-                            onRelease()
                         }
                     },
                 )
@@ -211,7 +224,7 @@ fun ScrubTrack(session: ReaderSession, modifier: Modifier = Modifier, inMenu: Bo
                         } else {
                             drawCircle(ThumbShadow, 9.5.dp.toPx(), Offset(thumb.x, thumb.y + 1.dp.toPx()))
                         }
-                        drawCircle(Color.White, (if (ring) 10.dp else 8.dp).toPx(), thumb)
+                        drawCircle(if (panel) Ink.Primary else Color.White, (if (ring) 10.dp else 8.dp).toPx(), thumb)
                     }
                 },
         )

@@ -223,6 +223,10 @@ private fun GeneralTab() {
         stringResource(R.string.setting_screen_saver_help),
     )
     ModeBadgeRow()
+    ReadingPanelRow()
+    HelpText(stringResource(R.string.setting_panel_help))
+    TopReadingPanelRow()
+    HelpText(stringResource(R.string.setting_top_panel_help))
     RecapRow()
     HelpText(stringResource(R.string.setting_recap_help))
 

@@ -247,6 +247,12 @@ fun BackgroundRow() = ChoiceRow(stringResource(R.string.setting_background), dev
 fun GridModeIconsRow() = OnOffRow(stringResource(R.string.setting_grid_mode_icons), settings.gridModeIcons) { settings.updateGridModeIcons(it) }
 
 @Composable
+fun ReadingPanelRow() = OnOffRow(stringResource(R.string.setting_panel), settings.readingPanel) { settings.updateReadingPanel(it) }
+
+@Composable
+fun TopReadingPanelRow() = OnOffRow(stringResource(R.string.setting_top_panel), settings.topReadingPanel) { settings.updateTopReadingPanel(it) }
+
+@Composable
 fun BookCardRow() = OnOffRow(stringResource(R.string.setting_book_card), settings.bookCard) { settings.updateBookCard(it) }
 
 @Composable

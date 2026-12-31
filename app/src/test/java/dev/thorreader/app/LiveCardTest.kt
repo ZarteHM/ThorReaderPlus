@@ -11,6 +11,9 @@ import dev.thorreader.app.ui.CardYield
 import dev.thorreader.app.ui.Frieze
 import dev.thorreader.app.ui.LiveCard
 import dev.thorreader.app.ui.Motion
+import dev.thorreader.app.ui.PanelAccess
+import dev.thorreader.app.ui.PanelLight
+import dev.thorreader.app.ui.TopControls
 import dev.thorreader.app.ui.WakeTouch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -272,7 +275,95 @@ class LiveCardTest {
 
     // ---- another app on the bottom screen ----
 
-    /** Another app becomes the active one at 10 000. */
+    @Test
+    fun controlsOnlyUseTheSpareScreen() {
+        fun use(
+            mode: ReadingMode = ReadingMode.TOP, typing: Boolean = false, yielded: Boolean = false,
+            closing: Boolean = false, panels: Boolean = false, marks: Boolean = false,
+            recap: Boolean = false, lookingUp: Boolean = false, reading: Boolean = true,
+        ) = BottomUse.of(
+            mode, reading, typing, inspecting = false, closing = closing, closingBook = false, card = false,
+            ready = false, yielded = yielded, panels = panels, marks = marks, lookingUp = lookingUp, recap = recap, panel = true,
+        )
+        assertEquals(BottomUse.PANEL, use())
+        assertEquals(BottomUse.PANEL, use(ReadingMode.TOP_UPRIGHT))
+        for (mode in listOf(ReadingMode.BOOK, ReadingMode.BOOK_REVERSED, ReadingMode.BOTTOM)) {
+            assertEquals(BottomUse.READER, use(mode))
+        }
+        assertEquals(BottomUse.FREE, use(reading = false))
+        assertEquals(BottomUse.FREE, use(yielded = true))
+        assertEquals(BottomUse.FREE, use(closing = true))
+        assertEquals(BottomUse.FREE, use(lookingUp = true))
+        assertEquals(BottomUse.KEYBOARD, use(typing = true, marks = true))
+        assertEquals(BottomUse.READER, use(panels = true))
+        assertEquals(BottomUse.READER, use(marks = true))
+        assertEquals(BottomUse.READER, use(recap = true))
+    }
+
+    @Test
+    fun thePanelYieldsAndCanBeRecalledWithoutTheCard() {
+        val y = CardYield()
+        y.setting(false, true)
+        assertFalse(y.signal(BottomUse.PANEL, touched = 9_900))
+        assertTrue(y.signal(BottomUse.PANEL))
+        assertTrue(y.offered(ReadingMode.TOP_UPRIGHT, false, true))
+        assertFalse(y.offered(ReadingMode.TOP, false, false))
+        y.setting(false, false)
+        assertTrue(y.yielded)
+        y.setting(false, true)
+        assertFalse(y.yielded)
+        assertTrue(y.signal(BottomUse.FREE, BottomUse.PANEL))
+        y.setting(true, true)
+        assertFalse(y.yielded)
+    }
+
+    @Test
+    fun topWindowWaitsForThePageAndReleasesForOtherApps() {
+        fun use(
+            enabled: Boolean = true, reading: Boolean = true, yielded: Boolean = false,
+            lookingUp: Boolean = false, animating: Boolean = false, busy: Boolean = false,
+        ) = TopControls.of(enabled, reading, yielded, lookingUp, animating, busy)
+        assertEquals(TopControls.SHOW, use())
+        assertEquals(TopControls.WAIT, use(animating = true))
+        assertEquals(TopControls.WAIT, use(busy = true))
+        assertEquals(TopControls.RELEASE, use(enabled = false))
+        assertEquals(TopControls.RELEASE, use(reading = false))
+        assertEquals(TopControls.RELEASE, use(yielded = true))
+        assertEquals(TopControls.RELEASE, use(lookingUp = true, busy = true))
+    }
+
+    @Test
+    fun onlyThePanelGestureRestartsItsTimer() {
+        val light = PanelLight()
+        assertFalse(light.touch(down = true, up = false))
+        assertNull(light.idle)
+        light.expire(0)
+        assertFalse(light.dark)
+        assertFalse(light.touch(down = false, up = true))
+        light.expire(0)
+        assertFalse(light.dark)
+        light.expire(light.idle!!)
+        assertTrue(light.dark)
+        assertTrue(light.touch(down = true, up = false))
+        assertFalse(light.dark)
+        assertTrue(light.touch(down = false, up = false))
+        assertTrue(light.touch(down = false, up = true))
+        assertFalse(light.touch(down = true, up = false))
+        light.touch(down = false, up = true)
+        light.expire(light.idle!!)
+        assertTrue(light.dark)
+        light.appeared()
+        assertFalse(light.dark)
+    }
+
+    @Test
+    fun panelButtonsFollowTheReader() {
+        assertEquals(PanelAccess.MENU, PanelAccess.of(menu = true, overlay = true, ready = true))
+        assertEquals(PanelAccess.OVERLAY, PanelAccess.of(menu = false, overlay = true, ready = true))
+        assertEquals(PanelAccess.OPENING, PanelAccess.of(menu = false, overlay = false, ready = false))
+        assertEquals(PanelAccess.READY, PanelAccess.of(menu = false, overlay = false, ready = true))
+    }
+
     private fun CardYield.signal(
         before: BottomUse = BottomUse.CARD, now: BottomUse = before, here: Boolean = true, active: Boolean = false, touched: Long = 0,
     ) = left(10_000, before, now, here, active, touched)

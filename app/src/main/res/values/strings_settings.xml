@@ -188,4 +188,8 @@
     <string name="cache_help">Unpacked comics, page layouts, converted books and saved online answers. They are made again when needed (the first page of a book may take a little longer once). Covers and your library stay.</string>
     <string name="setting_recap">“Where you were” reminder</string>
     <string name="setting_recap_help">Shown when you open a book you left for 14 days or more.</string>
+    <string name="setting_panel">Controls on the free screen</string>
+    <string name="setting_panel_help">When a book uses one screen, the other one shows reading buttons. It goes black after 15 seconds; touch it to light it again. Turn off to leave it free for other apps.</string>
+    <string name="setting_top_panel">Controls on the top screen</string>
+    <string name="setting_top_panel_help">In Bottom screen mode, this switch controls the buttons above the book. Turn it off to leave the top screen free.</string>
 </resources>

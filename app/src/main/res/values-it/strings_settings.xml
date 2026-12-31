@@ -188,4 +188,8 @@
     <string name="cache_help">Fumetti estratti, impaginazioni, libri convertiti e risposte online salvate. Vengono ricreati quando serve (la prima pagina di un libro può richiedere un po’ di più una volta). Copertine e libreria restano.</string>
     <string name="setting_recap">Promemoria «Dove eri rimasto»</string>
     <string name="setting_recap_help">Appare quando riapri un libro dopo almeno 14 giorni.</string>
+    <string name="setting_panel">Comandi sullo schermo libero</string>
+    <string name="setting_panel_help">Se il libro occupa un solo schermo, l’altro mostra i comandi di lettura. Dopo 15 secondi diventa nero. Toccalo per riaccenderlo. Disattiva questa opzione per lasciarlo libero per altre app.</string>
+    <string name="setting_top_panel">Comandi sullo schermo superiore</string>
+    <string name="setting_top_panel_help">In modalità Schermo inferiore, questa opzione controlla i pulsanti sopra il libro. Disattivala per liberare lo schermo superiore.</string>
 </resources>

@@ -330,4 +330,9 @@
     <string name="zoom">Zoom</string>
     <string name="zoom_whole_page">Pagina intera</string>
     <string name="zoom_full_width">Tutta larghezza</string>
+    <string name="panel_previous">Precedente</string>
+    <string name="panel_menu">Menu</string>
+    <string name="panel_close_menu">Chiudi menu</string>
+    <string name="panel_free_screen">Libera schermo</string>
+    <string name="reading_controls">Comandi di lettura</string>
 </resources>

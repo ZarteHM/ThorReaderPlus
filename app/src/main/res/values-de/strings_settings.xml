@@ -177,4 +177,8 @@
     <string name="cache_help">Entpackte Comics, Seitenumbrüche, konvertierte Bücher und gespeicherte Online-Antworten. Sie werden bei Bedarf neu erzeugt (die erste Seite eines Buchs kann einmal etwas länger dauern). Cover und Bibliothek bleiben.</string>
     <string name="setting_recap">Erinnerung „Wo Sie aufgehört haben“</string>
     <string name="setting_recap_help">Erscheint, wenn Sie ein Buch nach mindestens 14 Tagen wieder öffnen.</string>
+    <string name="setting_panel">Tasten auf dem freien Bildschirm</string>
+    <string name="setting_panel_help">Wenn das Buch nur einen Bildschirm belegt, zeigt der andere die Lesetasten. Nach 15 Sekunden wird er schwarz. Tippe ihn an, um ihn wieder zu aktivieren. Schalte die Option aus, um ihn für andere Apps freizuhalten.</string>
+    <string name="setting_top_panel">Tasten auf dem oberen Bildschirm</string>
+    <string name="setting_top_panel_help">Beim Lesen auf dem unteren Bildschirm steuert diese Option die Tasten über dem Buch. Schalte sie aus, um den oberen Bildschirm freizuhalten.</string>
 </resources>

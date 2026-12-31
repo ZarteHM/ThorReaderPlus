@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
@@ -34,6 +35,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
 
     protected val app: ThorApp get() = ThorApp.instance
     abstract val screen: Screen
+    protected open val passive: Boolean get() = false
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach(::persist)
@@ -131,7 +133,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         window.prefer60Hz(display)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            CompositionLocalProvider(LocalHost provides this) { InAppLanguage { PhysicalScreen(screen) } }
+            CompositionLocalProvider(LocalHost provides this) { InAppLanguage { HostContent() } }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -150,8 +152,8 @@ abstract class HostActivity : ComponentActivity(), HostActions {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 snapshotFlow {
                     listOf(
-                        app.settings.mode, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
-                        app.session != null, app.recapDays, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded, app.lookUpOut,
+                        app.settings.mode, app.settings.readingPanel, app.settings.topReadingPanel, app.controlsFreed, app.topControlsAsked, app.bookAnimStarting, app.bottomFallback, app.typing, app.bookAnim, app.inspecting, app.displaysChanged,
+                        app.session, app.recapDays, app.session?.panels?.on, app.session?.marksPanel?.open, app.settings.bookCard, app.card.ready, app.cardYield.yielded, app.lookUpOut,
                     )
                 }.collect { reconcile() }
             }
@@ -164,10 +166,13 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         Log.i(TAG, "${javaClass.simpleName} created on display ${display?.displayId}")
     }
 
+    @Composable
+    protected open fun HostContent() = PhysicalScreen(screen)
+
     /** Back from the app that was given words: the pages take their screen again. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) {
+        if (isTopResumedActivity && !passive) {
             app.lookingUp(false)
             app.session?.listen?.appBack()
         }
@@ -176,7 +181,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     override fun onStart() {
         super.onStart()
         // Each time, not once: another copy may have had them meanwhile.
-        app.windows[screen] = window // for the book open / close snapshots
+        if (!passive) app.windows[screen] = window // for the book open / close snapshots
         app.askNotifications = { runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
         app.refreshScreens()
         app.onHostStart(javaClass.simpleName)
@@ -199,9 +204,13 @@ abstract class HostActivity : ComponentActivity(), HostActions {
         fun running(cls: Class<*>, except: HostActivity): Boolean =
             live.any { it !== except && it.javaClass == cls && !it.isFinishing }
 
+        internal fun bottomHidden() {
+            live.filterIsInstance<MainActivity>().forEach { it.readerHidden() }
+        }
+
         /** The activity the user is looking at (to open Android's own windows on its screen), or null when hidden. */
         fun front(): HostActivity? =
-            live.filter { !it.isFinishing && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }.maxByOrNull { it.lifecycle.currentState }
+            live.filter { !it.isFinishing && !it.passive && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }.maxByOrNull { it.lifecycle.currentState }
     }
 
     override fun onStop() {
@@ -225,6 +234,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) rightStick.release()
+        if (passive) return
         if (hasFocus) hideSystemBars() else app.stopRepeating()
     }
 
@@ -232,7 +242,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     val inFront: Boolean get() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     override fun onPause() {
-        app.stopRepeating() // a held button's release may never reach us now
+        if (!passive) app.stopRepeating() // a held button's release may never reach us now
         super.onPause()
     }
 
@@ -243,6 +253,7 @@ abstract class HostActivity : ComponentActivity(), HostActions {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (passive) return super.dispatchTouchEvent(ev)
         if (app.screenSaverTakesTouch(ev)) return true // black screens: this touch only wakes them
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) app.userActive()
         if (app.recapTakesTouch(screen, ev.actionMasked)) return true

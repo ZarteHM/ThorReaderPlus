@@ -188,4 +188,8 @@
     <string name="cache_help">Quadrinhos extraídos, paginações, livros convertidos e respostas online salvas. São refeitos quando preciso (a primeira página de um livro pode demorar um pouco mais uma vez). Capas e sua biblioteca ficam.</string>
     <string name="setting_recap">Lembrete “Onde você parou”</string>
     <string name="setting_recap_help">Aparece ao reabrir um livro depois de 14 dias ou mais.</string>
+    <string name="setting_panel">Controles na tela livre</string>
+    <string name="setting_panel_help">Quando o livro ocupa uma só tela, a outra mostra os controles de leitura. Ela fica preta após 15 segundos. Toque para acendê-la de novo. Desative para deixar a tela livre para outros apps.</string>
+    <string name="setting_top_panel">Controles na tela superior</string>
+    <string name="setting_top_panel_help">No modo Tela inferior, esta opção controla os botões acima do livro. Desative para liberar a tela superior.</string>
 </resources>

@@ -736,6 +736,12 @@ private fun MoreRows(session: ReaderSession) {
     val app = ThorApp.instance
     val settings = app.settings
     val book = session.book
+    val mode = settings.mode
+    val controls = if (mode == ReadingMode.BOTTOM) settings.topReadingPanel else mode.isTopOnly && settings.readingPanel
+    if (controls) {
+        val shown = !app.controlsFreed && !(mode.isTopOnly && app.cardYield.yielded)
+        OnOffRow(stringResource(R.string.reading_controls), shown) { if (it) app.showControls() else app.freeControlsScreen() }
+    }
     OnOffRow(
         stringResource(if (book.series != null) R.string.rtl_series else R.string.rtl_book),
         book.rtl,

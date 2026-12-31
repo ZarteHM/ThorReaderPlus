@@ -248,7 +248,7 @@ private fun SearchButton(s: LibraryBarState) =
 private fun cardCanComeBack(): Boolean {
     val app = ThorApp.instance
     val places = LocalLibraryFocus.current
-    val offered = app.cardYield.offered(app.settings.mode, app.settings.bookCard)
+    val offered = app.cardYield.offered(app.settings.mode, app.settings.bookCard, app.settings.readingPanel)
     // Looked at now: the button is still there until this composition is applied.
     val lost = remember(offered) { !offered && places != null && !places.covered && places.current == PLACE_CARD }
     LaunchedEffect(offered) { if (lost) places?.go(PLACE_SETTINGS) }

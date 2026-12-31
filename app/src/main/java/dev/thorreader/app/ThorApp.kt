@@ -356,6 +356,24 @@ class ThorApp : Application() {
     /** Whether that card leaves the bottom screen to another app. */
     val cardYield = dev.thorreader.app.ui.CardYield()
 
+    /** "Free this screen" on the reading controls: they stay away until asked back, or until the next book. */
+    var controlsFreed by mutableStateOf(false)
+        private set
+
+    /** Asked back from the menu in Bottom screen mode: the top screen needs its window again. */
+    var topControlsAsked by mutableStateOf(false)
+
+    fun freeControlsScreen() {
+        controlsFreed = true
+        topControlsAsked = false
+    }
+
+    fun showControls() {
+        controlsFreed = false
+        cardYield.recall()
+        if (settings.mode == ReadingMode.BOTTOM) topControlsAsked = true
+    }
+
     /** What stops the background's drift right now, or null. */
     fun ambientHold(): String? = when {
         session != null -> "book open"
@@ -1087,7 +1105,8 @@ class ThorApp : Application() {
         !backupModel.arriving && backupModel.busy == null && backupModel.question == null && serverInfo.now?.running != true
 
     /** Between a tap that opens / closes a book and its animation starting (a few frames). */
-    private var bookAnimStarting = false
+    internal var bookAnimStarting by mutableStateOf(false)
+        private set
 
     private fun startBookAnim(a: BookAnim) {
         bookAnimStarting = false
@@ -1236,6 +1255,7 @@ class ThorApp : Application() {
 
     /** Open a book in its own saved mode (or the last mode used, if it has none yet). [again]: by "Read again", a finished one starts from its first page. */
     fun openBook(id: Long, again: Boolean = false) {
+        controlsFreed = false // each book starts with its controls
         opening = id
         val mark = notebookMark?.takeIf { it.first == id }?.second
         notebookMark = null

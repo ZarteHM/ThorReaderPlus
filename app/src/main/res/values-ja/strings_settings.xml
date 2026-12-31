@@ -177,4 +177,8 @@
     <string name="cache_help">展開したコミック、ページの組版、変換した本、保存したオンラインの応答です。必要になれば作り直します（本の最初のページが一度だけ少し遅くなることがあります）。表紙とライブラリは残ります。</string>
     <string name="setting_recap">「前回の続き」を表示</string>
     <string name="setting_recap_help">14 日以上開いていない本を開くと表示されます。</string>
+    <string name="setting_panel">空いている画面に操作ボタンを表示</string>
+    <string name="setting_panel_help">本を片方の画面だけで読むとき、もう一方に読書用のボタンを表示します。15 秒後に画面が暗くなり、タッチすると再び点灯します。他のアプリで使うにはオフにしてください。</string>
+    <string name="setting_top_panel">上画面に操作ボタンを表示</string>
+    <string name="setting_top_panel_help">下画面モードでは、この設定で本の上にあるボタンの表示を切り替えます。オフにすると上画面を他のアプリで使えます。</string>
 </resources>

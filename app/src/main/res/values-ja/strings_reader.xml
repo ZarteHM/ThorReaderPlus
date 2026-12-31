@@ -242,4 +242,9 @@
     <string name="zoom">ズーム</string>
     <string name="zoom_whole_page">ページ全体</string>
     <string name="zoom_full_width">幅いっぱい</string>
+    <string name="panel_previous">前へ</string>
+    <string name="panel_menu">メニュー</string>
+    <string name="panel_close_menu">メニューを閉じる</string>
+    <string name="panel_free_screen">画面を空ける</string>
+    <string name="reading_controls">読書ボタン</string>
 </resources>

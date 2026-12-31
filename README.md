@@ -144,8 +144,7 @@ Thor Reader+'s versions are full releases: "Include prereleases" isn't needed. T
 
 Thor Reader is made for the **AYN Thor**, the dual-screen Android clamshell handheld. It uses both
 screens the way a book would: hold the Thor sideways and the two screens become the two pages
-of an open book, or keep it closed-clamshell style and read on one screen while the other stays
-free for something else.
+of an open book. You can also read on one screen and use the other for touch controls or another app.
 
 **New in 0.3:** three library views (List, Grid, Cover flow), series collections for books and
 manga, a 3D Inspect view, page-turn and open/close animations, reading progress sync with
@@ -173,9 +172,19 @@ Each book remembers its own mode. Switch from the reader menu.
 |---|---|---|
 | 1. Book | Sideways, top screen on the left | Left page on the top screen, right page on the bottom screen |
 | 2. Book reversed | Sideways the other way | Left page on the bottom screen, right page on the top screen |
-| 3. Top screen | Normally | A two-page spread on the top screen; the bottom screen is free |
-| 4. Bottom screen | Normally | One page (or two) on the bottom screen; the top screen is free |
-| 5. Top upright | Sideways, top screen on the left | One tall page on the top screen, bottom screen free |
+| 3. Top screen | Normally | A two-page spread on top with controls below |
+| 4. Bottom screen | Normally | One page (or two) below with controls above |
+| 5. Top upright | Sideways, top screen on the left | One tall page on top with the controls turned the same way below |
+
+The controls let you turn pages, jump through the book, open Contents, set a bookmark and
+change text size or zoom while scrolling through pictures. The gamepad stays with the book.
+After 15 seconds without a touch the controls fade to black. Tap once to wake them.
+
+Under **Settings → General → Screen**, turn off **Controls on the free screen** to leave the
+bottom screen free in either Top mode. **Controls on the top screen** works independently in
+Bottom screen mode. Both start on. If you switch to another app above the book, the controls
+stay away for that reading mode. The library’s **i** button brings back the bottom screen
+after you use another app there.
 
 ## Features
 

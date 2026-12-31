@@ -2,6 +2,11 @@
 
 ## Next
 
+- "Free this screen" on the reading controls hands that screen back; the reader menu brings them back.
+
+- Read on one screen and use the other for touch controls. The controls turn with Top upright and fade to black after 15 seconds without a touch.
+- Settings → General → Screen lets you free either screen for other apps. Both sets of controls start on.
+
 ## 6.7
 
 - Top upright shows one page on the top screen with the console held sideways.

@@ -60,15 +60,24 @@ and startup. (The unused sensor code was deleted in step 20.)
    rotated 90 degrees so text is upright when held that way.
 2. **BOOK REVERSED**: device held sideways the other way. Top screen = RIGHT page, bottom
    screen = LEFT page, rotated the opposite direction.
-3. **TOP SCREEN**: device held normally. Two-page spread on the top screen only. The app
-   RELEASES the bottom screen (no Presentation shown, nothing drawn) so another app can use it.
+3. **TOP SCREEN**: device held normally. Two-page spread on the top screen only. The bottom
+   screen shows touch controls unless disabled or left to another app.
 4. **BOTTOM SCREEN**: device held normally. Reading on the bottom screen only, single page by
-   default, with a setting for a two-page spread. The top screen is released as fully as
-   Android allows: the reader activity moves to display 4 (`ActivityOptions.setLaunchDisplayId`).
+   default, with a setting for a two-page spread. The reader moves to display 4
+   (`ActivityOptions.setLaunchDisplayId`). The existing top window can stay for touch controls.
    If the device refuses that, the app falls back to a black top screen + Presentation on the
    bottom screen (logged).
 5. **TOP UPRIGHT** uses the top screen alone, turned as in Book. It has one 1080 × 1920 slot.
    The bottom screen works as in Top screen. Opening and closing use a fade.
+
+**Reading controls**. Two separate switches under General → Screen start on. In Top modes,
+`BottomUse.PANEL` follows the keyboard, marks, panel reading and recap. The library card and the
+controls share `CardYield` and the library recall button. In Bottom mode, MainActivity keeps its
+own window without focus. It releases it when hidden by another app. BottomActivity never
+starts a task for controls. Both activities use the same session in ThorApp.
+`PanelLight` counts 15 seconds from display or finger lift. Only touching the controls resets it.
+Check gamepad focus after a touch on both screens on a Thor, then switch apps, close the book
+and change modes during reading. Check the saved page and that no controls remain behind.
 
 **Page sizes in book modes**: each screen uses its FULL area. Top page is 1080 wide x 1920
 tall (rotated); bottom page is 1080 x 1240. Reflowable books lay out each page to the exact size
@@ -759,9 +768,9 @@ adb shell am start -n dev.thorreader.app/.MainActivity
   matrix: white->paper, black->ink), persisted `Settings`.
 - `HostActivity.kt` — shared activity base: SAF pickers (persisted permissions), back handling,
   key dispatch, `launchOnDisplay` (checks `isActivityStartAllowedOnDisplay`).
-- `MainActivity.kt` — `MainActivity` (display 0; modes 1–3; Presentation only in 1/2; mode 4 ->
-  starts `BottomActivity` on display 4 and finishes, else fallback) and `BottomActivity`
-  (display 4, own taskAffinity; any other mode -> starts MainActivity on display 0, finishes).
+- `MainActivity.kt` — `MainActivity` hosts the top screen and manages bottom windows.
+  In mode 4 it starts `BottomActivity` on display 4 in a separate task. On return the reader
+  uses the existing MainActivity or starts one if the top screen was released.
   `alreadyOpen()`: started by the icon's intent over our own MainActivity in the same task, it finishes at once and the
   first one shows. Android stacks a second one when the first was started with another intent: by `BottomActivity`
   when a mode 4 book closes, or by `adb shell am start -n` (seen on Android 13; its installer's "Open" and the

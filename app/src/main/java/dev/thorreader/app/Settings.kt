@@ -677,6 +677,21 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("grid_mode_icons", show).apply()
     }
 
+    var readingPanel by mutableStateOf(prefs.getBoolean("reading_panel", true))
+        private set
+    var topReadingPanel by mutableStateOf(prefs.getBoolean("top_reading_panel", true))
+        private set
+
+    fun updateReadingPanel(show: Boolean) {
+        readingPanel = show
+        prefs.edit().putBoolean("reading_panel", show).apply()
+    }
+
+    fun updateTopReadingPanel(show: Boolean) {
+        topReadingPanel = show
+        prefs.edit().putBoolean("top_reading_panel", show).apply()
+    }
+
     /** Top screen mode: the bottom screen shows the card of the library's book (default on); off = it stays free. */
     var bookCard by mutableStateOf(prefs.getBoolean("book_card", true))
         private set

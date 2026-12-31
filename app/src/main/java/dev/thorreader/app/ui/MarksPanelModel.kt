@@ -31,8 +31,8 @@ import dev.thorreader.app.ui
 internal class MarksPanel(private val app: ThorApp, private val session: ReaderSession) {
     enum class Tab(@StringRes val label: Int) { Chapters(R.string.row_chapters), Marks(R.string.tab_marks), Pages(R.string.read_pages) }
 
-    /** What opened it in the reader menu, and gets the gamepad back. */
-    enum class Opener { TILE, CHIP }
+    /** Where the panel was opened. Only menu entries get the gamepad back. */
+    enum class Opener { TILE, CHIP, PANEL }
 
     var open by mutableStateOf(false)
         private set
@@ -63,7 +63,7 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
     private var opener = Opener.TILE
     private var returning: Opener? = null
 
-    /** Opens it from the reader menu, which hides. [pad]: with the gamepad. */
+    /** Opens it and hides the reader menu. [pad]: with the gamepad. */
     fun show(by: Opener, pad: Boolean) {
         opener = by
         byPad = pad
@@ -144,9 +144,10 @@ internal class MarksPanel(private val app: ThorApp, private val session: ReaderS
         focused = null
     }
 
-    /** B, or its cross: back to the menu, on what opened it. */
+    /** B and the cross return to the page or the menu entry that opened it. */
     fun back() {
         close()
+        if (opener == Opener.PANEL) return
         returning = opener
         app.menuScreen = if (app.settings.mode == ReadingMode.BOTTOM) Screen.BOTTOM else Screen.TOP
     }
