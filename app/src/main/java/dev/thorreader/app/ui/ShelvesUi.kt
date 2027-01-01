@@ -112,7 +112,7 @@ internal fun ShelfRow(shelf: UserShelf, count: Int, onOpen: () -> Unit) {
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(shelf.name, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text("$count", color = if (focusShown(focused)) Ink.OnFocus else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+            Text("$count", color = if (focusShown(focused)) Ink.OnFocus else Ink.Tertiary, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
         }
         Box(
             // For the finger only: the gamepad has X, and doesn't stop here.

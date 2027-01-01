@@ -467,11 +467,10 @@ light for grey text), a 5 % grain, a thin edge and a brighter one at the top rig
   scrolling. A series shows its current volume's line and progress (`SeriesNow`, as for the card and the collection; `LibraryQuery.about`: what is known of the series, from memory or disk).
   `LibraryFrame`: the measures for the space given (`wide` from 640 dp, margins, grid columns, cover flow
   height). `FocusScroll`, `FlowProbe`: scrolling to the focus, and the book in the middle.
-- `ui/LibraryBar.kt`: tabs, round buttons, sort chip and menu, search field, status (one at a time:
-  import, downloads, info lookup, "128 books"), `BelowAnchor` (menu under its button), `libraryHints`
-  (only what works where the gamepad is: `LibraryFocus.on`).
-  Wide: one line of buttons, then the sort chip. Compact: tabs + Settings, then sort chip + 4 buttons,
-  then (portrait) the status. On the Online shelf the second line has its quick filters (`OnlineChips`).
+- `ui/LibraryBar.kt` handles tabs, search, view, add and the Start menu, then sort, filters and review.
+  On narrow screens only the active tab has a name and search, view and add move down beside the chips.
+  Online uses `SourceSelection` in `OnlineModel.kt` for the catalog menu. Refresh and Downloads stay
+  outside the scrolling chips on wide screens. `BelowAnchor` positions menus and `LibraryHints` shows shortcuts.
 - `ui/LibraryGrid.kt`: `BookGrid`, `CoverThumbs` (grid covers are scaled to the cell), and what the three
   views share: `Modifier.shelfItem` (A, X, hold, focus), `coverPlace` (for the open / close animation),
   `ItemMenu`, `ModeDisc`, `KeepRingInView` (a focused item is scrolled in with room for its ring).

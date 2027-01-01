@@ -178,4 +178,9 @@
     <string name="send_save_failed">この端末に本の情報を保存できませんでした。何も送信していません。</string>
     <string name="send_record_failed">送信した項目をこの端末で更新済みにできませんでした。</string>
     <string name="send_missing_here">この端末に本が見つかりません。</string>
+    <string name="displayed_sources">表示するソース</string>
+    <string name="source_count">ソース · %1$d</string>
+    <string name="all_sources">すべてのソース</string>
+    <string name="source_unreachable">接続できません</string>
+    <string name="manage_catalogs">カタログを管理</string>
 </resources>

@@ -72,7 +72,7 @@ internal fun ServerBadge(now: ServerUpdate.Progress, modifier: Modifier = Modifi
         app.settingsOpen = true
     }
     TapTarget(open, modifier) { focused, pressed ->
-        HouseProgressBadge(ServerModel.status(now).read(), Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true), digits = true)
+        HouseProgressBadge(ServerModel.status(now).read(), Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true), digits = true, libraryBar = true)
     }
 }
 

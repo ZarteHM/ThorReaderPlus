@@ -6,6 +6,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import dev.thorreader.app.data.Book
 import dev.thorreader.app.ui.AuroraArgb
+import dev.thorreader.app.ui.BarMenu
+import dev.thorreader.app.ui.SourceSelection
 import dev.thorreader.app.ui.BelowAnchor
 import dev.thorreader.app.ui.FlowProbe
 import dev.thorreader.app.ui.FocusOn
@@ -59,6 +61,45 @@ class LibraryModelTest {
         assertEquals("Finished", ShelfItems.one(book(4, "Emma", done = true)).progressText)
         // A number without a series says nothing.
         assertEquals("Jane Austen", ShelfItems.one(book(5, "Emma", author = "Jane Austen", number = 2f)).nowLine)
+    }
+
+    @Test
+    fun barAndPercentageUseTheSameRoundedValue() {
+        for ((progress, expected) in listOf(0f to 1, 0.624f to 62, 0.628f to 63, 1f to 99)) {
+            assertEquals(expected, ShelfItems.progressPercent(progress))
+            assertEquals("$expected%", ShelfItems.percent(progress))
+        }
+    }
+
+    @Test
+    fun sourcesCountTheSelectionAndKeepWarningsForHiddenCatalogs() {
+        for (size in listOf(1, 3, 8)) {
+            val ids = (1..size).map { it.toString() }.toSet()
+            val all = SourceSelection(ids, emptySet(), setOf("removed"))
+            assertEquals("Sources · $size", all.label)
+            assertFalse(all.warning)
+            val one = all.copy(selected = all.toggle("1"))
+            assertEquals("Sources · 1", one.label)
+            assertTrue(one.toggle("1").isEmpty())
+            if (size > 1) {
+                val two = one.copy(selected = one.toggle("2"), errors = setOf("3"))
+                assertEquals("Sources · 2", two.label)
+                assertTrue(two.warning)
+                assertEquals(setOf("2"), two.toggle("1"))
+            }
+        }
+    }
+
+    @Test
+    fun startFromABookReturnsToMoreAndSourcesHasItsOwnAnchor() {
+        val focus = LibraryFocus()
+        focus.gained("book:1")
+        focus.mark(BarMenu.MORE.place)
+        focus.covered = true
+        focus.gained("book:2")
+        assertEquals("bar:more", focus.last)
+        focus.mark(BarMenu.SOURCES.place)
+        assertEquals("bar:online:sources", focus.last)
     }
 
     @Test

@@ -287,6 +287,7 @@ object TypeScale {
     val TitleS = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
     val Body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
     val Description = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal, color = Ink.Secondary)
+    val ListTitle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     val Label = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     val LabelS = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val Caption = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
@@ -350,6 +351,7 @@ fun HouseBadge(
     maxLines: Int = 1,
     /** All digits as wide: a count that changes doesn't move the rest. */
     digits: Boolean = false,
+    libraryBar: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -365,9 +367,9 @@ fun HouseBadge(
         Text(
             text,
             color = color,
-            fontSize = HouseStyle.TextSize,
+            fontSize = if (libraryBar) TypeScale.LabelS.fontSize else HouseStyle.TextSize,
             fontWeight = HouseStyle.TextWeight,
-            lineHeight = if (maxLines > 1) TypeScale.Caption.lineHeight else TextUnit.Unspecified,
+            lineHeight = if (!libraryBar && maxLines > 1) TypeScale.Caption.lineHeight else TextUnit.Unspecified,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             style = if (digits) LocalTextStyle.current.merge(TypeScale.Number) else LocalTextStyle.current,
@@ -381,8 +383,8 @@ fun HouseBadge(
  * runs. The text itself shows progress.
  */
 @Composable
-fun HouseProgressBadge(text: String, modifier: Modifier = Modifier, digits: Boolean = false) {
-    HouseBadge(text, modifier, maxLines = 4, digits = digits) {
+fun HouseProgressBadge(text: String, modifier: Modifier = Modifier, digits: Boolean = false, libraryBar: Boolean = false) {
+    HouseBadge(text, modifier, maxLines = 4, digits = digits, libraryBar = libraryBar) {
         Canvas(Modifier.size(9.dp)) {
             val sw = 1.5.dp.toPx()
             drawCircle(HouseStyle.TextColor.copy(alpha = 0.35f), size.minDimension / 2 - sw / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))

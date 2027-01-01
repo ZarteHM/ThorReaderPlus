@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -59,7 +60,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -123,6 +123,7 @@ fun LibraryScreen() {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var addOpen by remember { mutableStateOf(false) }
+    var barMenu by remember { mutableStateOf<BarMenu?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     var reviewOnly by remember { mutableStateOf(false) }
     // List management: the entry showing "Hide?", the Add author/series flow, the bottom pill.
@@ -153,6 +154,13 @@ fun LibraryScreen() {
     LaunchedEffect(settings.libraryChip, category) { revealed = null }
     val places = remember { LibraryFocus() }
     val scope = rememberCoroutineScope()
+    fun showMenu(menu: BarMenu?) {
+        if (menu != null) places.mark(menu.place)
+        barMenu = menu
+    }
+    LaunchedEffect(shelf) {
+        if (shelf != Shelf.ONLINE && barMenu == BarMenu.SOURCES) showMenu(null)
+    }
     fun closeSearch() {
         val fromField = places.last == PLACE_FIELD || places.last == PLACE_CLOSE_SEARCH
         searchOpen = false
@@ -168,6 +176,7 @@ fun LibraryScreen() {
     DisposableEffect(Unit) {
         app.libraryBack = {
             when {
+                barMenu != null -> { showMenu(null); true }
                 app.bookInfoOpen -> { app.closeBookInfo(); true }
                 app.notebook.open -> { app.notebook.back(); true }
                 revealed != null -> { revealed = null; true }
@@ -193,7 +202,7 @@ fun LibraryScreen() {
     val toNotebook = app.notebook.comeBack
     LaunchedEffect(toNotebook, app.bookAnim == null) {
         if (!toNotebook || app.bookAnim != null) return@LaunchedEffect
-        places.mark(PLACE_NOTEBOOK) // where the gamepad goes once it is closed
+        places.mark(PLACE_MORE) // where the gamepad goes once it is closed
         app.notebook.showAgain()
     }
     LaunchedEffect(app.notebook.said) {
@@ -250,7 +259,7 @@ fun LibraryScreen() {
     }
     // Another pop-up is open (app-wide panels, or this screen's own: "+" menu, Add author /
     // series, the sort menu, an entry showing "Hide?", search, the on-screen keyboard): Y and LB / RB do nothing.
-    fun otherPopupOpen() = app.settingsOpen || app.notebook.open || app.browsing != null || app.collection != null || app.bookInfoOpen ||
+    fun otherPopupOpen() = barMenu != null || MenuPopups.anyOpen || app.settingsOpen || app.notebook.open || app.browsing != null || app.collection != null || app.bookInfoOpen ||
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.updateOpen ||
         app.shelfFor != null || app.namingShelf != null || addOpen || sortOpen || addFlow || revealed != null || searchOpen || app.typing != null
     // Y: the Filters pop-up, unless another pop-up is open.
@@ -289,6 +298,14 @@ fun LibraryScreen() {
         app.lookup.reviewing != null || app.seriesInfo != null || app.downloads.screenOpen || app.filtersOpen || app.updateOpen || app.inspecting != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
 
+    val canOpenMenu = !popupOver && app.typing == null && revealed == null && !addOpen && !sortOpen && barMenu == null && app.bookAnim == null
+    DisposableEffect(canOpenMenu) {
+        if (canOpenMenu) {
+            app.libraryStart = { if (!MenuPopups.anyOpen) showMenu(BarMenu.MORE) }
+        }
+        onDispose { app.libraryStart = null }
+    }
+
     // Things to fill in are open: the card's buttons are off meanwhile.
     val filling = app.settingsOpen || app.notebook.open || app.bookInfoOpen || app.seriesInfo != null || app.lookup.reviewing != null || addFlow ||
         app.shelfFor != null || app.namingShelf != null
@@ -307,27 +324,26 @@ fun LibraryScreen() {
     val onlineShelf = if (shelf == Shelf.ONLINE) rememberOnlineShelf(query, books) else null
 
     CompositionLocalProvider(LocalLibraryFocus provides places) {
-    LibraryFocusKeeper(places, covered = popupOver)
+    LibraryFocusKeeper(places, covered = popupOver || barMenu != null)
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val frame = LibraryFrame(maxWidth.value, maxHeight.value)
     AmbientBackground()
     val c = content
     if (loaded != null && books.isEmpty() && entries?.isEmpty() == true) {
-        // First start: the ways to add books, in the centre; "+" and Settings stay at the top right.
+        // First start: the ways to add books, in the centre; Add and More stay at the top right.
         EmptyLibrary()
         Row(
             Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = frame.margin.dp).height(48.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AddButton(addOpen) { addOpen = it }
-            if (waitingNotes) NotebookButton()
-            SettingsButton()
+            MoreButton(barMenu, ::showMenu, notebook = waitingNotes)
         }
     } else if (c != null) Column(Modifier.fillMaxSize()) {
         LibraryBar(
             LibraryBarState(
                 frame, shelf, c, onlineShelf?.content, app.online.count().takeIf { app.catalogs.list.isNotEmpty() },
-                searchOpen, query, reviewOnly, sortOpen, addOpen,
+                searchOpen, query, reviewOnly, sortOpen, addOpen, barMenu, ::showMenu,
                 onShelf = { settings.updateShelf(it); category = null },
                 onSearch = { if (it) searchOpen = true else closeSearch() },
                 onQuery = { query = it },
@@ -531,7 +547,7 @@ private fun BookList(books: List<ShelfItem>, frame: LibraryFrame, showTutorial: 
                 }
                 KeepRingInView(before = 8.dp, after = 8.dp) {
                     FillList(Modifier.weight(1f), spacing = 6.dp, state = state, margin = frame.margin.dp, top = 8.dp) {
-                        items(books, key = { it.key }) { BookRow(it) }
+                        items(books, key = { it.key }) { BookRow(it, frame.wide) }
                     }
                 }
             }
@@ -632,7 +648,7 @@ private const val PLACE_ADD_GROUP = LibraryFocus.BAR + "add-group"
  * reads the book (a series: opens its collection); hold / X opens its popup.
  */
 @Composable
-private fun BookRow(item: ShelfItem) {
+private fun BookRow(item: ShelfItem, wide: Boolean) {
     val app = ThorApp.instance
     val places = LocalLibraryFocus.current
     var menu by remember { mutableStateOf(false) }
@@ -649,7 +665,7 @@ private fun BookRow(item: ShelfItem) {
             }
             .background(Surface.Row, shape)
             .auroraFocus(focused, shape, fill = true, pressed = pressed)
-            .height(64.dp)
+            .heightIn(min = 64.dp)
             .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -658,11 +674,20 @@ private fun BookRow(item: ShelfItem) {
         item.followed?.let { KeepCover(it) }
         BookCover(item.cover, Modifier.size(36.dp, 54.dp).coverPlace(item.books).awayCover(away))
         Column(Modifier.weight(1f)) {
-            Text(item.title, color = if (away) Ink.Tertiary else Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (item.byline != null) Text(item.byline.read(), color = quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = if (away) Ink.Tertiary else Ink.Primary, style = TypeScale.ListTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.byline != null) Text(item.byline.read(), color = quiet, style = TypeScale.LabelS, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (item.finished) ThorIcon(ThorIcons.Check, stringResource(R.string.finished), 18.dp)
-        else if (item.progress != null) Text(item.progressText.read(), color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        else if (item.progress != null) {
+            val width = if (wide) 84.dp else 52.dp
+            Box(Modifier.width(width).height(4.dp).clip(Radius.Pill).background(Surface.Track)) {
+                Box(Modifier.fillMaxWidth(ShelfItems.progressPercent(item.progress) / 100f).height(4.dp).background(AccentShown, Radius.Pill))
+            }
+            Text(
+                item.progressText.read(), color = quiet, style = TypeScale.Label.merge(TypeScale.Number),
+                modifier = Modifier.widthIn(min = 34.dp), textAlign = TextAlign.End, maxLines = 1,
+            )
+        }
         if (item.series != null) Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
             ItemMenu(item, menu) { menu = false }

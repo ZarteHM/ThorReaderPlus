@@ -189,4 +189,9 @@
     <string name="send_save_failed">Die Buchdaten konnten auf diesem Gerät nicht gespeichert werden. Es wurde nichts gesendet.</string>
     <string name="send_record_failed">Die gesendeten Felder konnten auf diesem Gerät nicht als aktuell markiert werden.</string>
     <string name="send_missing_here">Das Buch ist nicht mehr auf diesem Gerät.</string>
+    <string name="displayed_sources">Angezeigte Quellen</string>
+    <string name="source_count">Quellen · %1$d</string>
+    <string name="all_sources">Alle Quellen</string>
+    <string name="source_unreachable">Nicht erreichbar</string>
+    <string name="manage_catalogs">Kataloge verwalten</string>
 </resources>

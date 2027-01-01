@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +35,16 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -72,6 +81,8 @@ internal class LibraryBarState(
     val reviewOnly: Boolean,
     val sortOpen: Boolean,
     val addOpen: Boolean,
+    val menu: BarMenu?,
+    val showMenu: (BarMenu?) -> Unit,
     val onShelf: (Shelf) -> Unit,
     val onSearch: (Boolean) -> Unit,
     val onQuery: (String) -> Unit,
@@ -85,8 +96,10 @@ internal const val PLACE_SEARCH = LibraryFocus.BAR + "search"
 internal const val PLACE_FIELD = LibraryFocus.BAR + "field"
 internal const val PLACE_CLOSE_SEARCH = LibraryFocus.BAR + "close-search"
 internal const val PLACE_BACK = LibraryFocus.BAR + "back"
-internal const val PLACE_SETTINGS = LibraryFocus.BAR + "settings"
-internal const val PLACE_NOTEBOOK = LibraryFocus.BAR + "notebook"
+internal const val PLACE_MORE = LibraryFocus.BAR + "more"
+internal enum class BarMenu(val place: String) {
+    MORE(PLACE_MORE), SOURCES(LibraryFocus.BAR + "online:sources")
+}
 internal const val PLACE_SORT = LibraryFocus.BAR + "sort"
 internal const val PLACE_CARD = LibraryFocus.BAR + "card"
 internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
@@ -95,63 +108,53 @@ internal fun tabPlace(s: Shelf) = LibraryFocus.BAR + "tab:" + s.name
 internal fun LibraryBar(s: LibraryBarState) {
     val margin = s.frame.margin.dp
     val recall = cardCanComeBack()
-    // How many show, at the right of the second line.
-    val count = if (s.shelf == Shelf.ONLINE) s.found?.let { OnlineContent.titles(it.items.size).read() } else ShelfItems.booksLabel(s.content.found).read()
+    val wide = s.frame.wide
+    val online = s.shelf == Shelf.ONLINE
+    val active = ThorApp.instance.downloads.active.size
+    val showDownloads = online && !wide && active > 0
+    val count = if (online) s.found?.let { OnlineContent.titles(it.items.size).read() } else ShelfItems.booksLabel(s.content.found).read()
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        // --- line 1 ---
-        Row(Modifier.fillMaxWidth().padding(horizontal = margin).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (s.frame.wide) {
-                if (s.searchOpen) Spacer(Modifier.weight(1f)) else {
-                    // (Six buttons and the spaces between their groups.)
-                    ShelfTabs(s, if (recall) 7 else 6)
-                    Spacer(Modifier.weight(1f))
-                }
-                // First of the buttons, against the free space: the others stay where they are.
-                if (recall) CardButton()
-                if (s.searchOpen) SearchField(s, Modifier.width(searchWidth(400f).dp)) else SearchButton(s)
-                Spacer(Modifier.width(6.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = margin),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!wide || !s.searchOpen) ShelfTabs(s, (if (wide) 4 else 1) + (if (recall) 1 else 0) + (if (showDownloads) 1 else 0))
+            Spacer(Modifier.weight(1f))
+            if (recall) CardButton()
+            if (wide) {
+                if (s.searchOpen) SearchField(s, Modifier.width(searchWidth(minOf(400f, s.frame.width - 260f)).dp)) else SearchButton(s)
                 ViewButtons(s)
-                Spacer(Modifier.width(6.dp))
-            } else {
-                ShelfTabs(s, if (recall) 3 else 2)
-                Spacer(Modifier.weight(1f))
-                if (recall) CardButton()
             }
-            NotebookButton()
-            Spacer(Modifier.width(6.dp))
-            SettingsButton()
+            if (showDownloads) DownloadButton(active)
+            MoreButton(s.menu, s.showMenu)
         }
-        // --- line 2 ---
-        if (s.frame.wide) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 1.dp, end = margin), verticalAlignment = Alignment.CenterVertically) {
+            if (!wide && s.searchOpen) SearchField(s, Modifier.padding(start = margin).weight(1f))
+            else {
                 Chips(s)
-                // Not wider: an import shows its file's name, which would push the sort chip away.
-                Box(Modifier.widthIn(max = 230.dp)) { LibraryStatus(s.shelf, count) }
-            }
-            return@Column
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = margin).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (s.searchOpen) {
-                SearchField(s, Modifier.padding(start = margin).weight(1f))
-            } else {
-                Chips(s)
-                // The bottom screen has no third line: here if there is room.
-                // (An import's result gets more width for the few seconds it shows: the chips scroll.)
-                val result = ThorApp.instance.importer.run { status != null && statusFinal }
-                if (!s.frame.portrait) Box(Modifier.padding(end = 10.dp).widthIn(max = if (result) 220.dp else 130.dp)) {
-                    // (Online: "All 312" says it, and the chips need the room.)
-                    LibraryStatus(s.shelf, count.takeIf { s.shelf != Shelf.ONLINE && s.content.review.isEmpty() })
+                if (wide || !s.frame.portrait) {
+                    val limit = when {
+                        wide && online -> 164.dp
+                        wide -> 230.dp
+                        ThorApp.instance.importer.statusFinal -> 200.dp
+                        else -> 108.dp
+                    }
+                    // A narrow line leaves the room to the chips: no count online, nor beside "Needs review".
+                    val counted = count.takeIf { wide || (!online && s.content.review.isEmpty()) }
+                    Box(Modifier.widthIn(max = limit)) { LibraryStatus(s.shelf, counted) }
                 }
-                SearchButton(s)
+                if (wide && online) {
+                    Spacer(Modifier.width(6.dp))
+                    BarButton(ThorIcons.Refresh, stringResource(R.string.refresh), LibraryFocus.BAR + "online:refresh") {
+                        ThorApp.instance.online.refresh(force = true)
+                    }
+                    DownloadButton(active)
+                }
+                if (!wide) SearchButton(s)
             }
-            Spacer(Modifier.width(6.dp))
-            ViewButtons(s)
+            if (!wide) ViewButtons(s)
         }
-        // --- line 3 ---
-        if (s.frame.portrait) Row(Modifier.fillMaxWidth().padding(start = margin, end = margin, top = 4.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            // (The downloads badge is taller to the finger than this line.)
-            Box(Modifier.wrapContentHeight(unbounded = true)) { LibraryStatus(s.shelf, count) }
-        }
+        if (!wide && s.frame.portrait) Box(Modifier.padding(horizontal = margin)) { LibraryStatus(s.shelf, count) }
     }
 }
 
@@ -174,12 +177,12 @@ private fun LibraryStatus(shelf: Shelf, count: String?) {
     else OnlineTexts.loading(app.catalogs.list.filter { app.online.loading[it.id] == true }.map { it.name })
     when {
         // A sentence wraps, past the line's height if it must.
-        importing != null -> HouseBadge(importing.read(), Modifier.wrapContentHeight(unbounded = true), maxLines = 4)
-        app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
-        loading != null -> HouseProgressBadge(loading.read(), Modifier.wrapContentHeight(unbounded = true))
+        importing != null -> HouseBadge(importing.read(), Modifier.wrapContentHeight(unbounded = true), maxLines = 4, libraryBar = true)
+        shelf != Shelf.ONLINE && app.downloads.active.isNotEmpty() -> DownloadsBadge(Modifier.libraryPlace(LibraryFocus.BAR + "downloads"))
+        loading != null -> HouseProgressBadge(loading.read(), Modifier.wrapContentHeight(unbounded = true), libraryBar = true)
         updating != null -> ServerBadge(updating, Modifier.wrapContentHeight(unbounded = true).libraryPlace(LibraryFocus.BAR + "server"))
-        lookup != null -> HouseProgressBadge(lookup.read(), Modifier.wrapContentHeight(unbounded = true))
-        count != null -> Text(count, color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        lookup != null -> HouseProgressBadge(lookup.read(), Modifier.wrapContentHeight(unbounded = true), libraryBar = true)
+        count != null -> Text(count, color = Ink.Tertiary, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
@@ -199,11 +202,11 @@ private fun ShelfTabs(s: LibraryBarState, buttons: Int) {
     val allNamed = remember(labels, counts, density, buttons, s.frame) {
         fun width(text: String, style: TextStyle) = with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp().value }
         s.frame.tabNamesFit(
-            labels.mapIndexed { i, l -> width(l, TypeScale.Label) + (counts.getOrNull(i)?.let { 6 + width(it, TypeScale.Caption.merge(TypeScale.Number)) } ?: 0f) }, buttons,
+            labels.mapIndexed { i, l -> width(l, TypeScale.Label) + (counts.getOrNull(i)?.let { 6 + width(it, TypeScale.LabelS.merge(TypeScale.Number)) } ?: 0f) }, buttons,
         )
     }
     Row(
-        Modifier.glassPanel(GlassKind.Frosted, Radius.Pill, popup = false).height(44.dp).padding(horizontal = 4.dp),
+        Modifier.glassPanel(GlassKind.Frosted, Radius.Pill, popup = false).heightIn(min = 44.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -215,34 +218,51 @@ private fun ShelfTabs(s: LibraryBarState, buttons: Int) {
                 Shelf.ONLINE -> ThorIcons.Online
             }
             val chosen = tab == s.shelf
-            val named = chosen || allNamed
-            TapTarget({ s.onShelf(tab) }, Modifier.libraryPlace(tabPlace(tab)).height(44.dp)) { focused, pressed ->
+            val named = chosen || (s.frame.wide && allNamed)
+            TapTarget({ s.onShelf(tab) }, Modifier.libraryPlace(tabPlace(tab)).heightIn(min = 44.dp)) { focused, pressed ->
                 val color = if (chosen || focused) Ink.Primary else Ink.Icon
                 Row(
                     Modifier
-                        .height(36.dp)
+                        .heightIn(min = 36.dp)
                         .background(if (chosen) Surface.Selected else Color.Transparent, Radius.Pill)
                         .auroraFocus(focused, Radius.Pill, fill = true, pressed = pressed)
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = if (s.frame.wide) 14.dp else 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThorIcon(icon, if (named) null else stringResource(tab.label), 18.dp, color)
                     if (named) Text(stringResource(tab.label), color = color, style = TypeScale.Label, maxLines = 1, softWrap = false)
-                    if (s.frame.wide) Text("$count", color = if (chosen || focused) Ink.OnFocus else Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1, softWrap = false)
+                    if (s.frame.wide) Text("$count", color = if (chosen || focused) Ink.OnFocus else Ink.Tertiary, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1, softWrap = false)
                 }
             }
         }
     }
 }
 
+/** The glass disc leaves 2 dp on each side inside the touch target. */
+@Composable
+private fun BarButton(icon: ImageVector, label: String, place: String, count: Int = 0, dot: Boolean = false, onClick: () -> Unit) {
+    TapTarget(onClick, Modifier.libraryPlace(place).size(48.dp)) { focused, pressed ->
+        Box(
+            Modifier.size(44.dp).auroraFocus(focused, Radius.Pill, FocusRing.Outside, fill = true, pressed = pressed, scale = true)
+                .background(Surface.Row, Radius.Pill).border(1.dp, Glass.Hairline, Radius.Pill),
+            contentAlignment = Alignment.Center,
+        ) { ThorIcon(icon, label, 22.dp, if (focused) Ink.Primary else Ink.Icon) }
+        if (count > 0) Box(
+            Modifier.align(Alignment.TopEnd).sizeIn(minWidth = 18.dp, minHeight = 18.dp).background(ChipColors.On, Radius.Pill).padding(horizontal = 3.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("$count", color = ChipColors.OnText, style = TypeScale.LabelS, maxLines = 1) }
+        else if (dot) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(8.dp).background(Ink.Warning, Radius.Pill))
+    }
+}
+
 @Composable
 private fun SearchButton(s: LibraryBarState) =
-    RoundIconButton(ThorIcons.Search, stringResource(R.string.search), Modifier.libraryPlace(PLACE_SEARCH)) { s.onSearch(true) }
+    BarButton(ThorIcons.Search, stringResource(R.string.search), PLACE_SEARCH) { s.onSearch(true) }
 
 /**
  * The card has left the bottom screen to another app: the bar has a button to bring it back. When the button goes while the gamepad is on it, the gamepad
- * goes to Settings, like for any button of the bar that has gone.
+ * goes to More, like for any button of the bar that has gone.
  */
 @Composable
 private fun cardCanComeBack(): Boolean {
@@ -251,52 +271,76 @@ private fun cardCanComeBack(): Boolean {
     val offered = app.cardYield.offered(app.settings.mode, app.settings.bookCard, app.settings.readingPanel)
     // Looked at now: the button is still there until this composition is applied.
     val lost = remember(offered) { !offered && places != null && !places.covered && places.current == PLACE_CARD }
-    LaunchedEffect(offered) { if (lost) places?.go(PLACE_SETTINGS) }
+    LaunchedEffect(offered) { if (lost) places?.go(PLACE_MORE) }
     return offered
 }
 
 @Composable
 private fun CardButton() =
-    RoundIconButton(ThorIcons.Info, stringResource(R.string.show_book_details), Modifier.padding(end = 6.dp).libraryPlace(PLACE_CARD)) { ThorApp.instance.cardYield.recall() }
+    BarButton(ThorIcons.Info, stringResource(R.string.show_book_details), PLACE_CARD) { ThorApp.instance.cardYield.recall() }
+
+// A focusable popup receives the gamepad event in its own window.
+private fun Modifier.closeOnB(close: () -> Unit) = onPreviewKeyEvent {
+    if (it.key != Key.ButtonB) false else {
+        if (it.type == KeyEventType.KeyUp) close()
+        true
+    }
+}
 
 @Composable
-internal fun NotebookButton() =
-    RoundIconButton(ThorIcons.Notebook, stringResource(R.string.notebook), Modifier.libraryPlace(PLACE_NOTEBOOK)) { ThorApp.instance.notebook.show() }
-
-@Composable
-internal fun SettingsButton() =
-    RoundIconButton(ThorIcons.Settings, stringResource(R.string.settings), Modifier.libraryPlace(PLACE_SETTINGS)) { ThorApp.instance.settingsOpen = true }
+internal fun MoreButton(menu: BarMenu?, show: (BarMenu?) -> Unit, notebook: Boolean = true) {
+    val app = ThorApp.instance
+    Box {
+        BarButton(ThorIcons.More, stringResource(R.string.panel_menu), PLACE_MORE, dot = app.updates.offer != null) { show(BarMenu.MORE) }
+        if (menu == BarMenu.MORE) MenuPopup(belowAnchor(end = true), onDismiss = { show(null) }) {
+            val first = remember { FocusRequester() }
+            Column(Modifier.closeOnB { show(null) }.width(240.dp).glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false).padding(8.dp)) {
+                if (notebook) MenuRow(ThorIcons.Notebook, stringResource(R.string.notebook), focusRequester = first) {
+                    show(null)
+                    app.notebook.show()
+                }
+                MenuRow(ThorIcons.Settings, stringResource(R.string.settings), focusRequester = first.takeUnless { notebook }) {
+                    show(null)
+                    app.settingsOpen = true
+                }
+            }
+            MenuPopupFocus(first)
+        }
+    }
+}
 
 @Composable
 internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit) {
     Box {
-        RoundIconButton(ThorIcons.Add, stringResource(R.string.add), Modifier.libraryPlace(LibraryFocus.BAR + "add")) { onOpen(true) }
+        BarButton(ThorIcons.Add, stringResource(R.string.add), LibraryFocus.BAR + "add") { onOpen(true) }
         if (open) MenuPopup(belowAnchor(end = true), onDismiss = { onOpen(false) }) { AddPopup { onOpen(false) } }
     }
 }
 
-/** Filters, view, "+". */
 @Composable
 private fun ViewButtons(s: LibraryBarState) {
-    val app = ThorApp.instance
-    val filters = if (s.shelf == Shelf.ONLINE) app.onlineFilter.count else app.libraryFilter.count
-    val layout = app.settings.libraryLayout
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RoundIconButton(
-            ThorIcons.Filter, if (filters > 0) pluralStringResource(R.plurals.filters_button_on, filters, filters) else stringResource(R.string.filters),
-            Modifier.libraryPlace(LibraryFocus.BAR + "filters"), count = filters,
-        ) { app.filtersOpen = true }
-        // Shows the current view; List -> Grid -> Cover flow -> List.
-        RoundIconButton(
-            when (layout) {
-                LibraryLayout.LIST -> ThorIcons.ViewList
-                LibraryLayout.GRID -> ThorIcons.ViewGrid
-                LibraryLayout.FLOW -> ThorIcons.ViewFlow
-            },
-            stringResource(R.string.view_button, stringResource(layout.label), stringResource(layout.next.label)),
-            Modifier.libraryPlace(LibraryFocus.BAR + "view"),
-        ) { app.settings.updateLibraryLayout(layout.next) }
-        AddButton(s.addOpen, s.onAdd)
+    val settings = ThorApp.instance.settings
+    val layout = settings.libraryLayout
+    BarButton(
+        when (layout) {
+            LibraryLayout.LIST -> ThorIcons.ViewList
+            LibraryLayout.GRID -> ThorIcons.ViewGrid
+            LibraryLayout.FLOW -> ThorIcons.ViewFlow
+        },
+        stringResource(R.string.view_button, stringResource(layout.label), stringResource(layout.next.label)),
+        LibraryFocus.BAR + "view",
+    ) { settings.updateLibraryLayout(layout.next) }
+    AddButton(s.addOpen, s.onAdd)
+}
+
+@Composable
+private fun FiltersChip(count: Int) {
+    val description = if (count > 0) pluralStringResource(R.plurals.filters_button_on, count, count) else stringResource(R.string.filters)
+    val place = Modifier.downToNotice().libraryPlace(LibraryFocus.BAR + "filters").semantics { contentDescription = description }
+    BarChip({ ThorApp.instance.filtersOpen = true }, place) { color ->
+        ThorIcon(ThorIcons.Filter, null, 16.dp, color)
+        Text(stringResource(R.string.filters), color = color, style = TypeScale.Label, maxLines = 1)
+        if (count > 0) Text("$count", color = color, style = TypeScale.Label.merge(TypeScale.Number))
     }
 }
 
@@ -309,41 +353,107 @@ private fun RowScope.Chips(s: LibraryBarState) {
     androidx.compose.runtime.key(online) {
         val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f).padding(start = s.frame.margin.dp - side).scrollFade(scroll, sideways = true).horizontalScroll(scroll).padding(horizontal = side),
+            Modifier.weight(1f).padding(start = s.frame.margin.dp - side).scrollFade(scroll, sideways = true).horizontalScroll(scroll).padding(horizontal = side).heightIn(min = 50.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (online) 6.dp else 12.dp),
-        ) { if (online) OnlineChips(s.found) else SortChips(s) }
+        ) { if (online) OnlineChips(s) else SortChips(s) }
     }
 }
 
-/** The Online shelf's quick filters (all of them: the Filters pop-up), then "Refresh" and "Downloads". */
 @Composable
-private fun OnlineChips(found: OnlineContent?) {
+private fun DownloadButton(count: Int) =
+    BarButton(ThorIcons.Downloads, stringResource(R.string.downloads), LibraryFocus.BAR + "online:downloads", count) {
+        ThorApp.instance.downloads.screenOpen = true
+    }
+
+@Composable
+private fun OnlineChips(s: LibraryBarState) {
     val app = ThorApp.instance
     val f = app.onlineFilter
-    fun set(to: OnlineFilter) { app.onlineFilter = to }
-    fun <T> Set<T>.flip(v: T) = if (v in this) this - v else this + v
-    @Composable
-    fun chip(name: String, key: String, on: Boolean = false, count: Int? = null, onClick: () -> Unit) =
-        BarChip(onClick, Modifier.libraryPlace("${LibraryFocus.BAR}online:$key"), on) { color ->
-            Text(name, color = color, style = TypeScale.Label, maxLines = 1)
-            count?.let { Text("$it", color = if (on) color else Ink.Secondary, style = TypeScale.Label.merge(TypeScale.Number), maxLines = 1) }
+    val sources = SourceSelection(app.catalogs.list.map { it.id }.toSet(), f.catalogs, app.online.errors.keys.toSet())
+    Box {
+        BarChip({ s.showMenu(BarMenu.SOURCES) }, Modifier.libraryPlace(BarMenu.SOURCES.place)) { color ->
+            ThorIcon(ThorIcons.Online, null, 16.dp, color)
+            Text(sources.label.read(), color = color, style = TypeScale.Label)
+            if (sources.warning) Box(Modifier.size(8.dp).background(Ink.Warning, Radius.Pill))
+            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, color)
         }
-    chip(stringResource(R.string.online_all), "All", f.count == 0, count = found?.total) { set(OnlineFilter()) }
-    chip(stringResource(R.string.series_chip), "Series", Kind.SERIES in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.SERIES))) }
-    chip(stringResource(R.string.type_books), "Books", Kind.BOOK in f.kinds) { set(f.copy(kinds = f.kinds.flip(Kind.BOOK))) }
-    chip(stringResource(R.string.not_in_library), "Not in library", f.inLibrary == false) { set(f.copy(inLibrary = if (f.inLibrary == false) null else false)) }
-    if (app.catalogs.list.size > 1) app.catalogs.list.forEach { c ->
-        chip(c.name, "catalog:${c.id}", c.id in f.catalogs, count = found?.perCatalog?.get(c.id)) { set(f.copy(catalogs = f.catalogs.flip(c.id))) }
+        if (s.menu == BarMenu.SOURCES) MenuPopup(belowAnchor(end = false), onDismiss = { s.showMenu(null) }) {
+            SourceMenu(s, sources)
+        }
     }
-    BarChip({ app.online.refresh(force = true) }, Modifier.libraryPlace(LibraryFocus.BAR + "online:refresh")) { color ->
-        ThorIcon(ThorIcons.Refresh, null, 16.dp, color)
-        Text(stringResource(R.string.refresh), color = color, style = TypeScale.Label, maxLines = 1)
+    Row(Modifier.background(Surface.Row, Radius.Pill).border(1.dp, Glass.Hairline, Radius.Pill).padding(horizontal = 3.dp)) {
+        @Composable
+        fun segment(label: Int, key: String, kind: Kind?) {
+            val chosen = f.kinds.singleOrNull() == kind
+            TapTarget(
+                { app.onlineFilter = f.copy(kinds = setOfNotNull(kind)) },
+                Modifier.libraryPlace("${LibraryFocus.BAR}online:$key"),
+            ) { focused, pressed ->
+                Box(
+                    Modifier.heightIn(min = 32.dp).background(if (chosen) ChipColors.On else Color.Transparent, Radius.Pill)
+                        .auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(label), color = if (chosen) ChipColors.OnText else Ink.Primary, style = TypeScale.Label) }
+            }
+        }
+        segment(R.string.online_all, "All", null)
+        segment(R.string.series_chip, "Series", Kind.SERIES)
+        segment(R.string.type_books, "Books", Kind.BOOK)
     }
-    BarChip({ app.downloads.screenOpen = true }, Modifier.libraryPlace(LibraryFocus.BAR + "online:downloads")) { color ->
-        ThorIcon(ThorIcons.Downloads, null, 16.dp, color)
-        Text(stringResource(R.string.downloads), color = color, style = TypeScale.Label, maxLines = 1)
+    FiltersChip(f.count)
+}
+
+@Composable
+private fun SourceMenu(s: LibraryBarState, sources: SourceSelection) {
+    val app = ThorApp.instance
+    val first = remember { FocusRequester() }
+    Column(
+        Modifier.closeOnB { s.showMenu(null) }.width(290.dp).heightIn(max = menuMaxHeight())
+            .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false)
+            .verticalScroll(rememberScrollState()).padding(8.dp),
+    ) {
+        @Composable
+        fun source(id: String?, name: String, count: Int?) {
+            val chosen = if (id == null) sources.selected.isEmpty() else id in sources.selected
+            PopupItem(focusRequester = first.takeIf { id == null }, onClick = {
+                app.onlineFilter = app.onlineFilter.copy(catalogs = if (id == null) emptySet() else sources.toggle(id))
+            }) { focused ->
+                if (chosen) ThorIcon(ThorIcons.Check, stringResource(R.string.edit_chosen), 18.dp)
+                else Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (id != null && id in sources.errors) Text(
+                        stringResource(R.string.source_unreachable), color = if (focused) Ink.WarningOnFocus else Ink.WarningOnRow, style = TypeScale.LabelS,
+                    )
+                }
+                if (count != null) Text("$count", color = Ink.Secondary, style = TypeScale.LabelS.merge(TypeScale.Number))
+            }
+        }
+        Text(
+            stringResource(R.string.displayed_sources).uppercase(), style = TypeScale.LabelS, color = Ink.Tertiary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        source(null, stringResource(R.string.all_sources), s.found?.total)
+        app.catalogs.list.forEach { source(it.id, it.name, s.found?.perCatalog?.getOrDefault(it.id, 0)) }
+        PopupDivider()
+        if (!s.frame.wide) {
+            MenuRow(ThorIcons.Refresh, stringResource(R.string.refresh)) {
+                s.showMenu(null)
+                app.online.refresh(force = true)
+            }
+            MenuRow(ThorIcons.Downloads, stringResource(R.string.downloads)) {
+                s.showMenu(null)
+                app.downloads.screenOpen = true
+            }
+        }
+        MenuRow(ThorIcons.Settings, stringResource(R.string.manage_catalogs)) {
+            s.showMenu(null)
+            app.settingsTab = SettingsTab.CATALOGS
+            app.settingsOpen = true
+        }
     }
+    MenuPopupFocus(first)
 }
 
 /** The sort chip with its menu, and what needs a look. */
@@ -360,9 +470,11 @@ private fun SortChips(s: LibraryBarState) {
             SortMenu { s.onSort(false); s.onChip(it) }
         }
     }
+    FiltersChip(ThorApp.instance.libraryFilter.count)
     val review = s.content.review
     if (review.isNotEmpty()) {
         BarChip(s.onReview, Modifier.downToNotice().libraryPlace(LibraryFocus.BAR + "review"), on = s.reviewOnly) { color ->
+            ThorIcon(ThorIcons.Info, null, 16.dp, if (s.reviewOnly) color else Ink.WarningOnRow)
             Text(stringResource(R.string.needs_review_count, review.size), color = if (s.reviewOnly) color else Ink.WarningOnRow, style = TypeScale.Label, maxLines = 1)
         }
         BarChip({ ThorApp.instance.lookup.reviewing = review }, Modifier.downToNotice().libraryPlace(LibraryFocus.BAR + "matches")) { color ->
@@ -376,14 +488,14 @@ private fun SortChips(s: LibraryBarState) {
 private fun SortIcon(ascending: Boolean, size: Int, color: Color) =
     ThorIcon(ThorIcons.Sort, stringResource(if (ascending) R.string.ascending else R.string.descending), size.dp, color, Modifier.rotate(if (ascending) 180f else 0f))
 
-/** A glass chip of the second line: 32 dp to the eye, 40 to the finger. */
+/** A glass chip of the second line: 36 dp to the eye, 40 to the finger. */
 @Composable
 private fun BarChip(onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable RowScope.(Color) -> Unit) {
     TapTarget(onClick, modifier) { focused, pressed ->
         Row(
             Modifier
                 .auroraFocus(focused, Radius.Pill, FocusRing.Outside, fill = true, pressed = pressed, scale = true)
-                .height(32.dp)
+                .heightIn(min = 36.dp)
                 .background(if (on) ChipColors.On else Surface.Row, Radius.Pill)
                 .border(1.dp, if (on) Color.Transparent else Glass.Hairline, Radius.Pill)
                 .padding(horizontal = 12.dp),
@@ -411,7 +523,7 @@ private fun SortMenu(onChip: (LibraryChip) -> Unit) {
         for (grouped in listOf(false, true)) {
             if (grouped) PopupDivider()
             Text(
-                stringResource(if (grouped) R.string.group_by else R.string.sort_by).uppercase(), style = TypeScale.Overline,
+                stringResource(if (grouped) R.string.group_by else R.string.sort_by).uppercase(), style = TypeScale.LabelS, color = Ink.Tertiary,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
             LibraryChip.entries.filter { it.grouped == grouped }.forEach { chip ->
@@ -437,7 +549,7 @@ private fun SearchField(s: LibraryBarState, modifier: Modifier) {
     val shape = RoundedCornerShape(Radius.Field)
     Row(
         modifier
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             // The outline while typing and the focus ring go around the whole field, not tight around the text.
             .auroraFocus(fieldFocused, shape, FocusRing.Outside)
             .glassPanel(GlassKind.Frosted, shape, popup = false)
@@ -470,7 +582,7 @@ internal fun GroupHeader(name: String, books: Int, onBack: () -> Unit, modifier:
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RoundIconButton(ThorIcons.Back, stringResource(R.string.back), Modifier.libraryPlace(PLACE_BACK), onClick = onBack)
         Text(name, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Text(ShelfItems.booksLabel(books).read(), color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1)
+        Text(ShelfItems.booksLabel(books).read(), color = Ink.Tertiary, style = TypeScale.LabelS, maxLines = 1)
     }
 }
 
@@ -515,7 +627,9 @@ internal fun LibraryHints(
         f.place == groupPlace(revealed) -> HintsOver.HIDE
         else -> HintsOver.HIDE_ELSEWHERE
     }
-    ControllerHints(libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching, over, shelves), modifier)
+    val hints = libraryHints(f.on, shelf, layout, groups, inGroup, canHide, searching, over, shelves)
+    val start = over == HintsOver.NOTHING && ThorApp.instance.typing == null
+    ControllerHints(if (start) hints + PadHint(PadButton.START, R.string.panel_menu) else hints, modifier)
 }
 
 /** What takes some of the gamepad's buttons for itself in the library. */

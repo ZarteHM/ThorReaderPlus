@@ -2,6 +2,10 @@
 
 ## Next
 
+- Press Start or tap “…” in the library for the notebook and settings. Filters now sit beside the sort order.
+- List cards show larger titles and an accent bar beside the reading percentage.
+- Online groups catalogs under Sources, with counts and connection errors. Refresh and Downloads stay on the right on wide screens and are available in Sources on narrow screens.
+
 ## 6.8
 
 - "Free this screen" on the reading controls hands that screen back; the reader menu brings them back.

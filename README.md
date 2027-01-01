@@ -5,6 +5,8 @@
 > original app (application id `dev.thorreader.app.plus`, launcher name "Thor Reader+"), with its
 > own library and settings. It has its own version numbers since 6.0 (before: 0.3.1-plus.25). Same license: GNU AGPL v3. Changes from the original:
 >
+> - **Library** has larger list text and progress bars. Press Start or tap “…” for the notebook and settings.
+>   On the Online tab, choose several catalogs in Sources and see which ones are unreachable.
 > - **Top upright** shows one tall page on the top screen. Hold the Thor as in Book mode.
 > - **Zoom while scrolling** through pictures with a pinch, X or the reader menu → More → Zoom.
 >   Above full width, drag sideways or use left and right to pan. Each library book keeps its zoom.

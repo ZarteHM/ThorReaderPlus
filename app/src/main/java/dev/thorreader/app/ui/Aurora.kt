@@ -156,7 +156,7 @@ fun NoticeRow(
         ThorIcon(icon, null, 20.dp, if (warning) Ink.WarningOnRow else Ink.Tertiary)
         Column {
             Text(text, color = if (warning) Ink.WarningOnRow else Ink.Secondary, style = TypeScale.Sentence, maxLines = lines, overflow = TextOverflow.Ellipsis)
-            detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = lines, overflow = TextOverflow.Ellipsis) }
+            detail?.let { Text(it, color = Ink.Tertiary, style = TypeScale.LabelS, maxLines = lines, overflow = TextOverflow.Ellipsis) }
         }
     }
     val row = Modifier

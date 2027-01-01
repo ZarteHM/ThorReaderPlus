@@ -81,7 +81,7 @@ internal class LibraryFocus {
     val notice: FocusRequester? get() = NOTICES.firstNotNullOfOrNull { places[it] }
 
     /** The first chip over that row, or null (search is open in its place). */
-    val chips: FocusRequester? get() = places[PLACE_SORT]
+    val chips: FocusRequester? get() = places[PLACE_SORT] ?: places[BarMenu.SOURCES.place]
 
     fun gained(key: String) {
         if (covered && key != asked) return
@@ -196,7 +196,7 @@ internal class LibraryFocus {
     suspend fun uncovered() {
         val back = last
         // A button that has gone (the downloads badge, "Choose matches"): one that is always there, so the books don't move.
-        val ok = back != null && (go(back) || (back.startsWith(BAR) && go(PLACE_SETTINGS)))
+        val ok = back != null && (go(back) || (back.startsWith(BAR) && go(PLACE_MORE)))
         covered = false
         when {
             ok -> arrived()

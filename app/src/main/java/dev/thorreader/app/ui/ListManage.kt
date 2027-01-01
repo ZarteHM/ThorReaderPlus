@@ -229,7 +229,7 @@ fun ManagedRow(
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(label, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text("$count", color = quiet, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+                    Text("$count", color = quiet, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
                 }
                 ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(false))
             }

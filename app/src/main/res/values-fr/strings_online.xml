@@ -228,4 +228,9 @@
     <string name="send_save_failed">Impossible d’enregistrer les infos du livre sur cet appareil. Rien n’a été envoyé.</string>
     <string name="send_record_failed">Impossible de marquer les champs envoyés comme à jour sur cet appareil.</string>
     <string name="send_missing_here">Le livre n’est plus sur cet appareil.</string>
+    <string name="displayed_sources">Sources affichées</string>
+    <string name="source_count">Sources · %1$d</string>
+    <string name="all_sources">Toutes les sources</string>
+    <string name="source_unreachable">Injoignable</string>
+    <string name="manage_catalogs">Gérer les catalogues</string>
 </resources>

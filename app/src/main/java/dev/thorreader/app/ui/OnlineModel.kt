@@ -62,6 +62,15 @@ internal class OnlineQuery(
     val alias: (OnlineIndex.Item) -> String?,
 )
 
+/** Empty selection includes every catalog, including ones added later. */
+internal data class SourceSelection(val ids: Set<String>, val selected: Set<String>, val errors: Set<String>) {
+    val count get() = selected.ifEmpty { ids }.size
+    val label get() = ui(R.string.source_count, count)
+    val warning get() = ids.any { it in errors }
+
+    fun toggle(id: String): Set<String> = if (id in selected) selected - id else selected + id
+}
+
 /** The Online shelf's list for one [OnlineQuery]. */
 @Immutable
 internal data class OnlineContent(

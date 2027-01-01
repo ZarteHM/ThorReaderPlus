@@ -222,4 +222,9 @@
     <string name="send_save_failed">Could not save the book details on this device. Nothing has been sent.</string>
     <string name="send_record_failed">Could not mark the sent fields as updated on this device.</string>
     <string name="send_missing_here">The book is no longer on this device.</string>
+    <string name="displayed_sources">Displayed sources</string>
+    <string name="source_count">Sources · %1$d</string>
+    <string name="all_sources">All sources</string>
+    <string name="source_unreachable">Unreachable</string>
+    <string name="manage_catalogs">Manage catalogs</string>
 </resources>

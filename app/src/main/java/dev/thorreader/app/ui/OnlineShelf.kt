@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +53,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -408,7 +408,7 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
             }
             .background(Surface.Row, shape)
             .auroraFocus(focused, shape, fill = true, pressed = pressed)
-            .height(64.dp)
+            .heightIn(min = 64.dp)
             .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -417,10 +417,10 @@ private fun OnlineRow(i: OnlineItem, complete: Boolean, coverPx: Int, books: Lis
             thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f)) {
-            Text(i.title, color = Ink.Primary, style = TypeScale.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(i.title, color = Ink.Primary, style = TypeScale.ListTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 (failed ?: i.line)?.read().orEmpty(), color = if (failed == null) quiet else if (focusShown(focused)) Ink.WarningOnFocus else Ink.WarningOnRow,
-                style = TypeScale.Caption, maxLines = if (failed != null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                style = TypeScale.LabelS, maxLines = if (failed != null) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
         }
         when {
@@ -469,14 +469,14 @@ private fun readBook(i: OnlineItem) = ThorApp.instance.readOnline(i.item, i.item
 internal fun ComingPart(coming: Coming, color: androidx.compose.ui.graphics.Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         coming.percent?.let { ProgressRing(it) }
-        Text(coming.label.read(), color = color, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
+        Text(coming.label.read(), color = color, style = TypeScale.LabelS.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
 @Composable
 internal fun InLibrary(color: androidx.compose.ui.graphics.Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.in_library), color = color, style = TypeScale.Caption, maxLines = 1)
+        Text(stringResource(R.string.in_library), color = color, style = TypeScale.LabelS, maxLines = 1)
         ThorIcon(ThorIcons.Check, null, 18.dp)
     }
 }

@@ -161,7 +161,8 @@ object ShelfItems {
     }
 
     /** Begun but not finished: never "0%" nor "100%". */
-    fun percent(progress: Float): UiText = dev.thorreader.app.percent((progress * 100).roundToInt().coerceIn(1, 99))
+    fun progressPercent(progress: Float): Int = (progress * 100).roundToInt().coerceIn(1, 99)
+    fun percent(progress: Float): UiText = dev.thorreader.app.percent(progressPercent(progress))
 
     /**
      * The volume a series ([books] in reading order, one file each: [SeriesNow]) is at: the one being
@@ -280,7 +281,7 @@ data class LibraryFrame(
      * the chosen one has it. (Measured: "Bibliothèque" is not "Library".)
      */
     fun tabNamesFit(names: List<Float>, buttons: Int): Boolean =
-        names.sumOf { it.toDouble() } + names.size * TAB + (names.size - 1) * 2 + 8 + buttons * 46 <= width - 2 * margin
+        names.sumOf { it.toDouble() } + names.size * TAB + (names.size - 1) * 2 + 8 + buttons * 52 <= width - 2 * margin
 
     /** Grid columns: covers at least 88 dp wide, 16 dp apart, 3 at least. */
     val columns: Int get() = columnsAs ?: ((width - 2 * margin + GAP) / (MIN_COVER + GAP)).toInt().coerceAtLeast(3)

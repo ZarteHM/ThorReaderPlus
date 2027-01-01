@@ -174,7 +174,7 @@ fun DownloadsBadge(modifier: Modifier = Modifier) {
         speed.takeIf { it > 0 }?.let { Downloads.speed(it).read() },
     ).joinToString(" · ")
     TapTarget({ d.screenOpen = true }, modifier) { focused, pressed ->
-        HouseBadge(text, Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true)) {
+        HouseBadge(text, Modifier.auroraFocus(focused, Radius.Pill, FocusRing.Outside, pressed = pressed, pressOver = true), libraryBar = true) {
             ThorIcon(ThorIcons.Downloads, stringResource(R.string.downloads), 12.dp)
         }
     }

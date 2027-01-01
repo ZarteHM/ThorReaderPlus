@@ -228,4 +228,9 @@
     <string name="send_save_failed">Impossibile salvare i dati del libro su questo dispositivo. Non è stato inviato nulla.</string>
     <string name="send_record_failed">Impossibile contrassegnare i campi inviati come aggiornati su questo dispositivo.</string>
     <string name="send_missing_here">Il libro non è più su questo dispositivo.</string>
+    <string name="displayed_sources">Fonti visualizzate</string>
+    <string name="source_count">Fonti · %1$d</string>
+    <string name="all_sources">Tutte le fonti</string>
+    <string name="source_unreachable">Non raggiungibile</string>
+    <string name="manage_catalogs">Gestisci cataloghi</string>
 </resources>
