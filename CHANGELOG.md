@@ -2,6 +2,8 @@
 
 ## Next
 
+## 6.9
+
 - Press Start or tap “…” in the library for the notebook and settings. Filters now sit beside the sort order.
 - List cards show larger titles and an accent bar beside the reading percentage.
 - Online groups catalogs under Sources, with counts and connection errors. Refresh and Downloads stay on the right on wide screens and are available in Sources on narrow screens.
