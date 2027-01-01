@@ -157,10 +157,10 @@ private fun LanguageSection() {
     val shown = appLocale()
     SectionLabel(stringResource(R.string.language), ThorIcons.Globe, first = true)
     Column(Modifier.bringIntoViewRequester(view)) {
-        ChoiceRow(
+        PickRow(
             stringResource(R.string.language_app), AppLanguage.Choice.entries, app.language, { stringResource(it.label) },
-            note = if (app.language != AppLanguage.Choice.SYSTEM) null
-            else stringResource(R.string.language_same, stringResource(AppLanguage.of(listOf(shown.toLanguageTag())).label)),
+            detail = if (app.language != AppLanguage.Choice.SYSTEM) null
+            else stringResource(AppLanguage.of(listOf(shown.toLanguageTag())).label),
         ) {
             if (it != app.language) {
                 app.chooseLanguage(it)
@@ -170,10 +170,10 @@ private fun LanguageSection() {
         }
     }
     HelpText(stringResource(R.string.language_help))
-    ChoiceRow(
+    PickRow(
         stringResource(R.string.setting_keyboard), listOf<KeyboardLayout?>(null) + KeyboardLayout.entries, app.settings.keyboardLayout,
         { it?.label ?: stringResource(R.string.keyboard_auto) },
-        note = if (app.settings.keyboardLayout == null) KeyboardLayout.of(shown.language).label else null,
+        detail = if (app.settings.keyboardLayout == null) KeyboardLayout.of(shown.language).label else null,
     ) { app.settings.updateKeyboardLayout(it) }
     // All texts have another length now: the row stays in view, with the gamepad on it.
     val last = remember { arrayOf(shown) }
@@ -198,7 +198,7 @@ private fun GeneralTab() {
         stringResource(R.string.settings_new_book_mode_help),
     )
     dev.thorreader.app.ui.LibraryLogic.TYPES.forEach { t ->
-        ChoiceRow(
+        PickRow(
             stringResource(LibraryLogic.typeLabel(t)), listOf<dev.thorreader.app.ReadingMode?>(null) + dev.thorreader.app.ReadingMode.entries, app.settings.typeModes[t],
             { stringResource(it?.title ?: R.string.mode_last_used) },
         ) { app.settings.updateTypeMode(t, it) }
@@ -571,7 +571,7 @@ private fun WatchedFoldersSection() {
             if (settings.watchedFolders.isNotEmpty()) GlassButton(stringResource(R.string.folders_refresh)) { app.importer.refreshWatched("Refresh now", manual = true) }
         }
     }
-    app.importer.status?.let { HouseBadge(it.read(), maxLines = 4) }
+    app.importer.status?.let { HouseBadge(it.read(), maxLines = 4, libraryBar = true) }
 }
 
 /** "primary:Books/Manga" -> "Books/Manga" (internal storage), else the raw document path. */

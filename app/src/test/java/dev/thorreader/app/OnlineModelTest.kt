@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import dev.thorreader.app.assertEquals
+import dev.thorreader.app.ui.catalogActionsBelow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +38,15 @@ import java.io.IOException
 
 /** Aurora L10: the Online shelf, its card and its texts. */
 class OnlineModelTest {
+    @Test
+    fun narrowCatalogKeepsBothActionsBelowTheTitleUntilFocusLeaves() {
+        assertTrue(catalogActionsBelow(wide = false, stream = true, owned = false, actionFocused = false))
+        assertTrue(catalogActionsBelow(wide = false, stream = true, owned = true, actionFocused = true))
+        assertFalse(catalogActionsBelow(wide = false, stream = true, owned = true, actionFocused = false))
+        assertFalse(catalogActionsBelow(wide = false, stream = false, owned = false, actionFocused = true))
+        assertFalse(catalogActionsBelow(wide = true, stream = true, owned = false, actionFocused = true))
+    }
+
     private val komga = Catalog("k", "Komga", "https://komga.example/opds", null, null)
     private val calibre = Catalog("c", "Calibre", "https://calibre.example/opds", null, null)
     private fun item(title: String, kind: Kind = Kind.SERIES, c: Catalog = komga, author: String = "") =

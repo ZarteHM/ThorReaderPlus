@@ -33,6 +33,8 @@ import kotlinx.coroutines.withContext
  * the two is whole. No file of the reader's is ever deleted or written over.
  */
 class NotesExport(private val app: ThorApp) {
+    internal val needsFolder get() = needsExportFolder(app.settings.notebookFolder, denied)
+
     private val resolver = app.contentResolver
     private val prefs = app.getSharedPreferences("notebook", Context.MODE_PRIVATE)
 
@@ -54,7 +56,7 @@ class NotesExport(private val app: ThorApp) {
     /** "Export": [pick] shows Android's folder picker when there is no folder to write to. */
     fun press(pick: () -> Unit) {
         if (running) return
-        if (app.settings.notebookFolder == null || denied) {
+        if (needsFolder) {
             exportNext = true
             pick()
         } else export()
@@ -254,3 +256,5 @@ class NotesExport(private val app: ThorApp) {
         const val MAX_BYTES = 32 * 1024 * 1024
     }
 }
+
+internal fun needsExportFolder(folder: String?, denied: Boolean) = folder == null || denied

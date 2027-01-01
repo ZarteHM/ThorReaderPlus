@@ -540,7 +540,6 @@ private fun BookmarkPagePane(session: ReaderSession, first: Modifier, closePane:
                     .height(44.dp)
                     .clip(Radius.Pill)
                     .background(Surface.Row)
-                    .border(1.dp, Glass.Hairline, Radius.Pill)
                     .focusClick(Radius.Pill) {
                         session.setBookmark(unit, if (unit == left) "menu, left page" else "menu, right page")
                         closePane()
@@ -652,9 +651,9 @@ private fun FontRow(label: String, screen: Screen, first: Modifier = Modifier) {
     val pt = settings.fontFor(screen)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.width(110.dp), color = Ink.Primary, style = TypeScale.Body)
-        Box(first) { Chip("A−") { settings.updateFontFor(screen, pt - 1f) } }
+        Box(first) { Chip("A−", modifier = Modifier.heightIn(min = 44.dp)) { settings.updateFontFor(screen, pt - 1f) } }
         Text(stringResource(R.string.points, "${pt.toInt()}"), color = Ink.Primary, style = TypeScale.Body.merge(TypeScale.Number))
-        Chip("A+") { settings.updateFontFor(screen, pt + 1f) }
+        Chip("A+", modifier = Modifier.heightIn(min = 44.dp)) { settings.updateFontFor(screen, pt + 1f) }
     }
 }
 
@@ -676,8 +675,8 @@ private fun ModePane(first: Modifier) {
         if (settings.mode == ReadingMode.BOTTOM) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.bottom_pages), color = Ink.Primary, style = TypeScale.Body)
-                Chip(stringResource(R.string.one_page), !settings.bottomTwoPage) { settings.updateBottomTwoPage(false) }
-                Chip(stringResource(R.string.two_pages), settings.bottomTwoPage) { settings.updateBottomTwoPage(true) }
+                Chip(stringResource(R.string.one_page), !settings.bottomTwoPage, modifier = Modifier.heightIn(min = 44.dp)) { settings.updateBottomTwoPage(false) }
+                Chip(stringResource(R.string.two_pages), settings.bottomTwoPage, modifier = Modifier.heightIn(min = 44.dp)) { settings.updateBottomTwoPage(true) }
             }
         }
     }
@@ -722,7 +721,7 @@ private fun ReadingRows(session: ReaderSession, panes: ReaderPanes, openers: Map
                 .padding(horizontal = SettingPad),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.settings_mark_colour), Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Body)
+            Text(stringResource(R.string.settings_mark_colour), Modifier.weight(1f), color = Ink.Primary, style = TypeScale.RowTitle)
             Box(Modifier.size(24.dp).background(Color(settings.bookmarkColor), CircleShape).border(1.dp, HouseStyle.Hairline, CircleShape))
             ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(picker))
         }

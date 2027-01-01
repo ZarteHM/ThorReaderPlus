@@ -136,6 +136,7 @@ internal class Notebook(private val app: ThorApp) {
 
     var pad: Pad? = null
     val export = NotesExport(app)
+    var exportMenu by mutableStateOf(false)
 
     var open by mutableStateOf(false)
         private set
@@ -186,6 +187,7 @@ internal class Notebook(private val app: ThorApp) {
     }
 
     fun close() {
+        exportMenu = false
         app.stopTyping("notebook closed")
         open = false
     }
@@ -193,6 +195,7 @@ internal class Notebook(private val app: ThorApp) {
     /** B: one thing at a time. */
     fun back() {
         when {
+            exportMenu -> exportMenu = false
             app.typing != null -> app.stopTyping("notebook: back")
             searching -> endSearch()
             else -> close()

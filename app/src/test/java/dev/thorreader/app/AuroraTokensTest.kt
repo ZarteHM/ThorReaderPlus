@@ -29,6 +29,12 @@ class AuroraTokensTest {
     }
 
     @Test
+    fun tertiaryTextReadsOnTheLightestRow() {
+        val row = AuroraArgb.LIGHTEST_ROW
+        assertTrue(AccentMath.contrast(AuroraArgb.over(AuroraArgb.INK_TERTIARY, row), row) >= 4.5)
+    }
+
+    @Test
     fun inksReadOnBlack() {
         for (ink in listOf(AuroraArgb.INK_PRIMARY, AuroraArgb.INK_SECONDARY, AuroraArgb.INK_TERTIARY, AuroraArgb.INK_WARNING)) {
             assertTrue(AccentMath.contrast(AuroraArgb.over(ink, AuroraArgb.INK_BASE), AuroraArgb.INK_BASE) >= 4.5)

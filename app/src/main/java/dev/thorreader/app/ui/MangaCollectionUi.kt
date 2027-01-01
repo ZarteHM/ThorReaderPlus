@@ -240,22 +240,25 @@ private fun ColumnScope.SeriesGrid(
 
 private val SeriesRowShape = RoundedCornerShape(Radius.Row)
 
-/** A row as wide as the grid: [content] is the button ([onClick]), [end] stands beside it. */
+/** A row as wide as the grid: [content] is the button ([onClick]), [end] stands beside it or below it. */
 @Composable
 internal fun SeriesRow(
-    modifier: Modifier, onClick: () -> Unit, end: @Composable () -> Unit = {},
+    modifier: Modifier, onClick: () -> Unit, end: @Composable () -> Unit = {}, below: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.(quiet: androidx.compose.ui.graphics.Color) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 56.dp).background(Surface.Row, SeriesRowShape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().background(Surface.Row, SeriesRowShape), horizontalAlignment = Alignment.End) {
         Row(
-            modifier.weight(1f).fillMaxHeight().onFocusChanged { focused = it.isFocused }.focusClick(SeriesRowShape, onClick).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) { content(if (focusShown(focused)) Ink.OnFocus else Ink.Secondary) }
-        end()
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier.weight(1f).fillMaxHeight().onFocusChanged { focused = it.isFocused }.focusClick(SeriesRowShape, onClick).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) { content(if (focusShown(focused)) Ink.OnFocus else Ink.Secondary) }
+            if (!below) end()
+        }
+        if (below) end()
     }
 }
 

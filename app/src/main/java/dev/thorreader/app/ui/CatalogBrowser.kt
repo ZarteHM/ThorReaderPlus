@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,8 +35,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -279,13 +282,13 @@ fun CatalogBrowser(c: Catalog) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PopupFocusAnchor()
-                    RoundIconButton(ThorIcons.Back, stringResource(if (stack.size > 1) R.string.back else R.string.back_to_library)) { up() }
+                    RoundIconButton(ThorIcons.Back, stringResource(if (stack.size > 1) R.string.back else R.string.back_to_library), size = 44.dp) { up() }
                     Column(Modifier.weight(1f)) {
                         Text(c.name, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         PathLine(listOf(c.host) + stack.map { it.title }.filter { it != c.name })
                     }
-                    seriesTitle?.let { t -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info)) { app.seriesInfo = c to t } }
-                    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose()) { close() }
+                    seriesTitle?.let { t -> RoundIconButton(ThorIcons.Info, stringResource(R.string.series_info), size = 44.dp) { app.seriesInfo = c to t } }
+                    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp) { close() }
                 }
                 visit.template?.let { t ->
                     val title = stringResource(R.string.search_title, visit.query.trim())
@@ -326,7 +329,7 @@ private fun PathLine(pages: List<String>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = constraints.maxWidth
         val text = remember(pages, room) { OnlineTexts.path(pages) { measurer.measure(it, TypeScale.Caption, maxLines = 1, softWrap = false).size.width <= room } }
-        Text(text, color = Ink.Tertiary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -406,7 +409,7 @@ private fun Rows(
                     val nav = e.navigation
                     when {
                         e.isBook -> BookEntryRow(
-                            c, e, owned(e), key in unfolded, here, alone = page.entries.size == 1,
+                            c, e, owned(e), key in unfolded, here, wide, alone = page.entries.size == 1,
                             fold = { unfolded = if (key in unfolded) unfolded - key else unfolded + key }, onRead = { onRead(e) },
                         ) { onDownload(e) }
                         nav != null -> FolderRow(c, e, owned(e), here) { onOpen(e, nav.href) }
@@ -434,11 +437,11 @@ private fun Rows(
 
 @Composable
 private fun EntryCover(c: Catalog, e: Opds.Entry) {
-    val widthPx = with(LocalDensity.current) { 32.dp.roundToPx() }
+    val widthPx = with(LocalDensity.current) { 36.dp.roundToPx() }
     val thumb by produceState<ImageBitmap?>(null, e.thumbnail) {
         value = ThorApp.instance.catalogs.cover(c, e, widthPx)?.asImageBitmap()
     }
-    Box(Modifier.size(32.dp, 48.dp).clip(RoundedCornerShape(Radius.CoverSmall)).background(Surface.Track)) {
+    Box(Modifier.size(36.dp, 54.dp).clip(RoundedCornerShape(Radius.CoverSmall)).background(Surface.Track)) {
         thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }
@@ -449,7 +452,7 @@ private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean, here: Modifier,
     // A volume's cover (Suwayomi: its first page) when the row has one.
     if (e.thumbnail != null) EntryCover(c, e) else ThorIcon(ThorIcons.Library, null, 22.dp, Ink.Icon)
     Column(Modifier.weight(1f)) {
-        Text(if (owned) Opds.cleanTitle(e.title) else e.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (owned) Opds.cleanTitle(e.title) else e.title, color = Ink.Primary, style = TypeScale.ListTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         e.summary?.ifBlank { null }?.let { Text(it, color = quiet, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     if (owned) InLibrary(quiet)
@@ -460,16 +463,20 @@ private fun FolderRow(c: Catalog, e: Opds.Entry, owned: Boolean, here: Modifier,
 @Composable
 private fun UnavailableRow(e: Opds.Entry, wide: Boolean) {
     Column(
-        Modifier.fillMaxWidth().height(56.dp).alpha(0.5f).background(Surface.Row, RoundedCornerShape(Radius.Row)).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).background(Surface.Row, RoundedCornerShape(Radius.Row)).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(Opds.cleanTitle(e.title), color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Opds.cleanTitle(e.title), color = Ink.Tertiary, style = TypeScale.ListTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            stringResource(R.string.row_not_available), color = Ink.Primary, style = TypeScale.Caption,
+            stringResource(R.string.row_not_available), color = Ink.Secondary, style = TypeScale.Caption,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+// Keep a focused action in the same layout when a download completes.
+internal fun catalogActionsBelow(wide: Boolean, stream: Boolean, owned: Boolean, actionFocused: Boolean) =
+    !wide && stream && (!owned || actionFocused)
 
 /**
  * A book: pressed, it shows its description; its buttons read it at once, when the catalog gives its pages one by one, and download it.
@@ -477,7 +484,7 @@ private fun UnavailableRow(e: Opds.Entry, wide: Boolean) {
  */
 @Composable
 private fun BookEntryRow(
-    c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolean, here: Modifier, alone: Boolean, fold: () -> Unit, onRead: () -> Unit, onDownload: () -> Unit,
+    c: Catalog, e: Opds.Entry, owned: Boolean, open: Boolean, here: Modifier, wide: Boolean, alone: Boolean, fold: () -> Unit, onRead: () -> Unit, onDownload: () -> Unit,
 ) {
     val index = ThorApp.instance.online
     val key = index.chapterKey(c, e)
@@ -491,30 +498,51 @@ private fun BookEntryRow(
     val summary = e.summary?.trim()?.ifEmpty { null }
     // (Like the other button, it stays while the gamepad is on it.)
     var onReads by remember { mutableStateOf(false) }
+    var onButton by remember { mutableStateOf(false) }
     val reads = e.stream != null && (!got || onReads)
+    val below = catalogActionsBelow(wide, e.stream != null, got, onReads || onButton)
+    val readButton = remember { FocusRequester() }
+    val downloadButton = remember { FocusRequester() }
+    val turn = LocalScreenTurn.current
+    fun Modifier.nextAction(target: FocusRequester) = focusProperties {
+        // Right and down in the reader's coordinates.
+        when {
+            turn > 0f -> { down = target; left = target }
+            turn < 0f -> { up = target; right = target }
+            else -> { right = target; down = target }
+        }
+    }
+    val title = if (reads && alone) Modifier else here
     Column {
         SeriesRow(
-            if (reads && alone) Modifier else here, onClick = { if (summary != null || failed != null) fold() },
+            if (below && reads) title.nextAction(readButton) else title, below = below, onClick = { if (summary != null || failed != null) fold() },
             end = {
-                Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    var onButton by remember { mutableStateOf(false) }
-                    if (coming?.percent != null) ComingPart(coming, Ink.Secondary)
+                if (below && coming?.percent != null) ComingPart(coming, Ink.Secondary)
+                Row(
+                    Modifier.padding(end = 6.dp, bottom = if (below) 6.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (!below && coming?.percent != null) ComingPart(coming, Ink.Secondary)
                     if (reads) GlassButton(
-                        stringResource(R.string.hint_read), (if (alone) here else Modifier).onFocusChanged { onReads = it.isFocused }, ThorIcons.Read, enabled = !index.offline, onClick = onRead,
+                        stringResource(R.string.hint_read),
+                        (if (alone) here else Modifier).focusRequester(readButton)
+                            .then(if (below && !got) Modifier.nextAction(downloadButton) else Modifier)
+                            .onFocusChanged { onReads = it.isFocused },
+                        ThorIcons.Read, enabled = !index.offline, outline = false, onClick = onRead,
                     )
                     // (The button stays while the gamepad is on it.)
                     if (got && !onButton) Box(Modifier.padding(start = 10.dp, end = 10.dp)) { InLibrary(Ink.Secondary) }
                     else GlassButton(
                         (if (got) ui(R.string.in_library) else if (coming != null) ui(R.string.downloading) else if (waits) ui(R.string.waiting) else OnlineTexts.download(e)).read(),
-                        Modifier.onFocusChanged { onButton = it.isFocused }, if (got) ThorIcons.Check else ThorIcons.Download,
-                        enabled = !got && coming == null && !waits && !index.offline,
+                        Modifier.focusRequester(downloadButton).onFocusChanged { onButton = it.isFocused }, if (got) ThorIcons.Check else ThorIcons.Download,
+                        enabled = !got && coming == null && !waits && !index.offline, outline = false,
                     ) { onDownload() }
                 }
             },
         ) { quiet ->
             EntryCover(c, e)
             Column(Modifier.weight(1f)) {
-                Text(if (got) Opds.cleanTitle(e.title) else e.title, color = Ink.Primary, style = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (got) Opds.cleanTitle(e.title) else e.title, color = Ink.Primary, style = TypeScale.ListTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = failed ?: facts(e.authors.joinToString(", ").ifBlank { null }?.let(::plain), pages)
                 if (line != null) Text(
                     line.read(), color = if (failed != null) Ink.WarningOnFocus else quiet, style = TypeScale.Caption, maxLines = if (failed != null) 2 else 1, overflow = TextOverflow.Ellipsis,

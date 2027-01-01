@@ -7,6 +7,7 @@ import dev.thorreader.app.data.BookMark
 import dev.thorreader.app.ui.MarkFilter
 import dev.thorreader.app.ui.NotebookList
 import dev.thorreader.app.ui.NotebookRow
+import dev.thorreader.app.notebook.needsExportFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,6 +15,13 @@ import org.junit.Test
 
 /** T40: what the notebook shows. */
 class NotebookModelTest {
+    @Test
+    fun exportGoesStraightToThePickerUnlessTheFolderCanBeUsed() {
+        assertTrue(needsExportFolder(null, false))
+        assertTrue(needsExportFolder("tree", true))
+        assertFalse(needsExportFolder("tree", false))
+    }
+
     private fun book(id: Long, title: String, author: String? = null, format: String = "EPUB", size: Long = 1000 + id) =
         Book(id = id, uri = "content://x/$id", fileName = "$title.x", format = format, sizeBytes = size, title = title, author = author)
 

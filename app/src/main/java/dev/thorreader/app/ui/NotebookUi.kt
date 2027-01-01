@@ -276,7 +276,6 @@ internal fun NotebookPanel(books: List<Book>) {
             Column(Modifier.fillMaxSize()) {
                 Header(nb, empty = notes == null || notes.books.isEmpty())
                 Filters(nb, pad, shown?.count)
-                nb.export.folderName?.let { Folder(nb, it) }
                 if (notes?.unreadable == true) Text(
                     stringResource(R.string.notebook_unreadable), Modifier.padding(horizontal = Margin, vertical = 4.dp),
                     color = Ink.Warning, style = TypeScale.Caption,
@@ -317,7 +316,6 @@ private val SEARCH_HINTS = HINTS.dropLast(1) + PadHint(PadButton.B, R.string.clo
 /** [empty]: nothing to export. */
 @Composable
 private fun Header(nb: Notebook, empty: Boolean) {
-    val host = LocalHost.current
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp).height(52.dp).padding(horizontal = Margin),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -328,12 +326,10 @@ private fun Header(nb: Notebook, empty: Boolean) {
                 stringResource(R.string.notebook), Modifier.weight(1f).semantics { heading() },
                 color = Ink.Primary, style = TypeScale.Title, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            RoundIconButton(ThorIcons.Search, stringResource(R.string.notebook_search)) { nb.search() }
+            RoundIconButton(ThorIcons.Search, stringResource(R.string.notebook_search), size = 44.dp) { nb.search() }
         }
-        GlassButton(stringResource(R.string.notebook_export), Modifier.height(40.dp), enabled = !empty && !nb.export.running) {
-            nb.export.press { host?.pickNotebookFolder() }
-        }
-        RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose()) { nb.close() }
+        ExportButton(nb, enabled = !empty && !nb.export.running)
+        RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp) { nb.close() }
     }
 }
 
@@ -372,7 +368,7 @@ private fun SearchBox(nb: Notebook, modifier: Modifier) {
 private fun Filters(nb: Notebook, pad: NotebookPad, count: Int?) {
     val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().padding(end = Margin).heightIn(min = 40.dp),
+        Modifier.fillMaxWidth().padding(end = Margin).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -382,26 +378,56 @@ private fun Filters(nb: Notebook, pad: NotebookPad, count: Int?) {
             // (No mark at all: the gamepad is on the cross.)
             val start = NotebookList.FILTERS.first().takeIf { !nb.notes?.books.isNullOrEmpty() }
             NotebookList.FILTERS.forEach { f ->
-                Chip(stringResource(f.label), selected = f == nb.filter, modifier = Modifier.focusRequester(pad.chips.getValue(f)).then(if (f == start) Modifier.panelStart() else Modifier)) { nb.filter = f }
+                Chip(stringResource(f.label), selected = f == nb.filter, modifier = Modifier.heightIn(min = 44.dp).focusRequester(pad.chips.getValue(f)).then(if (f == start) Modifier.panelStart() else Modifier)) { nb.filter = f }
             }
         }
-        if (nb.export.running) HouseProgressBadge(stringResource(R.string.notebook_exporting))
+        if (nb.export.running) HouseProgressBadge(stringResource(R.string.notebook_exporting), libraryBar = true)
         else if (count != null) Text("$count", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }
 }
 
 @Composable
-private fun Folder(nb: Notebook, name: String) {
+private fun ExportButton(nb: Notebook, enabled: Boolean) {
     val host = LocalHost.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Margin).padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            stringResource(R.string.notebook_folder, name.ifBlank { stringResource(R.string.folder) }), Modifier.weight(1f),
-            color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Chip(stringResource(R.string.change)) { nb.export.change { host?.pickNotebookFolder() } }
+    val button = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    val panel = LocalPanelFocus.current
+    val open = nb.exportMenu
+    val returning = remember { booleanArrayOf(false) }
+    LaunchedEffect(open) {
+        if (!open && returning[0]) {
+            panel?.last = button
+            button.requestFocus()
+        }
+        returning[0] = open
+    }
+    fun pick() { host?.pickNotebookFolder() }
+    fun dismiss() { nb.exportMenu = false }
+    Box {
+        GlassButton(stringResource(R.string.notebook_export), Modifier.focusRequester(button).heightIn(min = 44.dp), enabled = enabled) {
+            if (nb.export.needsFolder) nb.export.press(::pick) else nb.exportMenu = true
+        }
+        if (open) MenuPopup(belowAnchor(end = true), onDismiss = ::dismiss) {
+            Column(
+                Modifier.closeOnB(::dismiss).width(280.dp)
+                    .glassPanel(GlassKind.Frosted, RoundedCornerShape(Radius.Popup), shadow = false).padding(8.dp),
+            ) {
+                val name = nb.export.folderName.orEmpty().ifBlank { stringResource(R.string.folder) }
+                Text(
+                    stringResource(R.string.notebook_folder, name), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = Ink.Secondary, style = TypeScale.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                MenuRow(ThorIcons.Download, stringResource(R.string.notebook_export), focusRequester = first, enabled = enabled) {
+                    dismiss()
+                    nb.export.press(::pick)
+                }
+                MenuRow(ThorIcons.Edit, stringResource(R.string.change), enabled = enabled) {
+                    dismiss()
+                    nb.export.change(::pick)
+                }
+            }
+            MenuPopupFocus(first)
+        }
     }
 }
 
@@ -437,10 +463,10 @@ private fun BookHead(r: NotebookRow.Head, missing: Boolean) {
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BookCover(book, Modifier.size(28.dp, 40.dp))
         Column(Modifier.weight(1f)) {
-            Text(book.title, color = Ink.Primary, style = TypeScale.TitleS, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(book.title, color = Ink.Primary, style = TypeScale.ListTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             book.author?.takeIf { it.isNotBlank() }?.let { Text(it, color = Ink.Secondary, style = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        if (missing) HouseBadge(stringResource(R.string.notebook_file_missing), color = Ink.Warning)
+        if (missing) HouseBadge(stringResource(R.string.notebook_file_missing), color = Ink.Warning, libraryBar = true)
         Text("${r.count}", color = Ink.Tertiary, style = TypeScale.Caption.merge(TypeScale.Number), maxLines = 1)
     }
 }

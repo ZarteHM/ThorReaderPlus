@@ -254,7 +254,7 @@ internal fun EntryRow(title: String, sub: String? = null, subColor: Color = Ink.
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column {
-                Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Ink.Primary, style = TypeScale.RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (sub != null) Text(sub, color = subColor, style = HelpStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
@@ -267,7 +267,7 @@ internal fun EntryRow(title: String, sub: String? = null, subColor: Color = Ink.
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink.Primary, style = TypeScale.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Ink.Primary, style = TypeScale.RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, color = subColor, style = HelpStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         buttons()

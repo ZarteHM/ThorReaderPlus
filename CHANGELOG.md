@@ -2,6 +2,13 @@
 
 ## Next
 
+## 7.0
+
+- Settings and the reader menu have larger labels and easier touch targets. In General, open the language, keyboard or new book mode row to see its choices. Press B to go back without changing the choice.
+- Catalog titles can use two lines. On narrow screens, Read and Download sit below the title.
+- The notebook leaves more room for notes. Export asks for a folder the first time, then lets you export again or change the folder.
+- The Fluid background is darker and has less grain.
+
 ## 6.9
 
 - Press Start or tap “…” in the library for the notebook and settings. Filters now sit beside the sort order.

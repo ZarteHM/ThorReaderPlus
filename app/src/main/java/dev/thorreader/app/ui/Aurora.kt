@@ -209,15 +209,15 @@ fun RoundIconButton(
 @Composable
 fun PrimaryButton(
     label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, pad: PadButton? = null, enabled: Boolean = true, onClick: () -> Unit,
-) = BigButton(label, icon, primary = enabled, modifier, pad, enabled, onClick)
+) = BigButton(label, icon, primary = enabled, modifier, pad, enabled, outline = true, onClick = onClick)
 
 /** A quiet glass button, next to or under the main one. */
 @Composable
-fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) =
-    BigButton(label, icon, primary = false, modifier, null, enabled, onClick)
+fun GlassButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, outline: Boolean = true, onClick: () -> Unit) =
+    BigButton(label, icon, primary = false, modifier, null, enabled, outline, onClick)
 
 @Composable
-private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, pad: PadButton?, enabled: Boolean, onClick: () -> Unit) {
+private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modifier: Modifier, pad: PadButton?, enabled: Boolean, outline: Boolean, onClick: () -> Unit) {
     val color = if (!enabled) Ink.Disabled else if (primary) OnAccent else Ink.Primary
     Row(
         modifier
@@ -225,7 +225,7 @@ private fun BigButton(label: String, icon: ImageVector?, primary: Boolean, modif
             .clip(Radius.Pill)
             .accentFill(primary)
             .background(if (primary) Color.Transparent else Surface.Row)
-            .border(1.dp, if (primary) Color.Transparent else Glass.Hairline, Radius.Pill)
+            .border(1.dp, if (primary || !outline) Color.Transparent else Glass.Hairline, Radius.Pill)
             .heightIn(min = 44.dp)
             .padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

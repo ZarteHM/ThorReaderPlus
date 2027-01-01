@@ -10,8 +10,8 @@ import kotlin.math.sin
 internal object FluidMath {
     const val COUNT = 4
     const val PERIOD = 69.0 // divides AmbientMath.CYCLE
-    const val GRAIN = 0.06f
-    const val VEIL = 0x73000000
+    const val GRAIN = 0.04f
+    const val VEIL = 0x8C000000.toInt()
     const val STEPS = 80
     const val ROW = STEPS + 1
     private val x = floatArrayOf(.23f, .78f, .68f, .16f)

@@ -188,7 +188,7 @@ private fun Title(modifier: Modifier) = Row(modifier) {
 
 @Composable
 private fun CloseButton(modifier: Modifier, close: () -> Unit) = Box(modifier) {
-    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), onClick = close)
+    RoundIconButton(ThorIcons.Close, stringResource(R.string.close), Modifier.panelClose(), size = 44.dp, onClick = close)
 }
 
 /** Coming back to the tabs from anywhere, the gamepad goes to the open one. */
@@ -292,12 +292,12 @@ private fun TabStrip(tab: SettingsTab, places: TabPlaces, onSelect: (SettingsTab
         ) {
             SettingsTab.entries.forEach { t ->
                 val chosen = t == tab
-                TapTarget({ onSelect(t) }, Modifier.tabPlace(t, chosen, places).panelPlace()) { focused, pressed ->
+                TapTarget({ onSelect(t) }, Modifier.tabPlace(t, chosen, places).panelPlace().heightIn(min = 44.dp)) { focused, pressed ->
                     val color = if (chosen || focusShown(focused)) Ink.Primary else Ink.Secondary
                     Row(
                         Modifier
-                            .height(36.dp)
-                            .background(if (chosen) Surface.Selected else Surface.Row, Radius.Pill)
+                            .heightIn(min = 40.dp)
+                            .background(if (chosen) Surface.Selected else Color.Transparent, Radius.Pill)
                             .auroraFocus(focused, Radius.Pill, fill = !chosen, pressed = pressed)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

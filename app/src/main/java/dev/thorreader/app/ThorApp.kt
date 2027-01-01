@@ -2402,6 +2402,7 @@ class ThorApp : Application() {
      * the filter. In the list the d-pad is its own ([dev.thorreader.app.ui.Notebook.Pad]); A, and B ([libraryBack]), are as anywhere.
      */
     private fun handleNotebookKey(e: KeyEvent): Boolean {
+        if (notebook.exportMenu) return false
         val pad = notebook.pad ?: return false
         val down = e.action == KeyEvent.ACTION_DOWN
         val pressed = down && e.repeatCount == 0

@@ -280,7 +280,7 @@ private fun CardButton() =
     BarButton(ThorIcons.Info, stringResource(R.string.show_book_details), PLACE_CARD) { ThorApp.instance.cardYield.recall() }
 
 // A focusable popup receives the gamepad event in its own window.
-private fun Modifier.closeOnB(close: () -> Unit) = onPreviewKeyEvent {
+internal fun Modifier.closeOnB(close: () -> Unit) = onPreviewKeyEvent {
     if (it.key != Key.ButtonB) false else {
         if (it.type == KeyEventType.KeyUp) close()
         true

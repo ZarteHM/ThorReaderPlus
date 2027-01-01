@@ -6,21 +6,32 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -49,6 +60,8 @@ import dev.thorreader.app.ThorApp
 import dev.thorreader.app.UiText
 import dev.thorreader.app.engine.TurnSpeed
 import dev.thorreader.app.engine.TurnStyle
+import dev.thorreader.app.facts
+import dev.thorreader.app.plain
 import dev.thorreader.app.read
 import dev.thorreader.app.ui
 
@@ -103,7 +116,7 @@ fun OnOffRow(label: String, on: Boolean, modifier: Modifier = Modifier, onChange
             .padding(horizontal = SettingPad, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, Modifier.weight(1f), color = Ink.Primary, style = TypeScale.Sentence)
+        Text(label, Modifier.weight(1f), color = Ink.Primary, style = TypeScale.RowTitle)
         SwitchMark(on)
     }
 }
@@ -162,7 +175,7 @@ fun <T> ChoiceRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 icon?.let { ThorIcon(it, null, 20.dp, Ink.Icon) }
                 Column {
-                    Text(label, color = if (enabled) Ink.Primary else Ink.Disabled, style = TypeScale.Sentence)
+                    Text(label, color = if (enabled) Ink.Primary else Ink.Disabled, style = TypeScale.RowTitle)
                     if (note != null) Text(note, color = if (enabled) Ink.Secondary else Ink.Disabled, style = HelpStyle.merge(TypeScale.Number))
                 }
             }
@@ -203,21 +216,79 @@ fun <T> ChoiceRow(
     }
 }
 
-/** One choice: 36 dp high, 40 to the finger. */
+/** Long choice lists keep their current value visible while folded. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> PickRow(
+    label: String, choices: List<T>, selected: T, name: @Composable (T) -> String,
+    detail: String? = null, onSelect: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val step = rememberStep(open)
+    val header = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val state = stringResource(if (open) R.string.state_open else R.string.state_closed)
+    val current = name(selected)
+    val value = if (detail == null) current else facts(plain(current), plain(detail))!!.read()
+    val panel = LocalPanelFocus.current
+    fun show(expanded: Boolean) {
+        // After a tap, resume on the same target when the gamepad takes over.
+        panel?.last = step.place
+        open = expanded
+    }
+    Column(step.area.focusGroup().fillMaxWidth().background(Surface.Row, SettingShape)) {
+        Row(
+            Modifier.fillMaxWidth().focusRequester(header).then(if (open) Modifier else step.start)
+                .onFocusChanged { focused = it.isFocused }
+                .focusClick(SettingShape) { show(!open) }
+                .semantics { stateDescription = state }
+                .heightIn(min = 52.dp).padding(horizontal = SettingPad, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, Modifier.padding(end = 12.dp), color = Ink.Primary, style = TypeScale.RowTitle)
+                Text(value, color = if (focusShown(focused)) Ink.OnFocus else Ink.Secondary,
+                    style = TypeScale.RowTitle.copy(fontSize = 13.sp))
+            }
+            ThorIcon(ThorIcons.ChevronDown, null, 16.dp, Ink.Icon, Modifier.folded(open))
+        }
+        if (open) {
+            BackLevel {
+                // B also returns here if the user moved past the choices.
+                if (!step.inside) header.requestFocus()
+                show(false)
+            }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = SettingPad).padding(bottom = 6.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                choices.forEach { choice ->
+                    val chosen = choice == selected
+                    Segment(name(choice), chosen, true, if (chosen) step.start else Modifier) {
+                        show(false)
+                        onSelect(choice)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One choice: 40 dp high, 44 to the finger. */
 @Composable
 private fun Segment(label: String, chosen: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     TapTarget(
         { if (enabled) onClick() },
-        modifier.panelPlace().semantics {
+        modifier.sizeIn(minHeight = 44.dp).panelPlace().semantics {
             role = Role.RadioButton
             this.selected = chosen
         },
     ) { focused, pressed ->
         Box(
             Modifier
-                .heightIn(min = 36.dp)
-                .background(if (chosen) Surface.Selected else Surface.Row, Radius.Pill)
-                .border(1.dp, if (chosen) ChosenEdge else Glass.Hairline, Radius.Pill)
+                .heightIn(min = 40.dp)
+                .background(if (chosen) Surface.Selected else Color.Transparent, Radius.Pill)
+                .border(1.dp, if (chosen) ChosenEdge else Color.Transparent, Radius.Pill)
                 // (Chosen: only the ring. With the focused fill too, white text would be under 4.5:1.)
                 .auroraFocus(focused, Radius.Pill, fill = !chosen, pressed = pressed)
                 .padding(horizontal = 14.dp, vertical = 6.dp),

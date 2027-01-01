@@ -115,7 +115,7 @@ object AuroraArgb {
     const val INK_BASE = 0xFF000000.toInt()
     const val INK_PRIMARY = 0xFFFFFFFF.toInt()
     const val INK_SECONDARY = 0xB8FFFFFF.toInt()
-    const val INK_TERTIARY = 0x99FFFFFF.toInt()
+    const val INK_TERTIARY = 0xADFFFFFF.toInt()
     const val INK_DISABLED = 0x61FFFFFF
     const val INK_ICON = 0xB3FFFFFF.toInt()
     const val INK_ON_FOCUS = 0xE0FFFFFF.toInt()
@@ -290,8 +290,10 @@ object TypeScale {
     val ListTitle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     val Label = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     val LabelS = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val Caption = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
-    private val Overlines = WrappedStyle(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.12.em, color = Ink.Tertiary)) { it.copy(letterSpacing = 0.em) }
+    val Caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
+    private val Overlines = WrappedStyle(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.12.em, color = Ink.Tertiary)) { it.copy(letterSpacing = 0.em) }
+    private val RowTitles = WrappedStyle(Body.copy(fontSize = 15.sp))
+    val RowTitle: TextStyle @Composable get() = RowTitles.style
     private val Sentences = WrappedStyle(Body)
 
     /** Write the text in capitals yourself (`uppercase()`). */

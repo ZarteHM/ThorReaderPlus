@@ -37,7 +37,7 @@
 > - **Highlights, notes and look up** in books: hold a word or press Y, then mark it, write a note, or give it to a dictionary or
 >   translation app you pick.
 > - **Notebook**: the highlights, notes and bookmarks of all books in one place, with a search. One press goes to the passage. Export them
->   as Markdown files, one per book, for Obsidian.
+>   as Markdown files, one per book, for Obsidian. Use Export to choose or change the folder.
 > - **Edit a catalog** (Settings → Catalogs): change its name, address or sign-in. Books, series and places stay.
 > - **Your own shelves**: lists of books and whole series that you name (sort menu → Group by → Shelf; "Add to shelf" in the menu of
 >   a book or series).
